@@ -135,6 +135,5 @@ export * as publicTracking from './publicTracking.controller';
 // Admin force-cancel + dispute resolve extension
 export * as adminOrderActions from './adminOrderActions.controller';
 
-// UU PDP: customer erasure + location consent
-export { eraseCustomerData } from './customers.controller';
+// UU PDP: location consent controller (eraseCustomerData comes from customers.controller)
 export { setLocationConsent, getLocationConsent } from './consent.controller';
