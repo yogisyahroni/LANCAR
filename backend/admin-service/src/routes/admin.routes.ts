@@ -329,6 +329,9 @@ adminRoutes.get('/admin/finance/idempotency-records', requireRole(['super_admin'
 adminRoutes.get('/admin/customers/export', (req, res) => controllers.exportCustomers(req, res));
 adminRoutes.get('/admin/customers', (req, res) => controllers.getCustomers(req, res));
 adminRoutes.get('/admin/customers/stats', (req, res) => controllers.getCustomerStats(req, res));
+adminRoutes.post('/admin/customers/:id/erase', (req, res) => controllers.eraseCustomerData(req, res));
+adminRoutes.post('/admin/consent/location', (req, res) => controllers.setLocationConsent(req, res));
+adminRoutes.get('/admin/consent/location', (req, res) => controllers.getLocationConsent(req, res));
 adminRoutes.patch('/admin/customers/:id/status', (req, res) => controllers.updateCustomerStatus(req, res));
 adminRoutes.post('/admin/customers/bulk-email', (req, res) => controllers.bulkEmailCustomers(req, res));
 adminRoutes.get('/admin/zones', (req, res) => controllers.getZones(req, res));
@@ -463,3 +466,5 @@ adminRoutes.get('/admin/notifications/templates/:id', (req, res) => controllers.
 adminRoutes.post('/admin/notifications/templates', requireTotp, (req, res) => controllers.createNotificationTemplate(req, res));
 adminRoutes.put('/admin/notifications/templates/:id', requireTotp, (req, res) => controllers.updateNotificationTemplate(req, res));
 adminRoutes.delete('/admin/notifications/templates/:id', requireTotp, (req, res) => controllers.deleteNotificationTemplate(req, res));
+
+

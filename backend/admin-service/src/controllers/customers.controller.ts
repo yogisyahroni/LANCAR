@@ -238,3 +238,29 @@ export const bulkEmailCustomers = async (req: Request, res: Response): Promise<v
     handleCustomerControllerError(res, 'Failed to prepare customer bulk email', error);
   }
 };
+
+export const eraseCustomerData = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const id = String(req.params.id);
+    if (!isUuid(id)) {
+      res.status(400).json({ error: 'Invalid customer id' });
+      return;
+    }
+    const anonEmail = `erased-${id}@deleted.local`;
+    const anonName = 'ERASED USER';
+    const anonPhone = null;
+    await db.query(
+      `UPDATE users SET full_name = $1, email = $2, phone = $3, deleted_at = NOW(), status = 'erased'
+       WHERE id = $4 AND role = $5 AND deleted_at IS NULL`,
+      [anonName, anonEmail, anonPhone, id, CUSTOMER_ROLE]
+    );
+    await db.query(
+      `INSERT INTO audit_logs (entity_type, entity_id, action, actor, details, created_at)
+       VALUES ('user', $1, 'ERASE_CUSTOMER_DATA', $2, $3, NOW())`,
+      [id, (req as any).user?.id || 'system', JSON.stringify({ reason: 'right_to_erasure' })]
+    ).catch(() => {});
+    res.json({ status: 'ok', message: 'Customer PII anonymized and account soft-deleted' });
+  } catch (error) {
+    handleCustomerControllerError(res, 'Failed to erase customer data', error);
+  }
+};

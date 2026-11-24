@@ -36,6 +36,7 @@ export * as unitEconomics from './unitEconomics.controller';
 
 // Customers
 export * from './customers.controller';
+export * from './consent.controller';
 
 // Disputes
 export * from './disputes.controller';
@@ -133,3 +134,6 @@ export * as publicTracking from './publicTracking.controller';
 
 // Admin force-cancel + dispute resolve extension
 export * as adminOrderActions from './adminOrderActions.controller';
+
+// UU PDP: location consent controller (eraseCustomerData comes from customers.controller)
+export { setLocationConsent, getLocationConsent } from './consent.controller';

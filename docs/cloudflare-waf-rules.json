@@ -1,0 +1,36 @@
+{
+  "zone": "bawain.my.id",
+  "rules": [
+    {
+      "description": "Rate limit per IP - 100 req/min",
+      "expression": "(http.request.uri.path contains \"/api/\")",
+      "action": "block",
+      "ratelimit": {
+        "characteristics": ["ip.src"],
+        "period": 60,
+        "requests_per_period": 100,
+        "mitigation_timeout": 600
+      }
+    },
+    {
+      "description": "Block SQL injection patterns",
+      "expression": "(http.request.uri.query contains \"union select\" or http.request.uri.query contains \"' or 1=1\")",
+      "action": "block"
+    },
+    {
+      "description": "Block XSS patterns",
+      "expression": "(http.request.uri.query contains \"<script\" or http.request.body contains \"<script\")",
+      "action": "block"
+    },
+    {
+      "description": "Geo-block non-ID for admin",
+      "expression": "(http.host eq \"admin.bawain.my.id\" and ip.geoip.country ne \"ID\")",
+      "action": "block"
+    }
+  ],
+  "ddos": {
+    "sensitivity": "medium",
+    "action": "challenge"
+  },
+  "note": "Apply via Cloudflare API or dashboard. Requires CLOUDFLARE_API_TOKEN with Zone:Firewall Services:Edit."
+}

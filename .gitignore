@@ -107,3 +107,6 @@ tmp_bin*
 tmp_order*
 
 backend/admin-service/storage/
+
+# Locally generated mTLS CA and service keys (never commit)
+certs/

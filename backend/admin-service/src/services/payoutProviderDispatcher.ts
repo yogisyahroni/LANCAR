@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { resilientFetch } from '../lib/resilientFetch';
 import { Request } from 'express';
 import { db } from '../db';
 import { payoutStructuredLog, writePayoutAuditEvent } from '../utils/payoutObservability';
@@ -128,20 +129,12 @@ export const resolvePayoutAccountNumber = async (vaultRef: string): Promise<stri
   const baseURL = payoutAccountVaultURL();
   if (!baseURL || !vaultRef) throw new Error('payout account vault is not configured');
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 10_000);
-  let response: Response;
-  try {
-    response = await fetch(`${baseURL}/v1/payout-accounts/${encodeURIComponent(vaultRef)}`, {
-      headers: {
-        accept: 'application/json',
-        ...(process.env.PAYOUT_ACCOUNT_VAULT_TOKEN ? { authorization: `Bearer ${process.env.PAYOUT_ACCOUNT_VAULT_TOKEN}` } : {}),
-      },
-      signal: controller.signal,
-    });
-  } finally {
-    clearTimeout(timeout);
-  }
+  const response = await resilientFetch(`${baseURL}/v1/payout-accounts/${encodeURIComponent(vaultRef)}`, {
+    headers: {
+      accept: 'application/json',
+      ...(process.env.PAYOUT_ACCOUNT_VAULT_TOKEN ? { authorization: `Bearer ${process.env.PAYOUT_ACCOUNT_VAULT_TOKEN}` } : {}),
+    },
+  }, { breakerKey: 'payout-vault', timeoutMs: 10_000 });
   const body = await response.json().catch(() => ({} as Record<string, unknown>));
   if (!response.ok) throw new Error(`payout account vault rejected request (${response.status})`);
   const accountNumber = String(body.account_number || body.accountNumber || body.value || '').replace(/\D/g, '');
@@ -159,7 +152,7 @@ export const dispatchToProvider = async (
     if (!/^\d{6,32}$/.test(accountNumber)) {
       throw new Error('verified payout account number is unavailable for provider dispatch');
     }
-    const response = await fetch(`${providerGatewayURL()}/api/internal/payment/disburse`, {
+    const response = await resilientFetch(`${providerGatewayURL()}/api/internal/payment/disburse`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -175,7 +168,7 @@ export const dispatchToProvider = async (
         BeneficiaryBank: payload.destination.bank_code,
         Notes: `Courier payout ${payload.request_number}`,
       }),
-    });
+    }, { breakerKey: 'payout-disburse', timeoutMs: 15_000 });
     const body = await response.json().catch(() => ({} as Record<string, unknown>));
     if (!response.ok) throw new Error(`payout provider gateway rejected request (${response.status})`);
     const providerReference = String(body.reference_id || body.id || idempotencyKey);
@@ -216,12 +209,12 @@ export const queryProviderStatus = async (
   providerReference: string,
 ): Promise<ProviderQueryResult> => {
   if (providerName === 'xendit') {
-    const response = await fetch(`${providerGatewayURL()}/api/internal/payment/disburse/${encodeURIComponent(providerReference)}`, {
+    const response = await resilientFetch(`${providerGatewayURL()}/api/internal/payment/disburse/${encodeURIComponent(providerReference)}`, {
       headers: {
         'x-internal-api-key': process.env.INTERNAL_API_KEY || '',
         'x-payment-provider': 'xendit',
       },
-    });
+    }, { breakerKey: 'payout-status', timeoutMs: 10_000 });
     const body = await response.json().catch(() => ({} as Record<string, unknown>));
     if (!response.ok) throw new Error(`payout provider status query failed (${response.status})`);
     return {
@@ -683,3 +676,4 @@ export const verifyProviderWebhookSignature = (rawBody: Buffer | string, signatu
   const providedBuffer = Buffer.from(normalized, 'hex');
   return expectedBuffer.length === providedBuffer.length && crypto.timingSafeEqual(expectedBuffer, providedBuffer);
 };
+

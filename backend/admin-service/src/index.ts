@@ -23,8 +23,10 @@ import { startCostObservabilityWorker } from './workers/cost-observability-worke
 import { startCustomerScheduledOrderWorker } from './workers/customer-scheduled-order-worker';
 import { startSupportCaseNotificationWorker } from './workers/support-case-notification-worker';
 import { startSupportCaseRetentionWorker } from './workers/support-case-retention-worker';
+import { startDataRetentionWorker } from './workers/data-retention-worker';
 import { initFirebase } from './notifications';
 import { requestContext } from './middleware/requestContext';
+import { metricsMiddleware, metricsHandler } from './metrics';
 import { genericErrorHandler, sanitizeErrorResponses } from './middleware/errorMapper';
 import { httpMutationAuditTrail } from './middleware/auditTrail';
 import { seedDevelopmentData } from './seed';
@@ -54,6 +56,7 @@ app.use(helmet({
 // app.use(cors({...}));
 
 app.use(requestContext);
+app.use(metricsMiddleware);
 app.use(sanitizeErrorResponses);
 app.use(httpMutationAuditTrail);
 
@@ -116,6 +119,7 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
 });
 
 app.use(cookieParser());
+app.get('/metrics', metricsHandler);
 app.use(routes);
 app.use(genericErrorHandler);
 
@@ -141,6 +145,7 @@ server.listen(port, async () => {
     startCustomerScheduledOrderWorker();
     startSupportCaseNotificationWorker();
     startSupportCaseRetentionWorker();
+startDataRetentionWorker();
   } catch (error) {
     console.error(JSON.stringify({
       level: 'fatal',
@@ -172,3 +177,4 @@ const shutdownServer = (signal: string) => {
 
 process.on('SIGTERM', () => shutdownServer('SIGTERM'));
 process.on('SIGINT', () => shutdownServer('SIGINT'));
+
