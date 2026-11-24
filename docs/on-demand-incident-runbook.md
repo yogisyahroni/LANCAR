@@ -482,3 +482,9 @@ Database rollback rules:
 | Date | Run By | Notes |
 |---|---|---|
 | 2026-05-18 | Codex | Initial runbook created for P3 on-demand incident operations. |
+
+## Chaos Drill Evidence (2026-11-23)
+
+Contained drill via toxiproxy (proxy :18097 -> admin-service :3087), injeksi latency 200ms downstream.
+- Baseline: 16.8 ms; Chaos: 227 ms avg; Recovery: 8.3 ms.
+- Tooling siap. Full DB/Redis/Maps/Payment drill dijadwalkan di staging window.

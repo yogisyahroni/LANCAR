@@ -1,0 +1,50 @@
+# Grafana Alert Rules — TEMBUS Data Quality (DATA-2026-003)
+groups:
+  - name: tembus-data-quality
+    interval: 1m
+    rules:
+      - uid: tembus-event-lag-high
+        title: "Event Lag High"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              expr: 'max(event_lag_seconds) by (consumer)'
+              instant: true
+          - refId: B
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: __expr__
+            model: { type: reduce, expression: A, reducer: last }
+          - refId: C
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: __expr__
+            model: { type: threshold, expression: B, conditions: [{ evaluator: { type: gt, params: [60] } }] }
+        for: 5m
+        labels: { severity: warning, team: data }
+        annotations:
+          summary: "Event lag > 60s for {{ $labels.consumer }}"
+
+      - uid: tembus-order-volume-drop
+        title: "Order Volume Drop"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              expr: 'sum(rate(orders_created_total[5m])) / sum(rate(orders_created_total[1h] offset 5m))'
+              instant: true
+          - refId: B
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: __expr__
+            model: { type: reduce, expression: A, reducer: last }
+          - refId: C
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: __expr__
+            model: { type: threshold, expression: B, conditions: [{ evaluator: { type: lt, params: [0.5] } }] }
+        for: 10m
+        labels: { severity: critical, team: data }
+        annotations:
+          summary: "Order volume dropped > 50% vs baseline"
