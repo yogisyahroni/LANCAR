@@ -6,6 +6,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { db, readDb } from '../db';
 import { redis } from '../redis';
+import { probeWithTimeout } from '../lib/probeWithTimeout';
 import { getIO } from '../websocket';
 import { getOnDemandExternalReadiness } from '../services/onDemandExternalReadiness';
 import { getMapsProductionReadiness } from '../services/mapsProductionReadiness';
@@ -537,7 +538,7 @@ export const getSystemHealth = async (req: Request, res: Response) => {
 
   const settleProbe = async (key: string, label: string, probe: () => Promise<any>) => {
     try {
-      return await probe();
+      return await probeWithTimeout(probe);
     } catch (error: any) {
       return {
         key,

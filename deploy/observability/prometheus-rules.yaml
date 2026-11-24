@@ -1,57 +1,76 @@
 groups:
   - name: tembus-scale-guardrails
     rules:
-      - alert: TembusHighOrderCreateLatency
-        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{route=~".*orders.*",method="POST"}[5m])) by (le, route)) > 0.75
+      # All expressions below use metrics that are actually exported by the
+      # OTel collector into Prometheus. Verify with:
+      #   curl -s localhost:9090/api/v1/label/__name__/values
+      # Never add a rule whose metric is not in that list: it will silently
+      # never fire and give false confidence.
+      - alert: TembusHighServerLatency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(tembus_http_server_request_duration_seconds_bucket[5m])) by (le, service_name)
+          ) > 0.75
         for: 10m
         labels:
           severity: warning
-          service: admin-service
+          slo: api-latency
         annotations:
-          summary: "P95 create-order latency melewati 750ms"
+          summary: "P95 latency {{ $labels.service_name }} melewati 750ms"
           description: "Audit DB lock, idempotency replay, route pricing cache, dan queue lag sebelum user merasakan delay."
       - alert: TembusDbConnectionSaturation
-        expr: pg_stat_activity_count / pg_settings_max_connections > 0.75
+        expr: |
+          sum(tembus_db_client_connection_count{db_client_connection_state="used"}) by (service_name)
+          /
+          clamp_min(sum(tembus_db_client_connection_max) by (service_name), 1)
+          > 0.75
         for: 5m
         labels:
           severity: critical
-          service: postgres
+          slo: db-saturation
         annotations:
-          summary: "Koneksi Postgres mendekati saturasi"
+          summary: "Pool koneksi Postgres {{ $labels.service_name }} mendekati saturasi"
           description: "Naikkan PgBouncer pool, cek koneksi bocor, atau kurangi fanout query read/write."
-      - alert: TembusRouteProviderFailureSpike
-        expr: sum(rate(tembus_maps_provider_failures_total[5m])) > 10
-        for: 5m
-        labels:
-          severity: critical
-          service: maps-runtime
-        annotations:
-          summary: "Kegagalan provider route tinggi"
-          description: "Circuit breaker mungkin aktif. Cek quota Google, OSRM/OSM latency, dan stale-cache hit rate."
-      - alert: TembusRabbitMqBacklogHigh
-        expr: rabbitmq_queue_messages_ready{queue=~"tembus\\..*"} > 50000
+      - alert: TembusDbOperationLatencyHigh
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(tembus_db_client_operation_duration_seconds_bucket[5m])) by (le, service_name, db_operation_name)
+          ) > 0.25
         for: 10m
         labels:
-          severity: critical
-          service: rabbitmq
+          severity: warning
+          slo: db-latency
         annotations:
-          summary: "RabbitMQ backlog tinggi"
-          description: "Scale worker fleet, cek DLQ, dan audit provider downstream yang melambat."
-      - alert: TembusDuplicateIdempotencyConflictSpike
-        expr: sum(rate(http_requests_total{code="409",error_code="IDEMPOTENCY_KEY_CONFLICT"}[5m])) > 5
+          summary: "P95 operasi DB {{ $labels.db_operation_name }} lambat di {{ $labels.service_name }}"
+          description: "Cek missing index, lock contention, dan ukuran tabel sebelum query menjadi outage."
+      - alert: TembusHttpConflictSpike
+        expr: |
+          sum(rate(tembus_http_server_request_duration_seconds_count{http_response_status_code="409"}[5m])) > 5
         for: 5m
         labels:
           severity: warning
-          service: api
+          slo: api-correctness
         annotations:
-          summary: "Konflik idempotency meningkat"
-          description: "Ada client memakai key yang sama untuk payload berbeda. Audit SDK mobile/web dan retry policy."
-      - alert: TembusWebsocketAuthFailureSpike
-        expr: sum(rate(socketio_auth_failures_total[5m])) > 20
+          summary: "HTTP 409 melonjak"
+          description: "409 mencakup konflik idempotency. Audit client yang memakai key sama untuk payload berbeda dan retry policy."
+      - alert: TembusEventLoopSaturation
+        expr: |
+          max(tembus_nodejs_eventloop_delay_p99_seconds) by (service_name) > 0.2
         for: 5m
         labels:
           severity: warning
-          service: realtime
+          slo: runtime-health
         annotations:
-          summary: "WebSocket auth failures meningkat"
-          description: "Cek token expiry, refresh flow, dan skew waktu device."
+          summary: "Event loop {{ $labels.service_name }} tertahan"
+          description: "Cari sinkronisasi CPU-bound, JSON parsing besar, atau logger blocking. Event loop lag menaikkan semua latency."
+      # Guardrails that were removed because no backing metric exists in this
+      # stack yet (they could never fire, so they were false confidence):
+      #   order-create route latency  -> needs an http_route label on
+      #                                  tembus_http_server_request_duration_seconds
+      #   Postgres pg_stat_activity   -> needs postgres_exporter scrape job
+      #   maps provider failure rate  -> needs tembus_maps_provider_failures_total
+      #   RabbitMQ queue backlog      -> needs rabbitmq_exporter scrape job
+      #   WebSocket auth failures     -> needs socketio_auth_failures_total
+      # Re-add each rule together with the instrumentation that emits it.

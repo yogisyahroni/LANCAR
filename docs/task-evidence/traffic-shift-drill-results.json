@@ -1,0 +1,93 @@
+{
+  "scenario": "traffic-shift-weighted-failover",
+  "started_at": "2026-11-24T13:19:13.4601495+07:00",
+  "deployment": "docker-compose stack (development)",
+  "edge_config": "deploy/traffic-shift/nginx.conf",
+  "weights": {
+    "primary": 90,
+    "standby": 10
+  },
+  "primary": {
+    "name": "tembus-admin",
+    "ip": "172.18.0.15"
+  },
+  "standby": {
+    "name": "tembus-admin-standby",
+    "ip": "172.18.0.29"
+  },
+  "split": {
+    "samples": 120,
+    "primary": 108,
+    "standby": 12,
+    "failures": 0
+  },
+  "failover": {
+    "samples": 40,
+    "primary": 0,
+    "standby": 40,
+    "failures": 0,
+    "shift_seconds": 2.02
+  },
+  "recovery": {
+    "samples": 60,
+    "primary": 39,
+    "standby": 21,
+    "failures": 0,
+    "recovery_seconds": 4.17
+  },
+  "assertions": [
+    {
+      "assertion": "weighted split serves every request",
+      "result": "PASS",
+      "detail": "samples=120/120 failures=0"
+    },
+    {
+      "assertion": "active backend takes the configured 90% share",
+      "result": "PASS",
+      "detail": "observed=0.9 expected=0.90"
+    },
+    {
+      "assertion": "standby receives its configured share",
+      "result": "PASS",
+      "detail": "observed=0.1 expected=0.10"
+    },
+    {
+      "assertion": "traffic shifts to the standby when the active backend dies",
+      "result": "PASS",
+      "detail": "shift_seconds=2.02"
+    },
+    {
+      "assertion": "no request fails during failover",
+      "result": "PASS",
+      "detail": "failures=0/40"
+    },
+    {
+      "assertion": "all traffic is served by the standby during the outage",
+      "result": "PASS",
+      "detail": "standby=40/40"
+    },
+    {
+      "assertion": "active backend becomes healthy again",
+      "result": "PASS",
+      "detail": "recovery_seconds=4.17"
+    },
+    {
+      "assertion": "no request fails during recovery",
+      "result": "PASS",
+      "detail": "failures=0/60"
+    },
+    {
+      "assertion": "active backend regains the majority share",
+      "result": "PASS",
+      "detail": "observed=0.65 expected>=0.5"
+    },
+    {
+      "assertion": "primary is healthy after the drill",
+      "result": "PASS",
+      "detail": "status=200"
+    }
+  ],
+  "finished_at": "2026-11-24T13:19:40.8855855+07:00",
+  "verdict": "PASS",
+  "failures": 0
+}
