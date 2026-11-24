@@ -29,6 +29,13 @@ describe('generic error mapper and log redaction', () => {
       active_orders_preserved: true,
     });
   });
+  app.get('/health-like', (_req, res) => {
+    res.status(503).json({
+      database: 'DOWN',
+      redis: 'UP',
+      components: [{ label: 'PostgreSQL', status: 'Error', metrics: 'connection timeout' }],
+    });
+  });
   app.use(genericErrorHandler);
 
   it('maps 500 json responses to a safe envelope', async () => {
@@ -78,6 +85,14 @@ describe('generic error mapper and log redaction', () => {
       code: 'NEW_ORDER_GATE_ACTIVE',
       active_orders_preserved: true,
     }));
+  });
+
+  it('preserves structured 5xx status payloads such as health component states', async () => {
+    const res = await request(app).get('/health-like');
+
+    expect(res.status).toBe(503);
+    expect(res.body.database).toBe('DOWN');
+    expect(res.body.components[0].label).toBe('PostgreSQL');
   });
 
   it('redacts sensitive strings and object keys before logging', () => {

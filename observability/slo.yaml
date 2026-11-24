@@ -2,11 +2,20 @@ groups:
   - name: tembus-slo-recording
     interval: 30s
     rules:
+      # Availability = non-5xx share of server responses. 4xx are client errors
+      # (auth, validation, 404 probes) and must not burn the availability SLO.
+      # The `or ... * 0` arm keeps a service visible at ratio 0 when every
+      # response is a 5xx; without it the series disappears and the alert
+      # silently stops evaluating during a total outage.
       - record: tembus:sli:http_request_success_ratio:5m
         expr: |
-          sum(rate(tembus_http_server_request_duration_seconds_count{http_status_code=~"2..|3.."}[5m]))
+          (
+            sum(rate(tembus_http_server_request_duration_seconds_count{http_response_status_code!~"5.."}[5m]))
+            or
+            sum(rate(tembus_http_server_request_duration_seconds_count[5m])) * 0
+          )
           /
-          clamp_min(sum(rate(tembus_http_server_request_duration_seconds_count[5m])), 1)
+          clamp_min(sum(rate(tembus_http_server_request_duration_seconds_count[5m])), 1e-9)
       - record: tembus:sli:http_request_latency_p95:5m
         expr: |
           histogram_quantile(
@@ -15,9 +24,13 @@ groups:
           )
       - record: tembus:sli:http_request_success_ratio_by_service:5m
         expr: |
-          sum(rate(tembus_http_server_request_duration_seconds_count{service_name!="",http_status_code=~"2..|3.."}[5m])) by (service_name)
+          (
+            sum(rate(tembus_http_server_request_duration_seconds_count{service_name!="",http_response_status_code!~"5.."}[5m])) by (service_name)
+            or
+            sum(rate(tembus_http_server_request_duration_seconds_count{service_name!=""}[5m])) by (service_name) * 0
+          )
           /
-          clamp_min(sum(rate(tembus_http_server_request_duration_seconds_count{service_name!=""}[5m])) by (service_name), 1)
+          clamp_min(sum(rate(tembus_http_server_request_duration_seconds_count{service_name!=""}[5m])) by (service_name), 1e-9)
       - record: tembus:sli:http_request_latency_p95_by_service:5m
         expr: |
           histogram_quantile(
@@ -25,19 +38,27 @@ groups:
             sum(rate(tembus_http_server_request_duration_seconds_bucket{service_name!=""}[5m])) by (service_name, le)
           )
 
+  # Low-traffic guard: a handful of requests must not trip an SLO burn alert.
+  # Alerts only evaluate while the fleet is actually serving traffic.
   - name: tembus-slo-alerts
     rules:
       - alert: TembusApiAvailabilityBudgetBurn
-        expr: tembus:sli:http_request_success_ratio:5m < 0.995
+        expr: |
+          tembus:sli:http_request_success_ratio:5m < 0.995
+          and on()
+          sum(rate(tembus_http_server_request_duration_seconds_count[5m])) > 0.05
         for: 10m
         labels:
           severity: critical
           slo: api-availability
         annotations:
-          summary: "API availability turun di bawah 99.5%"
-          description: "Error budget API terbakar selama minimal 10 menit; cek service, database, dan dependency downstream."
+          summary: "API 5xx error budget terbakar (availability < 99.5%)"
+          description: "Lebih dari 0.5% respons server adalah 5xx selama minimal 10 menit; cek service, database, dan dependency downstream."
       - alert: TembusApiLatencyBudgetBurn
-        expr: tembus:sli:http_request_latency_p95:5m > 0.75
+        expr: |
+          tembus:sli:http_request_latency_p95:5m > 0.75
+          and on()
+          sum(rate(tembus_http_server_request_duration_seconds_count[5m])) > 0.05
         for: 10m
         labels:
           severity: warning

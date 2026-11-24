@@ -90,15 +90,15 @@ export const sanitizeErrorResponses = (req: Request, res: Response, next: NextFu
   res.send = (body?: unknown): Response => {
     if (res.locals[RESPONSE_ALREADY_SANITIZED_KEY]) return originalSend(body);
 
-    if (res.statusCode >= 500) {
-      const parsedBody = parseJsonString(body);
-      if (isSafeInternalErrorEnvelope(parsedBody) || isSafeOperationalErrorEnvelope(parsedBody)) return originalSend(body);
+    // res.json() ends up here too, so both paths must share one rule: a structured
+    // 5xx body without error/message/stack/detail is a deliberate status payload
+    // (e.g. /health component states), not a leaked internal error.
+    const parsedBody = parseJsonString(body);
+    if (!shouldSanitizeResponse(res.statusCode, parsedBody)) return originalSend(body);
 
-      logUnsafeServerError(req, res, body);
-      res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      return originalSend(JSON.stringify(buildSafeErrorEnvelope(res, res.statusCode)));
-    }
-    return originalSend(body);
+    logUnsafeServerError(req, res, parsedBody);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    return originalSend(JSON.stringify(buildSafeErrorEnvelope(res, res.statusCode)));
   };
 
   next();

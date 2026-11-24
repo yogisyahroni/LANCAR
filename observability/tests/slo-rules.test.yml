@@ -1,0 +1,110 @@
+# Unit tests for the TEMBUS SLO rules.
+#
+# These prove the alert expressions actually fire and actually stay quiet,
+# which a "rules loaded, health=ok" check cannot show. Run with:
+#
+#   docker exec tembus-prometheus promtool test rules /etc/prometheus/rules/tests/slo-rules.test.yml
+#
+# The fixture shape mirrors the real OTel series: one counter per
+# (service_name, http_response_status_code) pair, no route label.
+rule_files:
+  - ../slo.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Healthy fleet: only 2xx traffic, fast responses. Nothing may fire.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_http_server_request_duration_seconds_count{service_name="api-gateway",http_response_status_code="200"}'
+        values: '0+60x20'
+      - series: 'tembus_http_server_request_duration_seconds_bucket{service_name="api-gateway",http_response_status_code="200",le="0.05"}'
+        values: '0+60x20'
+      - series: 'tembus_http_server_request_duration_seconds_bucket{service_name="api-gateway",http_response_status_code="200",le="+Inf"}'
+        values: '0+60x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: TembusApiAvailabilityBudgetBurn
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: TembusApiLatencyBudgetBurn
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: TembusCriticalServiceAvailabilityBudgetBurn
+        exp_alerts: []
+
+  # Total 5xx outage: the availability burn alert must fire for the critical
+  # service. This is the case the `or ... * 0` arm exists to keep visible.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_http_server_request_duration_seconds_count{service_name="api-gateway",http_response_status_code="500"}'
+        values: '0+60x20'
+      - series: 'tembus_http_server_request_duration_seconds_bucket{service_name="api-gateway",http_response_status_code="500",le="0.05"}'
+        values: '0+60x20'
+      - series: 'tembus_http_server_request_duration_seconds_bucket{service_name="api-gateway",http_response_status_code="500",le="+Inf"}'
+        values: '0+60x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: TembusApiAvailabilityBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              slo: api-availability
+            exp_annotations:
+              summary: "API 5xx error budget terbakar (availability < 99.5%)"
+              description: "Lebih dari 0.5% respons server adalah 5xx selama minimal 10 menit; cek service, database, dan dependency downstream."
+      - eval_time: 15m
+        alertname: TembusCriticalServiceAvailabilityBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              slo: critical-service-availability
+              service_name: api-gateway
+            exp_annotations:
+              summary: "Error budget critical service terbakar"
+              description: "Service api-gateway berada di bawah availability SLO; hentikan rollout dan ikuti incident-command runbook."
+
+  # Slow responses: p95 lands near 1s, above the 750ms target.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_http_server_request_duration_seconds_count{service_name="order-service",http_response_status_code="200"}'
+        values: '0+60x20'
+      - series: 'tembus_http_server_request_duration_seconds_bucket{service_name="order-service",http_response_status_code="200",le="0.5"}'
+        values: '0+0x20'
+      - series: 'tembus_http_server_request_duration_seconds_bucket{service_name="order-service",http_response_status_code="200",le="1"}'
+        values: '0+60x20'
+      - series: 'tembus_http_server_request_duration_seconds_bucket{service_name="order-service",http_response_status_code="200",le="+Inf"}'
+        values: '0+60x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: TembusApiLatencyBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: api-latency
+            exp_annotations:
+              summary: "P95 latency API melewati 750ms"
+              description: "Latency p95 melewati target API; audit query lambat, pool, dan downstream provider."
+      - eval_time: 15m
+        alertname: TembusCriticalServiceLatencyBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: critical-service-latency
+              service_name: order-service
+            exp_annotations:
+              summary: "P95 critical service melewati 750ms"
+              description: "Service order-service melewati latency SLO; cek saturation, dependency breaker, dan backpressure."
+
+  # Low-traffic guard: a couple of 5xx requests must not trip a burn alert,
+  # otherwise a single failed probe pages the on-call.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_http_server_request_duration_seconds_count{service_name="api-gateway",http_response_status_code="500"}'
+        values: '0+2x20'
+      - series: 'tembus_http_server_request_duration_seconds_bucket{service_name="api-gateway",http_response_status_code="500",le="+Inf"}'
+        values: '0+2x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: TembusApiAvailabilityBudgetBurn
+        exp_alerts: []

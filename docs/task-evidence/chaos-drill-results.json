@@ -1,0 +1,739 @@
+[
+  {
+    "scenario": "GD-01",
+    "started_at": "2026-11-24T12:30:28.275818+07:00",
+    "toxiproxy": "http://127.0.0.1:8474",
+    "deployment": "docker-compose stack (development)",
+    "baseline": [
+      {
+        "at": "2026-11-24T12:30:32.8666532+07:00",
+        "http": 200,
+        "ms": 17,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "2ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "2ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:30:33.292955+07:00",
+        "http": 200,
+        "ms": 9,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "2ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "1ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:30:33.7188478+07:00",
+        "http": 200,
+        "ms": 18,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "4ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "6ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:30:34.1322467+07:00",
+        "http": 200,
+        "ms": 12,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "2ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "1ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:30:34.5613039+07:00",
+        "http": 200,
+        "ms": 8,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "1ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "1ms"
+        },
+        "error": null
+      }
+    ],
+    "impact": [
+      {
+        "at": "2026-11-24T12:30:35.2250769+07:00",
+        "http": 200,
+        "ms": 248,
+        "database": {
+          "state": "DEGRADED",
+          "status": "Degraded",
+          "metrics": "242ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "1ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:30:35.8930315+07:00",
+        "http": 200,
+        "ms": 254,
+        "database": {
+          "state": "DEGRADED",
+          "status": "Degraded",
+          "metrics": "242ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "2ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:30:36.5246705+07:00",
+        "http": 200,
+        "ms": 221,
+        "database": {
+          "state": "DEGRADED",
+          "status": "Degraded",
+          "metrics": "215ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "1ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:30:37.1240342+07:00",
+        "http": 200,
+        "ms": 182,
+        "database": {
+          "state": "DEGRADED",
+          "status": "Degraded",
+          "metrics": "175ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "1ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:30:37.755437+07:00",
+        "http": 200,
+        "ms": 221,
+        "database": {
+          "state": "DEGRADED",
+          "status": "Degraded",
+          "metrics": "213ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "2ms"
+        },
+        "error": null
+      }
+    ],
+    "recovery": [
+      {
+        "at": "2026-11-24T12:30:38.1684402+07:00",
+        "http": 200,
+        "ms": 7,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "2ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "1ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:30:38.5822257+07:00",
+        "http": 200,
+        "ms": 9,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "2ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "2ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:30:39.0012888+07:00",
+        "http": 200,
+        "ms": 10,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "2ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "2ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:30:39.4185153+07:00",
+        "http": 200,
+        "ms": 6,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "1ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "1ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:30:39.8422422+07:00",
+        "http": 200,
+        "ms": 9,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "3ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "2ms"
+        },
+        "error": null
+      }
+    ],
+    "rto_seconds": 0,
+    "rpo_note": "No writes lost: latency toxic delays reads, the connection stays up.",
+    "assertions": [
+      {
+        "label": "baseline database healthy",
+        "pass": true,
+        "detail": "UP / 2ms"
+      },
+      {
+        "label": "injected latency observed",
+        "pass": true,
+        "detail": "baseline avg 13ms -> impact avg 225ms"
+      },
+      {
+        "label": "database reported DEGRADED, not DOWN",
+        "pass": true,
+        "detail": "5/5 samples DEGRADED"
+      },
+      {
+        "label": "no 5xx under read latency",
+        "pass": true,
+        "detail": "all probes HTTP 200"
+      },
+      {
+        "label": "latency returns to baseline after toxic removal",
+        "pass": true,
+        "detail": "recovery avg 8ms"
+      }
+    ],
+    "finished_at": "2026-11-24T12:30:40.2870349+07:00",
+    "summary": [
+      "baseline avg 13 ms",
+      "impact avg 225 ms (database DEGRADED, HTTP 200)",
+      "recovery avg 8 ms",
+      "RTO 0 s (no outage: degradation only, no restart needed)"
+    ]
+  },
+  {
+    "scenario": "GD-02",
+    "started_at": "2026-11-24T12:39:50.0623698+07:00",
+    "toxiproxy": "http://127.0.0.1:8474",
+    "deployment": "docker-compose stack (development)",
+    "baseline": [
+      {
+        "at": "2026-11-24T12:39:56.4919882+07:00",
+        "http": 200,
+        "ms": 22,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "2ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "2ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:39:56.9225533+07:00",
+        "http": 200,
+        "ms": 12,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "3ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "2ms"
+        },
+        "error": null
+      }
+    ],
+    "impact": [
+      {
+        "at": "2026-11-24T12:40:12.3493912+07:00",
+        "http": 503,
+        "ms": 15010,
+        "database": {
+          "state": "DOWN",
+          "status": "Error",
+          "metrics": "Query read timeout"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "1ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:40:17.7689275+07:00",
+        "http": 503,
+        "ms": 5009,
+        "database": {
+          "state": "DOWN",
+          "status": "Error",
+          "metrics": "Connection terminated due to connection timeout"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "1ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:40:23.1793859+07:00",
+        "http": 503,
+        "ms": 5009,
+        "database": {
+          "state": "DOWN",
+          "status": "Error",
+          "metrics": "Connection terminated due to connection timeout"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "2ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:40:28.6032762+07:00",
+        "http": 503,
+        "ms": 5008,
+        "database": {
+          "state": "DOWN",
+          "status": "Error",
+          "metrics": "Connection terminated due to connection timeout"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "1ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:40:34.0220061+07:00",
+        "http": 503,
+        "ms": 5011,
+        "database": {
+          "state": "DOWN",
+          "status": "Error",
+          "metrics": "Connection terminated due to connection timeout"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "1ms"
+        },
+        "error": null
+      }
+    ],
+    "recovery": [
+      {
+        "at": "2026-11-24T12:40:34.4639091+07:00",
+        "http": 200,
+        "ms": 8,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "2ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "1ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:40:34.8872842+07:00",
+        "http": 200,
+        "ms": 16,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "8ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "3ms"
+        },
+        "error": null
+      }
+    ],
+    "rto_seconds": 0.02,
+    "rpo_note": "No writes lost: the connection was blackholed, not the database. Writes that never reached the DB are rejected by the client, not silently dropped.",
+    "assertions": [
+      {
+        "label": "baseline database healthy",
+        "pass": true,
+        "detail": "UP"
+      },
+      {
+        "label": "database reported DOWN during blackhole",
+        "pass": true,
+        "detail": "5/5 samples DOWN"
+      },
+      {
+        "label": "service returns 503, not a crash",
+        "pass": true,
+        "detail": "503,503,503,503,503"
+      },
+      {
+        "label": "service recovers without restart",
+        "pass": true,
+        "detail": "RTO 0.02s"
+      },
+      {
+        "label": "recovered service is healthy",
+        "pass": true,
+        "detail": "UP"
+      }
+    ],
+    "finished_at": "2026-11-24T12:40:35.3140762+07:00",
+    "summary": [
+      "baseline 200 / database UP",
+      "impact: 5/5 probes database DOWN, HTTP 503/503/503/503/503",
+      "RTO 0.02 s (recovered on the same process, no restart)"
+    ]
+  },
+  {
+    "scenario": "GD-03",
+    "started_at": "2026-11-24T12:49:30.8873781+07:00",
+    "toxiproxy": "http://127.0.0.1:8474",
+    "deployment": "docker-compose stack (development)",
+    "baseline": [
+      {
+        "at": "2026-11-24T12:49:30.9968972+07:00",
+        "http": 200,
+        "ms": 82,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "2ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "3ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:49:31.4210166+07:00",
+        "http": 200,
+        "ms": 15,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "1ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "1ms"
+        },
+        "error": null
+      }
+    ],
+    "impact": [
+      {
+        "at": "2026-11-24T12:49:37.535533+07:00",
+        "http": 503,
+        "ms": 3010,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "2ms"
+        },
+        "redis": {
+          "state": "DOWN",
+          "status": "Error",
+          "metrics": "probe timed out after 3000ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:49:40.9440388+07:00",
+        "http": 503,
+        "ms": 3007,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "2ms"
+        },
+        "redis": {
+          "state": "DOWN",
+          "status": "Error",
+          "metrics": "probe timed out after 3000ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:49:44.3607058+07:00",
+        "http": 503,
+        "ms": 3008,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "2ms"
+        },
+        "redis": {
+          "state": "DOWN",
+          "status": "Error",
+          "metrics": "probe timed out after 3000ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:49:47.7827049+07:00",
+        "http": 503,
+        "ms": 3010,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "5ms"
+        },
+        "redis": {
+          "state": "DOWN",
+          "status": "Error",
+          "metrics": "probe timed out after 3000ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:49:51.1989924+07:00",
+        "http": 503,
+        "ms": 3008,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "3ms"
+        },
+        "redis": {
+          "state": "DOWN",
+          "status": "Error",
+          "metrics": "probe timed out after 3000ms"
+        },
+        "error": null
+      }
+    ],
+    "recovery": [
+      {
+        "at": "2026-11-24T12:49:52.9953314+07:00",
+        "http": 200,
+        "ms": 8,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "1ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "2ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:49:53.4101378+07:00",
+        "http": 200,
+        "ms": 8,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "2ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "2ms"
+        },
+        "error": null
+      }
+    ],
+    "rto_seconds": 1.04,
+    "rpo_note": "No data loss: Redis is a cache and a socket adapter. Authoritative state stays in Postgres, so a Redis restart loses no order, payment or tracking record.",
+    "assertions": [
+      {
+        "label": "baseline redis healthy",
+        "pass": true,
+        "detail": "3ms"
+      },
+      {
+        "label": "redis reported DOWN while stopped",
+        "pass": true,
+        "detail": "5/5 samples DOWN"
+      },
+      {
+        "label": "process stays up while redis is down",
+        "pass": true,
+        "detail": "503,503,503,503,503"
+      },
+      {
+        "label": "redis recovers after restart",
+        "pass": true,
+        "detail": "RTO 1.04s from docker start"
+      },
+      {
+        "label": "recovered service is healthy",
+        "pass": true,
+        "detail": "2ms"
+      }
+    ],
+    "finished_at": "2026-11-24T12:49:53.847962+07:00",
+    "summary": [
+      "baseline redis UP 3ms",
+      "impact: 5/5 probes redis DOWN, HTTP 503/503/503/503/503",
+      "RTO 1.04 s (docker start -> redis UP)"
+    ]
+  },
+  {
+    "scenario": "GD-07",
+    "started_at": "2026-11-24T12:50:04.8423853+07:00",
+    "toxiproxy": "http://127.0.0.1:8474",
+    "deployment": "docker-compose stack (development)",
+    "baseline": [],
+    "impact": [],
+    "recovery": [
+      {
+        "at": "2026-11-24T12:50:40.6121281+07:00",
+        "http": 200,
+        "ms": 69,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "6ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "5ms"
+        },
+        "error": null
+      },
+      {
+        "at": "2026-11-24T12:50:41.0394241+07:00",
+        "http": 200,
+        "ms": 12,
+        "database": {
+          "state": "UP",
+          "status": "Healthy",
+          "metrics": "1ms"
+        },
+        "redis": {
+          "state": "UP",
+          "status": "Live",
+          "metrics": "2ms"
+        },
+        "error": null
+      }
+    ],
+    "rto_seconds": 25.22,
+    "rpo_note": "RPO 0 for a restart: orders/payments row counts identical before and after ([247|223]). A disk-loss RPO depends on the backup drill in REL-2026-005.",
+    "assertions": [
+      {
+        "label": "all application containers running again",
+        "pass": true,
+        "detail": "pending: "
+      },
+      {
+        "label": "admin-service healthy after restart",
+        "pass": true,
+        "detail": "HTTP 200"
+      },
+      {
+        "label": "row counts unchanged across restart",
+        "pass": true,
+        "detail": "before [247|223] after [247|223]"
+      }
+    ],
+    "finished_at": "2026-11-24T12:50:41.6417532+07:00",
+    "summary": [
+      "restart of 13 containers",
+      "RTO 25.22 s (restart issued -> all healthy)",
+      "row counts before/after: [247|223] / [247|223]"
+    ]
+  }
+]

@@ -1,0 +1,46 @@
+{
+  "drill": "REL-2026-005 restore drill",
+  "timestamp": "2026-11-24T12:59:00.8450288+07:00",
+  "source": {
+    "container": "tembus-db",
+    "database": "tembus"
+  },
+  "restore": {
+    "container": "tembus-db-restore",
+    "database": "tembus_restore",
+    "image": "postgis/postgis:15-3.4-alpine",
+    "port": 55432
+  },
+  "dump": {
+    "bytes": 9824250,
+    "duration_s": 3.13
+  },
+  "rto_s": 27.98,
+  "container_ready_s": 7.16,
+  "pg_restore_s": 19.68,
+  "row_counts": [
+    {
+      "table": "event_outbox",
+      "before": 1517,
+      "restored": 1517,
+      "after": 1517
+    },
+    {
+      "table": "web_sessions",
+      "before": 1138,
+      "restored": 1138,
+      "after": 1138
+    }
+  ],
+  "objects": {
+    "source": "386|9|990|1412",
+    "restored": "386|9|990|1412"
+  },
+  "extensions": {
+    "source": "fuzzystrmatch,pg_stat_statements,pg_trgm,pgcrypto,plpgsql,postgis,postgis_tiger_geocoder,postgis_topology,uuid-ossp",
+    "restored": "fuzzystrmatch,pg_stat_statements,pg_trgm,pgcrypto,plpgsql,postgis,postgis_tiger_geocoder,postgis_topology,uuid-ossp"
+  },
+  "postgis_version": "3.4 USE_GEOS=1 USE_PROJ=1 USE_STATS=1",
+  "failures": 0,
+  "verdict": "PASS"
+}

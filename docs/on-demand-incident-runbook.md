@@ -488,3 +488,16 @@ Database rollback rules:
 Contained drill via toxiproxy (proxy :18097 -> admin-service :3087), injeksi latency 200ms downstream.
 - Baseline: 16.8 ms; Chaos: 227 ms avg; Recovery: 8.3 ms.
 - Tooling siap. Full DB/Redis/Maps/Payment drill dijadwalkan di staging window.
+
+## Chaos Drill Evidence (2026-11-24)
+
+GD-01 (DB latency 200ms), GD-02 (DB blackhole), GD-03 (Redis stop), GD-07 (restart 13 container) dijalankan penuh di stack docker-compose lokal. Detail dan tabel RTO/RPO: `docs/chaos-game-day-2026.md`.
+
+Saat incident, baca `/health` seperti ini:
+
+- State dependensi ada di **top-level map** body (`database`, `redis`, `storage`, `api_gateway`, `websocket`), bukan di `components[]`; `components[]` hanya membawa `label`, `version`, `status`, `metrics`.
+- HTTP 503 berarti ada komponen `DOWN`; 200 dengan `DEGRADED` berarti dependensi lambat tapi hidup (`database` di atas 100ms, `redis` di atas 50ms).
+- Kalau probe menggantung, komponen dilaporkan `DOWN` dengan metrics `probe timed out after 3000ms`. Batas ini diatur `HEALTH_PROBE_TIMEOUT_MS` (default 3000). Naikkan hanya kalau probe yang lambat memang wajar, karena health check platform punya timeout sendiri.
+- Body 5xx terstruktur (payload status komponen) tidak lagi disanitasi; body 5xx lain tetap diganti envelope generik, jadi jangan mengandalkan pesan internal dari body error.
+
+Langkah drill: `pwsh scripts/chaos/game-day-drill.ps1 -Scenario GD-01|GD-02|GD-03|GD-07` (butuh `tembus-toxiproxy` di network `tembus-net`). Hasil ditulis ke `docs/task-evidence/chaos-drill-results.json`.

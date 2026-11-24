@@ -1,0 +1,201 @@
+{
+  "uid": "tembus-slo",
+  "title": "TEMBUS SLO & Reliability",
+  "tags": ["tembus", "slo", "reliability"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "editable": false,
+  "annotations": { "list": [] },
+  "templating": { "list": [] },
+  "time": { "from": "now-6h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "title": "API availability (non-5xx, 5m)",
+      "type": "stat",
+      "datasource": { "type": "prometheus", "uid": "tembus-prometheus" },
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 3,
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "red", "value": null },
+            { "color": "green", "value": 0.995 }
+          ] }
+        },
+        "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "targets": [{ "refId": "A", "expr": "tembus:sli:http_request_success_ratio:5m", "legendFormat": "availability" }]
+    },
+    {
+      "id": 2,
+      "title": "API p95 latency (5m)",
+      "type": "stat",
+      "datasource": { "type": "prometheus", "uid": "tembus-prometheus" },
+      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 3,
+          "thresholds": { "mode": "absolute", "steps": [
+            { "color": "green", "value": null },
+            { "color": "red", "value": 0.75 }
+          ] }
+        },
+        "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "targets": [{ "refId": "A", "expr": "tembus:sli:http_request_latency_p95:5m", "legendFormat": "p95" }]
+    },
+    {
+      "id": 3,
+      "title": "Request throughput by service",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "tembus-prometheus" },
+      "gridPos": { "h": 5, "w": 12, "x": 12, "y": 0 },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [{
+        "refId": "A",
+        "expr": "sum(rate(tembus_http_server_request_duration_seconds_count[5m])) by (service_name)",
+        "legendFormat": "{{service_name}}"
+      }]
+    },
+    {
+      "id": 4,
+      "title": "Availability by service (non-5xx, 5m)",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "tembus-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 5 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 }, "overrides": [] },
+      "targets": [{
+        "refId": "A",
+        "expr": "tembus:sli:http_request_success_ratio_by_service:5m",
+        "legendFormat": "{{service_name}}"
+      }]
+    },
+    {
+      "id": 5,
+      "title": "p95 latency by service (5m)",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "tembus-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 5 },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [{
+        "refId": "A",
+        "expr": "tembus:sli:http_request_latency_p95_by_service:5m",
+        "legendFormat": "{{service_name}}"
+      }]
+    },
+    {
+      "id": 6,
+      "title": "Postgres pool saturation (used / max)",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "tembus-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 13 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 }, "overrides": [] },
+      "targets": [{
+        "refId": "A",
+        "expr": "sum(tembus_db_client_connection_count{db_client_connection_state=\"used\"}) by (service_name) / clamp_min(sum(tembus_db_client_connection_max) by (service_name), 1)",
+        "legendFormat": "{{service_name}}"
+      }]
+    },
+    {
+      "id": 7,
+      "title": "Event loop delay p99",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "tembus-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 13 },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [{
+        "refId": "A",
+        "expr": "max(tembus_nodejs_eventloop_delay_p99_seconds) by (service_name)",
+        "legendFormat": "{{service_name}}"
+      }]
+    },
+    {
+      "id": 8,
+      "title": "DB operation p95 latency",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "tembus-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 21 },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [{
+        "refId": "A",
+        "expr": "histogram_quantile(0.95, sum(rate(tembus_db_client_operation_duration_seconds_bucket[5m])) by (le, service_name, db_operation_name))",
+        "legendFormat": "{{service_name}} {{db_operation_name}}"
+      }]
+    },
+    {
+      "id": 9,
+      "title": "HTTP 4xx/5xx rate by status code",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "tembus-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 21 },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [{
+        "refId": "A",
+        "expr": "sum(rate(tembus_http_server_request_duration_seconds_count{http_response_status_code=~\"4..|5..\"}[5m])) by (http_response_status_code)",
+        "legendFormat": "{{http_response_status_code}}"
+      }]
+    },
+    {
+      "id": 10,
+      "title": "Error budget burn rate (vs 99.9% target, 5m)",
+      "description": "1x consumes the 30-day budget exactly. The availability alert fires at 5x (99.5% over 5m).",
+      "type": "stat",
+      "datasource": { "type": "prometheus", "uid": "tembus-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 29 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 1 },
+              { "color": "red", "value": 5 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [{
+        "refId": "A",
+        "expr": "(1 - tembus:sli:http_request_success_ratio:5m) / 0.001",
+        "legendFormat": "burn rate"
+      }]
+    },
+    {
+      "id": 11,
+      "title": "Error budget burn rate by service (vs 99.9%)",
+      "description": "Only services emitting OTel server metrics appear here.",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "tembus-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 29 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": { "thresholdsStyle": { "mode": "line" } },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 5 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [{
+        "refId": "A",
+        "expr": "(1 - tembus:sli:http_request_success_ratio_by_service:5m) / 0.001",
+        "legendFormat": "{{service_name}}"
+      }]
+    }
+  ]
+}
