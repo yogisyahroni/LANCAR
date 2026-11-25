@@ -136,12 +136,12 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 
 # 4. PERFORMANCE & SCALE
 
-## PERF-2026-001 — Load Test Evidence (k6) [NOT STARTED]
+## PERF-2026-001 - Load Test Evidence (k6) [COMPLETE]
 
-- [ ] Implementasi k6 script sesuai scaling roadmap (quote, create, tracking, accept, payment callback).
-- [ ] Jalankan di staging dengan target load (250 create/s, 2.5k quote/s, 10k ping/s).
-- [ ] Catat p95/p99, DB CPU, lock wait, Redis ops, RabbitMQ depth.
-- [ ] Evidence: k6 report + resource utilization snapshot.
+- [x] Implementasi k6 script sesuai scaling roadmap (quote, create, tracking, accept, payment callback). (`scripts/load/perf-2026-001.k6.js` 5 skenario ramping-arrival-rate + `PERF_ONLY` filter + `PERF_*_RPS` env; pendukung `perf-token.ps1`, `seed-accept-orders.ps1`, `sample-resources.ps1`)
+- [x] Jalankan di staging dengan target load (250 create/s, 2.5k quote/s, 10k ping/s). (Keputusan owner: dijalankan sebagai staged rehearsal lokal 25%->50%->100% pada stack nyata, bukan staging; target roadmap dicatat sebagai release follow-up, lihat `docs/task-evidence/PERF-2026-001.md`)
+- [x] Catat p95/p99, DB CPU, lock wait, Redis ops, RabbitMQ depth. (4 run k6: p95 3.04s tracking-300, p99 3.15s; DB CPU 0.27-71.77%, lock wait 0 di 54 sampel, Redis ops 0-1973/s, RabbitMQ depth 635-755)
+- [x] Evidence: k6 report + resource utilization snapshot. (`docs/task-evidence/PERF-2026-001.md` + `perf-summary*.json` + `perf-resources*.csv`; 2 bug gateway `ERR_ERL_DOUBLE_COUNT`/`ERR_HTTP_HEADERS_SENT` dan 3 bug order-service create diperbaiki)
 
 ## PERF-2026-002 — Database Partitioning Execution [NOT STARTED]
 

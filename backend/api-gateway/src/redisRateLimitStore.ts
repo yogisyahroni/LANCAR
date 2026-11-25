@@ -35,6 +35,9 @@ const asNumber = (value: unknown, fallback: number): number => {
 
 export class RedisRateLimitStore implements Store {
   readonly localKeys = false;
+  // express-rate-limit identifies a store by `prefix` when `localKeys` is false.
+  // Without it every limiter shares one identity and the double-count check fires.
+  readonly prefix: string;
   private readonly client: RedisStoreClient;
   private readonly keyPrefix: string;
   private windowMs: number;
@@ -42,6 +45,7 @@ export class RedisRateLimitStore implements Store {
 
   constructor(options: RedisRateLimitStoreOptions, client?: RedisStoreClient) {
     this.keyPrefix = `tembus:gateway:ratelimit:${options.namespace}:`;
+    this.prefix = this.keyPrefix;
     this.windowMs = options.windowMs;
     this.client = client || new Redis(options.redisUrl || process.env.REDIS_URL!, { lazyConnect: true });
   }

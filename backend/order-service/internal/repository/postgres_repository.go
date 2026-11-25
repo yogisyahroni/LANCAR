@@ -255,7 +255,7 @@ func (r *postgresRepo) insertOrder(ctx context.Context, q execer, o *domain.Orde
 		o.Contactless,
 		o.OrderNotes,
 		o.ScheduledAt, // FB-123
-		o.ServiceCategory, o.ContractVersion, sqlNullableString(o.QuoteID), o.StateVersion, sqlNullableString(o.CorrelationID), serviceMetadata,
+		sqlNullableString(string(o.ServiceCategory)), o.ContractVersion, sqlNullableString(o.QuoteID), o.StateVersion, sqlNullableString(o.CorrelationID), serviceMetadata,
 		o.CreatedAt, o.UpdatedAt,
 	)
 	if err != nil {
@@ -271,12 +271,12 @@ func (r *postgresRepo) insertOrder(ctx context.Context, q execer, o *domain.Orde
 	// insert contract used by other order types.
 	_, err = q.ExecContext(ctx, `
 		UPDATE orders
-		   SET cutlery = NULLIF($1, ''),
+		   SET cutlery = COALESCE(NULLIF($1, ''), 'default'),
 		       delivery_note = NULLIF($2, ''),
 		       gift_mode = $3,
-		       receiver_privacy = NULLIF($4, ''),
+		       receiver_privacy = COALESCE(NULLIF($4, ''), 'standard'),
 		       group_order_id = NULLIF($5, '')::uuid,
-		       currency_code = $6,
+		       currency_code = COALESCE(NULLIF($6, ''), 'IDR'),
 		       currency_minor_unit = $7,
 		       base_price_minor = $8,
 		       distance_fee_minor = $9,

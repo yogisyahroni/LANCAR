@@ -39,15 +39,32 @@ func CanonicalServiceCategoryForModel(model string) string {
 	switch strings.ToLower(strings.TrimSpace(model)) {
 	case "food", "food_delivery":
 		return "food"
-	case "tambal_ban", "tambalban":
+	case "tambal_ban", "tambalban", "tambal_ban_mobil", "tambal_ban_motor":
 		return "tambal_ban"
-	case "towing":
+	case "towing", "towing_mobil", "towing_motor":
 		return "towing"
-	case "aggregator", "jne", "jnt", "sicepat", "anteraja":
+	case "aggregator", "tembus_aggregator", "jne", "jnt", "sicepat", "anteraja":
 		return "aggregator"
-	case "p2p", "two_legs", "three_legs", "hub_and_spoke", "model_p2p", "package_on_demand", "on_demand", "network":
+	case "p2p", "two_legs", "three_legs", "hub_and_spoke", "model_p2p", "package_on_demand", "on_demand", "network",
+		"tembus_reg", "tembus_instant", "tembus_same_day", "tembus_hemat", "tembus_priority", "tembus_mobil", "tembus_yes":
 		return "package_on_demand"
 	default:
 		return "unknown"
 	}
+}
+
+// ResolveCanonicalServiceCategory prefers an already canonical category and
+// otherwise derives one from the delivery product code. An unrecognised pair
+// returns "", which the orders table stores as NULL rather than failing the
+// orders_canonical_service_category_check constraint.
+func ResolveCanonicalServiceCategory(category, model string) CanonicalServiceCategory {
+	raw := strings.ToLower(strings.TrimSpace(category))
+	switch CanonicalServiceCategory(raw) {
+	case CanonicalPackageOnDemand, CanonicalFood, CanonicalTambalBan, CanonicalAggregator, CanonicalTowing:
+		return CanonicalServiceCategory(raw)
+	}
+	if derived := CanonicalServiceCategoryForModel(model); derived != "unknown" {
+		return CanonicalServiceCategory(derived)
+	}
+	return ""
 }

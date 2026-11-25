@@ -505,6 +505,11 @@ const logProxyError = (proxy: string, target: string, err: Error, req?: Request)
   }, 'Gateway proxy error');
 };
 
+// http-proxy emits `error` after the response may already be streaming; writing
+// then throws ERR_HTTP_HEADERS_SENT synchronously and kills the process.
+const canWriteProxyError = (res: any): boolean =>
+  Boolean(res) && typeof res.status === 'function' && !res.headersSent && !res.writableEnded;
+
 // Keep the production-safe default finite while allowing an explicitly
 // provisioned staging/load-test window to use the approved traffic profile.
 // A non-positive or invalid override always falls back to the safe default;
@@ -758,7 +763,7 @@ const proxyWithResilience = (
         releaseForRequest(req);
         void breaker.fire(err).catch(() => undefined);
         logProxyError('resilient_proxy', target, err, req as Request);
-        if (res && typeof res.status === 'function') {
+        if (res && typeof res.status === 'function' && !res.headersSent && !res.writableEnded) {
           res.status(502).json({
             status: 'error',
             code: 'ERR_BAD_GATEWAY',
@@ -974,7 +979,7 @@ app.use(createProxyMiddleware({
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(developerPlatformBreaker);
       logProxyError('developer_platform', DEVELOPER_PLATFORM_SERVICE_URL, err, req as Request);
-      if (res && typeof res.status === 'function') {
+      if (canWriteProxyError(res)) {
         res.status(502).json({
           status: 'error',
           code: 'ERR_BAD_GATEWAY',
@@ -1074,7 +1079,7 @@ app.use(createProxyMiddleware({
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(authBreaker);
       logProxyError('auth_users', AUTH_SERVICE_URL, err, req as Request);
-      if (res && typeof res.status === 'function') {
+      if (canWriteProxyError(res)) {
         res.status(503).json(upstreamUnavailableBody('Authentication service is currently unavailable'));
       }
     },
@@ -1102,7 +1107,7 @@ app.use(createProxyMiddleware({
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(adminBreaker);
       logProxyError('system_update', ADMIN_SERVICE_URL, err, req as Request);
-      if (res && typeof res.status === 'function') {
+      if (canWriteProxyError(res)) {
         res.status(502).json({
           status: 'error',
           code: 'ERR_BAD_GATEWAY',
@@ -1175,7 +1180,7 @@ app.use(createProxyMiddleware({
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(orderBreaker);
       logProxyError('resi', ORDER_SERVICE_URL, err, req as Request);
-      if (res && typeof res.status === 'function') {
+      if (canWriteProxyError(res)) {
         res.status(502).json({
           status: 'error',
           code: 'ERR_BAD_GATEWAY',
@@ -1204,7 +1209,7 @@ app.use(createProxyMiddleware({
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(orderBreaker);
       logProxyError('orders', ORDER_SERVICE_URL, err, req as Request);
-      if (res && typeof res.status === 'function') {
+      if (canWriteProxyError(res)) {
         res.status(502).json({
           status: 'error',
           code: 'ERR_BAD_GATEWAY',
@@ -1232,7 +1237,7 @@ app.use(createProxyMiddleware({
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(orderBreaker);
       logProxyError('experiments', ORDER_SERVICE_URL, err, req as Request);
-      if (res && typeof res.status === 'function') {
+      if (canWriteProxyError(res)) {
         res.status(502).json({ status: 'error', code: 'ERR_BAD_GATEWAY', message: 'Experiment service is currently unavailable' });
       }
     },
@@ -1259,7 +1264,7 @@ app.use(createProxyMiddleware({
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(orderBreaker);
       logProxyError('food', ORDER_SERVICE_URL, err, req as Request);
-      if (res && typeof res.status === 'function') {
+      if (canWriteProxyError(res)) {
         res.status(502).json({
           status: 'error',
           code: 'ERR_BAD_GATEWAY',
@@ -1301,7 +1306,7 @@ app.use(createProxyMiddleware({
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(adminBreaker);
       logProxyError('payment_links', ADMIN_SERVICE_URL, err, req as Request);
-      if (res && typeof res.status === 'function') {
+      if (canWriteProxyError(res)) {
         res.status(502).json({
           status: 'error',
           code: 'ERR_BAD_GATEWAY',
@@ -1349,7 +1354,7 @@ app.get(
       error: (err: Error, req: any, res: any) => {
         recordBreakerFailure(adminBreaker);
         logProxyError('tracking_public', ADMIN_SERVICE_URL, err, req as Request);
-        if (res && typeof res.status === 'function') {
+        if (canWriteProxyError(res)) {
           res.status(502).json({
             status: 'error',
             code: 'ERR_BAD_GATEWAY',
@@ -1384,7 +1389,7 @@ app.use(createProxyMiddleware({
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(orderBreaker);
       logProxyError('tracking', ORDER_SERVICE_URL, err, req as Request);
-      if (res && typeof res.status === 'function') {
+      if (canWriteProxyError(res)) {
         res.status(503).json(upstreamUnavailableBody('Tracking service is currently unavailable'));
       }
     }
@@ -1423,7 +1428,7 @@ app.use(createProxyMiddleware({
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(orderBreaker);
       logProxyError('orders_extra', ORDER_SERVICE_URL, err, req as Request);
-      if (res && typeof res.status === 'function') {
+      if (canWriteProxyError(res)) {
         res.status(502).json({
           status: 'error',
           code: 'ERR_BAD_GATEWAY',
@@ -1455,7 +1460,7 @@ app.use(createProxyMiddleware({
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(adminBreaker);
       logProxyError('maps', ADMIN_SERVICE_URL, err, req as Request);
-      if (res && typeof res.status === 'function') {
+      if (canWriteProxyError(res)) {
         res.status(502).json({
           status: 'error',
           code: 'ERR_BAD_GATEWAY',
@@ -1486,7 +1491,7 @@ app.use(createProxyMiddleware({
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(adminBreaker);
       logProxyError('public', ADMIN_SERVICE_URL, err, req as Request);
-      if (res && typeof res.status === 'function') {
+      if (canWriteProxyError(res)) {
         res.status(502).json({
           status: 'error',
           code: 'ERR_BAD_GATEWAY',
@@ -1515,7 +1520,7 @@ app.use(createProxyMiddleware({
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(adminBreaker);
       logProxyError('support_cases', ADMIN_SERVICE_URL, err, req as Request);
-      if (res && typeof res.status === 'function') {
+      if (canWriteProxyError(res)) {
         res.status(503).json(upstreamUnavailableBody('Support service is currently unavailable'));
       }
     },
@@ -1542,7 +1547,7 @@ app.use(createProxyMiddleware({
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(adminBreaker);
       logProxyError('reputation', ADMIN_SERVICE_URL, err, req as Request);
-      if (res && typeof res.status === 'function') {
+      if (canWriteProxyError(res)) {
         res.status(503).json(upstreamUnavailableBody('Reputation service is currently unavailable'));
       }
     },
@@ -1592,7 +1597,7 @@ app.use(createProxyMiddleware({
       }
       recordBreakerFailure(customerMobileBreaker);
       logProxyError('customer_mobile', ADMIN_SERVICE_URL, err, req as Request);
-      if (res && typeof res.status === 'function') {
+      if (canWriteProxyError(res)) {
         res.status(503).json(upstreamUnavailableBody('Customer service is currently unavailable'));
       }
     }
@@ -1679,7 +1684,7 @@ app.use(createProxyMiddleware({
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(orderBreaker);
       logProxyError('orders_admin', ORDER_SERVICE_URL, err, req as Request);
-      if (res && typeof res.status === 'function') {
+      if (canWriteProxyError(res)) {
         res.status(502).json({
           status: 'error',
           code: 'ERR_BAD_GATEWAY',
@@ -1868,7 +1873,7 @@ app.use(createProxyMiddleware({
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(adsBreaker);
       logProxyError('ads_service', ADS_SERVICE_URL, err, req as Request);
-      if (res && typeof res.status === 'function') {
+      if (canWriteProxyError(res)) {
         res.status(502).json({ status: 'error', code: 'ERR_ADS_UNAVAILABLE', message: 'Ads unavailable; use organic discovery' });
       }
     },
@@ -1966,7 +1971,7 @@ app.use(createProxyMiddleware({
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(authBreaker);
       logProxyError('auth_admin_agreements', AUTH_SERVICE_URL, err, req as Request);
-      if (res && typeof res.status === 'function') {
+      if (canWriteProxyError(res)) {
         res.status(502).json({
           status: 'error',
           code: 'ERR_BAD_GATEWAY',
@@ -2138,7 +2143,7 @@ app.use(createProxyMiddleware({
     },
     error: (err: Error, req: any, res: any) => {
       logProxyError('search_service', SEARCH_SERVICE_URL, err, req as Request);
-      if (res && typeof res.status === 'function') {
+      if (canWriteProxyError(res)) {
         res.status(503).json({ status: 'error', code: 'ERR_SEARCH_UNAVAILABLE', message: 'Search unavailable; use vertical discovery' });
       }
     },

@@ -110,3 +110,8 @@ backend/admin-service/storage/
 
 # Locally generated mTLS CA and service keys (never commit)
 certs/
+
+# PERF-2026-001 generated load-test artifacts
+scripts/load/accept-orders.txt
+perf-resources*.csv
+perf-summary*.json

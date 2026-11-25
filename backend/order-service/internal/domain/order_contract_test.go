@@ -92,3 +92,56 @@ func TestBuildOrderServiceMetadataKeepsRoadsideFactsStructured(t *testing.T) {
 func canonicalCategoryPtr(category CanonicalServiceCategory) *CanonicalServiceCategory {
 	return &category
 }
+
+// The live delivery_service_products codes must map to a category the orders
+// table check constraint accepts; an unmapped code used to reach the database
+// as an empty string and failed the insert.
+func TestCanonicalServiceCategoryForModelCoversLiveProductCodes(t *testing.T) {
+	allowed := map[string]bool{
+		"package_on_demand": true, "food": true, "tambal_ban": true,
+		"aggregator": true, "towing": true,
+	}
+	liveCodes := []string{
+		"food_delivery", "tambal_ban_mobil", "tambal_ban_motor", "tembus_aggregator",
+		"tembus_hemat", "tembus_instant", "tembus_mobil", "tembus_priority",
+		"tembus_reg", "tembus_same_day", "tembus_yes", "towing_mobil", "towing_motor",
+	}
+	for _, code := range liveCodes {
+		if got := CanonicalServiceCategoryForModel(code); !allowed[got] {
+			t.Errorf("CanonicalServiceCategoryForModel(%q) = %q, want a canonical category", code, got)
+		}
+	}
+
+	tests := map[string]string{
+		"tembus_instant":    "package_on_demand",
+		"tambal_ban_motor":  "tambal_ban",
+		"towing_mobil":      "towing",
+		"tembus_aggregator": "aggregator",
+		"future_service":    "unknown",
+	}
+	for model, want := range tests {
+		if got := CanonicalServiceCategoryForModel(model); got != want {
+			t.Errorf("CanonicalServiceCategoryForModel(%q) = %q, want %q", model, got, want)
+		}
+	}
+}
+
+func TestResolveCanonicalServiceCategoryPrefersCanonicalThenModel(t *testing.T) {
+	tests := []struct {
+		category string
+		model    string
+		want     CanonicalServiceCategory
+	}{
+		{"food", "tembus_instant", CanonicalFood},
+		{"unknown", "tembus_instant", CanonicalPackageOnDemand},
+		{"", "tambal_ban_motor", CanonicalTambalBan},
+		{"", "towing_mobil", CanonicalTowing},
+		{"", "future_service", ""},
+		{"regular", "regular", ""},
+	}
+	for _, tt := range tests {
+		if got := ResolveCanonicalServiceCategory(tt.category, tt.model); got != tt.want {
+			t.Errorf("ResolveCanonicalServiceCategory(%q, %q) = %q, want %q", tt.category, tt.model, got, tt.want)
+		}
+	}
+}

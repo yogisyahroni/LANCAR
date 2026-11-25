@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -30,22 +31,36 @@ type rateLimitPolicy struct {
 	keyPrefix   string
 }
 
-// Built-in policies.
+// Built-in policies. Load-test windows may raise the ceilings through the
+// environment; an absent or invalid override keeps the production default.
 var (
 	policyGlobalIP = rateLimitPolicy{
-		maxRequests: 100,
-		window:      60 * time.Second,
+		maxRequests: envInt("RATE_LIMIT_GLOBAL_IP_PER_MINUTE", 100),
+		window:      time.Duration(envInt("RATE_LIMIT_GLOBAL_IP_WINDOW_SECONDS", 60)) * time.Second,
 		keyPrefix:   "rl:global:ip",
 	}
 
 	policyOrderCreation = rateLimitPolicy{
 		// UAT-FOOD-BIKE: dinaikkan 10→50/5mnt sementara UAT berjalan
 		// (batch create-order test). Sebelum release, kembalikan ke 10.
-		maxRequests: 50,
-		window:      5 * 60 * time.Second,
+		maxRequests: envInt("RATE_LIMIT_ORDER_CREATE_MAX", 50),
+		window:      time.Duration(envInt("RATE_LIMIT_ORDER_CREATE_WINDOW_SECONDS", 300)) * time.Second,
 		keyPrefix:   "rl:order:create",
 	}
 )
+
+// envInt reads a positive integer override, falling back to the default.
+func envInt(name string, fallback int) int {
+	raw := strings.TrimSpace(os.Getenv(name))
+	if raw == "" {
+		return fallback
+	}
+	value, err := strconv.Atoi(raw)
+	if err != nil || value <= 0 {
+		return fallback
+	}
+	return value
+}
 
 // RateLimiter holds the Redis client and default policy.
 type RateLimiter struct {

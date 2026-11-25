@@ -142,6 +142,7 @@ func (s *orderServiceImpl) CreateOrder(ctx context.Context, userID string, req d
 		OrderNumber:              orderNum,
 		CustomerID:               userID,
 		Model:                    estimate.Model,
+		ServiceCategory:          domain.ResolveCanonicalServiceCategory(estimate.ServiceCategory, estimate.Model),
 		Status:                   initialStatus,
 		PickupAddress:            estimate.PickupAddress,
 		PickupLat:                estimate.PickupLat,
