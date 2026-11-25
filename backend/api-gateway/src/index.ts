@@ -36,6 +36,7 @@ import { createDirectProxyResilienceMiddleware, DirectProxyPolicy } from './resi
 import { createWebSocketUpgradeHandler } from './resilience/webSocketUpgrade';
 import { rateLimitStoreOptions } from './redisRateLimitStore';
 import { resolveClientIpForRateLimit } from './rateLimitClientIp';
+import { wafSignatureGuard } from './wafSignatureGuard';
 
 
 
@@ -575,6 +576,10 @@ const providerWebhookLimiter = rateLimit({
 // 🛡️ Global DDoS & Brute-Force Defense Layer
 app.use(generalLimiter);
 app.use(searchLimiter);
+// App-layer mirror of the edge WAF rules (docs/cloudflare-waf-rules.json):
+// SQLi/XSS signatures in the path and query string are rejected here even
+// when the Cloudflare ruleset is not deployed.
+app.use(wafSignatureGuard);
 app.use(stripInternalIdentityHeaders);
 
 // JWT Authentication Middleware
@@ -629,8 +634,10 @@ const authenticateJWT = (req: Request, res: Response, next: NextFunction) => {
 app.use(logger);
 app.use(createGatewayAuthMatrixMiddleware(authenticateJWT));
 
-// Middleware to parse JSON only for specific routes that need validation in the gateway
-const jsonParser = express.json({ limit: '16kb' });
+// Middleware to parse JSON only for specific routes that need validation in the gateway.
+// The WAF guard runs again after parsing so request bodies get the same
+// signature check as the path and query string.
+const jsonParser = [express.json({ limit: '16kb' }), wafSignatureGuard];
 
 const AUTH_SERVICE_URL = process.env.AUTH_SERVICE_URL || 'http://localhost:8081';
 const ORDER_SERVICE_URL = process.env.ORDER_SERVICE_URL || 'http://localhost:8083';

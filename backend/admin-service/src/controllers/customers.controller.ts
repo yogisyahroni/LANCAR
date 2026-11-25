@@ -240,27 +240,47 @@ export const bulkEmailCustomers = async (req: Request, res: Response): Promise<v
 };
 
 export const eraseCustomerData = async (req: Request, res: Response): Promise<void> => {
+  const id = String(req.params.id);
+  if (!isUuid(id)) {
+    res.status(400).json({ error: 'Invalid customer id' });
+    return;
+  }
+  const actorId = (req as any).user?.id;
+  if (!actorId) {
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
+  }
+  // phone_number is NOT NULL + UNIQUE, so anonymize with a per-user placeholder instead of NULL.
+  const anonEmail = `erased-${id}@deleted.local`;
+  const anonPhone = `erased-${id}`;
+  const client = await db.connect();
   try {
-    const id = String(req.params.id);
-    if (!isUuid(id)) {
-      res.status(400).json({ error: 'Invalid customer id' });
+    await client.query('BEGIN');
+    const updated = await client.query(
+      `UPDATE users SET full_name = 'ERASED USER', email = $1, phone_number = $2,
+              phone_number_hash = NULL, photo_url = NULL, store_name = NULL,
+              default_pickup_address = NULL, awb_sender_name = NULL,
+              bank_account_number = NULL, bank_account_name = NULL,
+              deleted_at = NOW(), anonymized_at = NOW(), status = 'inactive', updated_at = NOW()
+        WHERE id = $3 AND role = $4 AND deleted_at IS NULL`,
+      [anonEmail, anonPhone, id, CUSTOMER_ROLE]
+    );
+    if (!updated.rowCount) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ error: 'Customer not found or already erased' });
       return;
     }
-    const anonEmail = `erased-${id}@deleted.local`;
-    const anonName = 'ERASED USER';
-    const anonPhone = null;
-    await db.query(
-      `UPDATE users SET full_name = $1, email = $2, phone = $3, deleted_at = NOW(), status = 'erased'
-       WHERE id = $4 AND role = $5 AND deleted_at IS NULL`,
-      [anonName, anonEmail, anonPhone, id, CUSTOMER_ROLE]
+    await client.query(
+      `INSERT INTO audit_logs (actor_id, action, target_id, payload)
+       VALUES ($1, 'customer.erased', $2, $3)`,
+      [actorId, id, JSON.stringify({ reason: 'right_to_erasure' })]
     );
-    await db.query(
-      `INSERT INTO audit_logs (entity_type, entity_id, action, actor, details, created_at)
-       VALUES ('user', $1, 'ERASE_CUSTOMER_DATA', $2, $3, NOW())`,
-      [id, (req as any).user?.id || 'system', JSON.stringify({ reason: 'right_to_erasure' })]
-    ).catch(() => {});
+    await client.query('COMMIT');
     res.json({ status: 'ok', message: 'Customer PII anonymized and account soft-deleted' });
   } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
     handleCustomerControllerError(res, 'Failed to erase customer data', error);
+  } finally {
+    client.release();
   }
 };

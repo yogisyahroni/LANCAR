@@ -34,7 +34,7 @@ export const runDataRetentionTick = async (queryable: Queryable = db): Promise<D
      UPDATE users u
         SET anonymized_at = NOW(), updated_at = NOW(),
             full_name = 'ANONYMIZED', email = CONCAT('anonymized-', u.id, '@deleted.local'),
-            phone = NULL
+            phone_number = CONCAT('anonymized-', u.id), phone_number_hash = NULL, photo_url = NULL
        FROM ready
       WHERE u.id = ready.id
      RETURNING u.id`,

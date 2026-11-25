@@ -20,3 +20,10 @@ scrape_configs:
         labels:
           service: auth-service
 
+  - job_name: datalake-worker
+    metrics_path: /metrics
+    static_configs:
+      - targets: [datalake-worker:9090]
+        labels:
+          service: datalake-worker
+

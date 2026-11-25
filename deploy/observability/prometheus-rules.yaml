@@ -65,6 +65,35 @@ groups:
         annotations:
           summary: "Event loop {{ $labels.service_name }} tertahan"
           description: "Cari sinkronisasi CPU-bound, JSON parsing besar, atau logger blocking. Event loop lag menaikkan semua latency."
+      - alert: TembusDatalakeEventLagHigh
+        expr: tembus_datalake_event_lag_seconds > 60
+        for: 5m
+        labels:
+          severity: warning
+          slo: datalake-freshness
+        annotations:
+          summary: "Canonical event lag {{ $value }} detik di datalake worker"
+          description: "Event governance pipeline tertinggal. Cek backlog RabbitMQ, validasi schema yang menolak event, dan health spool volume."
+      - alert: TembusDatalakeConsumerStalled
+        expr: |
+          increase(tembus_datalake_events_consumed_total[15m]) == 0
+          and increase(tembus_datalake_events_rejected_total[15m]) == 0
+        for: 15m
+        labels:
+          severity: critical
+          slo: datalake-freshness
+        annotations:
+          summary: "Datalake worker tidak menerima event sama sekali selama 15 menit"
+          description: "Consumer mati, binding queue hilang, atau publisher berhenti. Lag gauge juga tidak bergerak pada kondisi ini."
+      - alert: TembusDatalakeDataAnomaly
+        expr: increase(tembus_datalake_quality_anomalies_total[20m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+          slo: datalake-quality
+        annotations:
+          summary: "Anomali volume data terdeteksi pada {{ $value }} pemeriksaan"
+          description: "Volume per event_type pada window terakhir menyimpang lebih dari QUALITY_ANOMALY_THRESHOLD_PCT dari window sebelumnya. Baca artifact quality-report-<tanggal>.json di volume lancar-quality-reports untuk event_type yang gagal."
       # Guardrails that were removed because no backing metric exists in this
       # stack yet (they could never fire, so they were false confidence):
       #   order-create route latency  -> needs an http_route label on

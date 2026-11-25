@@ -3,6 +3,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import { installConsoleRedaction } from './security/logRedaction';
+import { installUpstreamMtls } from './security/upstreamMtls';
 import { validateProductionEnv } from './envValidation';
 import express from 'express';
 import cors from 'cors';
@@ -30,9 +31,13 @@ import { metricsMiddleware, metricsHandler } from './metrics';
 import { genericErrorHandler, sanitizeErrorResponses } from './middleware/errorMapper';
 import { httpMutationAuditTrail } from './middleware/auditTrail';
 import { seedDevelopmentData } from './seed';
+import { initSecrets } from './vault';
 
 installConsoleRedaction();
 validateProductionEnv();
+if (installUpstreamMtls()) {
+  console.log('[mtls] order-service calls routed to', process.env.ORDER_SERVICE_MTLS_URL);
+}
 
 const app = express();
 
@@ -129,6 +134,10 @@ const server = http.createServer(app);
 initWebSocket(server);
 
 server.listen(port, async () => {
+  // shortcut: Vault only fills vars that are still unset, and only lazily-read
+  // ones. Anything consumed at module import (DATABASE_URL) must come from
+  // compose/Docker secrets. Upgrade to a bootstrap preload if Vault must own those.
+  await initSecrets();
   console.info('Admin service listening', { port });
   try {
     await seedDevelopmentData();

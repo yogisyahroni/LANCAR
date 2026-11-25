@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"time"
 
 	"github.com/LANCAR/datalake-worker/internal/domain"
+	"github.com/LANCAR/datalake-worker/internal/quality"
 	"github.com/LANCAR/datalake-worker/internal/service"
 	"github.com/LANCAR/datalake-worker/internal/sink"
+	"github.com/LANCAR/datalake-worker/internal/telemetry"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
@@ -23,11 +26,16 @@ type CanonicalEventConsumer struct {
 	ch        *amqp.Channel
 	sink      sink.CanonicalEventSink
 	validator service.EventValidator
+	metrics   *telemetry.Metrics
+	quality   *quality.VolumeMonitor
 }
 
-func NewCanonicalEventConsumer(rabbitURL string, eventSink sink.CanonicalEventSink) (*CanonicalEventConsumer, error) {
+func NewCanonicalEventConsumer(rabbitURL string, eventSink sink.CanonicalEventSink, metrics *telemetry.Metrics, monitor *quality.VolumeMonitor) (*CanonicalEventConsumer, error) {
 	if eventSink == nil {
 		return nil, fmt.Errorf("canonical event sink is required")
+	}
+	if metrics == nil {
+		metrics = telemetry.NewMetrics()
 	}
 	conn, err := amqp.Dial(rabbitURL)
 	if err != nil {
@@ -86,6 +94,8 @@ func NewCanonicalEventConsumer(rabbitURL string, eventSink sink.CanonicalEventSi
 		ch:        ch,
 		sink:      eventSink,
 		validator: service.NewEventValidator(),
+		metrics:   metrics,
+		quality:   monitor,
 	}, nil
 }
 
@@ -105,14 +115,19 @@ func (c *CanonicalEventConsumer) Start(ctx context.Context) error {
 			}
 			var event domain.EventEnvelope
 			if err := json.Unmarshal(delivery.Body, &event); err != nil {
+				c.metrics.EventRejected()
 				log.Printf("canonical event rejected: invalid JSON")
 				_ = delivery.Nack(false, false)
 				continue
 			}
 			if err := c.validator.Validate(event); err != nil {
+				c.metrics.EventRejected()
 				log.Printf("canonical event rejected: validation failed: %v", err)
 				_ = delivery.Nack(false, false)
 				continue
+			}
+			if lag, err := EventLagSeconds(event.OccurredAt, time.Now()); err == nil {
+				c.metrics.ObserveLag(lag, LagThresholdSeconds)
 			}
 			duplicate, err := c.sink.Write(ctx, event)
 			if err != nil {
@@ -123,7 +138,12 @@ func (c *CanonicalEventConsumer) Start(ctx context.Context) error {
 			if err := delivery.Ack(false); err != nil {
 				return fmt.Errorf("ack canonical event: %w", err)
 			}
+			c.metrics.EventConsumed()
+			if c.quality != nil {
+				c.quality.Record(event.EventType)
+			}
 			if duplicate {
+				c.metrics.EventDuplicate()
 				log.Printf("canonical event replay suppressed by dedupe identity")
 			}
 		}

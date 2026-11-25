@@ -139,6 +139,31 @@ services:
       - tembus-net
 
   # ─────────────────────────────────────────────
+  # SECRETS - HashiCorp Vault (SEC-2026-102)
+  # Dev mode only: in-memory storage, fixed root token.
+  # Start with: docker compose --profile secrets up -d vault
+  # Production uses a real Vault cluster, not this service.
+  # ─────────────────────────────────────────────
+  vault:
+    image: ${VAULT_IMAGE:-hashicorp/vault:1.17}
+    container_name: tembus-vault
+    restart: unless-stopped
+    profiles:
+      - secrets
+    cap_add:
+      - IPC_LOCK
+    command: server -dev -dev-root-token-id=${VAULT_DEV_ROOT_TOKEN:-tembus-dev-root} -dev-listen-address=0.0.0.0:8200
+    ports:
+      - "127.0.0.1:${VAULT_PORT:-8200}:8200"
+    healthcheck:
+      test: ["CMD-SHELL", "VAULT_ADDR=http://127.0.0.1:8200 vault status"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - tembus-net
+
+  # ─────────────────────────────────────────────
   # OBSERVABILITY — Jaeger UI + OpenTelemetry Collector
   # Jaeger UI: http://localhost:16686
   # ─────────────────────────────────────────────
@@ -523,11 +548,17 @@ services:
       DEV_SEEDED_COURIER_PIN: ${DEV_SEEDED_COURIER_PIN:-123456}
       PAYMENT_SERVICE_URL: "http://payment-service:8084"
       ORDER_SERVICE_URL: "http://order-service:8083"
+      ORDER_SERVICE_MTLS_URL: ${ORDER_SERVICE_MTLS_URL:-https://order-service:8443}
+      MTLS_CERT_DIR: /certs
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?INTERNAL_API_KEY must be supplied by the deployment secret manager}
       PAYOUT_PROVIDER_NAME: ${PAYOUT_PROVIDER_NAME:-stub}
       PAYOUT_PROVIDER_GATEWAY_URL: ${PAYOUT_PROVIDER_GATEWAY_URL:-http://integration-gateway:8085}
       PAYOUT_ACCOUNT_VAULT_URL: ${PAYOUT_ACCOUNT_VAULT_URL:-}
       PAYOUT_ACCOUNT_VAULT_TOKEN: ${PAYOUT_ACCOUNT_VAULT_TOKEN:-}
+      VAULT_ADDR: ${VAULT_ADDR:-}
+      VAULT_TOKEN: ${VAULT_TOKEN:-}
+      VAULT_MOUNT: ${VAULT_MOUNT:-secret}
+      VAULT_PATH: ${VAULT_PATH:-tembus}
       SAFETY_CONTACT_ENCRYPTION_KEY: ${SAFETY_CONTACT_ENCRYPTION_KEY:-}
       SAFETY_PUBLIC_BASE_URL: ${SAFETY_PUBLIC_BASE_URL:-https://app.bawain.my.id}
       EMERGENCY_PROVIDER_URL: ${EMERGENCY_PROVIDER_URL:-}
@@ -595,6 +626,7 @@ services:
       - "${ADMIN_PORT:-3001}:3000"
     volumes:
       - tembus-admin-uploads:/app/public/uploads
+      - ./certs:/certs:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:3000/health || exit 1"]
       interval: 10s
@@ -677,8 +709,13 @@ services:
       LANCAR_MARKET_CODE: ${LANCAR_MARKET_CODE:-id-jk}
       ENVIRONMENT: ${ENVIRONMENT:-development}
       JWT_SECRET: ${JWT_SECRET:-changeme_in_production_min32chars}
+      ORDER_MTLS_PORT: ${ORDER_MTLS_PORT:-8443}
+      MTLS_CERT_DIR: /certs
     ports:
       - "${ORDER_HOST_PORT:-${ORDER_PORT:-8083}}:8083"
+      - "127.0.0.1:${ORDER_MTLS_HOST_PORT:-8443}:8443"
+    volumes:
+      - ./certs:/certs:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8083/health || exit 1"]
       interval: 10s
@@ -966,10 +1003,43 @@ services:
       R2_ENDPOINT: ${R2_ENDPOINT}
       R2_BUCKET_NAME: ${R2_BUCKET_NAME:-lancar-ai-datalake}
       CANONICAL_EVENT_SPOOL_DIR: /var/lib/lancar/events
+      METRICS_ADDR: ":9090"
+      QUALITY_WINDOW_SECONDS: ${QUALITY_WINDOW_SECONDS:-300}
+      QUALITY_ANOMALY_THRESHOLD_PCT: ${QUALITY_ANOMALY_THRESHOLD_PCT:-50}
+      QUALITY_REPORT_DIR: /var/lib/lancar/quality
+    ports:
+      - "${DATALAKE_METRICS_PORT:-127.0.0.1:9091}:9090"
     volumes:
       - lancar-canonical-events:/var/lib/lancar/events
+      - lancar-quality-reports:/var/lib/lancar/quality
     networks:
       - tembus-net
+
+  # ML feature pipeline: aggregates the durable canonical event spool.
+  # Read-only mount; the datalake worker owns writes.
+  ml-service:
+    build:
+      context: ./backend/ml-service
+      dockerfile: Dockerfile
+    container_name: tembus-ml-service
+    restart: unless-stopped
+    environment:
+      CANONICAL_EVENT_SPOOL_DIR: /var/lib/lancar/events
+    ports:
+      - "${ML_SERVICE_PORT:-127.0.0.1:8100}:8100"
+    volumes:
+      - lancar-canonical-events:/var/lib/lancar/events:ro
+    # Spool files are root:root 0640; the read-only mount needs group read.
+    group_add:
+      - "0"
+    networks:
+      - tembus-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=3).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   # ─────────────────────────────────────────────
   # MESSAGE BROKER — RabbitMQ 3.13 Alpine
@@ -1015,6 +1085,8 @@ volumes:
     name: tembus-grafana-data
   lancar-canonical-events:
     name: lancar-canonical-events
+  lancar-quality-reports:
+    name: lancar-quality-reports
 
 networks:
   tembus-net:

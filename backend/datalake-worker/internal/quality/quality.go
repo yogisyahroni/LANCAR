@@ -7,9 +7,9 @@ import (
 
 // QualityCheckResult represents the outcome of a single quality check.
 type QualityCheckResult struct {
-	Name   string
-	Passed bool
-	Detail string
+	Name   string `json:"name"`
+	Passed bool   `json:"passed"`
+	Detail string `json:"detail,omitempty"`
 }
 
 // CheckNotNull verifies that a value is not empty/nil.
@@ -74,6 +74,7 @@ func RunChecks(checks []QualityCheckResult) []QualityCheckResult {
 	}
 	return failures
 }
+
 // CheckAnomaly compares a value against a baseline and flags if deviation exceeds threshold (percent).
 func CheckAnomaly(field string, value, baseline float64, thresholdPct float64) QualityCheckResult {
 	r := QualityCheckResult{Name: "anomaly:" + field}

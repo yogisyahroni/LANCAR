@@ -19,7 +19,7 @@
     },
     {
       "description": "Block XSS patterns",
-      "expression": "(http.request.uri.query contains \"<script\" or http.request.body contains \"<script\")",
+      "expression": "(http.request.uri.query contains \"<script\" or http.request.body.raw contains \"<script\")",
       "action": "block"
     },
     {

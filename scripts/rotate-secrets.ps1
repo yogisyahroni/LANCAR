@@ -15,11 +15,13 @@ Write-Host "Rotating $SecretName..."
 
 # Read current
 $current = Invoke-RestMethod -Uri "$VaultAddr/v1/$VaultPath" -Headers @{ "X-Vault-Token" = $VaultToken }
-$secrets = $current.data.data
+$secrets = @{}
+$current.data.data.PSObject.Properties | ForEach-Object { $secrets[$_.Name] = $_.Value }
+if (-not $secrets.ContainsKey($SecretName)) { throw "Secret '$SecretName' not found in $VaultPath" }
 $secrets[$SecretName] = $newValue
 
 # Write back
-$body = @{ data = $secrets } | ConvertTo-Json
+$body = @{ data = $secrets } | ConvertTo-Json -Depth 5
 Invoke-RestMethod -Uri "$VaultAddr/v1/$VaultPath" -Method POST -Body $body -ContentType "application/json" -Headers @{ "X-Vault-Token" = $VaultToken } | Out-Null
 Write-Host "Rotated $SecretName in Vault. Restart services to pick up new value."
 Write-Host "NOTE: Update .env reference if not using Vault injection."

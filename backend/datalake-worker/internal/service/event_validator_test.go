@@ -69,3 +69,32 @@ func TestRawActorIdentityIsRejected(t *testing.T) {
 		t.Fatal("expected raw actor identity to be rejected")
 	}
 }
+
+func TestSchemaRegistryRejectsUnsupportedVersion(t *testing.T) {
+	registry := NewEventValidator().Registry
+	if len(registry) == 0 {
+		t.Fatal("schema registry is empty")
+	}
+	for eventType, schema := range registry {
+		envelope := validEnvelope()
+		envelope.EventType = eventType
+		envelope.SchemaVersion = schema.SupportedVersions[len(schema.SupportedVersions)-1] + 1
+		envelope.DedupeKey = eventType + ":order-123:" + "unsupported"
+		if err := NewEventValidator().Validate(envelope); err == nil {
+			t.Fatalf("registry accepted unsupported version %d for %q", envelope.SchemaVersion, eventType)
+		}
+	}
+}
+
+func TestUnregisteredEventTypeStillRequiresCanonicalEnvelope(t *testing.T) {
+	envelope := validEnvelope()
+	envelope.EventType = "pricing.surge.applied"
+	envelope.DedupeKey = "pricing.surge.applied:order-123:1"
+	if err := NewEventValidator().Validate(envelope); err != nil {
+		t.Fatalf("unregistered but well-formed event should pass: %v", err)
+	}
+	envelope.ActorPseudonymousID = "user-123"
+	if err := NewEventValidator().Validate(envelope); err == nil {
+		t.Fatal("unregistered event still must satisfy the canonical envelope contract")
+	}
+}

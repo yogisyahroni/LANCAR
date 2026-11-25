@@ -26,6 +26,6 @@ Get-Content $EnvFile | ForEach-Object {
 }
 
 Write-Host "Migrating $($secrets.Count) secrets to Vault..."
-$body = @{ data = $secrets } | ConvertTo-Json
+$body = @{ data = $secrets } | ConvertTo-Json -Depth 5
 Invoke-RestMethod -Uri "$VaultAddr/v1/$VaultPath" -Method POST -Body $body -ContentType "application/json" -Headers @{ "X-Vault-Token" = $VaultToken } | Out-Null
 Write-Host "Done. Secrets pushed to $VaultPath"

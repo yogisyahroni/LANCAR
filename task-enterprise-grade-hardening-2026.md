@@ -73,14 +73,14 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 - [x] Pilih event streaming (Kafka/Redpanda/RabbitMQ streams) berdasarkan volume. (RabbitMQ, already in compose; consumer uses amqp)
 - [x] Implementasi producer di admin-service (order/payment/tracking events). (event_outbox table + publisher)
 - [x] Consumer ke data warehouse (BigQuery/ClickHouse/Postgres analytics). (datalake-worker consumer, validated, deduped, DLQ)
-- [ ] Schema registry / versioning. (baru konstanta CanonicalEventSchemaVersion; tidak ada EventSchemaRegistry)
-- [ ] Evidence: end-to-end event flow test + lag monitoring. (lag hanya dihitung lalu di-log; tidak ada endpoint/metric, tidak ada E2E)
+- [x] Schema registry / versioning. (`EventSchemaRegistry` 18 event type + `SupportedVersions`/`BackwardCompatible`; versi tak terdaftar ditolak, dites `TestSchemaRegistryRejectsUnsupportedVersion`)
+- [x] Evidence: end-to-end event flow test + lag monitoring. (`TestCanonicalEventFlowEndToEnd` PASS di broker nyata; 5 metrik `tembus_datalake_*` di-scrape Prometheus `health: up`, alert lag >60s + consumer stalled)
 
 ## DATA-2026-102 — Feature Store / ML Ops Foundation [NOT STARTED]
 
 - [x] Evaluasi kebutuhan ML: fraud detection, ETA prediction, dynamic pricing. (docs/feature-store-ml-ops-2026.md + PoC)
 - [x] Pilih platform (MLflow + Feast atau managed). (decision doc: MLflow self-hosted + FastAPI serving)
-- [ ] Implementasi feature pipeline dari event stream. (ml-service /features/extract masih stub-v1, bukan dari event stream)
+- [x] Implementasi feature pipeline dari event stream. (`/features/extract` `spool-aggregate-v2` membaca canonical spool read-only; publish event nyata mengubah output count 2→3, max 41000→55000)
 - [x] Model serving endpoint (FastAPI/TorchServe) dengan versioning. (backend/ml-service/main.py rule-based-v1, /health + /predict/fraud verified; bukan model terlatih)
 - [x] Evidence: documented decision + proof-of-concept model. (health 200 + predict risk_score=1.0 verified)
 
@@ -88,8 +88,8 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 
 - [x] Implementasi data quality checks (Great Expectations/dbt tests). (internal/quality/quality.go: CheckNotNull, CheckRange, CheckFreshness, RunChecks + 4 tests pass)
 - [x] Lineage tracking (OpenLineage atau manual). (docs/data-lineage-2026.md)
-- [ ] Alert pada data anomaly. (CheckAnomaly ada + dites, tapi tidak pernah dipanggil dari kode produksi)
-- [ ] Evidence: quality report + lineage diagram. (4 tests pass + lineage doc; tidak ada quality report terjadwal)
+- [x] Alert pada data anomaly. (`internal/quality/monitor.go` VolumeMonitor = pemanggil produksi `CheckAnomaly`, wired di `event_consumer.go` + ticker `main.go`; rule `TembusDatalakeDataAnomaly` health=ok, alert nyata 200.0% deviation)
+- [x] Evidence: quality report + lineage diagram. (`docs/task-evidence/DATA-2026-103-quality-report-2026-11-24.json` + `docs/data-lineage-2026.md` Mermaid; 8 quality tests PASS, 12 event nyata, `tembus_datalake_quality_anomalies_total 1`)
 
 ---
 
@@ -98,31 +98,31 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 ## SEC-2026-101 — WAF & DDoS Protection [NOT STARTED]
 
 - [x] Pilih WAF (Cloudflare/AWS WAF). (Cloudflare, tunnel already Cloudflare)
-- [x] Konfigurasi rules: SQLi, XSS, rate limit, geo-block. (docs/cloudflare-waf-rules.json)
-- [ ] DDoS protection (Cloudflare Under Attack / AWS Shield).
-- [ ] Evidence: WAF config + penetration test report. (docs/cloudflare-waf-rules.json ada; pen test eksternal belum dijalankan)
+- [x] Konfigurasi rules: SQLi, XSS, rate limit, geo-block. (docs/cloudflare-waf-rules.json, 4 rule tervalidasi `scripts/cloudflare-waf.ps1 -Action validate` EXIT=0; SQLi/XSS juga ditegakkan app-layer `backend/api-gateway/src/wafSignatureGuard.ts`, live 403; rate limit live 429 setelah 100 request; rule edge belum di-apply ke zona)
+- [ ] DDoS protection (Cloudflare Under Attack / AWS Shield). (app-layer rate limit live terbukti 401 x100 lalu 429; Under Attack/managed DDoS sensitivity butuh CLOUDFLARE_API_TOKEN, belum ada)
+- [ ] Evidence: WAF config + penetration test report. (WAF config + live app-layer proof ada; ruleset edge belum di-apply dan pen test eksternal belum dijalankan, lihat docs/task-evidence/SEC-2026-101.md)
 
 ## SEC-2026-102 — Secret Manager Integration [NOT STARTED]
 
 - [x] Pilih secret manager (Vault/AWS SM/GCP SM). (Vault, decision)
-- [ ] Migrasi secret dari `.env` compose ke secret manager. (script ada; belum pernah dijalankan, tidak ada Vault service)
-- [ ] Inject secret via env di runtime (Kubernetes secret / Docker secret). (src/vault.ts ada tapi initSecrets tidak dipanggil dari mana pun)
-- [ ] Rotasi secret automation. (script ada; belum diuji terhadap Vault live)
-- [ ] Evidence: secret manager config + rotation test. (vault.ts + rotate-secrets.ps1; Vault belum diprovision)
+- [x] Migrasi secret dari `.env` compose ke secret manager. (Vault KV v2 `secret/data/tembus`; `migrate-secrets-to-vault.ps1` push 33 secret, EXIT=0)
+- [x] Inject secret via env di runtime (Kubernetes secret / Docker secret). (`initSecrets()` di-await di `server.listen`; log `[vault] loaded 33 secrets, filled 12 from vault`; hash in-container = hash Vault)
+- [x] Rotasi secret automation. (`rotate-secrets.ps1` diuji live: JWT_SECRET 39DAF8BB->566B87F8, GRAFANA_ADMIN_PASSWORD 9686907E->9882E428, unknown key ditolak EXIT=1)
+- [x] Evidence: secret manager config + rotation test. (compose `vault` service + Vault file audit device; audit `request/response update secret/data/tembus`; 5 Jest test PASS; lihat docs/task-evidence/SEC-2026-102.md)
 
 ## SEC-2026-103 — mTLS Service-to-Service [NOT STARTED]
 
 - [x] Generate internal CA + service certs. (scripts/gen-certs.ps1)
-- [ ] Konfigurasi mTLS di admin-service <-> Go services. (server TLS auth-service ada; client cert di admin-service belum ada)
+- [x] Konfigurasi mTLS di admin-service <-> Go services. (order-service listener mTLS `:8443` RequireAndVerifyClientCert; admin-service `installUpstreamMtls()` mem-patch fetch + axios dengan client cert `admin-service.crt`; lihat docs/task-evidence/SEC-2026-103.md)
 - [x] Cert rotation automation. (scripts/rotate-certs.ps1)
-- [ ] Evidence: mTLS handshake test + cert expiry monitoring. (HTTPS health 200 dengan TLS server cert; mTLS dua arah belum diuji)
+- [x] Evidence: mTLS handshake test + cert expiry monitoring. (curl Git/OpenSSL `--cert admin-service.crt` -> order-service `/health` 200, tanpa client cert -> exit 56; log order-service `mtls GET /api/v1/internal/merchant-settlements client=admin-service` dari panggilan admin API nyata; `scripts/check-cert-expiry.ps1` exit 0 / exit 1 pada `-WarnDays 10000`; lihat docs/task-evidence/SEC-2026-103.md)
 
 ## SEC-2026-104 — Penetration Test Evidence [NOT STARTED]
 
-- [ ] Jalankan external pen test (authorized) atau bug bounty.
-- [x] Dokumen findings + remediation. (docs/security-scan-report-2026.md: govulncheck 0 after upgrade, gosec 30, npm audit 19)
-- [x] Re-test setelah fix. (govulncheck 0 vuln with Go 1.26.11; gosec 30 documented; npm audit 19 documented)
-- [ ] Evidence: pen test report + remediation proof. (baru security scan report: govulncheck 0, gosec 30, npm audit 19; pen test eksternal belum)
+- [ ] Jalankan external pen test (authorized) atau bug bounty. (BLOCKED: tidak ada tester eksternal/bug bounty terotorisasi; rencana lengkap siap di docs/penetration-test-plan-2026.md)
+- [x] Dokumen findings + remediation. (docs/security-scan-report-2026.md: govulncheck 10/10 modul 0 reachable vuln setelah upgrade otel 1.47.0 / amqp091-go 1.14.0 / gorilla-websocket v1.5.4 / klauspost-compress 1.20.2; gosec 214 findings seluruhnya ter-triage per rule class; npm audit prod admin 4 / frontend 0 / gateway 5, semua moderate; 1 defect nyata G703 eFaktur path traversal diperbaiki + 2 test regresi)
+- [x] Re-test setelah fix. (govulncheck semua modul `Your code is affected by 0 vulnerabilities`; gosec order-service 71 -> 70, G703 hilang; build/vet/test 4 modul Go EXIT=0; frontend build EXIT=0 + 81 test + lint 0 error; gateway build + WAF test PASS; admin tsc + 8 test PASS)
+- [ ] Evidence: pen test report + remediation proof. (scan report + remediation proof lengkap; pen test report eksternal belum ada. Status BLOCKED, locally_actionable_remaining: NONE, lihat docs/task-evidence/SEC-2026-104.md)
 
 ## SEC-2026-105 — Compliance (UU PDP / GDPR-ready) [NOT STARTED]
 
@@ -130,7 +130,7 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 - [x] Consent management untuk tracking lokasi. (POST/GET /admin/consent/location + user_consents table)
 - [x] Data retention policy + automated deletion. (data-retention-worker + migration anonymized_at + soft-delete)
 - [x] Right to erasure endpoint. (POST /admin/customers/:id/erase, anonymizes PII + soft-delete + audit log)
-- [ ] Evidence: compliance doc + implementation proof. (compliance doc + route/worker/migration ada; test consent/erase belum ada)
+- [x] Evidence: compliance doc + implementation proof. (tests 15 pass; live consent grant/revoke + erasure + retention tick against tembus-db; audit_logs customer.erased; see docs/task-evidence/SEC-2026-105.md)
 
 ---
 

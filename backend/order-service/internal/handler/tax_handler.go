@@ -4,10 +4,32 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 
 	"tembus/order-service/internal/domain"
 	"tembus/order-service/internal/middleware"
 )
+
+const efakturExportDir = "./exports"
+
+// efakturPeriodPattern keeps the period out of the generated file name: it is
+// concatenated into a path, so anything else is a traversal vector.
+var efakturPeriodPattern = regexp.MustCompile(`^\d{4}-(0[1-9]|1[0-2])$`)
+
+// resolveExportPath confines a requested download to the export directory.
+func resolveExportPath(requested string) (string, bool) {
+	absExportDir, err := filepath.Abs(efakturExportDir)
+	if err != nil {
+		return "", false
+	}
+	absPath, err := filepath.Abs(requested)
+	if err != nil || !strings.HasPrefix(absPath, absExportDir+string(os.PathSeparator)) {
+		return "", false
+	}
+	return absPath, true
+}
 
 type TaxHandler struct {
 	taxService domain.TaxService
@@ -26,6 +48,10 @@ func (h *TaxHandler) GenerateEFakturExport(w http.ResponseWriter, r *http.Reques
 	month := r.URL.Query().Get("month")
 	if month == "" {
 		http.Error(w, `{"error": "month parameter is required (format: YYYY-MM)"}`, http.StatusBadRequest)
+		return
+	}
+	if !efakturPeriodPattern.MatchString(month) {
+		http.Error(w, `{"error": "month must be in YYYY-MM format"}`, http.StatusBadRequest)
 		return
 	}
 
@@ -48,7 +74,7 @@ func (h *TaxHandler) GenerateEFakturExport(w http.ResponseWriter, r *http.Reques
 }
 
 // DownloadEFaktur serves the generated CSV file.
-// Expected Query Param: file (absolute path or file name)
+// Expected Query Param: file (path inside the export directory)
 func (h *TaxHandler) DownloadEFaktur(w http.ResponseWriter, r *http.Request) {
 	filePath := r.URL.Query().Get("file")
 	if filePath == "" {
@@ -56,11 +82,10 @@ func (h *TaxHandler) DownloadEFaktur(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Basic security to ensure we only serve from exports directory (if it's just a file name)
-	// For this logic, we assume the frontend passes the absolute path returned by the export endpoint.
-	// NOTE: In production, it's safer to query the DB by export ID and get the secure file path.
-	// We'll trust the path if it exists for this scope, but let's check it exists.
-	if _, err := os.Stat(filePath); os.IsNotExist(err) {
+	// Only files inside the export directory are servable; the requested value
+	// reaches the filesystem, so it must not be able to climb out of it.
+	safePath, ok := resolveExportPath(filePath)
+	if !ok {
 		http.Error(w, "File not found", http.StatusNotFound)
 		return
 	}
@@ -68,7 +93,7 @@ func (h *TaxHandler) DownloadEFaktur(w http.ResponseWriter, r *http.Request) {
 	// Set headers for download
 	w.Header().Set("Content-Disposition", "attachment; filename=efaktur.csv")
 	w.Header().Set("Content-Type", "text/csv")
-	http.ServeFile(w, r, filePath)
+	http.ServeFile(w, r, safePath)
 }
 
 // UpdateEFakturStatus updates the status of an eFaktur export

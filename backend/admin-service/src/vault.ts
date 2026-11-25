@@ -50,11 +50,17 @@ export async function loadSecretsFromVault(): Promise<Record<string, string>> {
 export async function initSecrets(): Promise<void> {
   try {
     const secrets = await loadSecretsFromVault();
+    const filled: string[] = [];
     for (const [k, v] of Object.entries(secrets)) {
-      if (process.env[k] === undefined) process.env[k] = String(v);
+      if (process.env[k] === undefined) {
+        process.env[k] = String(v);
+        filled.push(k);
+      }
     }
-    if (Object.keys(secrets).length > 0) {
-      console.log(`[vault] loaded ${Object.keys(secrets).length} secrets`);
+    const total = Object.keys(secrets).length;
+    if (total > 0) {
+      // Names only: values must never reach the log.
+      console.log(`[vault] loaded ${total} secrets, filled ${filled.length} from vault${filled.length ? `: ${filled.join(',')}` : ''}`);
     }
   } catch (e) {
     console.warn('[vault] failed to load secrets, using env fallback:', (e as Error).message);

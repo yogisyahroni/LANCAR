@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"context"
@@ -19,6 +20,7 @@ import (
 	"tembus/order-service/internal/infrastructure/payment_gateway"
 	"tembus/order-service/internal/infrastructure/queue"
 	"tembus/order-service/internal/middleware"
+	"tembus/order-service/internal/mtls"
 	"tembus/order-service/internal/repository"
 	"tembus/order-service/internal/service"
 	"tembus/order-service/internal/worker"
@@ -949,8 +951,43 @@ func main() {
 		port = "8083"
 	}
 
+	handler := transactionLoadShedder.Wrap(mux)
+
+	// Optional mTLS listener for internal service-to-service traffic (SEC-2026-103).
+	if mtlsPort := os.Getenv("ORDER_MTLS_PORT"); mtlsPort != "" {
+		certDir := os.Getenv("MTLS_CERT_DIR")
+		if certDir == "" {
+			certDir = "/certs"
+		}
+		serverCert := filepath.Join(certDir, "order-service.crt")
+		tlsCfg, err := mtls.ServerConfig(serverCert, filepath.Join(certDir, "order-service.key"), filepath.Join(certDir, "ca.crt"))
+		if err != nil {
+			log.Fatal("mTLS config failed: ", err)
+		}
+		if expires, err := mtls.NotAfter(serverCert); err == nil {
+			log.Printf("mTLS cert expires %s (%.0f days)", expires.Format(time.RFC3339), time.Until(expires).Hours()/24)
+		}
+		go func() {
+			srv := &http.Server{Addr: ":" + mtlsPort, Handler: logMTLSClient(handler), TLSConfig: tlsCfg}
+			log.Printf("Order service mTLS listener on port %s", mtlsPort)
+			if err := srv.ListenAndServeTLS("", ""); err != nil {
+				log.Fatal("mTLS server failed: ", err)
+			}
+		}()
+	}
+
 	log.Printf("Order service starting on port %s", port)
-	if err := http.ListenAndServe(":"+port, transactionLoadShedder.Wrap(mux)); err != nil {
+	if err := http.ListenAndServe(":"+port, handler); err != nil {
 		log.Fatal("Server failed:", err)
 	}
+}
+
+// logMTLSClient records which service presented a client certificate.
+func logMTLSClient(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS != nil && len(r.TLS.PeerCertificates) > 0 {
+			log.Printf("mtls %s %s client=%s", r.Method, r.URL.Path, r.TLS.PeerCertificates[0].Subject.CommonName)
+		}
+		next.ServeHTTP(w, r)
+	})
 }
