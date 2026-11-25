@@ -81,6 +81,14 @@ func (dynamicPricingRedisStub) AcquireLock(context.Context, string, time.Duratio
 }
 func (dynamicPricingRedisStub) ReleaseLock(context.Context, string) error { return nil }
 
+func (dynamicPricingRedisStub) GetCachedQuote(context.Context, string) (*domain.PricingEstimateResponse, error) {
+	return nil, nil
+}
+func (dynamicPricingRedisStub) SaveCachedQuote(context.Context, string, *domain.PricingEstimateResponse, time.Duration) error {
+	return nil
+}
+func (dynamicPricingRedisStub) InvalidateQuoteCache(context.Context) error { return nil }
+
 type dynamicPricingPricingStub struct{ domain.PricingRepository }
 
 func (dynamicPricingPricingStub) ResolveZoneCode(context.Context, float64, float64) (string, error) {

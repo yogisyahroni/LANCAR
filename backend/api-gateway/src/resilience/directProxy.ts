@@ -19,7 +19,8 @@ export interface DirectProxyPolicy {
   observeResponse: boolean;
 }
 
-type FailureRecorder = (breaker: ProxyBreaker, message: string) => void;
+// `undefined` means the connection died before a response existed.
+type BreakerRecorder = (breaker: ProxyBreaker, statusCode?: number) => void;
 
 const unavailable = (serviceName: string, code: string, message: string) => ({
   status: 'error',
@@ -37,7 +38,7 @@ const unavailable = (serviceName: string, code: string, message: string) => ({
  */
 export const createDirectProxyResilienceMiddleware = (
   policies: DirectProxyPolicy[],
-  recordFailure: FailureRecorder,
+  recordOutcome: BreakerRecorder,
 ): RequestHandler => (req: Request, res: Response, next: NextFunction) => {
   const policy = policies.find((candidate) => candidate.matches(req.path));
   if (!policy) {
@@ -73,14 +74,14 @@ export const createDirectProxyResilienceMiddleware = (
 
   res.once('finish', () => {
     responseFinished = true;
-    if (policy.observeResponse && res.statusCode >= 500) {
-      recordFailure(policy.breaker, `upstream ${res.statusCode}`);
+    if (policy.observeResponse) {
+      recordOutcome(policy.breaker, res.statusCode);
     }
     release();
   });
   res.once('close', () => {
     if (!responseFinished && policy.observeResponse) {
-      recordFailure(policy.breaker, 'upstream proxy connection closed before response');
+      recordOutcome(policy.breaker);
     }
     release();
   });

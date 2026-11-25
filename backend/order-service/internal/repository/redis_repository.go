@@ -110,3 +110,41 @@ func (r *redisRepo) AcquireLock(ctx context.Context, key string, expiration time
 func (r *redisRepo) ReleaseLock(ctx context.Context, key string) error {
 	return r.client.Del(ctx, "lock:"+key).Err()
 }
+
+// quoteCacheGenerationKey holds a counter that is bumped on every pricing
+// change. Embedding it in the cache key invalidates the whole quote cache
+// without a scan. If the counter is missing we fall back to "0" so a cold
+// Redis still works.
+const quoteCacheGenerationKey = "quote:gen"
+
+func (r *redisRepo) GetCachedQuote(ctx context.Context, fingerprint string) (*domain.PricingEstimateResponse, error) {
+	prefix, err := r.client.Get(ctx, quoteCacheGenerationKey).Result()
+	if err != nil || prefix == "" {
+		prefix = "0"
+	}
+	data, err := r.client.Get(ctx, "quote:"+prefix+":"+fingerprint).Result()
+	if err != nil {
+		return nil, err
+	}
+	estimate := &domain.PricingEstimateResponse{}
+	if err := json.Unmarshal([]byte(data), estimate); err != nil {
+		return nil, err
+	}
+	return estimate, nil
+}
+
+func (r *redisRepo) SaveCachedQuote(ctx context.Context, fingerprint string, estimate *domain.PricingEstimateResponse, ttl time.Duration) error {
+	data, err := json.Marshal(estimate)
+	if err != nil {
+		return err
+	}
+	generation, err := r.client.Get(ctx, quoteCacheGenerationKey).Result()
+	if err != nil || generation == "" {
+		generation = "0"
+	}
+	return r.client.Set(ctx, "quote:"+generation+":"+fingerprint, data, ttl).Err()
+}
+
+func (r *redisRepo) InvalidateQuoteCache(ctx context.Context) error {
+	return r.client.Incr(ctx, quoteCacheGenerationKey).Err()
+}

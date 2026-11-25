@@ -157,6 +157,10 @@ app.use((req, res, next) => {
 const breakerOptions = {
   timeout: 5000, // If service takes longer than 5s, trigger failure
   errorThresholdPercentage: 50, // If 50% of requests fail, open the circuit
+  // Without a volume threshold a single 5xx opens the circuit, which turns one
+  // upstream blip into a 30s outage. Match the intent already used by
+  // customerProxyBreakerOptions below.
+  volumeThreshold: 10,
   resetTimeout: 30000, // After 30s, try again (half-open)
 };
 
@@ -217,6 +221,15 @@ const routingBulkhead = new Bulkhead(resolveBulkheadLimit('routing-service'));
 const developerPlatformBulkhead = new Bulkhead(resolveBulkheadLimit('developer-platform-service'));
 const customerMobileBulkhead = new Bulkhead(resolveBulkheadLimit('customer-mobile'));
 const customerMobileInFlight = new WeakSet<object>();
+
+// The breaker needs both outcomes. Recording only failures pins the rolling
+// error rate at 100% once volumeThreshold failures land, so the circuit opens
+// and stays cycling open/half-open under healthy traffic.
+const recordBreakerOutcome = (breaker: any, statusCode?: number) => {
+  const healthy = typeof statusCode === 'number' && statusCode < 500;
+  const failure = healthy ? null : new Error(statusCode ? `upstream ${statusCode}` : 'upstream proxy failure');
+  void breaker.fire(failure).catch(() => undefined);
+};
 
 const recordBreakerFailure = (breaker: any, message = 'upstream proxy failure') => {
   void breaker.fire(new Error(message)).catch(() => undefined);
@@ -510,6 +523,19 @@ const logProxyError = (proxy: string, target: string, err: Error, req?: Request)
 const canWriteProxyError = (res: any): boolean =>
   Boolean(res) && typeof res.status === 'function' && !res.headersSent && !res.writableEnded;
 
+// A proxy rejection destroys the upstream request, which makes http-proxy emit
+// `error: socket hang up`. Feeding that self-inflicted error back into the
+// breaker kept errorRate pegged at 100% and re-opened the circuit on every
+// half-open probe, so one upstream 5xx outage never recovered while traffic
+// continued. Rejections are a local decision, not an upstream failure.
+const selfRejectedRequests = new WeakSet<object>();
+const markSelfRejected = (req: object) => { selfRejectedRequests.add(req); };
+const consumeSelfRejected = (req: object): boolean => {
+  if (!selfRejectedRequests.has(req)) return false;
+  selfRejectedRequests.delete(req);
+  return true;
+};
+
 // Keep the production-safe default finite while allowing an explicitly
 // provisioned staging/load-test window to use the approved traffic profile.
 // A non-positive or invalid override always falls back to the safe default;
@@ -721,7 +747,6 @@ const proxyWithResilience = (
     acquiredRequests.delete(req);
     bulkhead.release();
   };
-
   return createProxyMiddleware({
     target,
     changeOrigin: true,
@@ -730,6 +755,7 @@ const proxyWithResilience = (
       proxyReq: (proxyReq: any, req: any, res: any) => {
         if (!breaker.opened) {
           if (!bulkhead.tryAcquire()) {
+            markSelfRejected(req);
             res.status(503).json({
               status: 'error',
               code: 'ERR_BULKHEAD_FULL',
@@ -745,6 +771,7 @@ const proxyWithResilience = (
           }
           prepareProxyRequest(proxyReq, req);
         } else {
+          markSelfRejected(req);
           res.status(503).json({
             status: 'error',
             code: 'ERR_CIRCUIT_OPEN',
@@ -755,12 +782,11 @@ const proxyWithResilience = (
       },
       proxyRes: (proxyRes: any, req: any, res: any) => {
         releaseForRequest(req);
-        if (proxyRes.statusCode >= 500) {
-          void breaker.fire(new Error(`upstream ${proxyRes.statusCode}`)).catch(() => undefined);
-        }
+        recordBreakerOutcome(breaker, proxyRes.statusCode);
       },
       error: (err: Error, req: any, res: any) => {
         releaseForRequest(req);
+        if (consumeSelfRejected(req)) return;
         void breaker.fire(err).catch(() => undefined);
         logProxyError('resilient_proxy', target, err, req as Request);
         if (res && typeof res.status === 'function' && !res.headersSent && !res.writableEnded) {
@@ -775,7 +801,7 @@ const proxyWithResilience = (
   });
 };
 
-app.use(createDirectProxyResilienceMiddleware(directProxyPolicies, recordBreakerFailure));
+app.use(createDirectProxyResilienceMiddleware(directProxyPolicies, recordBreakerOutcome));
 
 
 // WebSocket Proxy for Admin Service (Socket.io)
@@ -974,7 +1000,7 @@ app.use(createProxyMiddleware({
       prepareProxyRequest(proxyReq, req);
     },
     proxyRes: (proxyRes: any) => {
-      if (proxyRes.statusCode >= 500) recordBreakerFailure(developerPlatformBreaker);
+      recordBreakerOutcome(developerPlatformBreaker, proxyRes.statusCode);
     },
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(developerPlatformBreaker);
@@ -1074,7 +1100,7 @@ app.use(createProxyMiddleware({
       prepareProxyRequest(proxyReq, req);
     },
     proxyRes: (proxyRes: any) => {
-      if (proxyRes.statusCode >= 500) recordBreakerFailure(authBreaker);
+      recordBreakerOutcome(authBreaker, proxyRes.statusCode);
     },
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(authBreaker);
@@ -1100,9 +1126,7 @@ app.use(createProxyMiddleware({
       prepareProxyRequest(proxyReq, req);
     },
     proxyRes: (proxyRes: any) => {
-      if (proxyRes.statusCode >= 500) {
-        recordBreakerFailure(adminBreaker);
-      }
+      recordBreakerOutcome(adminBreaker, proxyRes.statusCode);
     },
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(adminBreaker);
@@ -1133,7 +1157,7 @@ app.use(createProxyMiddleware({
       prepareProxyRequest(proxyReq, req);
     },
     proxyRes: (proxyRes: any) => {
-      if (proxyRes.statusCode >= 500) recordBreakerFailure(adminBreaker);
+      recordBreakerOutcome(adminBreaker, proxyRes.statusCode);
     },
   },
 }));
@@ -1154,7 +1178,7 @@ app.use(createProxyMiddleware({
       prepareProxyRequest(proxyReq, req);
     },
     proxyRes: (proxyRes: any) => {
-      if (proxyRes.statusCode >= 500) recordBreakerFailure(adminBreaker);
+      recordBreakerOutcome(adminBreaker, proxyRes.statusCode);
     },
   },
 }));
@@ -1173,9 +1197,7 @@ app.use(createProxyMiddleware({
       prepareProxyRequest(proxyReq, req);
     },
     proxyRes: (proxyRes: any) => {
-      if (proxyRes.statusCode >= 500) {
-        recordBreakerFailure(orderBreaker);
-      }
+      recordBreakerOutcome(orderBreaker, proxyRes.statusCode);
     },
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(orderBreaker);
@@ -1202,9 +1224,7 @@ app.use(createProxyMiddleware({
       prepareProxyRequest(proxyReq, req);
     },
     proxyRes: (proxyRes: any) => {
-      if (proxyRes.statusCode >= 500) {
-        recordBreakerFailure(orderBreaker);
-      }
+      recordBreakerOutcome(orderBreaker, proxyRes.statusCode);
     },
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(orderBreaker);
@@ -1232,7 +1252,7 @@ app.use(createProxyMiddleware({
       prepareProxyRequest(proxyReq, req);
     },
     proxyRes: (proxyRes: any) => {
-      if (proxyRes.statusCode >= 500) recordBreakerFailure(orderBreaker);
+      recordBreakerOutcome(orderBreaker, proxyRes.statusCode);
     },
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(orderBreaker);
@@ -1257,9 +1277,7 @@ app.use(createProxyMiddleware({
       prepareProxyRequest(proxyReq, req);
     },
     proxyRes: (proxyRes: any) => {
-      if (proxyRes.statusCode >= 500) {
-        recordBreakerFailure(orderBreaker);
-      }
+      recordBreakerOutcome(orderBreaker, proxyRes.statusCode);
     },
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(orderBreaker);
@@ -1299,9 +1317,7 @@ app.use(createProxyMiddleware({
       prepareProxyRequest(proxyReq, req);
     },
     proxyRes: (proxyRes: any) => {
-      if (proxyRes.statusCode >= 500) {
-        recordBreakerFailure(adminBreaker);
-      }
+      recordBreakerOutcome(adminBreaker, proxyRes.statusCode);
     },
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(adminBreaker);
@@ -1347,9 +1363,7 @@ app.get(
         prepareProxyRequest(proxyReq, req);
       },
       proxyRes: (proxyRes: any) => {
-        if (proxyRes.statusCode >= 500) {
-          recordBreakerFailure(adminBreaker);
-        }
+        recordBreakerOutcome(adminBreaker, proxyRes.statusCode);
       },
       error: (err: Error, req: any, res: any) => {
         recordBreakerFailure(adminBreaker);
@@ -1374,6 +1388,7 @@ app.use(createProxyMiddleware({
   on: {
     proxyReq: (proxyReq: any, req: any, res: any) => {
       if (orderBreaker.opened) {
+        markSelfRejected(req);
         res.status(503).json(upstreamUnavailableBody('Tracking service is currently unavailable'));
         proxyReq.destroy();
         return;
@@ -1382,13 +1397,13 @@ app.use(createProxyMiddleware({
       prepareProxyRequest(proxyReq, req);
     },
     proxyRes: (proxyRes: any) => {
-      if (proxyRes.statusCode >= 500) {
-        recordBreakerFailure(orderBreaker);
-      }
+      recordBreakerOutcome(orderBreaker, proxyRes.statusCode);
     },
     error: (err: Error, req: any, res: any) => {
-      recordBreakerFailure(orderBreaker);
-      logProxyError('tracking', ORDER_SERVICE_URL, err, req as Request);
+      if (!consumeSelfRejected(req)) {
+        recordBreakerFailure(orderBreaker);
+        logProxyError('tracking', ORDER_SERVICE_URL, err, req as Request);
+      }
       if (canWriteProxyError(res)) {
         res.status(503).json(upstreamUnavailableBody('Tracking service is currently unavailable'));
       }
@@ -1421,9 +1436,7 @@ app.use(createProxyMiddleware({
       prepareProxyRequest(proxyReq, req);
     },
     proxyRes: (proxyRes: any) => {
-      if (proxyRes.statusCode >= 500) {
-        recordBreakerFailure(orderBreaker);
-      }
+      recordBreakerOutcome(orderBreaker, proxyRes.statusCode);
     },
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(orderBreaker);
@@ -1453,9 +1466,7 @@ app.use(createProxyMiddleware({
       prepareProxyRequest(proxyReq, req);
     },
     proxyRes: (proxyRes: any) => {
-      if (proxyRes.statusCode >= 500) {
-        recordBreakerFailure(adminBreaker);
-      }
+      recordBreakerOutcome(adminBreaker, proxyRes.statusCode);
     },
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(adminBreaker);
@@ -1484,9 +1495,7 @@ app.use(createProxyMiddleware({
       prepareProxyRequest(proxyReq, req);
     },
     proxyRes: (proxyRes: any) => {
-      if (proxyRes.statusCode >= 500) {
-        recordBreakerFailure(adminBreaker);
-      }
+      recordBreakerOutcome(adminBreaker, proxyRes.statusCode);
     },
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(adminBreaker);
@@ -1515,7 +1524,7 @@ app.use(createProxyMiddleware({
       prepareProxyRequest(proxyReq, req);
     },
     proxyRes: (proxyRes: any) => {
-      if (proxyRes.statusCode >= 500) recordBreakerFailure(adminBreaker);
+      recordBreakerOutcome(adminBreaker, proxyRes.statusCode);
     },
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(adminBreaker);
@@ -1542,7 +1551,7 @@ app.use(createProxyMiddleware({
       prepareProxyRequest(proxyReq, req);
     },
     proxyRes: (proxyRes: any) => {
-      if (proxyRes.statusCode >= 500) recordBreakerFailure(adminBreaker);
+      recordBreakerOutcome(adminBreaker, proxyRes.statusCode);
     },
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(adminBreaker);
@@ -1586,17 +1595,21 @@ app.use(createProxyMiddleware({
         customerMobileBulkhead.release();
         customerMobileInFlight.delete(req);
       }
-      if (proxyRes.statusCode >= 500) {
-        recordBreakerFailure(customerMobileBreaker);
-      }
+      recordBreakerOutcome(customerMobileBreaker, proxyRes.statusCode);
     },
     error: (err: Error, req: any, res: any) => {
-      if (customerMobileInFlight.has(req)) {
+      const forwardedUpstream = customerMobileInFlight.has(req);
+      if (forwardedUpstream) {
         customerMobileBulkhead.release();
         customerMobileInFlight.delete(req);
       }
-      recordBreakerFailure(customerMobileBreaker);
-      logProxyError('customer_mobile', ADMIN_SERVICE_URL, err, req as Request);
+      // A rejected request destroys its upstream request, so http-proxy emits
+      // `socket hang up`. That self-inflicted error must not count as an
+      // upstream failure or the breaker can never recover under traffic.
+      if (forwardedUpstream) {
+        recordBreakerFailure(customerMobileBreaker);
+        logProxyError('customer_mobile', ADMIN_SERVICE_URL, err, req as Request);
+      }
       if (canWriteProxyError(res)) {
         res.status(503).json(upstreamUnavailableBody('Customer service is currently unavailable'));
       }
@@ -1616,7 +1629,7 @@ app.use(createProxyMiddleware({
       prepareProxyRequest(proxyReq, req);
     },
     proxyRes: (proxyRes: any) => {
-      if (proxyRes.statusCode >= 500) recordBreakerFailure(adminBreaker);
+      recordBreakerOutcome(adminBreaker, proxyRes.statusCode);
     },
   },
 }));
@@ -1677,9 +1690,7 @@ app.use(createProxyMiddleware({
       prepareProxyRequest(proxyReq, req);
     },
     proxyRes: (proxyRes: any) => {
-      if (proxyRes.statusCode >= 500) {
-        recordBreakerFailure(orderBreaker);
-      }
+      recordBreakerOutcome(orderBreaker, proxyRes.statusCode);
     },
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(orderBreaker);
@@ -1868,7 +1879,7 @@ app.use(createProxyMiddleware({
       proxyReq.setHeader('X-Ads-Context-Resolved', 'true');
     },
     proxyRes: (proxyRes: any) => {
-      if (proxyRes.statusCode >= 500) recordBreakerFailure(adsBreaker);
+      recordBreakerOutcome(adsBreaker, proxyRes.statusCode);
     },
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(adsBreaker);
@@ -1966,7 +1977,7 @@ app.use(createProxyMiddleware({
       prepareProxyRequest(proxyReq, req);
     },
     proxyRes: (proxyRes: any) => {
-      if (proxyRes.statusCode >= 500) recordBreakerFailure(authBreaker);
+      recordBreakerOutcome(authBreaker, proxyRes.statusCode);
     },
     error: (err: Error, req: any, res: any) => {
       recordBreakerFailure(authBreaker);

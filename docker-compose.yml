@@ -717,6 +717,9 @@ services:
       JWT_SECRET: ${JWT_SECRET:-changeme_in_production_min32chars}
       ORDER_MTLS_PORT: ${ORDER_MTLS_PORT:-8443}
       MTLS_CERT_DIR: /certs
+      # PERF-2026-003: hot corridors kept warm in the Redis quote cache.
+      QUOTE_CACHE_WARM_CORRIDORS: ${QUOTE_CACHE_WARM_CORRIDORS:-}
+      QUOTE_CACHE_WARM_INTERVAL_SECONDS: ${QUOTE_CACHE_WARM_INTERVAL_SECONDS:-60}
     ports:
       - "${ORDER_HOST_PORT:-${ORDER_PORT:-8083}}:8083"
       - "127.0.0.1:${ORDER_MTLS_HOST_PORT:-8443}:8443"

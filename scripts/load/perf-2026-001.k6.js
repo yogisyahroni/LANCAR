@@ -75,9 +75,12 @@ const jsonHeaders = (token) => ({
   Authorization: `Bearer ${token}`,
 });
 
-// Small jitter keeps each quote a distinct route instead of one cached fingerprint.
+// Small jitter keeps each quote a distinct route instead of one cached
+// fingerprint. PERF_QUOTE_JITTER=0 pins the body so every iteration repeats the
+// same route, which is the cached-quote comparison for PERF-2026-003.
+const QUOTE_JITTER = __ENV.PERF_QUOTE_JITTER !== '0';
 function estimateBody() {
-  const jitter = () => (Math.random() - 0.5) * 0.01;
+  const jitter = QUOTE_JITTER ? () => (Math.random() - 0.5) * 0.01 : () => 0;
   return JSON.stringify({
     pickup_lat: -6.2 + jitter(),
     pickup_lng: 106.8166 + jitter(),

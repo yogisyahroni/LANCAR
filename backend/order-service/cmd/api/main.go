@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"context"
@@ -23,6 +24,7 @@ import (
 	"tembus/order-service/internal/mtls"
 	"tembus/order-service/internal/repository"
 	"tembus/order-service/internal/service"
+	"tembus/order-service/internal/telemetry"
 	"tembus/order-service/internal/worker"
 	"time"
 
@@ -58,6 +60,19 @@ import (
 func isProductionRuntime() bool {
 	return strings.EqualFold(os.Getenv("ENVIRONMENT"), "production") ||
 		strings.EqualFold(os.Getenv("NODE_ENV"), "production")
+}
+
+func envInt(name string, fallback int) int {
+	raw := strings.TrimSpace(os.Getenv(name))
+	if raw == "" {
+		return fallback
+	}
+	value, err := strconv.Atoi(raw)
+	if err != nil {
+		log.Printf("[config] %s=%q is not a number, using %d", name, raw, fallback)
+		return fallback
+	}
+	return value
 }
 
 func containsWeakMarker(value string, markers []string) bool {
@@ -269,6 +284,13 @@ func main() {
 	taxSvc := service.NewTaxService(taxRepo, configRepo)
 	pricingSvc := service.NewPricingService(pgRepo, mapsRepo, redisRepo, flagReader, configRepo)
 	meetingPointSvc := service.NewMeetingPointService(pgRepo, mapsRepo, redisRepo)
+
+	// PERF-2026-003: keep the busiest corridors warm. Off unless configured.
+	if corridors := service.ParseWarmCorridors(os.Getenv("QUOTE_CACHE_WARM_CORRIDORS")); len(corridors) > 0 {
+		interval := time.Duration(envInt("QUOTE_CACHE_WARM_INTERVAL_SECONDS", 60)) * time.Second
+		go service.RunQuoteCacheWarmer(context.Background(), pricingSvc, corridors, interval)
+		log.Printf("[QuoteCacheWarmer] warming %d corridor(s) every %s", len(corridors), interval)
+	}
 	orderSvc := service.NewOrderService(pgRepo, pgRepo, redisRepo, pgRepo, relayRepo, eb, tq, flagReader, notificationSvc, configRepo, ledgerRepo, taxSvc)
 	orderSvc.SetMapsRepository(mapsRepo)
 	orderSvc.SetRiskService(service.NewMarketplaceRiskService(configRepo, repository.NewPostgresRiskRepository(db), nil, nil))
@@ -509,6 +531,7 @@ func main() {
 	// Infrastructure Routes
 	mux.HandleFunc("/health", handler.HealthHandler)
 	mux.HandleFunc("/ready", handler.ReadinessHandlerFunc(db))
+	mux.Handle("/metrics", telemetry.Default().Handler())
 
 	// Swagger Documentation (Secure in Production)
 	mux.Handle("/swagger/", httpSwagger.WrapHandler)

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"tembus/order-service/internal/domain"
 	"tembus/order-service/internal/featureflags"
+	"tembus/order-service/internal/telemetry"
 	"time"
 
 	"github.com/google/uuid"
@@ -55,7 +56,82 @@ func applyRoundingPolicy(amount int64, mode string, precision int64) int64 {
 	}
 }
 
+// Quote cache tuning. The cache TTL is deliberately far below the 10 minute
+// quote validity, so a cache hit always has at least 9 minutes left to use.
+const (
+	quoteCacheTTL          = 60 * time.Second
+	quoteCacheLockTTL      = 5 * time.Second
+	quoteCacheWaitTimeout  = 2 * time.Second
+	quoteCachePollInterval = 25 * time.Millisecond
+	quoteCacheMaxCorridors = 32
+)
+
 func (s *pricingServiceImpl) Estimate(ctx context.Context, req domain.PricingEstimateRequest) (*domain.PricingEstimateResponse, error) {
+	fingerprint := domain.QuoteInputFingerprint(req)
+	if cached, err := s.redisRepo.GetCachedQuote(ctx, fingerprint); err == nil && cached != nil {
+		telemetry.Default().RecordQuoteCacheHit()
+		return s.reissueQuote(ctx, cached)
+	}
+
+	// Single-flight: the first caller for this input prices it, the rest wait
+	// for its result instead of hammering maps and the config tables.
+	lockKey := "quote:" + fingerprint
+	acquired, lockErr := s.redisRepo.AcquireLock(ctx, lockKey, quoteCacheLockTTL)
+	if lockErr == nil && !acquired {
+		if cached := s.waitForQuote(ctx, fingerprint); cached != nil {
+			telemetry.Default().RecordQuoteCacheHit()
+			telemetry.Default().RecordQuoteCacheCoalesced()
+			return s.reissueQuote(ctx, cached)
+		}
+	}
+	if acquired {
+		defer func() { _ = s.redisRepo.ReleaseLock(ctx, lockKey) }()
+	}
+
+	telemetry.Default().RecordQuoteCacheMiss()
+	resp, err := s.computeEstimate(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.redisRepo.SaveCachedQuote(ctx, fingerprint, resp, quoteCacheTTL); err != nil {
+		telemetry.Default().RecordQuoteCacheError()
+	}
+	return resp, nil
+}
+
+// waitForQuote polls for the quote another request is computing. It gives up
+// and lets the caller compute its own copy rather than stalling a request.
+func (s *pricingServiceImpl) waitForQuote(ctx context.Context, fingerprint string) *domain.PricingEstimateResponse {
+	deadline := time.Now().Add(quoteCacheWaitTimeout)
+	for time.Now().Before(deadline) {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(quoteCachePollInterval):
+		}
+		if cached, err := s.redisRepo.GetCachedQuote(ctx, fingerprint); err == nil && cached != nil {
+			return cached
+		}
+	}
+	return nil
+}
+
+// reissueQuote turns a cached quote into a fresh one: same prices and snapshot
+// facts, new identity, and the per-id estimate entry order creation reads.
+func (s *pricingServiceImpl) reissueQuote(ctx context.Context, cached *domain.PricingEstimateResponse) (*domain.PricingEstimateResponse, error) {
+	quote := *cached
+	quoteID := uuid.New().String()
+	quote.EstimateID = quoteID
+	quote.QuoteID = quoteID
+	quote.SnapshotHash = domain.QuoteSnapshotHash(quote)
+	if err := s.redisRepo.SaveEstimate(ctx, &quote); err != nil {
+		return nil, fmt.Errorf("cache error: %w", err)
+	}
+	log.Printf("[PricingQuote] cache_hit quote_id=%s input_fingerprint=%s", quoteID, quote.InputFingerprint)
+	return &quote, nil
+}
+
+func (s *pricingServiceImpl) computeEstimate(ctx context.Context, req domain.PricingEstimateRequest) (*domain.PricingEstimateResponse, error) {
 	currency := strings.ToUpper(strings.TrimSpace(req.Currency))
 	if currency == "" {
 		currency = "IDR"
@@ -394,7 +470,16 @@ func (s *pricingServiceImpl) GetConfig(ctx context.Context) (*domain.PricingConf
 }
 
 func (s *pricingServiceImpl) UpdateConfig(ctx context.Context, config *domain.PricingConfig) error {
-	return s.pricingRepo.UpdateConfig(ctx, config)
+	if err := s.pricingRepo.UpdateConfig(ctx, config); err != nil {
+		return err
+	}
+	// Pricing changed, so every cached quote is stale. Bumping the generation
+	// drops the whole quote namespace without scanning keys.
+	if err := s.redisRepo.InvalidateQuoteCache(ctx); err != nil {
+		telemetry.Default().RecordQuoteCacheError()
+		log.Printf("[PricingQuote] quote cache invalidation failed: %v", err)
+	}
+	return nil
 }
 
 func (s *pricingServiceImpl) SimulatePrice(ctx context.Context, req *domain.PricingEstimateRequest) (*domain.PricingEstimateResponse, error) {

@@ -150,12 +150,12 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 - [x] Retention policy per partition. (audit 365d, proof 90d, gps 90d lewat `tembus_drop_expired_partitions`; `courier_locations` tetap `tembus_drop_old_location_partitions` per market/purpose/class. Diuji: dry run `WOULD DROP` 3 partisi gps, real run `DROPPED` lalu rollback memulihkan 19 partisi; `tembus_cleanup_audit_logs` batch `(tableoid, ctid)` menghapus 1 baris hanya dari `audit_logs_2026_05`)
 - [x] Evidence: migration + partition pruning query plan. (`docs/task-evidence/PERF-2026-002.md`: pruning `audit_logs` 1/20 partisi 0.727 ms, `courier_proof_attempts` 2 partisi 0.095 ms, `courier_gps_logs` 1.633 ms)
 
-## PERF-2026-003 — Caching Strategy [NOT STARTED]
+## PERF-2026-003 - Caching Strategy [COMPLETE]
 
-- [ ] Dokumen cache strategy (what, TTL, invalidation, stampede protection).
-- [ ] Implementasi Redis cache dengan single-flight / mutex.
-- [ ] Cache warming untuk hot data.
-- [ ] Evidence: cache hit rate metric + load test comparison.
+- [x] Dokumen cache strategy (what, TTL, invalidation, stampede protection). (`docs/cache-strategy-2026.md`: key `quote:<gen>:<fingerprint>`, TTL 60s vs 10 menit validity, invalidation lewat `INCR quote:gen` pada `UpdateConfig`, single-flight lock 5s + wait 2s/25ms)
+- [x] Implementasi Redis cache dengan single-flight / mutex. (`pricing_service.go` `Estimate`/`waitForQuote`/`reissueQuote`, `redis_repository.go` `GetCachedQuote`/`SaveCachedQuote`/`InvalidateQuoteCache`, 13 test PASS)
+- [x] Cache warming untuk hot data. (`quote_cache_warmer.go`, `QUOTE_CACHE_WARM_CORRIDORS`/`QUOTE_CACHE_WARM_INTERVAL_SECONDS`, cap 32 koridor, wired di `cmd/api/main.go`)
+- [x] Evidence: cache hit rate metric + load test comparison. (`docs/task-evidence/PERF-2026-003.md`: 6 series `tembus_order_quote_cache_*` live, hit rate 99.58% / 99.96%, avg 270.66 ms -> 11.39 ms, 40.5% -> 0% failed)
 
 ## PERF-2026-004 — CDN & Media Pipeline [NOT STARTED]
 

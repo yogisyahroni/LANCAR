@@ -90,6 +90,13 @@ func (m *MockRedisRepo) AcquireLock(ctx context.Context, key string, expiration 
 	return true, nil
 }
 func (m *MockRedisRepo) ReleaseLock(ctx context.Context, key string) error { return nil }
+func (m *MockRedisRepo) GetCachedQuote(ctx context.Context, fingerprint string) (*domain.PricingEstimateResponse, error) {
+	return nil, nil
+}
+func (m *MockRedisRepo) SaveCachedQuote(ctx context.Context, fingerprint string, estimate *domain.PricingEstimateResponse, ttl time.Duration) error {
+	return nil
+}
+func (m *MockRedisRepo) InvalidateQuoteCache(ctx context.Context) error { return nil }
 
 type MockConfigRepo struct {
 	Configs map[string]interface{}

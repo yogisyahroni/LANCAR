@@ -213,6 +213,12 @@ type RedisRepository interface {
 	// Distributed Lock
 	AcquireLock(ctx context.Context, key string, expiration time.Duration) (bool, error)
 	ReleaseLock(ctx context.Context, key string) error
+
+	// Quote result cache, keyed by request fingerprint. A cache hit lets the
+	// pricing service return the same prices without another maps call.
+	GetCachedQuote(ctx context.Context, fingerprint string) (*PricingEstimateResponse, error)
+	SaveCachedQuote(ctx context.Context, fingerprint string, estimate *PricingEstimateResponse, ttl time.Duration) error
+	InvalidateQuoteCache(ctx context.Context) error
 }
 
 type EventBus interface {
