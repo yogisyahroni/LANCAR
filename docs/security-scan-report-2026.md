@@ -121,6 +121,11 @@ libcrypto3/libssl3, `CVE-2026-107891` musl, `CVE-2026-85091` zlib) from a stale 
 layer; pulling `mirror.gcr.io/alpine:3.22` (3.22.8) and rebuilding cleared them. No Dockerfile
 change was needed.
 
+Confirmed in CI on commit `f67b0e4e`: all five `Container SBOM & Secret Audit` jobs report
+`alpine 0` and `gobinary 0`. Those jobs still fail, but only at `actions/upload-artifact`
+(`Artifact storage quota has been hit`), which is a GitHub billing condition, not a code
+finding.
+
 ## 2. Go static analysis (gosec)
 
 Result: **214 findings across 10 modules, 0 unclassified.** Every finding is triaged below by
