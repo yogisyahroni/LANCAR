@@ -82,6 +82,45 @@ docker compose up -d auth-service            tembus-auth Up (healthy)
 binary comes from the build toolchain, so the fix lives in the pins above, not in the module
 directive.
 
+### Container image vulnerability (CVE-2026-78661)
+
+The `Container SBOM & Secret Audit` matrix on commit `a37b7d3a` reported one HIGH finding in
+five Go images: `CVE-2026-78661` in `golang.org/x/net` `v0.60.0`, fixed in `v0.62.0` (DoS via
+crafted HTML input in `golang.org/x/net/html`).
+
+| Module | Change |
+| --- | --- |
+| auth-service | `golang.org/x/net` 0.60.0 to 0.62.0 (also `x/crypto` 0.58.0, `x/sync` 0.24.0, `x/sys` 0.49.0, `x/text` 0.43.0, `x/tools` 0.51.0) |
+| merchant-service | `golang.org/x/net` 0.60.0 to 0.62.0 (also `x/sys`, `x/text`, `x/tools`) |
+| order-service | `golang.org/x/net` 0.60.0 to 0.62.0 |
+| payment-service | `golang.org/x/net` 0.60.0 to 0.62.0 |
+| routing-service | `golang.org/x/net` 0.60.0 to 0.62.0 |
+
+datalake-worker, developer-platform-service, ads-service, integration-gateway and
+search-service do not carry `golang.org/x/net` in their build list. The Node images were not
+affected by this Go finding.
+
+Verification, same scanner set and severity floor as the CI job:
+
+```
+go version -m <extracted binary>            golang.org/x/net  v0.62.0  (all 5)
+go build ./... ; go test ./...               EXIT=0  (all 5)
+
+trivy image --scanners vuln,secret,misconfig --severity HIGH,CRITICAL \
+  --ignore-unfixed --exit-code 1 <image>
+
+auth-service      EXIT=0  alpine 0  gobinary 0
+merchant-service  EXIT=0  alpine 3.22.8 0  gobinary 0
+order-service     EXIT=0  alpine 0  gobinary 0
+payment-service   EXIT=0  alpine 0  gobinary 0
+routing-service   EXIT=0  alpine 0  gobinary 0
+```
+
+merchant-service also showed five fixable HIGH Alpine findings (`CVE-2026-14456`
+libcrypto3/libssl3, `CVE-2026-107891` musl, `CVE-2026-85091` zlib) from a stale cached base
+layer; pulling `mirror.gcr.io/alpine:3.22` (3.22.8) and rebuilding cleared them. No Dockerfile
+change was needed.
+
 ## 2. Go static analysis (gosec)
 
 Result: **214 findings across 10 modules, 0 unclassified.** Every finding is triaged below by
