@@ -143,12 +143,12 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 - [x] Catat p95/p99, DB CPU, lock wait, Redis ops, RabbitMQ depth. (4 run k6: p95 3.04s tracking-300, p99 3.15s; DB CPU 0.27-71.77%, lock wait 0 di 54 sampel, Redis ops 0-1973/s, RabbitMQ depth 635-755)
 - [x] Evidence: k6 report + resource utilization snapshot. (`docs/task-evidence/PERF-2026-001.md` + `perf-summary*.json` + `perf-resources*.csv`; 2 bug gateway `ERR_ERL_DOUBLE_COUNT`/`ERR_HTTP_HEADERS_SENT` dan 3 bug order-service create diperbaiki)
 
-## PERF-2026-002 — Database Partitioning Execution [NOT STARTED]
+## PERF-2026-002 — Database Partitioning Execution [PARTIAL]
 
-- [ ] Migration partition native untuk `orders`, `order_events`, `courier_locations`, proof, audit, tracking.
-- [ ] Backfill window strategy (batch + zero-downtime).
-- [ ] Retention policy per partition.
-- [ ] Evidence: migration + partition pruning query plan.
+- [ ] Migration partition native untuk `orders`, `order_events`, `courier_locations`, proof, audit, tracking. (`courier_locations`/`courier_gps_logs` sudah native partitioned dan diverifikasi; `audit_logs` + `courier_proof_attempts` dipartisi range per bulan di `database/migrations/20261125000001_partition_audit_and_proof_tables.sql`. `orders` dan `order_events` DITUNDA dengan bukti teknis: Postgres 15 mensyaratkan partition key di setiap PK/unique, sehingga partisi by `created_at` memutus 83 FK masuk ke `orders(id)` dan melemahkan `UNIQUE(order_number)`; lihat `docs/task-evidence/PERF-2026-002.md`.)
+- [x] Backfill window strategy (batch + zero-downtime). (Batch dibatasi `max(created_at)` sumber, assertion `count(*)` sebelum swap, swap drop+rename dalam satu transaksi `psql -1`; apply live EXIT 0, 5884 audit + 4 proof baris utuh)
+- [x] Retention policy per partition. (audit 365d, proof 90d, gps 90d lewat `tembus_drop_expired_partitions`; `courier_locations` tetap `tembus_drop_old_location_partitions` per market/purpose/class. Diuji: dry run `WOULD DROP` 3 partisi gps, real run `DROPPED` lalu rollback memulihkan 19 partisi; `tembus_cleanup_audit_logs` batch `(tableoid, ctid)` menghapus 1 baris hanya dari `audit_logs_2026_05`)
+- [x] Evidence: migration + partition pruning query plan. (`docs/task-evidence/PERF-2026-002.md`: pruning `audit_logs` 1/20 partisi 0.727 ms, `courier_proof_attempts` 2 partisi 0.095 ms, `courier_gps_logs` 1.633 ms)
 
 ## PERF-2026-003 — Caching Strategy [NOT STARTED]
 

@@ -725,7 +725,7 @@ export const updateAdminGpsRiskAlert = async (req: Request, res: Response) => {
   try {
     const actorId = getActorId(req);
     const exists = await db.query(
-      `SELECT id FROM courier_proof_attempts
+      `SELECT id, created_at FROM courier_proof_attempts
        WHERE id = $1 AND proof_status = 'rejected'
          AND (spoof_risk IN ('high', 'critical')
               OR rejection_reason IN ('outside_geofence', 'high_spoof_risk'))`,
@@ -736,16 +736,19 @@ export const updateAdminGpsRiskAlert = async (req: Request, res: Response) => {
       return;
     }
 
+    // proof_created_at is part of the composite FK to the partitioned
+    // courier_proof_attempts (id, created_at).
     const result = await db.query(
-      `INSERT INTO courier_gps_risk_actions (proof_attempt_id, status, actor_id, note, updated_at)
-       VALUES ($1, $2, $3, $4, NOW())
+      `INSERT INTO courier_gps_risk_actions (proof_attempt_id, proof_created_at, status, actor_id, note, updated_at)
+       VALUES ($1, $2, $3, $4, $5, NOW())
        ON CONFLICT (proof_attempt_id) DO UPDATE SET
+         proof_created_at = EXCLUDED.proof_created_at,
          status = EXCLUDED.status,
          actor_id = EXCLUDED.actor_id,
          note = EXCLUDED.note,
          updated_at = NOW()
        RETURNING proof_attempt_id, status, actor_id, note, updated_at`,
-      [proofAttemptId, status, actorId, note]
+      [proofAttemptId, exists.rows[0].created_at, status, actorId, note]
     );
     await db.query(
       `INSERT INTO audit_logs (actor_id, action, target_id, payload)

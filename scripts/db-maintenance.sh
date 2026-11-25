@@ -70,6 +70,12 @@ log ""
 log "--- Membuat partisi courier_locations untuk ${MONTHS_AHEAD} bulan ke depan ---"
 psql_exec "SELECT partition_name, partition_range, status FROM tembus_create_monthly_partitions(${MONTHS_AHEAD});"
 
+# 3b. Partisi audit_logs / courier_proof_attempts / courier_gps_logs
+#     (PERF-2026-002). Idempoten: bulan yang sudah ada dilaporkan SUDAH ADA.
+log ""
+log "--- Memastikan partisi audit_logs, courier_proof_attempts, courier_gps_logs (${MONTHS_AHEAD} bulan) ---"
+psql_exec "SELECT parent_table, partition_name, status FROM tembus_ensure_partitions(${MONTHS_AHEAD});"
+
 # 4. Hapus raw courier location sesuai policy market/purpose/class.
 #    Jangan memakai DROP partisi generik di sini: retention class forensic
 #    dapat membutuhkan masa simpan lebih panjang daripada operational.
@@ -90,6 +96,19 @@ if [ "${DRY_RUN}" = "true" ]; then
 else
     log "--- Menghapus data kedaluwarsa... ---"
     psql_exec "SELECT table_name, rows_deleted, retention_rule, cutoff_date::date FROM tembus_cleanup_old_data(dry_run := FALSE);"
+fi
+
+# 5b. Drop whole monthly partitions past their per-table retention window
+#     (audit_logs 365d, courier_proof_attempts 90d, courier_gps_logs 90d).
+#     Hanya partisi yang seluruh rentangnya kedaluwarsa yang disentuh; bulan
+#     berjalan tetap dibersihkan baris-per-baris oleh langkah 5.
+log ""
+if [ "${DRY_RUN}" = "true" ]; then
+    log "--- DRY RUN: Preview partisi yang AKAN di-drop ---"
+    psql_exec "SELECT parent_table, partition_name, retention_days, action FROM tembus_drop_expired_partitions(TRUE);"
+else
+    log "--- Menghapus partisi kedaluwarsa ---"
+    psql_exec "SELECT parent_table, partition_name, retention_days, action FROM tembus_drop_expired_partitions(FALSE);"
 fi
 
 # 6. Jalankan VACUUM ANALYZE pada tabel-tabel yang baru dibersihkan
