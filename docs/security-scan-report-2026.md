@@ -11,7 +11,7 @@ penetration test that SEC-2026-104 requires, which remains an owner action.
 
 | Tool | Version | Notes |
 | --- | --- | --- |
-| Go | 1.26.11 | `C:\Users\yogis\go1.26.11\bin\go.exe` |
+| Go | 1.26.11 | `C:\Users\yogis\go1.26.11\bin\go.exe`; CI workflows and all Go Dockerfiles pinned to 1.26.11 after GO-2026-6859 |
 | govulncheck | latest via `go install` | reachable-vulnerability analysis, not just module matching |
 | gosec | latest via `go install` | `-fmt=json -no-fail ./...`, JSON `Issues` array is the source of truth |
 | npm | bundled with Node | `npm audit --json` and `npm audit --omit=dev --json` |
@@ -48,6 +48,39 @@ affected modules, then re-running govulncheck until all ten modules were clean:
 | datalake-worker | `github.com/klauspost/compress` 1.19.1 to 1.20.2; `github.com/rabbitmq/amqp091-go` 1.13.0 to 1.14.0 |
 
 All four modules pass `go build ./...`, `go vet ./...` and `go test ./...` after the upgrade.
+
+### Go toolchain vulnerability (GO-2026-6859)
+
+The CI `govulncheck (auth-service)` step failed on commit `63315a98` while the local run was
+clean. Cause: CI pinned Go `1.26.10`, and `net/http` in that standard library version is
+affected by GO-2026-6859 (fixed in `net/http@go1.26.11`). The reachable call graph is in
+auth-service only, which is why no other module failed.
+
+Fix: the Go toolchain pin was raised everywhere it is declared.
+
+| Location | Change |
+| --- | --- |
+| `.github/workflows/development.yml` | `go-version` 1.26.10 to 1.26.11 |
+| `.github/workflows/pr-quality.yml` | 3 occurrences 1.26.10 to 1.26.11 |
+| `.github/workflows/production.yml` | `GO_VERSION` 1.26.10 to 1.26.11 |
+| `.github/workflows/security-scan.yml` | `go-version` 1.26.10 to 1.26.11 |
+| `.github/workflows/staging.yml` | 5 occurrences 1.26.10 to 1.26.11 |
+| `backend/*/Dockerfile` (10 files) | `FROM golang:1.26.10-alpine` to `golang:1.26.11-alpine` |
+
+Verification:
+
+```
+docker run --rm golang:1.26.11-alpine go version
+go version go1.26.11 linux/amd64
+
+docker compose build auth-service            BUILD_EXIT=0
+go version -m <extracted /app/auth-service>  go1.26.11
+docker compose up -d auth-service            tembus-auth Up (healthy)
+```
+
+`go.mod` keeps `go 1.26.10` as the language minimum: the standard library that ships in the
+binary comes from the build toolchain, so the fix lives in the pins above, not in the module
+directive.
 
 ## 2. Go static analysis (gosec)
 

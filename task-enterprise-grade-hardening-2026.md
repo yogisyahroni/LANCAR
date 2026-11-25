@@ -121,7 +121,7 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 
 - [ ] Jalankan external pen test (authorized) atau bug bounty. (BLOCKED: tidak ada tester eksternal/bug bounty terotorisasi; rencana lengkap siap di docs/penetration-test-plan-2026.md)
 - [x] Dokumen findings + remediation. (docs/security-scan-report-2026.md: govulncheck 10/10 modul 0 reachable vuln setelah upgrade otel 1.47.0 / amqp091-go 1.14.0 / gorilla-websocket v1.5.4 / klauspost-compress 1.20.2; gosec 214 findings seluruhnya ter-triage per rule class; npm audit prod admin 4 / frontend 0 / gateway 5, semua moderate; 1 defect nyata G703 eFaktur path traversal diperbaiki + 2 test regresi)
-- [x] Re-test setelah fix. (govulncheck semua modul `Your code is affected by 0 vulnerabilities`; gosec order-service 71 -> 70, G703 hilang; build/vet/test 4 modul Go EXIT=0; frontend build EXIT=0 + 81 test + lint 0 error; gateway build + WAF test PASS; admin tsc + 8 test PASS)
+- [x] Re-test setelah fix. (govulncheck semua modul `Your code is affected by 0 vulnerabilities`; gosec order-service 71 -> 70, G703 hilang; build/vet/test 4 modul Go EXIT=0; frontend build EXIT=0 + 81 test + lint 0 error; gateway build + WAF test PASS; admin tsc + 8 test PASS; CI `govulncheck (auth-service)` menemukan GO-2026-6859 di net/http go1.26.10 lalu diperbaiki dengan bump pin Go ke 1.26.11 di 5 workflow + 10 Dockerfile, image auth-service dibangun ulang dan binary terverifikasi `go1.26.11`)
 - [ ] Evidence: pen test report + remediation proof. (scan report + remediation proof lengkap; pen test report eksternal belum ada. Status BLOCKED, locally_actionable_remaining: NONE, lihat docs/task-evidence/SEC-2026-104.md)
 
 ## SEC-2026-105 — Compliance (UU PDP / GDPR-ready) [NOT STARTED]
