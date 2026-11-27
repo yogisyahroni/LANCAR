@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { NextFunction, Request, RequestHandler, Response } from 'express';
 import multer from 'multer';
+import sharp from 'sharp';
 
 declare global {
   namespace Express {
@@ -89,6 +90,26 @@ const extensionByMime: Record<AllowedUploadMime, AllowedUploadExtension> = {
   'image/webp': '.webp',
   'text/csv': '.csv',
 };
+
+const imageMimeTypes: readonly AllowedUploadMime[] = ['image/jpeg', 'image/png', 'image/webp'];
+
+// Uploads are re-encoded to WebP at the edge of the pipeline: one stored
+// derivative, stripped metadata, bounded dimensions. AVIF is produced at
+// delivery time by next/image, not stored twice.
+const MAX_IMAGE_EDGE_PX = 2000;
+const WEBP_QUALITY = 82;
+
+export const optimizeImageBuffer = (buffer: Buffer): Promise<Buffer> =>
+  sharp(buffer)
+    .rotate()
+    .resize({
+      width: MAX_IMAGE_EDGE_PX,
+      height: MAX_IMAGE_EDGE_PX,
+      fit: 'inside',
+      withoutEnlargement: true,
+    })
+    .webp({ quality: WEBP_QUALITY })
+    .toBuffer();
 
 const dangerousTextMarkers = [
   '<!doctype html',
@@ -204,7 +225,7 @@ export const secureUploadSingle = (fieldName: string, profileName: UploadProfile
         next(error);
       });
     },
-    (req: Request, res: Response, next: NextFunction) => {
+    async (req: Request, res: Response, next: NextFunction) => {
       const file = req.file;
       if (!file) {
         res.status(400).json({ success: false, error: 'No file uploaded' });
@@ -219,13 +240,28 @@ export const secureUploadSingle = (fieldName: string, profileName: UploadProfile
         return;
       }
 
-      const detected = detectUploadMime(file.buffer, file.originalname, file.mimetype);
+      let detected = detectUploadMime(file.buffer, file.originalname, file.mimetype);
       if (!detected || !profile.allowedMimeTypes.includes(detected.mimeType)) {
         res.status(415).json({
           success: false,
           error: `Unsupported or unsafe file content for ${profileName} upload.`,
         });
         return;
+      }
+
+      if (imageMimeTypes.includes(detected.mimeType)) {
+        try {
+          const optimized = await optimizeImageBuffer(file.buffer);
+          file.buffer = optimized;
+          file.size = optimized.length;
+          detected = { mimeType: 'image/webp', extension: '.webp' };
+        } catch {
+          res.status(415).json({
+            success: false,
+            error: 'Image content could not be decoded for optimization.',
+          });
+          return;
+        }
       }
 
       file.detectedMimeType = detected.mimeType;

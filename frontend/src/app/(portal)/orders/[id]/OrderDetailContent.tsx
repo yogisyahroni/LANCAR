@@ -25,6 +25,7 @@ import { OrderServiceBadge } from "@/components/orders/OrderServiceBadge";
 import { OrderStatusBadge } from "@/components/orders/OrderStatusBadge";
 import { CarrierStatusBadge } from "@/components/orders/CarrierStatusBadge";
 import { presentCarrierStatus } from "@/lib/carrierStatusPresentation";
+import { uploadSrcSet } from "@/lib/publicMedia";
 
 type OrderDetailContentProps = {
   order: any;
@@ -587,6 +588,8 @@ export function OrderDetailContent({
                             <img
                               src={`${api.defaults.baseURL}${msg.message}`}
                               alt="Lampiran gambar chat kurir"
+                              loading="lazy"
+                              decoding="async"
                               className="max-w-full rounded-xl transition-opacity hover:opacity-90"
                             />
                           </button>
@@ -1127,7 +1130,11 @@ export function OrderDetailContent({
                       >
                         <img
                           src={uploadUrl(proof.photo_url)}
+                          srcSet={uploadSrcSet(uploadUrl(proof.photo_url))}
+                          sizes="(max-width: 768px) 100vw, 640px"
                           alt={proof.proof_label || "Bukti pembatalan"}
+                          loading="lazy"
+                          decoding="async"
                           className="h-40 w-full object-cover transition hover:opacity-90"
                         />
                       </button>
@@ -1180,9 +1187,13 @@ export function OrderDetailContent({
                                 >
                                   <img
                                     src={imageUrl}
+                                    srcSet={uploadSrcSet(imageUrl)}
+                                    sizes="(max-width: 640px) 100vw, 320px"
                                     alt={
                                       proof.proof_label || "Bukti pengiriman"
                                     }
+                                    loading="lazy"
+                                    decoding="async"
                                     className="h-36 w-full object-cover transition hover:opacity-90"
                                   />
                                 </button>
@@ -1245,7 +1256,11 @@ export function OrderDetailContent({
                         >
                           <img
                             src={imageUrl}
+                            srcSet={uploadSrcSet(imageUrl)}
+                            sizes="(max-width: 640px) 100vw, 320px"
                             alt={proof.label}
+                            loading="lazy"
+                            decoding="async"
                             className="h-36 w-full object-cover transition hover:opacity-90"
                           />
                         </button>

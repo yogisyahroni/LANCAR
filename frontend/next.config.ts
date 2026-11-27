@@ -1,9 +1,41 @@
 import type { NextConfig } from "next";
 import withBundleAnalyzer from '@next/bundle-analyzer';
 
+// The upload origin (api.*) is the only remote host we serve user media from,
+// so it is the only host the image optimizer is allowed to fetch.
+const mediaOrigin = (() => {
+  try {
+    return new URL(process.env.NEXT_PUBLIC_API_URL || 'https://api.bawain.my.id');
+  } catch {
+    return new URL('https://api.bawain.my.id');
+  }
+})();
+
 const nextConfig: any = {
   output: 'standalone',
   turbopack: {},
+
+  // ─── IMAGE OPTIMIZATION ────────────────────────────────────────────
+  // AVIF first (best bytes), WebP fallback. Uploads are already re-encoded
+  // to WebP at ingestion; this layer resizes them per device and upgrades
+  // to AVIF where the browser accepts it.
+  images: {
+    // A loopback API origin means a dev/local-docker build, where the Next
+    // server process may not be able to reach the API from inside its
+    // container. Passthrough there instead of serving 400s for every photo.
+    unoptimized: ['localhost', '127.0.0.1', '::1', '0.0.0.0'].includes(mediaOrigin.hostname),
+    formats: ['image/avif', 'image/webp'],
+    qualities: [75],
+    minimumCacheTTL: 86400,
+    remotePatterns: [
+      {
+        protocol: mediaOrigin.protocol.replace(':', ''),
+        hostname: mediaOrigin.hostname,
+        port: mediaOrigin.port,
+        pathname: '/**',
+      },
+    ],
+  },
 
   // ─── SECURITY HEADERS ──────────────────────────────────────────────
   // These are static headers added by Next.js at the edge/CDN layer.

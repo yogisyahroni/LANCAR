@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { clientLog } from '@/lib/clientLogger';
-import { resolveCustomerMediaUrl } from '@/lib/publicMedia';
+import { resolveCustomerMediaUrl, uploadSrcSet } from '@/lib/publicMedia';
 import { Skeleton } from '@/components/ui/Skeleton';
 
 interface EligiblePromo {
@@ -306,8 +306,11 @@ export default function VoucherPage() {
                     {promo.promo_image_url && (
                       <img
                         src={resolveCustomerMediaUrl(promo.promo_image_url)}
+                        srcSet={uploadSrcSet(resolveCustomerMediaUrl(promo.promo_image_url))}
+                        sizes="(max-width: 640px) 100vw, 400px"
                         alt={promo.promo_image_alt || promo.name}
                         loading="lazy"
+                        decoding="async"
                         className="-mx-5 -mt-5 mb-4 h-36 w-[calc(100%+2.5rem)] object-cover"
                       />
                     )}

@@ -157,12 +157,12 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 - [x] Cache warming untuk hot data. (`quote_cache_warmer.go`, `QUOTE_CACHE_WARM_CORRIDORS`/`QUOTE_CACHE_WARM_INTERVAL_SECONDS`, cap 32 koridor, wired di `cmd/api/main.go`)
 - [x] Evidence: cache hit rate metric + load test comparison. (`docs/task-evidence/PERF-2026-003.md`: 6 series `tembus_order_quote_cache_*` live, hit rate 99.58% / 99.96%, avg 270.66 ms -> 11.39 ms, 40.5% -> 0% failed)
 
-## PERF-2026-004 — CDN & Media Pipeline [NOT STARTED]
+## PERF-2026-004 - CDN & Media Pipeline [COMPLETE]
 
-- [ ] CDN untuk static assets (Cloudflare/AWS CloudFront).
-- [ ] Image optimization (Sharp + WebP/AVIF) di upload pipeline.
-- [ ] Lazy loading + responsive images di frontend.
-- [ ] Evidence: Lighthouse score + CDN config.
+- [x] CDN untuk static assets (Cloudflare/AWS CloudFront). (`deploy/cdn/cloudflare-cache-rules.json` 4 rule mutually exclusive + `nginx-cache-headers.conf`; live: `/_next/static/*` -> `cf-cache-status: HIT`, `Age: 2943`, `max-age=31536000, immutable`)
+- [x] Image optimization (Sharp + WebP/AVIF) di upload pipeline. (`uploadSecurity.optimizeImageBuffer` -> WebP q82 max 2000px, EXIF stripped, 7 test PASS; AVIF delivery-only via `next/image` `formats`)
+- [x] Lazy loading + responsive images di frontend. (`loading="lazy"`/`decoding="async"` di 5 komponen; `uploadSrcSet` + `GET /uploads/<path>?w=` 320/640/960/1280, live 1600x1200 -> 320x240 218 B, 2 test PASS)
+- [x] Evidence: Lighthouse score + CDN config. (`docs/task-evidence/PERF-2026-004.md`: Lighthouse 0.72/1.00/0.96 di `/login`, live header CDN app+api, 9 test PASS)
 
 ## PERF-2026-005 — Pool & Connection Tuning [NOT STARTED]
 

@@ -286,6 +286,8 @@ export default function DisputeChat({ disputeId, onClose }: DisputeChatProps) {
                         <img
                           src={safeSrc}
                           alt="Lampiran gambar pesan"
+                          loading="lazy"
+                          decoding="async"
                           className="max-w-full rounded-xl transition-opacity hover:opacity-90"
                         />
                       </button>

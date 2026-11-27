@@ -1,0 +1,43 @@
+{
+  "description": "TEMBUS edge caching: immutable build assets, resumable image optimizer output, hard bypass for authenticated API and private uploads (PERF-2026-004)",
+  "rules": [
+    {
+      "action": "set_cache_settings",
+      "description": "Never cache authenticated API responses or private uploads (401/403 must not become a cached 200 or a cached 401 for everyone).",
+      "expression": "(starts_with(http.request.uri.path, \"/api/\") or starts_with(http.request.uri.path, \"/uploads/\"))",
+      "action_parameters": {
+        "cache": false
+      }
+    },
+    {
+      "action": "set_cache_settings",
+      "description": "Next.js build output is content-addressed; cache for a year at the edge and in the browser.",
+      "expression": "(starts_with(http.request.uri.path, \"/_next/static/\"))",
+      "action_parameters": {
+        "cache": true,
+        "edge_ttl": { "mode": "override_origin", "default": 31536000 },
+        "browser_ttl": { "mode": "override_origin", "default": 31536000 }
+      }
+    },
+    {
+      "action": "set_cache_settings",
+      "description": "Optimizer output is keyed by url + width + quality; one day matches images.minimumCacheTTL in next.config.ts.",
+      "expression": "(starts_with(http.request.uri.path, \"/_next/image\"))",
+      "action_parameters": {
+        "cache": true,
+        "edge_ttl": { "mode": "override_origin", "default": 86400 },
+        "browser_ttl": { "mode": "override_origin", "default": 86400 }
+      }
+    },
+    {
+      "action": "set_cache_settings",
+      "description": "Static files (fonts, images, icons) outside the bypassed prefixes.",
+      "expression": "(http.request.uri.path.extension in {\"css\" \"js\" \"mjs\" \"woff\" \"woff2\" \"ttf\" \"png\" \"jpg\" \"jpeg\" \"webp\" \"avif\" \"svg\" \"ico\" \"txt\" \"xml\" \"webmanifest\"} and not starts_with(http.request.uri.path, \"/api/\") and not starts_with(http.request.uri.path, \"/uploads/\") and not starts_with(http.request.uri.path, \"/_next/static/\"))",
+      "action_parameters": {
+        "cache": true,
+        "edge_ttl": { "mode": "override_origin", "default": 2592000 },
+        "browser_ttl": { "mode": "override_origin", "default": 2592000 }
+      }
+    }
+  ]
+}
