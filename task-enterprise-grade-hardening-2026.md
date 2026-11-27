@@ -164,11 +164,11 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 - [x] Lazy loading + responsive images di frontend. (`loading="lazy"`/`decoding="async"` di 5 komponen; `uploadSrcSet` + `GET /uploads/<path>?w=` 320/640/960/1280, live 1600x1200 -> 320x240 218 B, 2 test PASS)
 - [x] Evidence: Lighthouse score + CDN config. (`docs/task-evidence/PERF-2026-004.md`: Lighthouse 0.72/1.00/0.96 di `/login`, live header CDN app+api, 9 test PASS)
 
-## PERF-2026-005 — Pool & Connection Tuning [NOT STARTED]
+## PERF-2026-005 - Pool & Connection Tuning [COMPLETE]
 
-- [ ] Benchmark pool size (PG_POOL_MAX, PGBOUNCER) vs load.
-- [ ] Tuning berdasarkan hasil load test.
-- [ ] Evidence: tuning doc + before/after metric.
+- [x] Benchmark pool size (PG_POOL_MAX, PGBOUNCER) vs load. (300 rps: unbounded p95 62.2 ms -> 25/25 p95 29.7 ms, 22 failed -> 0; falsification pool 2 -> p95 1072.5 ms; 1200 rps: pool 25 = 254 rps, pool 200 = 286.8 rps; `SHOW POOLS` sampling tiap 2 s)
+- [x] Tuning berdasarkan hasil load test. (`applyPoolLimits` di `cmd/api/main.go` 25/25/5/300s env-tunable; `deploy/pgbouncer.ini` `server_idle_timeout` 600 -> 120, `sv_idle` 14 -> 1 setelah burst; `default_pool_size` 60 tetap karena `max_connections=100` dan anggaran 60+15 dipakai bersama 7 service)
+- [x] Evidence: tuning doc + before/after metric. (`docs/pool-tuning-2026.md`: 4 tabel arm + A/B same-state, saturasi pool 25 vs 200, aritmetika `max_connections` 100 vs 76 idle, jalur scale-out per-service user)
 
 ---
 

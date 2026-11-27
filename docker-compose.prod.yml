@@ -348,6 +348,11 @@ services:
       TOMTOM_ROUTING_API_URL: ${TOMTOM_ROUTING_API_URL:-https://api.tomtom.com/routing/1}
       MIDTRANS_SERVER_KEY: ${MIDTRANS_SERVER_KEY:-}
       MIDTRANS_ENV: ${MIDTRANS_ENV:-production}
+      # PERF-2026-005: bounded client pool (see docs/pool-tuning-2026.md).
+      PG_POOL_MAX: ${PG_POOL_MAX:-25}
+      PG_READ_POOL_MAX: ${PG_READ_POOL_MAX:-25}
+      PG_POOL_IDLE_MAX: ${PG_POOL_IDLE_MAX:-5}
+      PG_POOL_LIFETIME_SECONDS: ${PG_POOL_LIFETIME_SECONDS:-300}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8083/health >/dev/null || exit 1"]
       interval: 10s

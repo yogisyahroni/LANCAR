@@ -75,6 +75,28 @@ func envInt(name string, fallback int) int {
 	return value
 }
 
+// applyPoolLimits bounds the client-side pool. database/sql defaults to
+// unlimited open connections, which lets a burst open more sessions than
+// pgbouncer's server pool (default_pool_size) and queues inside pgbouncer
+// instead of in the caller. Values stay env-tunable so the ceiling can be
+// raised without a rebuild; see docs/pool-tuning-2026.md for the measurements.
+func applyPoolLimits(db *sql.DB, maxEnv string, maxFallback int) {
+	maxOpen := envInt(maxEnv, maxFallback)
+	if maxOpen <= 0 {
+		maxOpen = maxFallback
+	}
+	idle := envInt("PG_POOL_IDLE_MAX", 5)
+	if idle <= 0 || idle > maxOpen {
+		idle = maxOpen
+	}
+	lifetime := time.Duration(envInt("PG_POOL_LIFETIME_SECONDS", 300)) * time.Second
+
+	db.SetMaxOpenConns(maxOpen)
+	db.SetMaxIdleConns(idle)
+	db.SetConnMaxLifetime(lifetime)
+	log.Printf("[db] pool %s=%d idle=%d lifetime=%s", maxEnv, maxOpen, idle, lifetime)
+}
+
 func containsWeakMarker(value string, markers []string) bool {
 	normalizedValue := strings.ToLower(value)
 	for _, marker := range markers {
@@ -177,6 +199,7 @@ func main() {
 		log.Fatal("Failed to connect to primary database:", err)
 	}
 	defer db.Close()
+	applyPoolLimits(db, "PG_POOL_MAX", 25)
 	middleware.SetDB(db)
 
 	readDB, err := sql.Open("postgres", readDbConn)
@@ -184,6 +207,7 @@ func main() {
 		log.Fatal("Failed to connect to read database:", err)
 	}
 	defer readDB.Close()
+	applyPoolLimits(readDB, "PG_READ_POOL_MAX", 25)
 	writeDB := sqlx.NewDb(db, "postgres")
 
 	// Redis connection

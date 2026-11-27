@@ -720,6 +720,12 @@ services:
       # PERF-2026-003: hot corridors kept warm in the Redis quote cache.
       QUOTE_CACHE_WARM_CORRIDORS: ${QUOTE_CACHE_WARM_CORRIDORS:-}
       QUOTE_CACHE_WARM_INTERVAL_SECONDS: ${QUOTE_CACHE_WARM_INTERVAL_SECONDS:-60}
+      # PERF-2026-005: bounded client pool so bursts queue here, not inside
+      # pgbouncer's shared server pool (default_pool_size=60).
+      PG_POOL_MAX: ${PG_POOL_MAX:-25}
+      PG_READ_POOL_MAX: ${PG_READ_POOL_MAX:-25}
+      PG_POOL_IDLE_MAX: ${PG_POOL_IDLE_MAX:-5}
+      PG_POOL_LIFETIME_SECONDS: ${PG_POOL_LIFETIME_SECONDS:-300}
     ports:
       - "${ORDER_HOST_PORT:-${ORDER_PORT:-8083}}:8083"
       - "127.0.0.1:${ORDER_MTLS_HOST_PORT:-8443}:8443"
