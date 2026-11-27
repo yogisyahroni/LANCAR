@@ -1,0 +1,252 @@
+import { pathParamNames, RouteDescriptor, toOpenApiPath } from './introspect';
+
+/**
+ * Builds an OpenAPI 3.1.0 document from the introspected router.
+ *
+ * Honesty boundary: admin-service does not define request/response schemas for
+ * these handlers (validation is per-controller, mostly manual). The spec
+ * therefore models paths, methods, operation ids, path parameters, tags,
+ * security and idempotency, and declares a single unmodelled `default`
+ * response. It deliberately does not invent body schemas.
+ */
+
+export type ApiSpec = {
+  openapi: '3.1.0';
+  info: { title: string; version: string; description: string };
+  servers: Array<{ url: string; description: string }>;
+  tags: Array<{ name: string; description: string }>;
+  paths: Record<string, Record<string, any>>;
+  components: { securitySchemes: Record<string, any> };
+};
+
+const METHOD_ORDER = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'] as const;
+
+/** Guard handler name -> OpenAPI security scheme(s). Alternatives are OR-ed. */
+const SCHEME_BY_GUARD: Record<string, string[]> = {
+  requireAuth: ['adminSession'],
+  verifyAdminSession: ['adminSession'],
+  verifyWebSession: ['customerSession'],
+  verifyMerchantWebSession: ['merchantSession'],
+  verifyPortalWebSession: ['merchantSession', 'customerSession'],
+  verifySession: ['adminSession', 'customerSession', 'merchantSession'],
+  requireMobileOrWebAuth: ['bearerAuth', 'customerSession', 'adminSession'],
+};
+
+const SECURITY_SCHEMES: Record<string, any> = {
+  adminSession: {
+    type: 'apiKey',
+    in: 'cookie',
+    name: 'admin_session',
+    description: 'Admin dashboard session cookie issued by POST /auth/web/login with portal=admin.',
+  },
+  customerSession: {
+    type: 'apiKey',
+    in: 'cookie',
+    name: 'customer_session',
+    description: 'Customer web session cookie.',
+  },
+  merchantSession: {
+    type: 'apiKey',
+    in: 'cookie',
+    name: 'merchant_session',
+    description: 'Merchant portal session cookie.',
+  },
+  bearerAuth: {
+    type: 'http',
+    scheme: 'bearer',
+    bearerFormat: 'JWT',
+    description: 'Mobile/courier JWT (HS256, issuer tembus-auth-service) or gateway-injected identity.',
+  },
+  internalApiKey: {
+    type: 'apiKey',
+    in: 'header',
+    name: 'x-internal-api-key',
+    description: 'Server-to-server projection key. Enforced inside the controller, not by route middleware.',
+  },
+};
+
+const slug = (value: string): string =>
+  value
+    .replace(/[^A-Za-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .toLowerCase();
+
+export const pathSlug = (path: string): string =>
+  slug(path.replace(/:([A-Za-z0-9_]+)/g, '$1')) || 'root';
+
+const tagFor = (path: string): string => {
+  const segments = path
+    .split('/')
+    .filter(Boolean)
+    .filter((segment) => segment !== 'api' && segment !== 'admin' && !/^v\d+$/.test(segment));
+  return segments.length > 0 ? segments[0].replace(/[{}]/g, '') : 'root';
+};
+
+type Operation = {
+  method: string;
+  path: string;
+  route: RouteDescriptor;
+};
+
+const baseOperationId = (operation: Operation): string =>
+  operation.route.controller
+    ? operation.route.controller.replace(/\./g, '_')
+    : `${operation.method}_${pathSlug(operation.path)}`;
+
+/**
+ * Controller method names are not unique across route files (46 duplicates in
+ * the current tree). Deduplicate deterministically: keep the bare controller
+ * name when unique, otherwise suffix the path slug, then the HTTP method.
+ */
+const assignOperationIds = (operations: Operation[]): Map<Operation, string> => {
+  const ids = new Map<Operation, string>();
+  const byBase = new Map<string, Operation[]>();
+  for (const operation of operations) {
+    const base = baseOperationId(operation);
+    const bucket = byBase.get(base);
+    if (bucket) bucket.push(operation);
+    else byBase.set(base, [operation]);
+  }
+  for (const [base, bucket] of byBase) {
+    if (bucket.length === 1) {
+      ids.set(bucket[0], base);
+      continue;
+    }
+    const byPath = new Map<string, Operation[]>();
+    for (const operation of bucket) {
+      const key = `${base}_${pathSlug(operation.path)}`;
+      const group = byPath.get(key);
+      if (group) group.push(operation);
+      else byPath.set(key, [operation]);
+    }
+    for (const [key, group] of byPath) {
+      if (group.length === 1) {
+        ids.set(group[0], key);
+        continue;
+      }
+      for (const operation of group) ids.set(operation, `${key}_${operation.method}`);
+    }
+  }
+  return ids;
+};
+
+const securityFor = (route: RouteDescriptor, path: string): Array<Record<string, string[]>> => {
+  if (path.startsWith('/api/internal/')) return [{ internalApiKey: [] }];
+  const schemes = new Set<string>();
+  for (const guard of route.guards) {
+    for (const scheme of SCHEME_BY_GUARD[guard] || []) schemes.add(scheme);
+  }
+  return [...schemes].sort().map((scheme) => ({ [scheme]: [] }));
+};
+
+const INFO_DESCRIPTION = [
+  'Generated by runtime introspection of the Express router mounted in backend/admin-service/src/routes.ts.',
+  'It reflects what the process actually mounts, so it cannot drift from the real routes; regenerate with `npm run openapi:generate`.',
+  '',
+  'Body schemas are not modelled. admin-service validates requests per controller and does not declare request/response schemas, so every operation returns a single unmodelled `default` response. Do not treat this document as a typed client generator.',
+  '',
+  'Static asset mounts (`/uploads/banners`, `/uploads/resi-templates`, `/uploads`) are excluded: they serve files to `<img>` tags and are not JSON API surface.',
+  '',
+  '`x-source-controller` names the controller method that handles the operation. `x-idempotency-scope` marks writes wrapped in `requireIdempotencyKey`; the `x-idempotency-key` header is accepted there and is rejected with 428 when `REQUIRE_IDEMPOTENCY_KEYS=true`.',
+].join('\n');
+
+export const buildSpec = (routes: RouteDescriptor[]): ApiSpec => {
+  const operations: Operation[] = [];
+  for (const route of routes) {
+    const path = toOpenApiPath(route.path);
+    for (const method of route.methods) {
+      if ((METHOD_ORDER as readonly string[]).includes(method)) operations.push({ method, path, route });
+    }
+  }
+  operations.sort((a, b) => {
+    if (a.path !== b.path) return a.path < b.path ? -1 : 1;
+    return METHOD_ORDER.indexOf(a.method as any) - METHOD_ORDER.indexOf(b.method as any);
+  });
+
+  const operationIds = assignOperationIds(operations);
+  const paths: Record<string, Record<string, any>> = {};
+  const tags = new Set<string>();
+
+  for (const operation of operations) {
+    const tag = tagFor(operation.path);
+    tags.add(tag);
+    const params = pathParamNames(operation.path).map((name) => ({
+      name,
+      in: 'path',
+      required: true,
+      schema: { type: 'string' },
+    }));
+    const spec: Record<string, any> = {
+      operationId: operationIds.get(operation),
+      tags: [tag],
+      security: securityFor(operation.route, operation.path),
+      responses: {
+        default: {
+          description:
+            'Unmodelled response. Status and body are decided by the controller; see x-source-controller.',
+        },
+      },
+      'x-source-controller': operation.route.controller ?? 'inline',
+    };
+    if (params.length > 0) spec.parameters = params;
+    if (operation.route.idempotencyScope) spec['x-idempotency-scope'] = operation.route.idempotencyScope;
+    if (!paths[operation.path]) paths[operation.path] = {};
+    paths[operation.path][operation.method] = spec;
+  }
+
+  const sortedPaths: Record<string, Record<string, any>> = {};
+  for (const path of Object.keys(paths).sort()) {
+    const byMethod: Record<string, any> = {};
+    for (const method of METHOD_ORDER) {
+      if (paths[path][method]) byMethod[method] = paths[path][method];
+    }
+    sortedPaths[path] = byMethod;
+  }
+
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'TEMBUS Admin Service API',
+      version: '1.0.0',
+      description: INFO_DESCRIPTION,
+    },
+    servers: [{ url: '/', description: 'Same origin as admin-service (direct port 3087, or via api-gateway).' }],
+    tags: [...tags].sort().map((name) => ({ name, description: `Operations under the ${name} area.` })),
+    paths: sortedPaths,
+    components: { securitySchemes: SECURITY_SCHEMES },
+  };
+};
+
+/** Renders `packages/api-contracts/src/generated.ts` from a built spec. */
+export const renderContractsModule = (spec: ApiSpec): string => {
+  const paths = Object.keys(spec.paths).sort();
+  const operationIds: string[] = [];
+  for (const path of paths) {
+    for (const method of METHOD_ORDER) {
+      const operation = spec.paths[path][method];
+      if (operation) operationIds.push(operation.operationId);
+    }
+  }
+  const quote = (value: string) => `'${value.replace(/'/g, "\\'")}'`;
+  const lines: string[] = [
+    '// Generated by backend/admin-service/scripts/generateOpenApi.ts.',
+    '// Do not edit by hand. Regenerate with: cd backend/admin-service && npm run openapi:generate',
+    '',
+    'export type ApiPath =',
+    ...paths.map((path) => `  | ${quote(path)}`),
+    '  ;',
+    '',
+    'export type ApiOperationId =',
+    ...operationIds.map((id) => `  | ${quote(id)}`),
+    '  ;',
+    '',
+    'export type ApiPathMethods = {',
+    ...paths.map((path) => {
+      const methods = METHOD_ORDER.filter((method) => Boolean(spec.paths[path][method])).map(quote);
+      return `  ${quote(path)}: ${methods.join(' | ')};`;
+    }),
+    '};',
+    '',
+  ];
+  return lines.join('\n');
+};

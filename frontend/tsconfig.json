@@ -19,7 +19,8 @@
       }
     ],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@tembus/api-contracts": ["../packages/api-contracts/src/index.ts"]
     }
   },
   "include": [

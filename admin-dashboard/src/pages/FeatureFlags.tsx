@@ -15,6 +15,10 @@ import { FocusTrap } from '../components/a11y/FocusTrap'
 import { Skeleton } from '../components/ui/Skeleton'
 import { useAuthStore } from '../store/useAuthStore'
 import { EXPERIENCE_CAPABILITIES, hasExperiencePermission } from '../lib/experiencePermissions'
+import type { ApiPath } from '@tembus/api-contracts'
+
+// Typed against the generated admin-service contract: renaming the route breaks the build.
+const FEATURE_FLAGS_PATH: ApiPath = '/admin/feature-flags'
 
 interface FeatureFlag {
   key: string
@@ -44,7 +48,7 @@ export default function FeatureFlags() {
   const flagsQuery = useQuery({
     queryKey: ['feature-flags'],
     queryFn: async (): Promise<FeatureFlag[]> => {
-      const res = await api.get('/admin/feature-flags')
+      const res = await api.get(FEATURE_FLAGS_PATH)
       return Array.isArray(res.data) ? res.data : res.data?.data ?? []
     },
   })
@@ -61,7 +65,7 @@ export default function FeatureFlags() {
 
   const toggleMutation = useMutation({
     mutationFn: async ({ key, nextEnabled, reason, rollbackPlan }: { key: string; nextEnabled: boolean; reason: string; rollbackPlan: string }) => {
-      return api.patch(`/admin/feature-flags/${key}/toggle`, { new_enabled: nextEnabled, reason, rollback_plan: rollbackPlan || undefined })
+      return api.patch(`${FEATURE_FLAGS_PATH}/${key}/toggle`, { new_enabled: nextEnabled, reason, rollback_plan: rollbackPlan || undefined })
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['feature-flags'] })

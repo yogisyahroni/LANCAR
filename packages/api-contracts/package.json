@@ -1,0 +1,13 @@
+{
+  "name": "@tembus/api-contracts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Generated types for the TEMBUS admin-service HTTP contract. Types only; no runtime code.",
+  "types": "src/index.ts",
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "generate": "npm --prefix ../../backend/admin-service run openapi:generate"
+  }
+}

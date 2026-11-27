@@ -181,12 +181,12 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 - [x] Shared library extraction (types, utils, contracts). (`backend/pkg/logger` + `backend/pkg/sentry` jadi modul `tembus/pkg/*`; 10 direktori duplikat dihapus, 4 consumer pakai `replace`+`require`, `go build`/`go vet`/`go test` exit 0 di 8 modul; tipe/kontrak TS adalah deliverable DX-2026-002)
 - [x] Evidence: build time comparison + config. (`docs/task-evidence/DX-2026-001.md`: build 19 proyek cold 80.4s -> cached 4.8s (19/19 hit), test 17 proyek cold 70.5s -> cached 3.7s (17/17 hit), affected build 9.5s -> 3.3s, plus config `nx.json`/`project.json`)
 
-## DX-2026-002 — API Contract (OpenAPI/protobuf) [NOT STARTED]
+## DX-2026-002 — API Contract (OpenAPI/protobuf) [COMPLETE]
 
-- [ ] Generate OpenAPI spec dari admin-service routes.
-- [ ] Shared contract package (TS types) consumed by frontend/admin.
-- [ ] Contract test (Pact atau schema validation).
-- [ ] Evidence: spec file + contract test green.
+- [x] Generate OpenAPI spec dari admin-service routes. (`backend/admin-service/src/openapi/` + `scripts/generateOpenApi.ts` mengintrospeksi router Express yang benar-benar ter-mount: 685 route layer -> 574 path / 685 operasi OpenAPI 3.1.0, `docs/api/admin-service.openapi.json` 454.308 B, deterministik byte-identik pada dua kali run)
+- [x] Shared contract package (TS types) consumed by frontend/admin. (`packages/api-contracts` types-only: `ApiPath`/`ApiOperationId`/`ApiPathMethods`/`GatewayRelativePath`; dipakai `admin-dashboard/src/pages/FeatureFlags.tsx` dan `frontend/src/app/(portal)/profil/page.tsx` lewat tsconfig `paths`, kedua typecheck exit 0)
+- [x] Contract test (Pact atau schema validation). (`src/apiContract.test.ts` re-introspeksi router hidup dan menuntut set operation sama persis + `generated.ts` byte-identik + operationId unik + path-param lengkap; mutasi spec menghapus `/health` membuat suite merah, restore kembali hijau)
+- [x] Evidence: spec file + contract test green. (`docs/task-evidence/DX-2026-002.md`: contract test 4/4, admin-service 731/731 di 151 suite, kedua dashboard build hijau, `tsc --noEmit` exit 0 di dua consumer)
 
 ## DX-2026-003 — Test Coverage Gate [NOT STARTED]
 

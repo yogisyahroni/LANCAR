@@ -16,6 +16,7 @@
     "test:e2e:kill-switch-staging-drill": "ts-node --transpile-only src/scripts/experienceKillSwitchStagingDrill.ts",
     "test:e2e:safety-socket-reconnect-staging-drill": "ts-node --transpile-only src/scripts/safetySocketReconnectStagingDrill.ts",
     "build": "tsc",
+    "openapi:generate": "node -r ts-node/register/transpile-only scripts/generateOpenApi.ts",
     "seed:comprehensive": "ts-node src/seed-comprehensive.ts"
   },
   "keywords": [],

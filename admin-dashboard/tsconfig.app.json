@@ -19,7 +19,12 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "erasableSyntaxOnly": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+
+    /* Generated admin-service HTTP contract (types only) */
+    "paths": {
+      "@tembus/api-contracts": ["../packages/api-contracts/src/index.ts"]
+    }
   },
   "include": ["src"]
 }
