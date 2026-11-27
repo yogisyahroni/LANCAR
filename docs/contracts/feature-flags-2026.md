@@ -50,3 +50,42 @@ the active-order recovery surface remains accessible.
 The public flag cache contains raw flag rows only; evaluation is performed per
 request so market, city, cohort, app-version and actor targeting cannot leak
 between users.
+
+## Remote config vs DB-backed evaluation (decision, DX-2026-005)
+
+The platform already carries a DB-backed flag store (`feature_flags` plus the
+immutable `feature_flag_logs` audit trail) and evaluates flags inside
+admin-service. Before keeping that, three alternatives were evaluated against
+the controls this product actually needs.
+
+| Option | Strengths | Why it does not fit as the source of truth |
+| --- | --- | --- |
+| Managed remote config (LaunchDarkly, Flagsmith cloud) | Sub-second streaming propagation, hosted experiment analytics, mature client SDKs | Flag truth leaves our database and audit trail; per-feature kill switches for payment, routing and order entry would depend on a third-party request path and on vendor availability during an incident; data residency and per-seat cost for an Indonesian-only operation; our governance already requires immutable local audit rows and rollback plans that the vendor would not own |
+| Self-hosted Unleash | Open source, streaming, admin UI, gradual rollout strategies | A second stateful service with its own database and auth to operate, back up and upgrade alongside Postgres/Redis; its audit trail is not our `feature_flag_logs`, so regulated changes would be split across two systems; rollout buckets would need to match our SHA-256 actor bucket to keep client caches consistent |
+| DB-backed evaluation in admin-service (current) | One transactional source of truth, immutable revisioned audit, governance in the same request, zero extra infrastructure, 30 s Redis-cached reads | Propagation is not streaming: ~30 s cache plus explicit invalidation; no hosted experiment statistics or SDK-side bucketing |
+
+Decision: keep DB-backed evaluation as the canonical flag source and do not add
+a managed or self-hosted remote-config service.
+
+Rationale:
+
+- Kill switches for order entry, checkout, provider and marketing surfaces must
+  stay server-authoritative and auditable. A flag store that can be changed
+  outside our database cannot satisfy the immutable-audit and rollback-plan
+  requirements in this contract.
+- The evaluation input is small (flag rows are cached for 30 s and evaluated per
+  request). Measured p95 for `GET /auth/web/feature-flags` is in the same range
+  as any other cached authenticated GET; a vendor SDK would not improve a path
+  that already reads from Redis.
+- Every mutation increments `evaluation_revision`, invalidates the public
+  caches, publishes `flag:changed`, and emits the WebSocket event, so operators
+  see the change on the next request instead of waiting for the TTL.
+- No additional service to run, back up, secure, or keep in sync with the
+  rollback and TOTP controls already enforced on the mutation routes.
+
+Revisit condition: if the platform needs per-user streaming rollout across
+regions with a flag count in the thousands, or hosted experiment statistics that
+the current audit tables cannot answer, re-open this decision with measured
+propagation-latency and cost data. Until then, adding a remote-config vendor is
+rejected, not deferred.
+

@@ -203,12 +203,12 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 - [x] Accessibility test (@a11y) dengan WCAG AA. (axe `runOnly` tags `wcag2a`/`wcag2aa`/`wcag21aa`/`wcag22aa` di dua surface, 0 violation; 148 customer + 254 admin; 4 defect produk diperbaiki di akarnya: heading order `login/page.tsx`, `role="img"` di `ExperiencePreview`, `aria-label` berlebih di `DeepLinkPicker`, `role="group"` di `RevisionDiffPreview`)
 - [x] Evidence: test report + coverage matrix. (`docs/task-evidence/DX-2026-004.md`: seluruh perintah + output asli, root cause ENV cookie-host untuk 3 journey customer web, pin sertifikat root ISRG yang menggantikan pin leaf yang sudah rotasi, gap `merchant-web`/`landing-page`/courier logout dicatat terbuka)
 
-## DX-2026-005 — Feature Flag Platform [NOT STARTED]
+## DX-2026-005 — Feature Flag Platform [COMPLETE]
 
-- [ ] Evaluasi remote config (Unleash/LaunchDarkly) vs DB-backed.
-- [ ] Implementasi targeting (user segment, percentage rollout).
-- [ ] Kill switch per feature.
-- [ ] Evidence: flag demo + rollout test.
+- [x] Evaluasi remote config (Unleash/LaunchDarkly) vs DB-backed. (`docs/contracts/feature-flags-2026.md` bagian `Remote config vs DB-backed evaluation (decision, DX-2026-005)`: tabel opsi LaunchDarkly/Flagsmith cloud vs Unleash self-hosted vs evaluator DB-backed, keputusan tetap DB-backed karena kill switch pembayaran/routing/order harus server-authoritative dan audit-nya immutable, biaya/state tambahan tidak dibutuhkan, plus revisit condition tertulis)
+- [x] Implementasi targeting (user segment, percentage rollout). (`featureFlagEvaluator.ts` sudah mengevaluasi `market_codes`, `city_codes`, `cohorts`, `client_types`, `min/max_app_version_code`, `required_capabilities` dan `mode=percentage` dengan bucket SHA-256 per aktor; test baru 4000 aktor: 25% -> 25.25%, 50% -> 50.15%, deterministik, monoton, flag berbeda bucket berbeda, 0%/100% batas benar, anonim fail closed `actor_required_for_rollout`)
+- [x] Kill switch per feature. (toggle `PATCH /admin/feature-flags/:key/toggle` di balik `requireExperienceAccess(featureFlagWrite)` + `requireTotp` + `toggleRateLimiter`, menulis `feature_flag_logs` immutable + `evaluation_revision`; ditambah `experienceKillSwitches.ts` untuk `marketing_hide`/`new_order_gate`/`provider_gate`/`checkout_gate`)
+- [x] Evidence: flag demo + rollout test. (`docs/task-evidence/DX-2026-005.md`: demo operator nyata lewat admin API + sesi customer nyata, flag muncul 20 -> 21 -> 20 setelah kill, audit 2 baris revision 1/2, `DELETE` ke `feature_flag_logs` ditolak trigger immutable; rollout live aktor nyata bucket 48.0001 vs 25% -> excluded, 100% -> included, 0% -> excluded)
 
 ---
 
