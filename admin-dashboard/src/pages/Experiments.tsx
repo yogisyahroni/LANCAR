@@ -183,7 +183,7 @@ export default function Experiments() {
                 {analysisQuery.isError ? <p className="text-sm text-error">Analisis gagal dimuat.</p> : null}
                 {analysisQuery.data && analysisKey === experiment.key ? (
                   <div className="space-y-4">
-                    <div className="overflow-x-auto">
+                    <div role="region" aria-label="Experiment exposure per variant table" tabIndex={0} className="overflow-x-auto">
                       <table className="w-full text-left text-sm">
                         <caption className="pb-2 text-left text-xs font-bold uppercase tracking-wide text-foreground-muted">Exposure per variant (seen/used)</caption>
                         <thead><tr className="text-xs uppercase tracking-wide text-foreground-muted"><th scope="col" className="py-2 pr-4">Variant</th><th scope="col" className="py-2 pr-4">Assigned</th><th scope="col" className="py-2 pr-4">Seen</th><th scope="col" className="py-2 pr-4">Used</th><th scope="col" className="py-2">Rate</th></tr></thead>
@@ -198,7 +198,7 @@ export default function Experiments() {
                       </div>
                     ))}
                     <p className="text-xs text-foreground-muted">Sample size: {analysisQuery.data.sample_size.per_variant_required === null ? 'belum bisa dihitung (butuh lift positif)' : `${analysisQuery.data.sample_size.per_variant_required} per variant / ${analysisQuery.data.sample_size.total_required} total, terkumpul ${analysisQuery.data.sample_size.current_total} (${analysisQuery.data.sample_size.reached ? 'target tercapai' : 'belum tercapai'})`}</p>
-                    <p className="text-[11px] text-foreground-muted">Dihitung {new Date(analysisQuery.data.generated_at).toLocaleString('id-ID')} dari tabel assignment dan exposure nyata.</p>
+                    <p className="text-xs text-foreground-muted">Dihitung {new Date(analysisQuery.data.generated_at).toLocaleString('id-ID')} dari tabel assignment dan exposure nyata.</p>
                   </div>
                 ) : null}
               </div>

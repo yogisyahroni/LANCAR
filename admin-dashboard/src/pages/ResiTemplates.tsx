@@ -585,9 +585,9 @@ const ResiTemplates = () => {
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <div>
                     <h2 className="text-xs font-bold text-foreground uppercase tracking-wider">Branding Resi</h2>
-                    <p className="text-[11px] text-foreground-muted mt-1">Upload logo di sini. Canvas dan hasil cetak otomatis hitam putih.</p>
+                    <p className="text-xs text-foreground-muted mt-1">Upload logo di sini. Canvas dan hasil cetak otomatis hitam putih.</p>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-foreground-muted">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-foreground-muted">
                     <span className="h-2 w-2 rounded-full bg-foreground" aria-hidden="true" />
                     Monokrom wajib
                   </span>
@@ -599,7 +599,7 @@ const ResiTemplates = () => {
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-bold text-foreground">Logo TEMBUS</p>
-                      <p className="truncate text-[11px] text-foreground-muted">Logo utama platform</p>
+                      <p className="truncate text-xs text-foreground-muted">Logo utama platform</p>
                     </div>
                     <label htmlFor="resi-logo-tembus" className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border px-2.5 py-2 text-xs font-bold text-foreground hover:border-primary hover:text-primary">
                       {assetUploading === 'tembus' ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Upload className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -613,12 +613,12 @@ const ResiTemplates = () => {
                       {branding.providerLogo && isSafeImageSource(branding.providerLogo) ? (
                         <img src={resolveAdminAssetUrl(branding.providerLogo)} alt="Preview logo kurir" className="max-h-8 max-w-full object-contain" style={{ filter: 'grayscale(1) contrast(1.15)' }} />
                       ) : (
-                        <span className="text-center text-[10px] font-bold uppercase text-slate-500">Logo kurir</span>
+                        <span className="text-center text-xs font-bold uppercase text-slate-500">Logo kurir</span>
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-bold text-foreground">Logo Kurir</p>
-                      <p className="truncate text-[11px] text-foreground-muted">{providers.find((provider) => provider.code === providerCode)?.name || providerCode || 'Provider yang dipilih'}</p>
+                      <p className="truncate text-xs text-foreground-muted">{providers.find((provider) => provider.code === providerCode)?.name || providerCode || 'Provider yang dipilih'}</p>
                     </div>
                     <label htmlFor="resi-logo-provider" className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border px-2.5 py-2 text-xs font-bold text-foreground hover:border-primary hover:text-primary">
                       {assetUploading === 'provider' ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Upload className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -745,7 +745,7 @@ const ResiTemplates = () => {
                               draggable={false}
                             />
                           ) : (
-                            <div style={{ width: el.width || 100, height: el.height || 40 }} className="border border-dashed border-border flex items-center justify-center text-[10px] text-foreground-muted text-center p-1">
+                            <div style={{ width: el.width || 100, height: el.height || 40 }} className="border border-dashed border-border flex items-center justify-center text-xs text-foreground-muted text-center p-1">
                               Masukkan path atau URL gambar yang aman
                             </div>
                           )
@@ -818,7 +818,7 @@ const ResiTemplates = () => {
                               {assetUploading === 'image' ? 'Uploading gambar...' : 'Upload file gambar'}
                             </label>
                             <input id={`resi-image-upload-${el.id}`} aria-label={`Upload gambar untuk elemen ${el.id}`} className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" disabled={assetUploading !== null} onChange={(event) => { void handleAssetUpload('image', event.target.files?.[0]); event.currentTarget.value = '' }} />
-                            <p className="mt-2 text-[10px] leading-relaxed text-foreground-muted">PNG, JPG, atau WebP maksimal 2 MB.</p>
+                            <p className="mt-2 text-xs leading-relaxed text-foreground-muted">PNG, JPG, atau WebP maksimal 2 MB.</p>
                           </div>
                         )}
                         {el.type === 'text' && (

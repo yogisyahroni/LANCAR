@@ -221,12 +221,12 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 - [x] Experiment dashboard. (`admin-dashboard/src/pages/Experiments.tsx`: tombol `LIHAT ANALISIS`, tabel assigned/seen/used/rate per varian, verdict signifikan, relative lift, p, chi-square, CI, kebutuhan sample size + terkumpul)
 - [x] Evidence: experiment demo + analysis. (`docs/task-evidence/PROD-2026-001.md`: 13 test hijau, live 1000/1000 dengan 99 vs 135 konversi -> p=0.0123, chi-square 6.2723, CI [0.0079, 0.0641], sample size 1251/2502 vs 2000; payload API, transkrip UI, screenshot, cleanup cohort demo)
 
-## PROD-2026-002 — Accessibility WCAG AA [NOT STARTED]
+## PROD-2026-002 — Accessibility WCAG AA [COMPLETE]
 
-- [ ] Audit WCAG AA (contrast, keyboard, focus, screen reader).
-- [ ] Fix violations.
-- [ ] Automated a11y test di CI.
-- [ ] Evidence: audit report + test green.
+- [x] Audit WCAG AA (contrast, keyboard, focus, screen reader). (`docs/accessibility/wcag-aa-audit-2026-11-27.md`: axe `wcag2a/wcag2aa/wcag21aa/wcag22aa` atas 234 test admin (21 route autentik + 72 route inventory, light+dark) dan 148 test frontend (4 publik + 11 autentik + 30 inventory), matriks keyboard 12+12 test, 19 guard statis `scripts/a11y/*.mjs`; batas yang jujur dicatat: uji dengar human screen reader tetap `NOT_RUN` di `manual-audit-matrix.md`)
+- [x] Fix violations. (region semantics + `text-[11px]` -> `text-xs` di `Experiments.tsx`, 7 titik tipografi `ResiTemplates.tsx`; guard `check-typography-scale.mjs` sengaja belum di-wire dengan 57 temuan di 8 file yang seluruhnya di luar cakupan WCAG AA, dilacak sebagai follow-up di laporan audit)
+- [x] Automated a11y test di CI. (`.github/workflows/staging.yml`: job baru `admin-dashboard-a11y` menjalankan `npm run test:e2e:a11y` + `e2e/keyboard.spec.ts`; step `check-chart-accessibility.mjs` ditambahkan sehingga 18 guard statis berjalan per pipeline; `production.yml` sudah menjalankan a11y + visual admin)
+- [x] Evidence: audit report + test green. (`docs/task-evidence/PROD-2026-002.md`: admin `234 passed (11.5m)` EXIT=0, frontend `148 passed (6.2m)` EXIT=0, visual `3 passed`, guard statis 18 PASS / 1 unwired, `npm run lint` admin dan frontend EXIT=0 dengan 0 error)
 
 ## PROD-2026-003 — Offline-First Customer Web [NOT STARTED]
 

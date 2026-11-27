@@ -46,6 +46,12 @@ The full list is the `FULL_ADMIN_ROUTE_INVENTORY` in `admin-dashboard/e2e/access
 - `https://admin.bawain.my.id/app-experience/overview` rendered the scoped operational cockpit. The AX tree exposed required market/surface/locale/version fields, reset/refresh controls, rollout counters, manifest health, latest release activity, reliability policy steppers/save action, audit-history filters, empty table states and active-revision status summaries.
 - This spot check is limited to the two opened authenticated routes. It does not promote all Admin operational routes, native screen-reader speech, actual zoom, or provider-backed success/campaign states to PASS.
 
+## Automated re-audit, 2026-11-27
+
+`docs/accessibility/wcag-aa-audit-2026-11-27.md` records the PROD-2026-002 run: admin `234 passed` over 21 authenticated and 72 registered routes across both themes, customer `148 passed` over 4 public and 30 registered routes, 18 of 19 static guards green, lint and type-check clean. Two violations were fixed (unnamed scrollable analysis region, eight sub-12px text spots) and both apps are now enforced in `staging.yml`.
+
+The manual rows above are unchanged. Spoken screen-reader output, real 200% browser zoom and provider-backed success states remain `NOT_RUN` or `PARTIAL` and still need the reviewer/date/route record described below.
+
 ## Unblock procedure for remaining manual rows
 
 1. Use an authorized staging account or an owner-provided non-secret test session to reach authenticated Customer and Admin routes. Do not paste credentials into chat or evidence.
