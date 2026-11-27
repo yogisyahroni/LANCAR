@@ -32,6 +32,16 @@ Every experiment carries guardrail definitions for crash/error, cancellation,
 refund, ETA/SLA, and support contact metrics. Guardrails are sourced from the
 governed canonical event stream and are not conversion-only metrics.
 
+## Readout
+
+The admin readout (`GET /admin/experiments/:key/analysis`) is computed from
+`experiment_assignments` and `experiment_exposures` only. A visitor is an
+assignment that has a `seen` exposure; a conversion is an assignment that has a
+`used` exposure. Significance is a pooled two-proportion z test with
+`chi_square = z^2`, a two-sided p value at a fixed alpha of 0.05, and an
+unpooled 95% confidence interval on the absolute lift. A variant with zero
+visitors is reported as `insufficient_data` rather than as a significant result.
+
 ## Kill switch and financial boundary
 
 Admin kill uses the primary database and changes the experiment status to

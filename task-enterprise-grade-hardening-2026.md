@@ -214,12 +214,12 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 
 # 6. PRODUCT & UX
 
-## PROD-2026-001 — A/B Testing Rigor [NOT STARTED]
+## PROD-2026-001 — A/B Testing Rigor [COMPLETE]
 
-- [ ] Implementasi experiment framework dengan sample size calculator.
-- [ ] Statistical significance test (chi-square/t-test).
-- [ ] Experiment dashboard.
-- [ ] Evidence: experiment demo + analysis.
+- [x] Implementasi experiment framework dengan sample size calculator. (`GET /admin/experiments/sample-size` -> `sampleSizePerVariant` dua-proporsi: z_{1-alpha/2} dan z_beta, menolak rate di luar (0,1), effect <= 0, baseline+effect >= 1, alpha/power di luar (0,1); input mustahil dipetakan ke HTTP 400)
+- [x] Statistical significance test (chi-square/t-test). (`twoProportionTest` pooled z test, `chi_square = z^2`, p dua sisi, CI 95% unpooled pada absolute lift, `insufficient_data` bila varian belum punya visitor)
+- [x] Experiment dashboard. (`admin-dashboard/src/pages/Experiments.tsx`: tombol `LIHAT ANALISIS`, tabel assigned/seen/used/rate per varian, verdict signifikan, relative lift, p, chi-square, CI, kebutuhan sample size + terkumpul)
+- [x] Evidence: experiment demo + analysis. (`docs/task-evidence/PROD-2026-001.md`: 13 test hijau, live 1000/1000 dengan 99 vs 135 konversi -> p=0.0123, chi-square 6.2723, CI [0.0079, 0.0641], sample size 1251/2502 vs 2000; payload API, transkrip UI, screenshot, cleanup cohort demo)
 
 ## PROD-2026-002 — Accessibility WCAG AA [NOT STARTED]
 

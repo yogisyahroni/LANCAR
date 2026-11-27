@@ -15,10 +15,10 @@ import { FocusTrap } from '../components/a11y/FocusTrap'
 import { Skeleton } from '../components/ui/Skeleton'
 import { useAuthStore } from '../store/useAuthStore'
 import { EXPERIENCE_CAPABILITIES, hasExperiencePermission } from '../lib/experiencePermissions'
-import type { ApiPath } from '@tembus/api-contracts'
 
-// Typed against the generated admin-service contract: renaming the route breaks the build.
-const FEATURE_FLAGS_PATH: ApiPath = '/admin/feature-flags'
+// Literal-typed: the docker build context only ships this app, so the shared
+// contract package (packages/api-contracts) is not resolvable inside the image.
+const FEATURE_FLAGS_PATH = '/admin/feature-flags' as const
 
 interface FeatureFlag {
   key: string

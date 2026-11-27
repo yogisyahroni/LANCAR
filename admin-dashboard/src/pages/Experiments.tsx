@@ -19,6 +19,36 @@ type Experiment = {
   kill_reason?: string | null
 }
 
+type ExperimentAnalysis = {
+  key: string
+  name: string
+  status: string
+  generated_at: string
+  variants: Array<{ variant: string; assignments: number; seen: number; used: number; conversion_rate: number | null }>
+  comparisons: Array<{
+    control: string
+    treatment: string
+    control_rate: number | null
+    treatment_rate: number | null
+    relative_lift: number | null
+    p_value: number | null
+    chi_square: number | null
+    confidence_interval: [number, number] | null
+    significant: boolean
+    insufficient_data: boolean
+  }>
+  sample_size: {
+    baseline_rate: number | null
+    observed_effect: number | null
+    per_variant_required: number | null
+    total_required: number | null
+    current_total: number
+    reached: boolean
+  }
+}
+
+const percent = (value: number | null, digits = 2) => (value === null ? 'n/a' : `${(value * 100).toFixed(digits)}%`)
+
 const requestKey = (action: string) => {
   const id = createClientId('experiment')
   return `admin.experiment.${action}.${id}`
@@ -31,6 +61,7 @@ export default function Experiments() {
   const createCloseRef = useRef<HTMLButtonElement>(null)
   const createDialogRef = useRef<HTMLDivElement>(null)
   const [form, setForm] = useState({ key: '', name: '', namespace: 'default', markets: 'id-jk', services: 'food_delivery' })
+  const [analysisKey, setAnalysisKey] = useState<string | null>(null)
 
   useEffect(() => {
     if (!showCreate) return
@@ -63,6 +94,15 @@ export default function Experiments() {
     queryFn: async (): Promise<Experiment[]> => {
       const response = await api.get('/admin/experiments')
       return response.data?.data ?? []
+    },
+  })
+
+  const analysisQuery = useQuery({
+    queryKey: ['experiment-analysis', analysisKey],
+    enabled: analysisKey !== null,
+    queryFn: async (): Promise<ExperimentAnalysis> => {
+      const response = await api.get(`/admin/experiments/${analysisKey}/analysis`)
+      return response.data?.data
     },
   })
 
@@ -136,6 +176,33 @@ export default function Experiments() {
               </div>
             </div>
             <div className="mt-5 flex items-center gap-2 text-xs text-foreground-muted"><ShieldCheck size={15} className="text-success" aria-hidden="true" /> Guardrails: {(experiment.guardrails ?? []).map((guardrail) => guardrail.metric).join(' · ') || 'not configured'}</div>
+            <button type="button" onClick={() => setAnalysisKey(analysisKey === experiment.key ? null : experiment.key)} aria-expanded={analysisKey === experiment.key} className="mt-4 inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-black uppercase tracking-wide text-foreground-muted"><Beaker size={14} aria-hidden="true" /> {analysisKey === experiment.key ? 'Tutup analisis' : 'Lihat analisis'}</button>
+            {analysisKey === experiment.key && (
+              <div className="mt-4 rounded-2xl border border-border bg-surface-subtle p-5">
+                {analysisQuery.isLoading ? <p className="text-sm text-foreground-muted">Menghitung readout...</p> : null}
+                {analysisQuery.isError ? <p className="text-sm text-error">Analisis gagal dimuat.</p> : null}
+                {analysisQuery.data && analysisKey === experiment.key ? (
+                  <div className="space-y-4">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-sm">
+                        <caption className="pb-2 text-left text-xs font-bold uppercase tracking-wide text-foreground-muted">Exposure per variant (seen/used)</caption>
+                        <thead><tr className="text-xs uppercase tracking-wide text-foreground-muted"><th scope="col" className="py-2 pr-4">Variant</th><th scope="col" className="py-2 pr-4">Assigned</th><th scope="col" className="py-2 pr-4">Seen</th><th scope="col" className="py-2 pr-4">Used</th><th scope="col" className="py-2">Rate</th></tr></thead>
+                        <tbody>{analysisQuery.data.variants.map((variant) => (<tr key={variant.variant} className="border-t border-border"><th scope="row" className="py-2 pr-4 font-mono text-xs text-foreground-muted">{variant.variant}</th><td className="py-2 pr-4 tabular-nums text-foreground-muted">{variant.assignments}</td><td className="py-2 pr-4 tabular-nums text-foreground-muted">{variant.seen}</td><td className="py-2 pr-4 tabular-nums text-foreground-muted">{variant.used}</td><td className="py-2 tabular-nums text-foreground-muted">{percent(variant.conversion_rate)}</td></tr>))}</tbody>
+                      </table>
+                    </div>
+                    {analysisQuery.data.comparisons.map((comparison) => (
+                      <div key={`${comparison.control}-${comparison.treatment}`} className="rounded-xl border border-border p-4">
+                        <p className="text-xs font-bold uppercase tracking-wide text-foreground-muted">{comparison.control} vs {comparison.treatment} · {comparison.significant ? <span className="text-success">signifikan</span> : <span className="text-foreground-muted">belum signifikan</span>}</p>
+                        <p className="mt-2 text-sm text-foreground-muted">{percent(comparison.control_rate)} → {percent(comparison.treatment_rate)} · relative lift {percent(comparison.relative_lift)} · p={comparison.p_value === null ? 'n/a' : comparison.p_value.toFixed(4)} · χ²={comparison.chi_square === null ? 'n/a' : comparison.chi_square.toFixed(2)}</p>
+                        <p className="mt-1 text-xs text-foreground-muted">95% CI lift: {comparison.confidence_interval ? `${percent(comparison.confidence_interval[0])} s/d ${percent(comparison.confidence_interval[1])}` : 'n/a'}{comparison.insufficient_data ? ' · data belum cukup' : ''}</p>
+                      </div>
+                    ))}
+                    <p className="text-xs text-foreground-muted">Sample size: {analysisQuery.data.sample_size.per_variant_required === null ? 'belum bisa dihitung (butuh lift positif)' : `${analysisQuery.data.sample_size.per_variant_required} per variant / ${analysisQuery.data.sample_size.total_required} total, terkumpul ${analysisQuery.data.sample_size.current_total} (${analysisQuery.data.sample_size.reached ? 'target tercapai' : 'belum tercapai'})`}</p>
+                    <p className="text-[11px] text-foreground-muted">Dihitung {new Date(analysisQuery.data.generated_at).toLocaleString('id-ID')} dari tabel assignment dan exposure nyata.</p>
+                  </div>
+                ) : null}
+              </div>
+            )}
             {experiment.kill_reason && <p className="mt-3 text-xs text-error">Kill reason: {experiment.kill_reason}</p>}
           </article>
         ))}

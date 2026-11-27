@@ -30,11 +30,10 @@ import {
 } from 'lucide-react';
 import { SafeImage } from '@/components/a11y/SafeImage';
 import { FocusTrap } from '@/components/a11y/FocusTrap';
-import type { GatewayRelativePath } from '@tembus/api-contracts';
 
-// Typed against the generated admin-service contract, minus the gateway `/api/v1` prefix
-// that `api` prepends. Renaming the route breaks the build.
-const CUSTOMER_PROFILE_PATH: GatewayRelativePath = '/customer/profile';
+// Literal-typed: the docker build context only ships this app, so the shared
+// contract package (packages/api-contracts) is not resolvable inside the image.
+const CUSTOMER_PROFILE_PATH = '/customer/profile' as const;
 
 const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
 const LEGACY_PROFILE_PIC_KEY = 'tembus_profile_pic';

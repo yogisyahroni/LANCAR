@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { db, readDb } from '../db';
 import { securityLog } from '../security/logRedaction';
 import { getActorId } from '../utils/authUtils';
+import { buildExperimentAnalysis, sampleSizePerVariant } from '../services/experimentAnalysis';
 
 type Queryable = { query: (text: string, values?: unknown[]) => Promise<any> };
 
@@ -176,6 +177,48 @@ export const getExperiment = async (req: Request, res: Response): Promise<void> 
     if (!result.rows[0]) { res.status(404).json({ success: false, error: 'Experiment tidak ditemukan' }); return; }
     res.json({ success: true, data: result.rows[0] });
   } catch (error: any) { sendError(res, error, 'Failed to get experiment'); }
+};
+
+export const getExperimentAnalysis = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const key = String(req.params.key || '').trim().toLowerCase();
+    const alpha = req.query.alpha === undefined ? 0.05 : Number(req.query.alpha);
+    const analysis = await buildExperimentAnalysis(
+      (text, values) => readDb.query(text, values),
+      key,
+      alpha,
+    );
+    if (!analysis) { res.status(404).json({ success: false, error: 'Experiment tidak ditemukan' }); return; }
+    res.json({ success: true, data: analysis });
+  } catch (error: any) { sendError(res, error, 'Failed to analyse experiment'); }
+};
+
+export const planExperimentSampleSize = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const read = (name: string, fallback?: number): number => {
+      const raw = req.query[name];
+      if (raw === undefined) {
+        if (fallback !== undefined) return fallback;
+        throw fail(`${name} wajib diisi`);
+      }
+      const value = Number(raw);
+      if (!Number.isFinite(value)) throw fail(`${name} harus angka`);
+      return value;
+    };
+    let plan;
+    try {
+      plan = sampleSizePerVariant({
+        baseline_rate: read('baseline_rate'),
+        minimum_detectable_effect: read('minimum_detectable_effect'),
+        alpha: read('alpha', 0.05),
+        power: read('power', 0.8),
+      });
+    } catch (error: any) {
+      // The calculator only rejects bad input, so its error is a 400, not a 500.
+      throw fail(String(error?.message || 'Input sample size tidak valid'));
+    }
+    res.json({ success: true, data: plan });
+  } catch (error: any) { sendError(res, error, 'Failed to plan experiment sample size'); }
 };
 
 export const createExperiment = async (req: Request, res: Response): Promise<void> => {

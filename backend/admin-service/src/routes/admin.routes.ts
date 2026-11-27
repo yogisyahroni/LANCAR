@@ -123,7 +123,9 @@ adminRoutes.get('/admin/feature-flags/:key/logs', requireExperienceAccess(EXPERI
 adminRoutes.get('/admin/audit-logs', (req, res) => controllers.getAllLogs(req, res));
 adminRoutes.get('/admin/audit-logs/export', (req, res) => controllers.exportAuditLogs(req, res));
 adminRoutes.get('/admin/experiments', requireRole(['super_admin', 'ops_admin', 'ops_security']), (req, res) => controllers.listExperiments(req, res));
+adminRoutes.get('/admin/experiments/sample-size', requireRole(['super_admin', 'ops_admin', 'ops_security']), (req, res) => controllers.planExperimentSampleSize(req, res));
 adminRoutes.get('/admin/experiments/:key', requireRole(['super_admin', 'ops_admin', 'ops_security']), (req, res) => controllers.getExperiment(req, res));
+adminRoutes.get('/admin/experiments/:key/analysis', requireRole(['super_admin', 'ops_admin', 'ops_security']), (req, res) => controllers.getExperimentAnalysis(req, res));
 adminRoutes.post('/admin/experiments', requireRole(['super_admin', 'ops_admin']), requireTotp, requireIdempotencyKey('admin.experiment.create'), (req, res) => controllers.createExperiment(req, res));
 adminRoutes.patch('/admin/experiments/:key', requireRole(['super_admin', 'ops_admin']), requireTotp, requireIdempotencyKey('admin.experiment.update'), (req, res) => controllers.updateExperiment(req, res));
 adminRoutes.post('/admin/experiments/:key/kill', requireRole(['super_admin', 'ops_admin', 'ops_security']), requireTotp, requireIdempotencyKey('admin.experiment.kill'), (req, res) => controllers.killExperiment(req, res));

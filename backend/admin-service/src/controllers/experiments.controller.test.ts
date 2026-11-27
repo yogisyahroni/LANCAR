@@ -1,4 +1,4 @@
-import { createExperiment, killExperiment, listExperiments } from './experiments.controller';
+import { createExperiment, killExperiment, listExperiments, planExperimentSampleSize } from './experiments.controller';
 
 jest.mock('../db', () => ({
   db: { connect: jest.fn() },
@@ -77,5 +77,36 @@ describe('experimentation control plane', () => {
     await killExperiment({ params: { key: validBody.key }, body: { reason: 'Guardrail breached' } } as any, killRes as any);
     expect(killRes.json).toHaveBeenCalledWith(expect.objectContaining({ success: true, message: expect.stringContaining('existing assignments') }));
     expect(client.query.mock.calls.some(([sql]: [string]) => String(sql).includes("experiment.killed"))).toBe(true);
+  });
+});
+
+const callPlan = async (query: Record<string, string>) => {
+  const res: any = {
+    statusCode: 200,
+    body: undefined as any,
+    status(code: number) { this.statusCode = code; return this; },
+    json(payload: any) { this.body = payload; return this; },
+  };
+  await planExperimentSampleSize({ query } as any, res);
+  return res;
+};
+
+describe('experiment sample size route', () => {
+  it('returns the two-proportion plan for valid input', async () => {
+    const res = await callPlan({ baseline_rate: '0.10', minimum_detectable_effect: '0.02' });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.per_variant).toBeGreaterThanOrEqual(3840);
+    expect(res.body.data.total).toBe(res.body.data.per_variant * 2);
+  });
+
+  it('maps impossible planning input to 400 instead of 500', async () => {
+    const zero = await callPlan({ baseline_rate: '0.10', minimum_detectable_effect: '0' });
+    expect(zero.statusCode).toBe(400);
+    expect(zero.body.success).toBe(false);
+
+    const missing = await callPlan({ minimum_detectable_effect: '0.02' });
+    expect(missing.statusCode).toBe(400);
+    expect(missing.body.success).toBe(false);
   });
 });
