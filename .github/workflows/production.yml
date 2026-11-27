@@ -552,17 +552,20 @@ jobs:
       matrix:
         include:
           - image: auth-service
-            context: ./backend/auth-service
+            context: ./backend
+            dockerfile: auth-service/Dockerfile
           - image: routing-service
             context: ./backend/routing-service
           - image: admin-service
             context: ./backend/admin-service
           - image: order-service
-            context: ./backend/order-service
+            context: ./backend
+            dockerfile: order-service/Dockerfile
           - image: datalake-worker
             context: ./backend/datalake-worker
           - image: payment-service
-            context: ./backend/payment-service
+            context: ./backend
+            dockerfile: payment-service/Dockerfile
           - image: api-gateway
             context: ./backend/api-gateway
           - image: merchant-web
@@ -583,6 +586,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile || 'Dockerfile' }}
           pull: true
           push: false
           load: true
@@ -696,7 +700,8 @@ jobs:
       - name: Build and Push Auth Service
         uses: docker/build-push-action@v5
         with:
-          context: ./backend/auth-service
+          context: ./backend
+          file: auth-service/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=auth-prod
@@ -729,7 +734,8 @@ jobs:
       - name: Build and Push Order Service
         uses: docker/build-push-action@v5
         with:
-          context: ./backend/order-service
+          context: ./backend
+          file: order-service/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=order-prod
@@ -751,7 +757,8 @@ jobs:
       - name: Build and Push Payment Service
         uses: docker/build-push-action@v5
         with:
-          context: ./backend/payment-service
+          context: ./backend
+          file: payment-service/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=payment-prod

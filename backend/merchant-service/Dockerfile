@@ -9,14 +9,18 @@ FROM mirror.gcr.io/golang:1.26.11-alpine AS builder
 # Install build dependencies
 RUN apk add --no-cache git ca-certificates tzdata
 
-WORKDIR /app
+WORKDIR /app/merchant-service
 
 # Copy dependency files first (better layer caching)
-COPY go.mod go.sum ./
-RUN go mod tidy && go mod download && go mod verify
+COPY merchant-service/go.mod merchant-service/go.sum ./
+# Shared local modules are checked-in source (no ziphash); copied from the
+# backend-root build context the service `replace` directives point at.
+COPY pkg/logger /app/pkg/logger
+COPY pkg/sentry /app/pkg/sentry
+RUN go mod download
 
 # Copy source
-COPY . .
+COPY merchant-service/ .
 
 # Build: CGO disabled, stripped binary (-s -w = no debug info, smaller size)
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \

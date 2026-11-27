@@ -3,7 +3,7 @@ module tembus/merchant-service
 go 1.26.10
 
 require (
-	github.com/getsentry/sentry-go v0.48.0
+	github.com/getsentry/sentry-go v0.48.0 // indirect
 	github.com/google/uuid v1.6.0
 	github.com/joho/godotenv v1.5.1
 	github.com/lib/pq v1.12.3
@@ -27,3 +27,12 @@ require (
 	golang.org/x/tools v0.51.0 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
+
+require (
+	tembus/pkg/logger v0.0.0
+	tembus/pkg/sentry v0.0.0
+)
+
+replace tembus/pkg/logger => ../pkg/logger
+
+replace tembus/pkg/sentry => ../pkg/sentry

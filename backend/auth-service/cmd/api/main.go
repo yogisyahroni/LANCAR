@@ -18,8 +18,8 @@ import (
 	"tembus/auth-service/internal/observability"
 	"tembus/auth-service/internal/repository"
 	"tembus/auth-service/internal/service"
-	"tembus/auth-service/pkg/logger"
-	"tembus/auth-service/pkg/sentry"
+	"tembus/pkg/logger"
+	"tembus/pkg/sentry"
 
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"

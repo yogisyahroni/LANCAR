@@ -16,8 +16,8 @@ import (
 	"tembus/merchant-service/internal/repository"
 	"tembus/merchant-service/internal/service"
 	"tembus/merchant-service/internal/worker"
-	"tembus/merchant-service/pkg/logger"
-	"tembus/merchant-service/pkg/sentry"
+	"tembus/pkg/logger"
+	"tembus/pkg/sentry"
 
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"

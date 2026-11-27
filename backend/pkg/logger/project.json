@@ -1,0 +1,33 @@
+{
+  "name": "pkg-logger",
+  "root": "backend/pkg/logger",
+  "projectType": "library",
+  "tags": [
+    "type:shared"
+  ],
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "go build ./...",
+        "cwd": "{projectRoot}"
+      },
+      "outputs": []
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "go vet ./...",
+        "cwd": "{projectRoot}"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "go test ./...",
+        "cwd": "{projectRoot}"
+      },
+      "outputs": []
+    }
+  }
+}

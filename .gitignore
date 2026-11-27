@@ -115,3 +115,8 @@ certs/
 scripts/load/accept-orders.txt
 perf-resources*.csv
 perf-summary*.json
+
+# Nx task cache and local computation cache
+.nx/
+.nx-cache/
+.engram/

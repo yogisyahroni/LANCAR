@@ -8,7 +8,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.32.33
 	github.com/aws/aws-sdk-go-v2/feature/s3/manager v1.22.37
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.106.2
-	github.com/getsentry/sentry-go v0.48.0
+	github.com/getsentry/sentry-go v0.48.0 // indirect
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/google/uuid v1.6.0
 	github.com/joho/godotenv v1.5.1
@@ -86,3 +86,12 @@ require (
 	google.golang.org/grpc v1.83.2 // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
 )
+
+require (
+	tembus/pkg/logger v0.0.0
+	tembus/pkg/sentry v0.0.0
+)
+
+replace tembus/pkg/logger => ../pkg/logger
+
+replace tembus/pkg/sentry => ../pkg/sentry

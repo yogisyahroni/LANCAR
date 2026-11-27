@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"tembus/order-service/pkg/logger"
+	"tembus/pkg/logger"
 )
 
 // IsInternalAPIKeyValid authenticates service-to-service requests. An absent

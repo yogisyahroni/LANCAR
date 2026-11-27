@@ -28,8 +28,8 @@ import (
 	"tembus/order-service/internal/worker"
 	"time"
 
-	"tembus/order-service/pkg/logger"
-	"tembus/order-service/pkg/sentry"
+	"tembus/pkg/logger"
+	"tembus/pkg/sentry"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/joho/godotenv"

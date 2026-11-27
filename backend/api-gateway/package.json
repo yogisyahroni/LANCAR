@@ -18,7 +18,7 @@
     "test:ads-routing": "node scripts/adsRouting.test.js",
     "test:reputation-routing": "node scripts/reputationRouting.test.js",
     "test:resilience": "npm run build && node scripts/bulkhead.test.js && node scripts/directProxyResilience.test.js && node scripts/webSocketUpgrade.test.js && node scripts/redisRateLimitStore.test.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "npm run test:compliance-boundary && npm run test:auth-matrix && npm run test:csrf && npm run test:cors && npm run test:observability && npm run test:ops-surface && npm run test:public-abuse && npm run test:edge-security && npm run test:waf-signature && npm run test:ads-routing && npm run test:reputation-routing && npm run test:resilience"
   },
   "keywords": [],
   "author": "",

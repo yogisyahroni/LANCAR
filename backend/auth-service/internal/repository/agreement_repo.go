@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"tembus/auth-service/internal/domain"
-	"tembus/auth-service/pkg/logger"
+	"tembus/pkg/logger"
 	"time"
 
 	"github.com/lib/pq"

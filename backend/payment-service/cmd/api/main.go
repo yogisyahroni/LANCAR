@@ -15,8 +15,8 @@ import (
 	"tembus/payment-service/internal/middleware"
 	"tembus/payment-service/internal/repository"
 	"tembus/payment-service/internal/service"
-	"tembus/payment-service/pkg/logger"
-	"tembus/payment-service/pkg/sentry"
+	"tembus/pkg/logger"
+	"tembus/pkg/sentry"
 
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"

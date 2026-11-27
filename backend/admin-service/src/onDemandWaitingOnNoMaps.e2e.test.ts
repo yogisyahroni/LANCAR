@@ -17,6 +17,8 @@ describe('waiting-on automation without TomTom Maps keys', () => {
       ...originalEnv,
       TOMTOM_API_KEY: '',
       TOMTOM_LEGACY_DIRECTIONS_API_KEY: '',
+      // Task runners that preload the workspace .env (Nx) expose this key too.
+      TOMTOM_SERVER_API_KEY: '',
       FIREBASE_CUSTOMER_PROJECT_ID: 'android-customer-c2872',
       FIREBASE_CUSTOMER_SERVICE_ACCOUNT_B64: makeServiceAccountBase64('android-customer-c2872'),
       FIREBASE_COURIER_PROJECT_ID: 'android-kurir',

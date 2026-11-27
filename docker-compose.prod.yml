@@ -221,8 +221,8 @@ services:
     <<: *app-security
     image: ${AUTH_SERVICE_IMAGE:-tembus/auth-service:production}
     build:
-      context: ./backend/auth-service
-      dockerfile: Dockerfile
+      context: ./backend
+      dockerfile: auth-service/Dockerfile
     restart: unless-stopped
     depends_on:
       db:
@@ -323,8 +323,8 @@ services:
     <<: *app-security
     image: ${ORDER_SERVICE_IMAGE:-tembus/order-service:production}
     build:
-      context: ./backend/order-service
-      dockerfile: Dockerfile
+      context: ./backend
+      dockerfile: order-service/Dockerfile
     restart: unless-stopped
     depends_on:
       db:
@@ -366,8 +366,8 @@ services:
     <<: *app-security
     image: ${PAYMENT_SERVICE_IMAGE:-tembus/payment-service:production}
     build:
-      context: ./backend/payment-service
-      dockerfile: Dockerfile
+      context: ./backend
+      dockerfile: payment-service/Dockerfile
     restart: unless-stopped
     depends_on:
       db:

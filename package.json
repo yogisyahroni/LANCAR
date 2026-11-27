@@ -1,0 +1,14 @@
+{
+  "name": "tembus",
+  "version": "0.0.0",
+  "private": true,
+  "description": "TEMBUS monorepo task orchestration (Nx). Projects stay in their own directories with their own lockfiles and Docker build contexts.",
+  "devDependencies": {
+    "nx": "24.1.0"
+  },
+  "scripts": {
+    "graph": "nx graph",
+    "affected:test": "nx affected -t test",
+    "affected:build": "nx affected -t build"
+  }
+}

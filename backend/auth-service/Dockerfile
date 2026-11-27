@@ -8,16 +8,21 @@ FROM mirror.gcr.io/golang:1.26.11-alpine AS builder
 # Install build dependencies
 RUN apk add --no-cache git ca-certificates tzdata
 
-WORKDIR /app
+WORKDIR /app/auth-service
 
 # Copy the committed module graph first for caching. Do not run `go mod tidy`
 # before source exists: tidy would see no packages and can prune dependencies
 # that are required by the source copied in the next layer.
-COPY go.mod go.sum ./
-RUN go mod download && go mod verify
+COPY auth-service/go.mod auth-service/go.sum ./
+# Shared local modules are checked-in source, so they carry no ziphash and
+# `go mod verify` cannot pass for them; they are copied from the same
+# backend-root build context the service `replace` directives point at.
+COPY pkg/logger /app/pkg/logger
+COPY pkg/sentry /app/pkg/sentry
+RUN go mod download
 
 # Copy source
-COPY . .
+COPY auth-service/ .
 
 # Build: CGO disabled, stripped binary (-s -w = no debug info, smaller size)
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \

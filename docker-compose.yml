@@ -300,8 +300,8 @@ services:
   # ─────────────────────────────────────────────
   auth-service:
     build:
-      context: ./backend/auth-service
-      dockerfile: Dockerfile
+      context: ./backend
+      dockerfile: auth-service/Dockerfile
     container_name: tembus-auth
     restart: unless-stopped
     depends_on:
@@ -361,8 +361,8 @@ services:
   # ─────────────────────────────────────────────
   merchant-service:
     build:
-      context: ./backend/merchant-service
-      dockerfile: Dockerfile
+      context: ./backend
+      dockerfile: merchant-service/Dockerfile
     container_name: tembus-merchant
     restart: unless-stopped
     depends_on:
@@ -679,8 +679,8 @@ services:
   # ─────────────────────────────────────────────
   order-service:
     build:
-      context: ./backend/order-service
-      dockerfile: Dockerfile
+      context: ./backend
+      dockerfile: order-service/Dockerfile
     container_name: tembus-order
     restart: unless-stopped
     depends_on:
@@ -779,8 +779,8 @@ services:
   # ─────────────────────────────────────────────
   payment-service:
     build:
-      context: ./backend/payment-service
-      dockerfile: Dockerfile
+      context: ./backend
+      dockerfile: payment-service/Dockerfile
     container_name: tembus-payment
     restart: unless-stopped
     depends_on:

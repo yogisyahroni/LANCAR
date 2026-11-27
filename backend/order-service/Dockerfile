@@ -8,14 +8,18 @@ FROM mirror.gcr.io/golang:1.26.11-alpine AS builder
 # Install build dependencies
 RUN apk add --no-cache git ca-certificates tzdata
 
-WORKDIR /app
+WORKDIR /app/order-service
 
 # Copy dependency files first
-COPY go.mod go.sum* ./
-RUN go mod tidy && go mod download && go mod verify
+COPY order-service/go.mod order-service/go.sum ./
+# Shared local modules are checked-in source (no ziphash); copied from the
+# backend-root build context the service `replace` directives point at.
+COPY pkg/logger /app/pkg/logger
+COPY pkg/sentry /app/pkg/sentry
+RUN go mod download
 
 # Copy source
-COPY . .
+COPY order-service/ .
 
 # Build
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \

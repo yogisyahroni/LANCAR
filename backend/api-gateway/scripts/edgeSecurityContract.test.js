@@ -40,6 +40,7 @@ assert(source.includes("app.use('/api/v1/maps', publicMapsLimiter, publicMapsAbu
 assert(source.includes('publicPricingLimiter,\n  jsonParser,\n  publicPricingAbuseGuard'));
 assert(source.includes("max: Number(process.env.PROVIDER_WEBHOOK_RATE_LIMIT_PER_MINUTE || 600)"));
 assert(csrfSource.includes("const CSRF_COOKIE_NAMES = ['csrf_token', 'tembus_admin_csrf'] as const"));
-assert(csrfSource.includes('CSRF_COOKIE_NAMES.some((name) => c.startsWith(`${name}=`))'));
+assert(csrfSource.includes('CSRF_COOKIE_NAMES.includes(cookieName'));
+assert(csrfSource.includes('parseCsrfFromCookie(req.headers.cookie)'));
 
 console.log('edge security contract tests passed');

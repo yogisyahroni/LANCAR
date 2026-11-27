@@ -5,7 +5,7 @@ go 1.26.10
 require (
 	github.com/DATA-DOG/go-sqlmock v1.5.2
 	github.com/alicebob/miniredis/v2 v2.37.0
-	github.com/getsentry/sentry-go v0.48.0
+	github.com/getsentry/sentry-go v0.48.0 // indirect
 	github.com/go-playground/validator/v10 v10.30.3
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/google/uuid v1.6.0
@@ -49,3 +49,12 @@ require (
 	golang.org/x/text v0.43.0 // indirect
 	golang.org/x/tools v0.51.0 // indirect
 )
+
+require (
+	tembus/pkg/logger v0.0.0
+	tembus/pkg/sentry v0.0.0
+)
+
+replace tembus/pkg/logger => ../pkg/logger
+
+replace tembus/pkg/sentry => ../pkg/sentry
