@@ -1,11 +1,23 @@
 appId: com.tembus.courier
 name: Courier login surface
 
+# Courier debug builds start on the auth screen with no onboarding and no
+# auto-login, so clearState lands directly on the login surface.
 ---
 - launchApp:
     clearState: true
 - assertVisible:
-    text: "Username"
+    text: "Masuk ke akun"
+- assertVisible:
+    text: "Gunakan akun mitra yang sudah terdaftar untuk mulai bekerja."
+- assertVisible:
+    text: "Email atau username"
 - assertVisible:
     text: "Password"
+- assertVisible:
+    text: "Masuk"
+- assertVisible:
+    text: "Lupa password?"
+- assertVisible:
+    text: "Daftar sebagai mitra"
 - takeScreenshot: courier-login-surface

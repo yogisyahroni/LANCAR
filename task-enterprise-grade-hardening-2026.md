@@ -195,13 +195,13 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 - [x] Coverage report di PR. (job menulis `$GITHUB_STEP_SUMMARY` + satu komentar PR idempoten ber-marker `<!-- coverage-gate -->` yang di-update, bukan diduplikasi; laporan tabel 15 service)
 - [x] Evidence: CI config + coverage badge. (`docs/task-evidence/DX-2026-003.md`: gate PASS 15/15 mean 32.29%, `pkg/sentry` 0.0% -> 42.5% lewat `sentry_test.go`, `admin-service` `npm run test:coverage` exit 1 -> exit 0 (lines 45.56%), badge `ci/coverage-badge.svg` + `ci/coverage-badge.json` dipasang di `README.md`)
 
-## DX-2026-004 — E2E Coverage Matrix [NOT STARTED]
+## DX-2026-004 — E2E Coverage Matrix [COMPLETE]
 
-- [ ] Dokumen E2E scenario matrix (critical user journeys).
-- [ ] Playwright (web) + Maestro (Android) coverage.
-- [ ] Visual regression test (@visual).
-- [ ] Accessibility test (@a11y) dengan WCAG AA.
-- [ ] Evidence: test report + coverage matrix.
+- [x] Dokumen E2E scenario matrix (critical user journeys). (`docs/testing/e2e-coverage-matrix.md`: 11 journey customer web, 7 admin web, 4 courier Android, 5 customer Android, tiap baris menunjuk spec/flow yang benar-benar ada, status PASS/ENV/GAP eksplisit; termasuk aturan kepemilikan bahwa GUI App Experience ada di `admin-dashboard`, bukan `frontend`)
+- [x] Playwright (web) + Maestro (Android) coverage. (admin `490 passed / 0 failed` 20.3m; customer `@a11y` 148, `@keyboard|@reflow|@theme` 87, `@visual` 3; 4 journey admin di paket frontend `4 passed` dengan `ADMIN_E2E=true BASE_URL=http://localhost:3084`; Maestro 8 flow PASS di `emulator-5554` termasuk courier `job-list` yang membaca order nyata dari backend)
+- [x] Visual regression test (@visual). (`frontend/e2e/visual-regression.spec.ts` ditulis ulang memakai `toHaveScreenshot` sungguhan + baseline commit di `frontend/e2e/visual-regression.spec.ts-snapshots/`; baseline admin 4 snapshot diregenerasi; provenance dev-server origin + Desktop Chrome 1280 px didokumentasikan supaya diff di CI tidak salah dibaca sebagai regresi)
+- [x] Accessibility test (@a11y) dengan WCAG AA. (axe `runOnly` tags `wcag2a`/`wcag2aa`/`wcag21aa`/`wcag22aa` di dua surface, 0 violation; 148 customer + 254 admin; 4 defect produk diperbaiki di akarnya: heading order `login/page.tsx`, `role="img"` di `ExperiencePreview`, `aria-label` berlebih di `DeepLinkPicker`, `role="group"` di `RevisionDiffPreview`)
+- [x] Evidence: test report + coverage matrix. (`docs/task-evidence/DX-2026-004.md`: seluruh perintah + output asli, root cause ENV cookie-host untuk 3 journey customer web, pin sertifikat root ISRG yang menggantikan pin leaf yang sudah rotasi, gap `merchant-web`/`landing-page`/courier logout dicatat terbuka)
 
 ## DX-2026-005 — Feature Flag Platform [NOT STARTED]
 

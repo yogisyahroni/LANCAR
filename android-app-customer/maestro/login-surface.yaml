@@ -2,13 +2,17 @@ appId: com.tembus.customer
 name: Customer login surface
 
 ---
-- launchApp:
-    clearState: true
-- tapOn:
-    text: "Lewati"
-    optional: true
+- runFlow: onboarding.yaml
+- assertVisible:
+    text: "Email"
+- assertVisible:
+    text: "Masukkan email Anda"
+- assertVisible:
+    text: "Password"
+- assertVisible:
+    text: "Lupa password?"
 - assertVisible:
     text: "Masuk"
 - assertVisible:
-    text: "Email"
+    text: "Daftar baru"
 - takeScreenshot: customer-login-surface

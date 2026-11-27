@@ -271,6 +271,7 @@ export default function ExperiencePreview({ surface, sections, resolvedSections,
                         <span className="text-[13px] text-gray-400 font-normal truncate">Cari layanan, makanan...</span>
                       </div>
                       <div
+                        role="img"
                         aria-label="Notifikasi"
                         title="Notifikasi"
                         className="w-11 h-11 rounded-full bg-white/12 border border-white/15 flex items-center justify-center text-white/90 shrink-0"
@@ -278,6 +279,7 @@ export default function ExperiencePreview({ surface, sections, resolvedSections,
                         <Bell size={19} aria-hidden="true" />
                       </div>
                       <div
+                        role="img"
                         aria-label="Profil"
                         title="Profil"
                         className="w-11 h-11 rounded-full bg-white/12 border border-white/15 flex items-center justify-center text-white/90 shrink-0"

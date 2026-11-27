@@ -1,0 +1,27 @@
+appId: com.tembus.customer
+name: Customer onboarding to auth gateway
+
+# Reusable prelude: clear state, skip the 3-page onboarding, land on the login screen.
+# Debug builds inject MOBILE_UAT_EMAIL/PASSWORD from .env and auto-login after
+# onboarding, so normalise that branch by signing out before asserting login.
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    text: "Lewati onboarding"
+- waitForAnimationToEnd:
+    timeout: 15000
+- runFlow:
+    when:
+      visible: "Beranda"
+    commands:
+      - tapOn: "Akun"
+      - scrollUntilVisible:
+          element:
+            text: "Keluar dari Akun"
+          direction: DOWN
+      - tapOn: "Keluar dari Akun"
+- extendedWaitUntil:
+    visible:
+      text: "Masuk untuk melanjutkan pengiriman Anda."
+    timeout: 15000

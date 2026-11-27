@@ -46,7 +46,6 @@ export default function DeepLinkPicker({ routes, routeId, params, onRouteChange,
             <p className="font-mono text-xs text-info">{route.template}</p>
             <span
               className="rounded-full border border-info px-2.5 py-1 text-xs font-bold tracking-wide text-info"
-              aria-label={`Compatibility: minimum app ${route.min_app_version}, schema ${route.min_schema_version}`}
             >
               Minimum app {route.min_app_version} · schema {route.min_schema_version}
             </span>

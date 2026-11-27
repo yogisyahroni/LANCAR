@@ -1,0 +1,24 @@
+appId: com.tembus.courier
+name: Courier job list surface
+
+# Runs after authentication. Couriers land on the Kerja tab; the Order tab
+# renders the activity list from the local cache plus the server sync control.
+---
+- runFlow: courier-login.yaml
+- assertVisible:
+    text: "PENDAPATAN HARI INI"
+- assertVisible:
+    text: "Andri Pratama"
+- tapOn:
+    text: "Order"
+- extendedWaitUntil:
+    visible:
+      text: "Aktivitas"
+    timeout: 20000
+- assertVisible:
+    text: "On Demand"
+- assertVisible:
+    text: "Pickup"
+- assertVisible:
+    text: "Tujuan"
+- takeScreenshot: courier-order-list

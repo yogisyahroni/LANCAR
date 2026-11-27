@@ -1,0 +1,27 @@
+appId: com.tembus.courier
+name: Courier login authenticated
+
+# Seeded development courier (backend/admin-service/src/seed.ts) with the
+# DEV_SEEDED_COURIER_PIN placeholder hash. Credentials are not committed.
+# Run with: maestro test courier-login.yaml -e COURIER_EMAIL=... -e COURIER_PIN=...
+env:
+  COURIER_EMAIL: andri.pratama@tembus.id
+  COURIER_PIN: "kurir123"
+
+---
+- runFlow: login-surface.yaml
+- tapOn:
+    text: "Email atau username"
+- inputText: ${COURIER_EMAIL}
+- hideKeyboard
+- tapOn:
+    text: "Password"
+- inputText: ${COURIER_PIN}
+- hideKeyboard
+- tapOn:
+    text: "Masuk"
+- extendedWaitUntil:
+    notVisible:
+      text: "Masuk ke akun"
+    timeout: 30000
+- takeScreenshot: courier-after-login

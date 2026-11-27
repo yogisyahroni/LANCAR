@@ -294,7 +294,7 @@ async function assertTembusLoginLogo(page: Page) {
         const styles = getComputedStyle(image);
         const background = styles.backgroundColor;
         const isTransparent = background === 'rgba(0, 0, 0, 0)' || background === 'transparent';
-        const sourceIsOfficial = image.getAttribute('src') === '/tembus-login-logo.webp';
+        const sourceIsOfficial = image.getAttribute('src') === '/tembus-logo-dark.svg';
         return image.alt.trim() && sourceIsOfficial && isTransparent
           ? []
           : [{ alt: image.alt, source: image.getAttribute('src'), background }];

@@ -146,7 +146,7 @@ test.describe('Admin-to-App Experience flow', () => {
     const saveButton = page.getByRole('button', { name: 'Save draft' });
     await saveButton.click();
     await expect.poll(() => calls.join('\n')).toMatch(/POST .*experience\/manifests/);
-    await expect(page.getByText('State:')).toBeVisible();
+    await expect(page.getByLabel(/^Experience state:/)).toBeVisible();
     await page.getByRole('button', { name: 'Preview resolver' }).click();
     await expect.poll(() => calls.join('\n')).toMatch(/POST .*\/preview/);
     await expect(page.getByRole('button', { name: 'Submit approval' })).toBeVisible();

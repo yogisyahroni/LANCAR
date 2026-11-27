@@ -85,6 +85,9 @@ test('Customer login exposes a keyboard-reachable primary path @keyboard', async
   await page.keyboard.press('Tab');
   await expect(password).toBeFocused();
   await page.keyboard.press('Tab');
+  // Password reveal toggle is a real button inside the field, so it must stay keyboard-reachable.
+  await expect(page.getByRole('button', { name: /Tampilkan password/i })).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(page.locator('#customer-login-remember')).toBeFocused();
 });
 

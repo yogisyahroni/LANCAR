@@ -1,5 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
+// The E2E harness mocks REST but runs no socket.io server, so the app's realtime
+// client always fails its handshake. That noise is expected, not a UI defect.
+const EXPECTED_CONSOLE_ERROR = /WebSocket connection error|WebSocket connection to '.+?' failed|Authentication error: Token missing/;
+
 const AUTHENTICATED_ROUTES = [
   '/dashboard',
   '/orders',
@@ -292,7 +296,7 @@ test.describe('Admin full registered route inventory reflow', () => {
         const unexpectedConsoleErrors: string[] = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
         page.on('console', (message) => {
-          if (message.type() === 'error' && !/WebSocket connection error|Authentication error: Token missing/.test(message.text())) {
+          if (message.type() === 'error' && !EXPECTED_CONSOLE_ERROR.test(message.text())) {
             unexpectedConsoleErrors.push(message.text());
           }
         });
@@ -316,7 +320,7 @@ test.describe('WCAG 1.4.12 full Admin route inventory', () => {
       const unexpectedConsoleErrors: string[] = [];
       page.on('pageerror', (error) => pageErrors.push(error.message));
       page.on('console', (message) => {
-        if (message.type() === 'error' && !/WebSocket connection error|Authentication error: Token missing/.test(message.text())) {
+        if (message.type() === 'error' && !EXPECTED_CONSOLE_ERROR.test(message.text())) {
           unexpectedConsoleErrors.push(message.text());
         }
       });

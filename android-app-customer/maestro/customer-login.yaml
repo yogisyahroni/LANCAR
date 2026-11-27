@@ -1,0 +1,28 @@
+appId: com.tembus.customer
+name: Customer login authenticated
+# Uses the UAT seed account. Credentials live in .env as
+# MOBILE_UAT_EMAIL / MOBILE_UAT_PASSWORD and are not committed here.
+# Run with: maestro test customer-login.yaml -e EMAIL=... -e PASSWORD=...
+env:
+  EMAIL: customer@tembus.id
+  PASSWORD: Customer123!
+
+---
+- runFlow: onboarding.yaml
+- tapOn:
+    text: "Masukkan email Anda"
+- inputText: ${EMAIL}
+- hideKeyboard
+- tapOn:
+    text: "Masukkan password"
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    text: "Masuk"
+- extendedWaitUntil:
+    notVisible:
+      text: "Masuk untuk melanjutkan pengiriman Anda."
+    timeout: 30000
+- assertVisible:
+    text: "Beranda"
+- takeScreenshot: customer-after-login

@@ -261,11 +261,13 @@ export default function LoginPage() {
 
       <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-[1720px] flex-col px-5 py-5 sm:px-8 sm:py-7 lg:px-12 xl:px-16">
         <header className="flex items-center justify-between gap-6">
-          <Link href="/" className="flex items-center gap-4" aria-label="TEMBUS beranda">
-            <img src="/tembus-logo-dark.svg" alt="TEMBUS" className="h-10 w-auto object-contain sm:h-12" />
-            <span className="hidden h-7 w-px bg-emerald-100/25 sm:block" />
+          <div className="flex items-center gap-4">
+            <Link href="/" aria-label="TEMBUS beranda">
+              <img src="/tembus-logo-dark.svg" alt="TEMBUS" className="h-10 w-auto object-contain sm:h-12" />
+            </Link>
+            <span aria-hidden="true" className="hidden h-7 w-px bg-emerald-100/25 sm:block" />
             <span className="hidden text-sm text-emerald-50/70 sm:block">Kirim Aman, Sampai Tujuan.</span>
-          </Link>
+          </div>
 
           <div className="flex items-center gap-3 text-sm text-emerald-50/85 sm:gap-5">
             <a href="#bantuan" className="hidden items-center gap-2 hover:text-white sm:flex">
@@ -291,10 +293,10 @@ export default function LoginPage() {
           >
             <div className="max-w-2xl pt-4 lg:pt-10">
               <p className="mb-3 text-lg font-medium text-emerald-200/80 sm:text-xl">Solusi mobilitas untuk kebutuhan harianmu</p>
-              <h2 className="text-5xl font-extrabold leading-[0.98] tracking-[-0.04em] text-white sm:text-6xl lg:text-[4.25rem]">
+              <p className="text-5xl font-extrabold leading-[0.98] tracking-[-0.04em] text-white sm:text-6xl lg:text-[4.25rem]">
                 Selamat Datang di
                 <span className="block text-emerald-400">TEMBUS</span>
-              </h2>
+              </p>
               <p className="mt-6 max-w-lg text-base leading-7 text-emerald-50/85 sm:text-lg sm:leading-8">
                 Solusi pengiriman dan layanan on-demand untuk kebutuhan harian Anda.
               </p>
@@ -310,7 +312,7 @@ export default function LoginPage() {
                     <span className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100/15 text-emerald-300">
                       <Icon className="h-5 w-5" aria-hidden="true" />
                     </span>
-                    <h3 className="font-semibold text-white">{title}</h3>
+                    <p className="font-semibold text-white">{title}</p>
                     <p className="mt-1.5 text-xs leading-5 text-emerald-50/70">{description}</p>
                   </div>
                 ))}
@@ -411,6 +413,7 @@ export default function LoginPage() {
                           <button
                             type="button"
                             aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                            title={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
                             onClick={() => setShowPassword((visible) => !visible)}
                             className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-emerald-100/65 transition hover:text-white"
                           >

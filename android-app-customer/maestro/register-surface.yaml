@@ -1,0 +1,20 @@
+appId: com.tembus.customer
+name: Customer register surface
+
+---
+- runFlow: onboarding.yaml
+- tapOn:
+    text: "Daftar baru"
+- assertVisible:
+    text: "Nama lengkap"
+- assertVisible:
+    text: "Nomor handphone"
+- assertVisible:
+    text: "Masukkan nama lengkap"
+- scrollUntilVisible:
+    element:
+      text: "Daftar"
+    direction: DOWN
+- assertVisible:
+    text: "Sudah punya akun?"
+- takeScreenshot: customer-register-surface

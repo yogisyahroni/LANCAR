@@ -14,9 +14,11 @@
 
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="true">api.bawain.my.id</domain>
-        <pin-set expiration="2027-06-28">
-            <pin digest="SHA-256">ELvW+3bCbzmTWgqPtd9SEVZJZWo9xjljsQyepOCM99g=</pin>
-            <pin digest="SHA-256">brzvtCELCIZUo4sD/qPX0ccRtPsd3DY6RfmxpOU9oB4=</pin>
+        <!-- Same root pins as the release variant: leaf/intermediate pins break on
+             every Let's Encrypt renewal. See app/src/main/res/xml/network_security_config.xml. -->
+        <pin-set expiration="2030-06-01">
+            <pin digest="SHA-256">diGVwiVYbubAI3RW4hB9xU8e/CH2GnkuvVFZE8zmgzI=</pin>
+            <pin digest="SHA-256">C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M=</pin>
         </pin-set>
         <trust-anchors>
             <certificates src="system" />

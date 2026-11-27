@@ -8,12 +8,19 @@
 
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="true">api.bawain.my.id</domain>
-        <!-- Certificate Pinning: Let's Encrypt leaf + intermediate -->
-        <pin-set expiration="2027-06-28">
-            <!-- Leaf: CN=bawain.my.id, Issuer=YE1 (Let's Encrypt) -->
-            <pin digest="SHA-256">ELvW+3bCbzmTWgqPtd9SEVZJZWo9xjljsQyepOCM99g=</pin>
-            <!-- Intermediate: CN=YE1 (backup pin survives renewal) -->
-            <pin digest="SHA-256">brzvtCELCIZUo4sD/qPX0ccRtPsd3DY6RfmxpOU9oB4=</pin>
+        <!-- Certificate pinning on the Let's Encrypt root SPKIs. The leaf and the
+             issuing intermediate rotate on renewal (YE1 -> YE2 already invalidated
+             the previous leaf/intermediate pins and blocked every request), so the
+             pins are the long-lived roots: ISRG Root X2 (primary) and ISRG Root X1
+             (backup). Android accepts a pin matching any certificate in the
+             validated chain, the trust anchor included.
+             Recompute if ISRG publishes new roots:
+               openssl x509 -inform der -in isrg-root-x2.der -pubkey -noout \
+                 | openssl pkey -pubin -outform der \
+                 | openssl dgst -sha256 -binary | base64 -->
+        <pin-set expiration="2030-06-01">
+            <pin digest="SHA-256">diGVwiVYbubAI3RW4hB9xU8e/CH2GnkuvVFZE8zmgzI=</pin>
+            <pin digest="SHA-256">C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M=</pin>
         </pin-set>
         <trust-anchors>
             <certificates src="system" />
