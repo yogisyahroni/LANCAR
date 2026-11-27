@@ -174,12 +174,12 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 
 # 5. DEVELOPER EXPERIENCE & QUALITY
 
-## DX-2026-001 — Monorepo Tooling [NOT STARTED]
+## DX-2026-001 — Monorepo Tooling [COMPLETE]
 
-- [ ] Evaluasi Nx/Turborepo untuk 26 service.
-- [ ] Implementasi task caching + affected detection.
-- [ ] Shared library extraction (types, utils, contracts).
-- [ ] Evidence: build time comparison + config.
+- [x] Evaluasi Nx/Turborepo untuk 26 service. (Nx 24.1.0 dipilih: 20 `project.json` menargetkan direktori apa pun tanpa npm workspace hoisting, sedangkan Turborepo butuh field `workspaces` di 4 frontend yang kini independen. Repo berisi 13 service Go + 3 modul Go + 4 web app = 20 proyek buildable; 3 Android app tetap Gradle, dicatat sebagai batas)
+- [x] Implementasi task caching + affected detection. (`nx.json` `defaultBase: staging`, cache untuk build/lint/test, `parallel: 3`; `nx show projects` = 20 proyek; satu edit di `backend/pkg/logger/logger.go` -> `nx show projects --affected` = pkg-logger + auth/merchant/order/payment-service, 15 proyek lain bersih)
+- [x] Shared library extraction (types, utils, contracts). (`backend/pkg/logger` + `backend/pkg/sentry` jadi modul `tembus/pkg/*`; 10 direktori duplikat dihapus, 4 consumer pakai `replace`+`require`, `go build`/`go vet`/`go test` exit 0 di 8 modul; tipe/kontrak TS adalah deliverable DX-2026-002)
+- [x] Evidence: build time comparison + config. (`docs/task-evidence/DX-2026-001.md`: build 19 proyek cold 80.4s -> cached 4.8s (19/19 hit), test 17 proyek cold 70.5s -> cached 3.7s (17/17 hit), affected build 9.5s -> 3.3s, plus config `nx.json`/`project.json`)
 
 ## DX-2026-002 — API Contract (OpenAPI/protobuf) [NOT STARTED]
 
