@@ -1,5 +1,8 @@
 # TEMBUS
 
+[![Coverage Gate](https://github.com/yogisyahroni/LANCAR/actions/workflows/coverage-gate.yml/badge.svg?branch=staging)](https://github.com/yogisyahroni/LANCAR/actions/workflows/coverage-gate.yml)
+![Coverage](ci/coverage-badge.svg)
+
 TEMBUS adalah platform logistik end-to-end yang mencakup customer portal, admin dashboard, backend services, dan aplikasi Android untuk kurir/customer. Fokus fase saat ini adalah layanan on-demand bergaya GoSend: customer membuat order, sistem menawarkan pekerjaan ke kurir terdekat/eligible, kurir mengambil barang, melakukan verifikasi pickup, mengantar, mengunggah POD, lalu earning masuk ke ledger kurir.
 
 ## Product Scope

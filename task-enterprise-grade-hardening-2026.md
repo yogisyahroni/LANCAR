@@ -188,12 +188,12 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 - [x] Contract test (Pact atau schema validation). (`src/apiContract.test.ts` re-introspeksi router hidup dan menuntut set operation sama persis + `generated.ts` byte-identik + operationId unik + path-param lengkap; mutasi spec menghapus `/health` membuat suite merah, restore kembali hijau)
 - [x] Evidence: spec file + contract test green. (`docs/task-evidence/DX-2026-002.md`: contract test 4/4, admin-service 731/731 di 151 suite, kedua dashboard build hijau, `tsc --noEmit` exit 0 di dua consumer)
 
-## DX-2026-003 — Test Coverage Gate [NOT STARTED]
+## DX-2026-003 - Test Coverage Gate [COMPLETE]
 
-- [ ] Set coverage threshold per service (mis. 70%).
-- [ ] Enforce di CI (fail jika di bawah).
-- [ ] Coverage report di PR.
-- [ ] Evidence: CI config + coverage badge.
+- [x] Set coverage threshold per service (mis. 70%). (`ci/coverage-thresholds.json` mengunci 15 service: 13 modul Go (statement) + `admin-service`/`frontend` (lines); floor = baseline terukur 2026-11-27 minus ~0.1pp, karena 12 modul berada di 12-35% sehingga floor 70% akan merah sejak lahir; 5 target dikecualikan dengan alasan tertulis)
+- [x] Enforce di CI (fail jika di bawah). (`scripts/ci/coverage-gate.mjs` + `.github/workflows/coverage-gate.yml`; dibuktikan: floor dinaikkan -> exit 1, artifact dihapus -> exit 1, `--allow-missing` -> exit 0, normal -> exit 0)
+- [x] Coverage report di PR. (job menulis `$GITHUB_STEP_SUMMARY` + satu komentar PR idempoten ber-marker `<!-- coverage-gate -->` yang di-update, bukan diduplikasi; laporan tabel 15 service)
+- [x] Evidence: CI config + coverage badge. (`docs/task-evidence/DX-2026-003.md`: gate PASS 15/15 mean 32.29%, `pkg/sentry` 0.0% -> 42.5% lewat `sentry_test.go`, `admin-service` `npm run test:coverage` exit 1 -> exit 0 (lines 45.56%), badge `ci/coverage-badge.svg` + `ci/coverage-badge.json` dipasang di `README.md`)
 
 ## DX-2026-004 — E2E Coverage Matrix [NOT STARTED]
 

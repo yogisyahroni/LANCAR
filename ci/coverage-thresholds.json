@@ -1,0 +1,123 @@
+{
+  "$comment": "Single source of truth for per-service coverage floors (DX-2026-003). Floors are pinned to the measured baseline of 2026-11-27 minus a 0.1pp rounding margin, so the gate is enforced for real instead of declaring a floor the codebase has never met. Raise a floor only after a green run proves the higher number. Go metrics are statement coverage (go test -coverprofile); Node metrics are line coverage (istanbul coverage-summary.json).",
+  "version": 1,
+  "updatedAt": "2026-11-27",
+  "measuredAt": "2026-11-27",
+  "ratchet": "Floors may only move up. Lowering a floor requires an evidence entry in docs/task-evidence/DX-2026-003.md.",
+  "services": {
+    "backend/ads-service": {
+      "ecosystem": "go",
+      "profile": "backend/ads-service/coverage.out",
+      "metric": "statement",
+      "baseline": 14.1,
+      "minimum": 14.0
+    },
+    "backend/auth-service": {
+      "ecosystem": "go",
+      "profile": "backend/auth-service/coverage.out",
+      "metric": "statement",
+      "baseline": 12.4,
+      "minimum": 12.3
+    },
+    "backend/datalake-worker": {
+      "ecosystem": "go",
+      "profile": "backend/datalake-worker/coverage.out",
+      "metric": "statement",
+      "baseline": 35.2,
+      "minimum": 35.1
+    },
+    "backend/developer-platform-service": {
+      "ecosystem": "go",
+      "profile": "backend/developer-platform-service/coverage.out",
+      "metric": "statement",
+      "baseline": 13.1,
+      "minimum": 13.0
+    },
+    "backend/integration-gateway": {
+      "ecosystem": "go",
+      "profile": "backend/integration-gateway/coverage.out",
+      "metric": "statement",
+      "baseline": 27.9,
+      "minimum": 27.8
+    },
+    "backend/merchant-service": {
+      "ecosystem": "go",
+      "profile": "backend/merchant-service/coverage.out",
+      "metric": "statement",
+      "baseline": 12.8,
+      "minimum": 12.7
+    },
+    "backend/order-service": {
+      "ecosystem": "go",
+      "profile": "backend/order-service/coverage.out",
+      "metric": "statement",
+      "baseline": 21.0,
+      "minimum": 20.9
+    },
+    "backend/payment-service": {
+      "ecosystem": "go",
+      "profile": "backend/payment-service/coverage.out",
+      "metric": "statement",
+      "baseline": 14.8,
+      "minimum": 14.7
+    },
+    "backend/routing-service": {
+      "ecosystem": "go",
+      "profile": "backend/routing-service/coverage.out",
+      "metric": "statement",
+      "baseline": 30.8,
+      "minimum": 30.7
+    },
+    "backend/search-service": {
+      "ecosystem": "go",
+      "profile": "backend/search-service/coverage.out",
+      "metric": "statement",
+      "baseline": 13.2,
+      "minimum": 13.1
+    },
+    "backend/pkg/logger": {
+      "ecosystem": "go",
+      "profile": "backend/pkg/logger/coverage.out",
+      "metric": "statement",
+      "baseline": 63.2,
+      "minimum": 63.1
+    },
+    "backend/pkg/resilience": {
+      "ecosystem": "go",
+      "profile": "backend/pkg/resilience/coverage.out",
+      "metric": "statement",
+      "baseline": 75.5,
+      "minimum": 75.4
+    },
+    "backend/pkg/sentry": {
+      "ecosystem": "go",
+      "profile": "backend/pkg/sentry/coverage.out",
+      "metric": "statement",
+      "baseline": 42.5,
+      "minimum": 42.4,
+      "note": "Was 0.0% (no test files). redactEvent/getEnv/CaptureError covered by sentry_test.go added in DX-2026-003."
+    },
+    "backend/admin-service": {
+      "ecosystem": "node",
+      "summary": "backend/admin-service/coverage/coverage-summary.json",
+      "metric": "lines",
+      "baseline": 45.56,
+      "minimum": 44.5,
+      "note": "Two consecutive runs measured 44.87 and 45.56 line coverage, so the floor keeps 0.37pp of drift headroom instead of 0.07pp."
+    },
+    "frontend": {
+      "ecosystem": "node",
+      "summary": "frontend/coverage/coverage-summary.json",
+      "metric": "lines",
+      "baseline": 62.27,
+      "minimum": 62.1
+    }
+  },
+  "excluded": {
+    "admin-dashboard": "Playwright end-to-end suite only, no unit-test runner. Covered by DX-2026-004 E2E matrix.",
+    "merchant-web": "Node script-level contract tests only (scripts/validate-build-config.test.mjs), no instrumentation hook.",
+    "landing-page": "Static marketing site, no test runner.",
+    "backend/api-gateway": "Node contract tests without coverage instrumentation; exercised through integration-gateway and DX-2026-004 E2E.",
+    "ml-service": "python -m unittest without coverage.py in the image; see DX-2026-004."
+  }
+}

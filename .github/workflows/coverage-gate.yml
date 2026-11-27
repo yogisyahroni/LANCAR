@@ -1,0 +1,89 @@
+name: Coverage Gate
+
+# Per-service coverage gate (DX-2026-003).
+# Floors live in ci/coverage-thresholds.json; the gate itself is
+# scripts/ci/coverage-gate.mjs. Every service in the manifest is measured and
+# fails the build when it drops below its floor, so the threshold is enforced
+# rather than declared.
+#
+# The gate runs in a single job on purpose: the repo's artifact storage quota is
+# exhausted, so uploading 15 coverage artifacts only to download them again
+# would make this workflow fail for reasons unrelated to coverage.
+
+on:
+  push:
+    branches: [staging, main]
+  pull_request:
+    branches: [staging, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: coverage-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coverage-gate:
+    name: Per-service coverage gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.11'
+          cache-dependency-path: 'backend/**/go.sum'
+
+      - name: Measure Go statement coverage
+        shell: bash
+        run: |
+          set -euo pipefail
+          while read -r dir; do
+            [ -n "$dir" ] || continue
+            echo "::group::go test $dir"
+            ( cd "$dir" && go test -count=1 -timeout 15m -coverprofile=coverage.out ./... )
+            echo "::endgroup::"
+          done < <(node scripts/ci/coverage-gate.mjs --list-go)
+
+      - name: Measure admin-service line coverage
+        working-directory: backend/admin-service
+        run: |
+          npm ci
+          npm run test:coverage
+
+      - name: Measure frontend line coverage
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run test:coverage
+
+      - name: Enforce per-service floors
+        run: node scripts/ci/coverage-gate.mjs
+
+      - name: Comment coverage report on PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- coverage-gate -->';
+            const body = `${marker}\n${fs.readFileSync('ci/coverage-report.md', 'utf8')}`;
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number, per_page: 100,
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }

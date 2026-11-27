@@ -12,7 +12,8 @@
     "test:e2e:chromium": "playwright test --project=chromium",
     "test:e2e:compat": "playwright test --project=chromium --project=firefox --project=webkit",
     "test:e2e:visual": "playwright test --project=chromium --grep=@visual",
-    "test:e2e:a11y": "playwright test --project=chromium --grep=@a11y"
+    "test:e2e:a11y": "playwright test --project=chromium --grep=@a11y",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -50,6 +51,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.0.1",
+    "@vitest/coverage-v8": "^4.1.12",
     "axe-core": "^4.11.4",
     "eslint": "^9",
     "eslint-config-next": "^16.3.8",
