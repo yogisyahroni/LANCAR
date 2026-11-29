@@ -302,17 +302,17 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 - [x] Hapus semua `.hermes-tmp.*` di root dan backend. (107 direktori `.hermes-tmp.*` berisi 79 file total 42.976 byte dihapus rekursif; temuannya penting: folder ini TIDAK hanya ada di root dan backend, melainkan tersebar di `.github`, `admin-dashboard`, `android-app`, `android-app-customer`, `backend/*-service`, `frontend`, `landing-page`, dan `scripts`, jadi sapuan dilakukan dari root repo dengan pengecualian `node_modules`)
 - [x] Evidence: find result empty. (`Get-ChildItem -Path . -Recurse -Directory -Filter ".hermes-tmp.*" -Force | Where-Object { $_.FullName -notmatch "node_modules" }` mengembalikan `remaining=0` setelah pembersihan)
 
-## HYGIENE-2026-004 — Branch Cleanup [NOT STARTED]
+## HYGIENE-2026-004 — Branch Cleanup [COMPLETE]
 
-- [ ] Audit branch merged (feat/*, agent/*).
-- [ ] Hapus branch yang sudah merged ke staging.
-- [ ] Dokumen branch strategy.
-- [ ] Evidence: branch list before/after.
+- [x] Audit branch merged (feat/*, agent/*). (Audit dijalankan dengan `git fetch --prune` lalu `git branch --merged origin/staging` dan `git branch -r --merged origin/staging`. Setiap branch yang tersisa juga diuji dengan `git rev-list --left-right --count origin/staging...<branch>` dan `git cherry origin/staging <branch>` karena squash merge membuat `--merged` melaporkan "not merged" padahal isinya sudah di trunk; hasilnya 14 branch lokal punya minimal 1 patch unik dan tidak ada yang aman dihapus)
+- [x] Hapus branch yang sudah merged ke staging. (28 branch remote dan 44 branch lokal yang sudah merged dihapus, lalu `git fetch --prune`; sisa saat ini 16 ref lokal dan 24 ref remote. Setelah pembersihan, `git branch --merged origin/staging` selain `staging` mengembalikan kosong dan `git fetch --prune` tidak mencetak apa pun)
+- [x] Dokumen branch strategy. (`docs/branch-strategy-2026.md`: trunk `staging` dengan `main` sebagai snapshot legacy, konvensi nama `feat/`/`fix/`/`chore/`/`agent/`, lifecycle 6 langkah termasuk evidence gate, aturan retensi termasuk aturan stale 90 hari, perintah audit, dan tabel hasil audit per branch beserta keputusan "revive atau discard" yang hanya bisa diambil owner)
+- [x] Evidence: branch list before/after. (After-list lengkap dan disebutkan namanya: 16 ref lokal dan 24 ref remote, dengan tabel ahead/behind dan jumlah patch unik untuk 14 branch unmerged. Before-list hanya berupa jumlah 28 remote + 44 lokal, karena nama ref yang dihapus tidak sempat ditulis ke file sebelum penghapusan dan tidak bisa direkonstruksi: `git reflog` tidak menyimpan reflog branch yang sudah dihapus, dan history PowerShell hanya berisi penghapusan branch flutter dari sesi lama. Gap ini ditulis eksplisit di evidence dan di bagian "Known gap" dokumen strategy, bukan ditebak)
 
-## HYGIENE-2026-005 — Standardize Naming (folder only) [NOT STARTED]
+## HYGIENE-2026-005 — Standardize Naming (folder only) [COMPLETE]
 
-- [ ] Dokumen bahwa folder repo = `lancar`, nama produk = TEMBUS (no action, just document).
-- [ ] Evidence: README note.
+- [x] Dokumen bahwa folder repo = `lancar`, nama produk = TEMBUS (no action, just document). (`README.md:6` sekarang memuat blockquote "Naming" tepat di bawah judul `# TEMBUS`: produk adalah TEMBUS, folder repo bernama `lancar`/`LANCAR` karena warisan nama lama, dan folder sengaja TIDAK di-rename karena rename memutus path absolut, Docker volume, konfigurasi IDE, dan clone yang sudah ada tanpa manfaat produk. Tidak ada path, package, domain, atau konfigurasi yang diubah, sesuai cakupan bullet "no action, just document")
+- [x] Evidence: README note. (`Select-String -LiteralPath README.md -Pattern "Nama produk adalah"` mengembalikan `line 6`, dan isi blockquote dikutip apa adanya di `docs/task-evidence/HYGIENE-2026-005.md`; `git status --porcelain` menunjukkan hanya `README.md` yang berubah untuk task ini, sementara `scripts/start-bawain-api-tunnel.ps1` dan `observability/prometheus-rules.yaml` adalah dua entri lama di luar scope yang dilaporkan tanpa disentuh)
 
 ---
 
