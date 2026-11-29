@@ -1,0 +1,86 @@
+{
+  "annotations": {"list": []},
+  "editable": false,
+  "graphTooltip": 1,
+  "panels": [
+    {
+      "datasource": {"type": "prometheus", "uid": "tembus-prometheus"},
+      "fieldConfig": {"defaults": {"unit": "currencyIDR", "decimals": 0}, "overrides": []},
+      "gridPos": {"h": 6, "w": 8, "x": 0, "y": 0},
+      "id": 1,
+      "title": "Month-to-date measured spend (IDR)",
+      "type": "stat",
+      "targets": [{"expr": "tembus_finops_spend_idr{window=\"month_to_date\"}", "legendFormat": "{{environment}}"}]
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "tembus-prometheus"},
+      "fieldConfig": {"defaults": {"unit": "currencyIDR", "decimals": 0}, "overrides": []},
+      "gridPos": {"h": 6, "w": 8, "x": 8, "y": 0},
+      "id": 2,
+      "title": "Declared monthly budget (IDR)",
+      "type": "stat",
+      "targets": [{"expr": "tembus_finops_monthly_budget_idr", "legendFormat": "{{environment}}"}]
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "tembus-prometheus"},
+      "fieldConfig": {"defaults": {"unit": "percentunit", "decimals": 1, "max": 1.5}, "overrides": [
+        {"matcher": {"id": "byName", "options": "budget"}, "properties": [{"id": "custom.fillOpacity", "value": 10}]}
+      ]},
+      "gridPos": {"h": 6, "w": 8, "x": 16, "y": 0},
+      "id": 3,
+      "title": "Budget utilization",
+      "type": "gauge",
+      "targets": [
+        {"expr": "tembus_finops_budget_utilization_ratio", "legendFormat": "budget"}
+      ]
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "tembus-prometheus"},
+      "fieldConfig": {"defaults": {"unit": "currencyIDR", "decimals": 0}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 6},
+      "id": 4,
+      "title": "Cost per realized order vs target (IDR)",
+      "type": "timeseries",
+      "targets": [
+        {"expr": "tembus_finops_cost_per_order_idr", "legendFormat": "actual"},
+        {"expr": "tembus_finops_cost_per_order_target_idr", "legendFormat": "target"}
+      ]
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "tembus-prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "decimals": 0}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 6},
+      "id": 5,
+      "title": "Realized orders (cost denominator)",
+      "type": "timeseries",
+      "targets": [{"expr": "tembus_finops_realized_orders", "legendFormat": "{{environment}}"}]
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "tembus-prometheus"},
+      "fieldConfig": {"defaults": {"unit": "currencyIDR", "decimals": 0}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 14},
+      "id": 6,
+      "title": "Measured spend by window (IDR)",
+      "type": "timeseries",
+      "targets": [{"expr": "tembus_finops_spend_idr", "legendFormat": "{{window}}"}]
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "tembus-prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "decimals": 0}, "overrides": [
+        {"matcher": {"id": "byName", "options": "unpriced"}, "properties": [{"id": "custom.displayMode", "value": "color-background"}, {"id": "thresholds", "value": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 1}]}}]}
+      ]},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 14},
+      "id": 7,
+      "title": "Usage units without recorded cost",
+      "type": "stat",
+      "targets": [{"expr": "tembus_finops_unpriced_units", "legendFormat": "unpriced"}]
+    }
+  ],
+  "schemaVersion": 39,
+  "tags": ["tembus", "finops", "cost"],
+  "templating": {"list": []},
+  "time": {"from": "now-30d", "to": "now"},
+  "title": "Tembus FinOps Cost",
+  "uid": "tembus-finops-cost",
+  "version": 1
+}

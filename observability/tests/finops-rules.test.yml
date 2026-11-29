@@ -1,0 +1,186 @@
+# Unit tests for the TEMBUS FinOps rules (OPS-2026-002).
+#
+# These prove the budget, cost-per-order, unpriced-unit and stale-evaluation
+# expressions actually fire, and stay quiet on a healthy month. Run with:
+#
+#   docker exec tembus-prometheus promtool test rules /etc/prometheus/rules/tests/finops-rules.test.yml
+#
+# The gauge shapes mirror what the admin-service cost observability worker
+# publishes: tembus_finops_* labelled by environment (and window for spend).
+rule_files:
+  - ../prometheus-rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Healthy month: budget is loaded, utilization is 50%, cost per order is
+  # under target, nothing unpriced, worker evaluated recently. Nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_finops_budget_utilization_ratio{environment="production"}'
+        values: '0.5x40'
+      - series: 'tembus_finops_monthly_budget_idr{environment="production"}'
+        values: '65500000x40'
+      - series: 'tembus_finops_cost_per_order_idr{environment="production"}'
+        values: '4000x40'
+      - series: 'tembus_finops_cost_per_order_target_idr{environment="production"}'
+        values: '5000x40'
+      - series: 'tembus_finops_realized_orders{environment="production"}'
+        values: '1200x40'
+      - series: 'tembus_finops_unpriced_units{environment="production"}'
+        values: '0x40'
+      # Far in the future relative to test time, so the staleness rule stays quiet.
+      - series: 'tembus_finops_last_evaluation_timestamp_seconds{environment="production"}'
+        values: '999999999x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: TembusFinOpsBudgetWarning
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: TembusFinOpsBudgetExceeded
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: TembusFinOpsBudgetUnconfigured
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: TembusFinOpsCostPerOrderBreach
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: TembusFinOpsUnpricedCostUnits
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: TembusFinOpsEvaluationStale
+        exp_alerts: []
+
+  # 90% of the monthly ceiling: warning only, the ceiling is not breached yet.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_finops_budget_utilization_ratio{environment="production"}'
+        values: '0.9x40'
+      - series: 'tembus_finops_monthly_budget_idr{environment="production"}'
+        values: '65500000x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: TembusFinOpsBudgetWarning
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: finops
+              environment: production
+            exp_annotations:
+              summary: "Pemakaian budget bulanan production mencapai 90%"
+              description: "Spend terukur sudah melewati 80% ceiling bulanan. Cek driver cost per unit di dashboard FinOps sebelum ceiling terlampaui."
+      - eval_time: 35m
+        alertname: TembusFinOpsBudgetExceeded
+        exp_alerts: []
+
+  # 120% of the ceiling: the critical budget alert fires within 5 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_finops_budget_utilization_ratio{environment="production"}'
+        values: '1.2x20'
+      - series: 'tembus_finops_monthly_budget_idr{environment="production"}'
+        values: '65500000x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: TembusFinOpsBudgetExceeded
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              slo: finops
+              environment: production
+            exp_annotations:
+              summary: "Budget bulanan production terlampaui (120%)"
+              description: "Cost terukur melewati ceiling yang dideklarasikan. Tentukan apakah ceiling naik dengan persetujuan owner atau volume/provider cost yang harus diturunkan."
+
+  # Cost model failed to load: budget gauge is zero, so the budget alerts can
+  # never fire. This alert is the only signal that they are blind.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_finops_monthly_budget_idr{environment="production"}'
+        values: '0x70'
+      - series: 'tembus_finops_budget_utilization_ratio{environment="production"}'
+        values: '0x70'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: TembusFinOpsBudgetUnconfigured
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: finops
+              environment: production
+            exp_annotations:
+              summary: "Budget FinOps tidak terbaca untuk environment production"
+              description: "Gauge budget bernilai nol, sehingga alert budget tidak bisa menyala. Cek mount deploy/finops ke admin-service dan environment yang dipakai cost model."
+
+  # Cost per order above target with real order volume: fires after an hour.
+  # The same overspend with zero realized orders must stay quiet, because a
+  # division by zero would otherwise page on an empty month.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_finops_cost_per_order_idr{environment="production"}'
+        values: '7000x70'
+      - series: 'tembus_finops_cost_per_order_target_idr{environment="production"}'
+        values: '5000x70'
+      - series: 'tembus_finops_realized_orders{environment="production"}'
+        values: '1200x70'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: TembusFinOpsCostPerOrderBreach
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: finops
+              environment: production
+            exp_annotations:
+              summary: "Cost per order IDR 7000 melewati target"
+              description: "Cost per realized order di atas target cost model selama satu jam. Cek komposisi carrier, payment MDR, dan subsidi promo."
+
+  - interval: 1m
+    input_series:
+      - series: 'tembus_finops_cost_per_order_idr{environment="production"}'
+        values: '7000x70'
+      - series: 'tembus_finops_cost_per_order_target_idr{environment="production"}'
+        values: '5000x70'
+      - series: 'tembus_finops_realized_orders{environment="production"}'
+        values: '0x70'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: TembusFinOpsCostPerOrderBreach
+        exp_alerts: []
+
+  # Unpriced usage units: spend looks cheaper than reality, so it is alerted
+  # even though the recorded cost is zero.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_finops_unpriced_units{environment="production"}'
+        values: '3x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: TembusFinOpsUnpricedCostUnits
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: finops
+              environment: production
+            exp_annotations:
+              summary: "3 unit usage tanpa cost tercatat"
+              description: "Ada unit operasional yang tidak punya cost, sehingga spend terlihat lebih murah dari kenyataan. Lengkapi cost_minor/cost provider untuk channel tersebut."
+
+  # Worker died: the last evaluation timestamp stops advancing. promtool time
+  # starts at 0, so a gauge stuck at 0 is stale by 140 minutes of test time.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_finops_last_evaluation_timestamp_seconds{environment="production"}'
+        values: '0x145'
+    alert_rule_test:
+      - eval_time: 140m
+        alertname: TembusFinOpsEvaluationStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: finops
+              environment: production
+            exp_annotations:
+              summary: "Evaluasi FinOps tidak berjalan lebih dari 2 jam"
+              description: "Worker cost observability berhenti. Gauge terakhir tetap terlihat sehat, jadi semua alert budget ikut diam sampai worker pulih."

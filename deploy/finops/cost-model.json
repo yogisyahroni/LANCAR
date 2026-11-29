@@ -1,0 +1,62 @@
+{
+  "version": "finops-cost-model-2026-v1",
+  "currency": "IDR",
+  "budget_basis": "declared-planning-budget",
+  "note": "Budgets are declared planning ceilings, not measured cloud bills. Measured spend comes from persisted cost facts (see backend/admin-service/src/services/costObservability.ts). Replace the planning numbers with real provider invoices once cloud billing accounts exist.",
+  "targets": {
+    "cost_per_order_idr": 5000
+  },
+  "environments": {
+    "production": { "monthly_budget_share_of_production": 1.0, "cost_centre_suffix": "PROD" },
+    "staging": { "monthly_budget_share_of_production": 0.2, "cost_centre_suffix": "STG" },
+    "development": { "monthly_budget_share_of_production": 0.1, "cost_centre_suffix": "DEV" }
+  },
+  "owners": {
+    "platform": { "cost_centre": "CC-PLATFORM" },
+    "growth": { "cost_centre": "CC-GROWTH" },
+    "logistics": { "cost_centre": "CC-LOGISTICS" },
+    "payments": { "cost_centre": "CC-PAYMENTS" },
+    "data": { "cost_centre": "CC-DATA" },
+    "infra": { "cost_centre": "CC-INFRA" }
+  },
+  "tiers": {
+    "critical": { "monthly_budget_idr": 6000000 },
+    "standard": { "monthly_budget_idr": 1500000 },
+    "shared-infra": { "monthly_budget_idr": 2500000 }
+  },
+  "cost_unit_owners": {
+    "realized_order": "order-service",
+    "payment_provider_transaction": "payment-service",
+    "carrier_invoice_item": "integration-gateway",
+    "communication_delivery:": "admin-service",
+    "ads_billed_event": "ads-service",
+    "promo_redemption": "merchant-service",
+    "courier_payable_entry": "order-service"
+  },
+  "services": {
+    "admin-dashboard": { "owner": "platform", "tier": "standard" },
+    "admin-service": { "owner": "platform", "tier": "critical" },
+    "ads-service": { "owner": "growth", "tier": "standard" },
+    "api-gateway": { "owner": "platform", "tier": "critical" },
+    "auth-service": { "owner": "platform", "tier": "critical" },
+    "datalake-worker": { "owner": "data", "tier": "standard" },
+    "db": { "owner": "infra", "tier": "shared-infra" },
+    "db-read": { "owner": "infra", "tier": "shared-infra" },
+    "developer-platform-service": { "owner": "platform", "tier": "standard" },
+    "frontend": { "owner": "growth", "tier": "standard" },
+    "integration-gateway": { "owner": "platform", "tier": "standard" },
+    "jaeger": { "owner": "infra", "tier": "shared-infra" },
+    "landing-page": { "owner": "growth", "tier": "standard" },
+    "merchant-service": { "owner": "logistics", "tier": "standard" },
+    "merchant-web": { "owner": "growth", "tier": "standard" },
+    "ml-service": { "owner": "data", "tier": "standard" },
+    "order-service": { "owner": "logistics", "tier": "critical" },
+    "otel-collector": { "owner": "infra", "tier": "shared-infra" },
+    "payment-service": { "owner": "payments", "tier": "critical" },
+    "pgbouncer": { "owner": "infra", "tier": "shared-infra" },
+    "rabbitmq": { "owner": "infra", "tier": "shared-infra" },
+    "redis": { "owner": "infra", "tier": "shared-infra" },
+    "routing-service": { "owner": "logistics", "tier": "standard" },
+    "search-service": { "owner": "growth", "tier": "standard" }
+  }
+}

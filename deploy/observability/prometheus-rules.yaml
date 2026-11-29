@@ -94,6 +94,67 @@ groups:
         annotations:
           summary: "Anomali volume data terdeteksi pada {{ $value }} pemeriksaan"
           description: "Volume per event_type pada window terakhir menyimpang lebih dari QUALITY_ANOMALY_THRESHOLD_PCT dari window sebelumnya. Baca artifact quality-report-<tanggal>.json di volume lancar-quality-reports untuk event_type yang gagal."
+      # FinOps guardrails (OPS-2026-002). Series come from the admin-service
+      # scrape job, which keeps only tembus_finops_*. Spend is measured from
+      # persisted provider cost facts, the budget is the declared ceiling in
+      # deploy/finops/cost-model.json. A missing model yields a zero budget,
+      # which is alerted separately so the budget alerts cannot go quiet.
+      - alert: TembusFinOpsBudgetWarning
+        expr: tembus_finops_budget_utilization_ratio > 0.8
+        for: 30m
+        labels:
+          severity: warning
+          slo: finops
+        annotations:
+          summary: "Pemakaian budget bulanan {{ $labels.environment }} mencapai {{ $value | humanizePercentage }}"
+          description: "Spend terukur sudah melewati 80% ceiling bulanan. Cek driver cost per unit di dashboard FinOps sebelum ceiling terlampaui."
+      - alert: TembusFinOpsBudgetExceeded
+        expr: tembus_finops_budget_utilization_ratio >= 1
+        for: 5m
+        labels:
+          severity: critical
+          slo: finops
+        annotations:
+          summary: "Budget bulanan {{ $labels.environment }} terlampaui ({{ $value | humanizePercentage }})"
+          description: "Cost terukur melewati ceiling yang dideklarasikan. Tentukan apakah ceiling naik dengan persetujuan owner atau volume/provider cost yang harus diturunkan."
+      - alert: TembusFinOpsBudgetUnconfigured
+        expr: tembus_finops_monthly_budget_idr == 0
+        for: 1h
+        labels:
+          severity: warning
+          slo: finops
+        annotations:
+          summary: "Budget FinOps tidak terbaca untuk environment {{ $labels.environment }}"
+          description: "Gauge budget bernilai nol, sehingga alert budget tidak bisa menyala. Cek mount deploy/finops ke admin-service dan environment yang dipakai cost model."
+      - alert: TembusFinOpsCostPerOrderBreach
+        expr: |
+          tembus_finops_cost_per_order_idr > tembus_finops_cost_per_order_target_idr
+          and tembus_finops_realized_orders > 0
+        for: 1h
+        labels:
+          severity: warning
+          slo: finops
+        annotations:
+          summary: "Cost per order IDR {{ $value }} melewati target"
+          description: "Cost per realized order di atas target cost model selama satu jam. Cek komposisi carrier, payment MDR, dan subsidi promo."
+      - alert: TembusFinOpsUnpricedCostUnits
+        expr: tembus_finops_unpriced_units > 0
+        for: 30m
+        labels:
+          severity: warning
+          slo: finops
+        annotations:
+          summary: "{{ $value }} unit usage tanpa cost tercatat"
+          description: "Ada unit operasional yang tidak punya cost, sehingga spend terlihat lebih murah dari kenyataan. Lengkapi cost_minor/cost provider untuk channel tersebut."
+      - alert: TembusFinOpsEvaluationStale
+        expr: time() - tembus_finops_last_evaluation_timestamp_seconds > 7200
+        for: 15m
+        labels:
+          severity: warning
+          slo: finops
+        annotations:
+          summary: "Evaluasi FinOps tidak berjalan lebih dari 2 jam"
+          description: "Worker cost observability berhenti. Gauge terakhir tetap terlihat sehat, jadi semua alert budget ikut diam sampai worker pulih."
       # Guardrails that were removed because no backing metric exists in this
       # stack yet (they could never fire, so they were false confidence):
       #   order-create route latency  -> needs an http_route label on

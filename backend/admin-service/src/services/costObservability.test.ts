@@ -3,6 +3,7 @@ import {
   COST_USAGE_QUERY,
   evaluateCostAnomalies,
   normalizeCostUsageRow,
+  summarizeFinOpsSnapshot,
 } from './costObservability';
 
 describe('cost observability', () => {
@@ -38,6 +39,33 @@ describe('cost observability', () => {
 
     expect(anomalies).toHaveLength(1);
     expect(anomalies[0].severity).toBe('warning');
+  });
+
+  it('summarizes measured spend without letting negative ledger rows reduce cost', () => {
+    const summary = summarizeFinOpsSnapshot(
+      [
+        { unit_code: 'realized_order', unit_label: 'Order', unit_count: 100, actual_cost_idr: 0, costed_unit_count: 0, unpriced_unit_count: 0, source_table: 'orders' },
+        { unit_code: 'carrier_invoice_item', unit_label: 'Carrier', unit_count: 100, actual_cost_idr: 250000, costed_unit_count: 100, unpriced_unit_count: 0, source_table: 'provider_invoice_items' },
+        { unit_code: 'courier_payable_entry', unit_label: 'Courier', unit_count: 4, actual_cost_idr: -50000, costed_unit_count: 4, unpriced_unit_count: 0, source_table: 'courier_ledger_entries' },
+        { unit_code: 'communication_delivery:sms', unit_label: 'SMS', unit_count: 3, actual_cost_idr: 0, costed_unit_count: 0, unpriced_unit_count: 3, source_table: 'communication_deliveries' },
+      ],
+      1_000_000,
+    );
+
+    expect(summary).toEqual({
+      spend_idr: 250000,
+      realized_orders: 100,
+      cost_per_order_idr: 2500,
+      monthly_budget_idr: 1_000_000,
+      budget_utilization_ratio: 0.25,
+      unpriced_units: 3,
+    });
+  });
+
+  it('reports a zero cost per order instead of dividing by zero', () => {
+    const summary = summarizeFinOpsSnapshot([], 0);
+    expect(summary.cost_per_order_idr).toBe(0);
+    expect(summary.budget_utilization_ratio).toBe(0);
   });
 
   it('queries only persisted operational usage sources and keeps a versioned contract', () => {

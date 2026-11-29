@@ -11,12 +11,21 @@ function labelString(labels: Labels): string {
 
 const counterValues = new Map<string, { labels: Labels; value: number }>();
 const histogramValues = new Map<string, { labels: Labels; values: number[] }>();
+const gaugeValues = new Map<string, { labels: Labels; help: string; value: number }>();
 
 function incCounter(name: string, labels: Labels = {}) {
   const key = name + labelString(labels);
   const entry = counterValues.get(key);
   if (entry) entry.value += 1;
   else counterValues.set(key, { labels, value: 1 });
+}
+
+export function setGauge(name: string, help: string, value: number, labels: Labels = {}) {
+  gaugeValues.set(name + labelString(labels), {
+    labels,
+    help,
+    value: Number.isFinite(value) ? value : 0,
+  });
 }
 
 function observeHistogram(name: string, value: number, labels: Labels = {}) {
@@ -50,6 +59,16 @@ export function metricsHandler(_req: any, res: any) {
   lines.push('# TYPE http_requests_total counter');
   for (const [key, entry] of counterValues) {
     lines.push(`${key.split('{')[0]}${labelString(entry.labels)} ${entry.value}`);
+  }
+  const declaredGauges = new Set<string>();
+  for (const [key, entry] of gaugeValues) {
+    const name = key.split('{')[0];
+    if (!declaredGauges.has(name)) {
+      declaredGauges.add(name);
+      lines.push(`# HELP ${name} ${entry.help}`);
+      lines.push(`# TYPE ${name} gauge`);
+    }
+    lines.push(`${name}${labelString(entry.labels)} ${entry.value}`);
   }
   lines.push('# HELP http_request_duration_ms HTTP request duration in ms');
   lines.push('# TYPE http_request_duration_ms summary');

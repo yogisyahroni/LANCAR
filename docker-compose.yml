@@ -658,6 +658,7 @@ services:
     volumes:
       - tembus-admin-uploads:/app/public/uploads
       - ./certs:/certs:ro
+      - ./deploy/finops:/app/deploy/finops:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:3000/health || exit 1"]
       interval: 10s

@@ -193,6 +193,38 @@ export const getCostUsageSnapshot = async (
   return result.rows.map(normalizeCostUsageRow);
 };
 
+export type FinOpsSummary = {
+  spend_idr: number;
+  realized_orders: number;
+  cost_per_order_idr: number;
+  monthly_budget_idr: number;
+  budget_utilization_ratio: number;
+  unpriced_units: number;
+};
+
+/**
+ * Spend is the sum of the positive measured provider cost per usage unit.
+ * Negative ledger rows (courier debit reversals) are not allowed to reduce
+ * cost, otherwise a reversal-heavy hour would look like free operations.
+ */
+export const summarizeFinOpsSnapshot = (
+  rows: CostUsageRow[],
+  monthlyBudgetIdr: number,
+): FinOpsSummary => {
+  const spend = rows.reduce((sum, row) => sum + Math.max(row.actual_cost_idr, 0), 0);
+  const realizedOrders = rows.find((row) => row.unit_code === 'realized_order')?.unit_count || 0;
+  const unpricedUnits = rows.reduce((sum, row) => sum + row.unpriced_unit_count, 0);
+  return {
+    spend_idr: spend,
+    realized_orders: realizedOrders,
+    cost_per_order_idr: costPerUnit(spend, realizedOrders),
+    monthly_budget_idr: monthlyBudgetIdr,
+    budget_utilization_ratio:
+      monthlyBudgetIdr > 0 ? Number((spend / monthlyBudgetIdr).toFixed(4)) : 0,
+    unpriced_units: unpricedUnits,
+  };
+};
+
 export const costAnomalyPolicyFromEnv = (env: NodeJS.ProcessEnv = process.env): CostAnomalyPolicy => {
   const positive = (name: string, fallback: number): number => {
     const value = Number(env[name]);
