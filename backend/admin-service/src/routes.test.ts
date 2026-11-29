@@ -55,6 +55,7 @@ jest.mock('./controllers', () => ({
   // New controller functions
   getAllOrders: jest.fn((req, res) => res.status(200).json([])),
   listOrderExceptions: jest.fn((req, res) => res.status(200).json({ data: [], total: 0 })),
+  listGPSFraudReviews: jest.fn((req, res) => res.status(200).json({ data: [], total: 0 })),
   getOrderStats: jest.fn((req, res) => res.status(200).json({})),
   getOrderById: jest.fn((req, res) => res.status(200).json({})),
   reassignOrder: jest.fn((req, res) => res.status(200).json({ status: 'reassigned' })),
@@ -357,6 +358,19 @@ describe('Admin Service Routes', () => {
       .set(gatewayHeaders({ role: 'ops_admin' }));
     expect(authenticated.status).toBe(200);
     expect(controllers.listOrderExceptions).toHaveBeenCalledTimes(1);
+  });
+
+  it('protects the GPS fraud review queue behind admin authentication', async () => {
+    (controllers.listGPSFraudReviews as jest.Mock).mockClear();
+
+    const unauthenticated = await request(app).get('/admin/gps/fraud-reviews');
+    expect(unauthenticated.status).toBe(401);
+    expect(controllers.listGPSFraudReviews).not.toHaveBeenCalled();
+
+    const authenticated = await request(app).get('/admin/gps/fraud-reviews')
+      .set(gatewayHeaders({ role: 'ops_security' }));
+    expect(authenticated.status).toBe(200);
+    expect(controllers.listGPSFraudReviews).toHaveBeenCalledTimes(1);
   });
 
   it('rejects forged internal admin headers without gateway signature', async () => {

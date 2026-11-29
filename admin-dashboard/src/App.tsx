@@ -57,6 +57,7 @@ import CustomReports from './pages/CustomReports'
 import CampaignCalendar from './pages/CampaignCalendar'
 import CourierRetention from './pages/CourierRetention'
 import RiskReview from './pages/RiskReview'
+import GPSFraudReview from './pages/GPSFraudReview'
 import Experiments from './pages/Experiments'
 import AppExperience from './pages/AppExperience'
 import LocalizedContentPacks from './pages/LocalizedContentPacks'
@@ -251,6 +252,7 @@ function App() {
           <Route path="/courier-market-config" element={<ProtectedRoute allowedRoles={['super_admin', 'ops_admin', 'ops_security', 'finance_admin']}><CourierMarketConfig /></ProtectedRoute>} />
           <Route path="/courier-retention" element={<ProtectedRoute allowedRoles={['super_admin', 'admin', 'ops_admin', 'ops_security']}><CourierRetention /></ProtectedRoute>} />
           <Route path="/risk-reviews" element={<ProtectedRoute allowedRoles={['super_admin', 'ops_admin', 'ops_security']}><RiskReview /></ProtectedRoute>} />
+          <Route path="/gps-fraud-reviews" element={<ProtectedRoute allowedRoles={['super_admin', 'ops_admin', 'ops_security']}><GPSFraudReview /></ProtectedRoute>} />
           <Route 
             path="/pricing" 
             element={

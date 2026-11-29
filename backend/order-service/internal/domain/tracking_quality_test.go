@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"reflect"
 	"testing"
 	"time"
 )
@@ -38,7 +39,7 @@ func TestDeriveGPSLocationPreservesRawTelemetryWhileSmoothingAndMatching(t *test
 	if !derived.Smoothed || !derived.MapMatched {
 		t.Fatalf("expected smoothing and map matching: %+v", derived)
 	}
-	if derived.Raw != raw {
+	if !reflect.DeepEqual(derived.Raw, raw) {
 		t.Fatalf("raw telemetry was rewritten: got %+v want %+v", derived.Raw, raw)
 	}
 	if derived.Display.Latitude == raw.Latitude && derived.Display.Longitude == raw.Longitude {

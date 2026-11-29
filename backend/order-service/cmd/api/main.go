@@ -299,7 +299,9 @@ func main() {
 	notificationSvc := service.NewNotificationService(notifRepo, tq)
 	communicationDeliveryWorker := worker.NewCommunicationDeliveryWorker(communicationRepo, notificationinfra.NewHTTPDeliveryProvider(notifRepo), os.Getenv("HOSTNAME"))
 	go communicationDeliveryWorker.Start(context.Background())
-	trackingSvc := service.NewTrackingService(trackingRepo, pgRepo, pgRepo, eb, datalakePub)
+	antiFakeRepo := repository.NewPostgresAntiFakeGPSRepo(sqlx.NewDb(db, "postgres"))
+	antiFakeSvc := service.NewAntiFakeGPSService(antiFakeRepo, eb)
+	trackingSvc := service.NewTrackingService(trackingRepo, pgRepo, pgRepo, eb, datalakePub, antiFakeSvc)
 	sosSvc := service.NewSosService(sosRepo, notificationSvc)
 
 	// Services

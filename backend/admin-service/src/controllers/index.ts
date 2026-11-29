@@ -113,6 +113,7 @@ export * from './merchantSecurityApprovals.controller';
 export * from './merchantCommissionContracts.controller';
 export * from './customerFeeCredits.controller';
 export * from './riskReview.controller';
+export * from './fraudReview.controller';
 export * from './safety.controller';
 export * from './platformOperations.controller';
 export * from './paymentConfigApproval.controller';

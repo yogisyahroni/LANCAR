@@ -25,6 +25,7 @@ const BROADCAST_ROLES = ['super_admin', 'admin', 'ops_admin'];
 
 adminRoutes.get('/admin/health', (req, res) => controllers.getSystemHealth(req, res));
 adminRoutes.get('/admin/risk/reviews', requireRole(['super_admin', 'ops_security', 'ops_admin']), (req, res) => controllers.listRiskReviews(req, res));
+adminRoutes.get('/admin/gps/fraud-reviews', requireRole(['super_admin', 'ops_security', 'ops_admin']), (req, res) => controllers.listGPSFraudReviews(req, res));
 adminRoutes.get('/admin/risk/reviews/:id', requireRole(['super_admin', 'ops_security', 'ops_admin']), (req, res) => controllers.getRiskReview(req, res));
 adminRoutes.post('/admin/risk/reviews/:id/resolve', requireRole(['super_admin', 'ops_security', 'ops_admin']), requireTotp, requireIdempotencyKey('admin.risk_review.resolve'), (req, res) => controllers.resolveRiskReview(req, res));
 adminRoutes.get('/admin/courier-safety-events', (req, res) => controllers.listAdminCourierSafetyEvents(req, res));

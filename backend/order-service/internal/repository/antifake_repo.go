@@ -29,15 +29,15 @@ func (r *PostgresAntiFakeGPSRepo) InsertViolation(ctx context.Context, event dom
 			latitude, longitude, device_id,
 			fake_gps_apps, developer_options, mock_setting_enabled,
 			sensor_integrity, accelerometer_ok, gyroscope_ok, barometer_ok,
-			step_counter_ok, is_rooted,
+			step_counter_ok, is_rooted, is_mock, anomaly_rules,
 			created_at
 		) VALUES (
 			$1, $2, $3, $4, $5,
 			$6, $7, $8,
 			$9, $10, $11,
 			$12, $13, $14, $15,
-			$16, $17,
-			$18
+			$16, $17, $18, $19,
+			$20
 		)
 	`
 
@@ -59,6 +59,8 @@ func (r *PostgresAntiFakeGPSRepo) InsertViolation(ctx context.Context, event dom
 		event.Telemetry.BarometerOk,
 		event.Telemetry.StepCounterOk,
 		event.Telemetry.IsRooted,
+		event.Telemetry.IsMock,
+		pq.Array(event.Telemetry.AnomalyRules),
 		event.CreatedAt,
 	)
 	return err

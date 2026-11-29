@@ -15,6 +15,62 @@ type GPSLocation struct {
 	Speed     float64    `json:"speed"`    // in km/h
 	Timestamp time.Time  `json:"timestamp" validate:"required"`
 	OrderID   *uuid.UUID `json:"order_id,omitempty"` // Link to delivery context if active
+
+	// Device-reported integrity signals. JSON keys mirror the Android client
+	// LocationData payload, so the server reads what the device already sends
+	// instead of requiring a second endpoint.
+	ClientLocationID   string   `json:"client_location_id,omitempty"`
+	BatteryLevel       *int     `json:"battery_level,omitempty"`
+	NetworkType        string   `json:"network_type,omitempty"`
+	IsMock             bool     `json:"is_mock"`
+	IsRooted           bool     `json:"is_rooted"`
+	RiskScore          float64  `json:"risk_score"`
+	RiskLevel          string   `json:"risk_level"`
+	MockSettingEnabled bool     `json:"mock_setting_enabled"`
+	DeveloperOptions   bool     `json:"developer_options"`
+	UsbDebugging       bool     `json:"usb_debugging"`
+	FakeGpsApps        []string `json:"fake_gps_apps"`
+	AccelerometerOK    bool     `json:"accelerometer_ok"`
+	GyroscopeOK        bool     `json:"gyroscope_ok"`
+	BarometerOK        bool     `json:"barometer_ok"`
+	StepCounterOK      bool     `json:"step_counter_ok"`
+	SensorAvailable    bool     `json:"sensor_available"`
+}
+
+// Integrity converts the flat device fields into the telemetry struct the
+// anti-fake engine consumes. The second return value is false when the client
+// sent no integrity signals at all, so a caller can tell "verified clean" apart
+// from "device said nothing".
+func (l GPSLocation) Integrity() (GPSIntegrityTelemetry, bool) {
+	present := l.RiskLevel != "" || l.RiskScore > 0 || l.IsMock || l.IsRooted ||
+		l.MockSettingEnabled || l.DeveloperOptions || l.UsbDebugging ||
+		len(l.FakeGpsApps) > 0 || l.SensorAvailable
+	if !present {
+		return GPSIntegrityTelemetry{}, false
+	}
+
+	// Sensor flags default to false in Go. When the client reports no sensor
+	// availability at all, absent flags mean "unknown", not "failed".
+	if !l.SensorAvailable {
+		l.AccelerometerOK, l.GyroscopeOK, l.BarometerOK, l.StepCounterOK = true, true, true, true
+	}
+
+	return GPSIntegrityTelemetry{
+		RiskScore:          l.RiskScore,
+		RiskLevel:          l.RiskLevel,
+		IsMock:             l.IsMock,
+		MockSettingEnabled: l.MockSettingEnabled,
+		DeveloperOptions:   l.DeveloperOptions,
+		UsbDebugging:       l.UsbDebugging,
+		FakeGpsApps:        l.FakeGpsApps,
+		AccelerometerOk:    l.AccelerometerOK,
+		GyroscopeOk:        l.GyroscopeOK,
+		BarometerOk:        l.BarometerOK,
+		StepCounterOk:      l.StepCounterOK,
+		SensorAvailable:    l.SensorAvailable,
+		SensorIntegrity:    l.AccelerometerOK && l.GyroscopeOK && l.BarometerOK && l.StepCounterOK,
+		IsRooted:           l.IsRooted,
+	}, true
 }
 
 // GPSIntegrityTelemetry carries client-side anti-fake GPS detection results
@@ -34,6 +90,9 @@ type GPSIntegrityTelemetry struct {
 	SensorAvailable    bool     `json:"sensor_available"`
 	SensorIntegrity    bool     `json:"sensor_integrity"`
 	IsRooted           bool     `json:"is_rooted"`
+	// AnomalyRules lists the server-side rules that fired for this sample
+	// (see tracking_anomaly.go). Never populated from the client payload.
+	AnomalyRules []string `json:"anomaly_rules,omitempty"`
 }
 
 type CourierLocationSyncRequest struct {

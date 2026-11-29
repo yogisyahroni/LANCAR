@@ -16,29 +16,58 @@ type TrackingServiceImpl struct {
 	eventRepo   domain.OrderEventRepository
 	eventBus    domain.EventBus
 	datalakePub domain.GPSDatalakePublisher
+	antiFake    domain.AntiFakeGPSService
 }
 
-func NewTrackingService(repo domain.TrackingRepository, orderRepo domain.OrderRepository, eventRepo domain.OrderEventRepository, eventBus domain.EventBus, datalakePub domain.GPSDatalakePublisher) domain.TrackingService {
+func NewTrackingService(repo domain.TrackingRepository, orderRepo domain.OrderRepository, eventRepo domain.OrderEventRepository, eventBus domain.EventBus, datalakePub domain.GPSDatalakePublisher, antiFake domain.AntiFakeGPSService) domain.TrackingService {
 	return &TrackingServiceImpl{
 		repo:        repo,
 		orderRepo:   orderRepo,
 		eventRepo:   eventRepo,
 		eventBus:    eventBus,
 		datalakePub: datalakePub,
+		antiFake:    antiFake,
+	}
+}
+
+// assessIntegrity merges device-reported telemetry with server-side anomaly
+// rules against the previously accepted sample. Telemetry is nil when the
+// device sent no integrity signals and no rule fired, so a clean sample costs
+// no extra writes.
+func (s *TrackingServiceImpl) assessIntegrity(previous *domain.GPSLocation, loc domain.GPSLocation) (*domain.GPSIntegrityTelemetry, bool) {
+	base, reported := loc.Integrity()
+	anomalies := domain.DetectGPSAnomalies(previous, loc)
+	if !reported && len(anomalies) == 0 {
+		return nil, false
+	}
+	merged := domain.MergeIntegrity(base, anomalies)
+	return &merged, merged.RiskLevel != string(domain.RiskLevelValid)
+}
+
+// enforceIntegrity records a violation and applies the graduated response. It
+// never fails the location ingestion: losing a fix is worse than losing an
+// enforcement event, which the next sample will re-detect anyway.
+func (s *TrackingServiceImpl) enforceIntegrity(ctx context.Context, courierID uuid.UUID, telemetry *domain.GPSIntegrityTelemetry, loc domain.GPSLocation, deviceID string) {
+	if s.antiFake == nil || telemetry == nil || telemetry.RiskLevel == string(domain.RiskLevelValid) {
+		return
+	}
+	if _, err := s.antiFake.EvaluateAndRespond(ctx, courierID, *telemetry, loc.Latitude, loc.Longitude, deviceID); err != nil {
+		fmt.Printf("[TrackingService] WARN: anti-fake GPS enforcement failed for courier %s: %v\n", courierID, err)
 	}
 }
 
 func (s *TrackingServiceImpl) UpdateLocation(ctx context.Context, req domain.CourierLocationUpdate) error {
-	// Simple spoofing check based on velocity
-	isSpoofed := false
-	if req.Location.Speed > 150 { // > 150 km/h is suspicious for a motorcycle courier
-		isSpoofed = true
-	}
+	// Integrity is judged against the last accepted fix, which is what makes a
+	// teleport or an impossible speed detectable at all.
+	previous, _ := s.repo.GetLatestLocation(ctx, req.CourierID)
+	telemetry, isSpoofed := s.assessIntegrity(previous, req.Location)
 
 	// 1. Save to GPS Log (Partitioned table)
-	if err := s.repo.SaveGPSLog(ctx, req.CourierID, req.OrderID, req.Location, isSpoofed, nil); err != nil {
+	if err := s.repo.SaveGPSLog(ctx, req.CourierID, req.OrderID, req.Location, isSpoofed, telemetry); err != nil {
 		return fmt.Errorf("failed to save gps log: %w", err)
 	}
+
+	s.enforceIntegrity(ctx, req.CourierID, telemetry, req.Location, "")
 
 	// 2. Update current location in profile
 	if err := s.repo.UpdateCourierLocation(ctx, req.CourierID, req.Location); err != nil {
@@ -115,6 +144,10 @@ func (s *TrackingServiceImpl) SyncLocations(ctx context.Context, req domain.Cour
 
 	var latestLoc *domain.GPSLocation
 
+	// Previous accepted fix, used to judge the first sample of the batch. It is
+	// then advanced through the batch so buffered points are evaluated in order.
+	previous, _ := s.repo.GetLatestLocation(ctx, req.CourierID)
+
 	// 1. Iterate and save all GPS logs for comprehensive audit trail
 	for i := range req.Locations {
 		loc := req.Locations[i]
@@ -124,13 +157,16 @@ func (s *TrackingServiceImpl) SyncLocations(ctx context.Context, req domain.Cour
 			latestLoc = &req.Locations[i]
 		}
 
-		isSpoofed := loc.Speed > 150
+		telemetry, isSpoofed := s.assessIntegrity(previous, loc)
+		previous = &req.Locations[i]
 
 		// Persist individual log. Uses OrderID embedded in loc itself.
 		// We log errors but continue loop if one individual entry fails insertion.
-		if err := s.repo.SaveGPSLog(ctx, req.CourierID, loc.OrderID, loc, isSpoofed, nil); err != nil {
+		if err := s.repo.SaveGPSLog(ctx, req.CourierID, loc.OrderID, loc, isSpoofed, telemetry); err != nil {
 			fmt.Printf("[TrackingService] Sync ERROR: failed to save sub-log: %v\n", err)
 		}
+
+		s.enforceIntegrity(ctx, req.CourierID, telemetry, loc, req.DeviceID)
 
 		// Fire and forget to AI Datalake Publisher
 		if s.datalakePub != nil {
