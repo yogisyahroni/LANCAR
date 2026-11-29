@@ -31,7 +31,7 @@ type AuthHandler struct {
 		ConfirmCustomerPasswordReset(ctx context.Context, email, code, newPassword string) error
 		StartCustomerPasswordLogin(ctx context.Context, email, password, deviceID string, deviceInfo []byte) (*service.AuthResponse, error)
 		StartMerchantPasswordLogin(ctx context.Context, email, password, deviceID string, deviceInfo []byte) (*service.AuthResponse, error)
-		StartCustomerPasswordRegistration(ctx context.Context, fullName, email, phoneNumber, password, deviceID string, deviceInfo []byte, awbSenderName string) (*service.AuthResponse, error)
+		StartCustomerPasswordRegistration(ctx context.Context, fullName, email, phoneNumber, password, gender, deviceID string, deviceInfo []byte, awbSenderName string) (*service.AuthResponse, error)
 		VerifyOTP(ctx context.Context, phoneNumber, code, deviceID string, deviceInfo []byte, ipAddress string) (*service.AuthResponse, error)
 		RefreshToken(ctx context.Context, oldRefreshToken, deviceID string) (*service.AuthResponse, error)
 		Logout(ctx context.Context, refreshToken string) error
@@ -212,6 +212,7 @@ func (h *AuthHandler) StartCustomerPasswordRegistration(w http.ResponseWriter, r
 		Email         string          `json:"email"`
 		PhoneNumber   string          `json:"phone_number"`
 		Password      string          `json:"password"`
+		Gender        string          `json:"gender,omitempty"`
 		DeviceID      string          `json:"device_id"`
 		DeviceInfo    json.RawMessage `json:"device_info"`
 		AWBSenderName string          `json:"awb_sender_name,omitempty"`
@@ -226,7 +227,7 @@ func (h *AuthHandler) StartCustomerPasswordRegistration(w http.ResponseWriter, r
 		return
 	}
 
-	res, err := h.svc.StartCustomerPasswordRegistration(r.Context(), req.FullName, req.Email, req.PhoneNumber, req.Password, req.DeviceID, req.DeviceInfo, req.AWBSenderName)
+	res, err := h.svc.StartCustomerPasswordRegistration(r.Context(), req.FullName, req.Email, req.PhoneNumber, req.Password, req.Gender, req.DeviceID, req.DeviceInfo, req.AWBSenderName)
 	if err != nil {
 		h.recordAuthFailure(r, middleware.ScopeCustomerRegistration, normalizedEmail, "registration_failed")
 		middleware.WriteError(w, http.StatusBadRequest, "ERR_BAD_REQUEST", customerRegistrationErrorMessage(err), middleware.GetCorrelationID(r.Context()), middleware.GetRequestID(r.Context()), middleware.GetTraceID(r.Context()))
@@ -252,6 +253,9 @@ func customerRegistrationErrorMessage(err error) string {
 	}
 	if strings.Contains(detail, "registration data is incomplete") {
 		return "Lengkapi data pendaftaran dengan benar lalu coba lagi."
+	}
+	if strings.Contains(detail, "invalid gender") {
+		return "Jenis kelamin tidak valid. Pilih laki-laki, perempuan, atau lainnya."
 	}
 	return "Invalid request"
 }

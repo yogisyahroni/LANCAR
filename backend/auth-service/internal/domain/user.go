@@ -34,6 +34,7 @@ type User struct {
 	PhoneNumber          string     `json:"phone_number" db:"phone_number"`
 	Email                *string    `json:"email" db:"email"`
 	FullName             string     `json:"full_name" db:"full_name"`
+	Gender               *string    `json:"gender,omitempty" db:"gender"`
 	PhotoURL             *string    `json:"photo_url" db:"photo_url"`
 	Role                 UserRole   `json:"role" db:"role"`
 	Status               UserStatus `json:"status" db:"status"`

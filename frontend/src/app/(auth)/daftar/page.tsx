@@ -164,6 +164,7 @@ function RegisterContent() {
   // Normal flow fields
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [gender, setGender] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -211,6 +212,7 @@ function RegisterContent() {
   const validateNormal = (): string | null => {
     if (fullName.trim().length < 2) return 'Nama lengkap wajib diisi.';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return 'Alamat email tidak valid.';
+    if (!gender) return 'Jenis kelamin wajib dipilih.';
     if (phoneNumber.replace(/\D/g, '').length < 9) return 'Nomor handphone tidak valid.';
     if (password.length < 8) return 'Password minimal 8 karakter.';
     if (password !== confirmPassword) return 'Konfirmasi password tidak sama.';
@@ -229,6 +231,7 @@ function RegisterContent() {
         email: email.trim().toLowerCase(),
         phone_number: phoneNumber.trim(),
         password,
+        gender,
       });
       setStep('otp');
       setCountdown(60);
@@ -569,6 +572,23 @@ function RegisterContent() {
                       type="email"
                       placeholder="customer@tembus.id"
                     />
+                    <label className="block">
+                      <span className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
+                        <UserRound className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                        Jenis kelamin
+                      </span>
+                      <select
+                        value={gender}
+                        onChange={(e) => setGender(e.target.value)}
+                        required
+                        className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-foreground outline-none transition-all focus:border-primary focus:ring-4 focus:ring-primary/15"
+                      >
+                        <option value="">Pilih jenis kelamin</option>
+                        <option value="male">Laki-laki</option>
+                        <option value="female">Perempuan</option>
+                        <option value="other">Lainnya</option>
+                      </select>
+                    </label>
                   </>
                 )}
 

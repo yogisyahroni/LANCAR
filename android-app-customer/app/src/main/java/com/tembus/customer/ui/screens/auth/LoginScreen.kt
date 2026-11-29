@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -111,6 +112,7 @@ fun LoginScreen(
     var entryMode by remember { mutableStateOf(AuthEntryMode.Login) }
     var registrationName by remember { mutableStateOf("") }
     var registrationPhone by remember { mutableStateOf("") }
+    var registrationGender by remember { mutableStateOf("") }
     var noticeMessage by remember { mutableStateOf<String?>(null) }
     var showPassword by remember { mutableStateOf(false) }
     var resetMode by remember { mutableStateOf(false) }
@@ -135,6 +137,7 @@ fun LoginScreen(
     val isRegisterValid = isEmailValid &&
         registrationName.trim().length >= 2 &&
         registrationPhone.length >= 9 &&
+        registrationGender.isNotEmpty() &&
         password.length >= 8
     val isEnabled = if (AppConfig.IS_EMAIL_AUTH_ENABLED) {
         if (entryMode == AuthEntryMode.Register) isRegisterValid else isEmailValid && password.length >= 8
@@ -276,6 +279,45 @@ fun LoginScreen(
                                         keyboardType = KeyboardType.Phone,
                                         prefix = "+62"
                                     )
+                                    Text(
+                                        text = "Jenis kelamin",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        listOf(
+                                            "male" to "Laki-laki",
+                                            "female" to "Perempuan",
+                                            "other" to "Lainnya"
+                                        ).forEach { (value, label) ->
+                                            val selected = registrationGender == value
+                                            OutlinedButton(
+                                                onClick = { registrationGender = value },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 44.dp),
+                                                shape = RoundedCornerShape(12.dp),
+                                                colors = ButtonDefaults.outlinedButtonColors(
+                                                    containerColor = if (selected) Primary.copy(alpha = 0.12f) else Color.Transparent,
+                                                    contentColor = if (selected) Primary else MaterialTheme.colorScheme.onSurface
+                                                ),
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    if (selected) Primary else MaterialTheme.colorScheme.outlineVariant
+                                                )
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
 
@@ -337,7 +379,7 @@ fun LoginScreen(
                                 onClick = {
                                     noticeMessage = null
                                     if (entryMode == AuthEntryMode.Register) {
-                                        viewModel.setPendingRegistrationProfile(registrationName, registrationPhone)
+                                        viewModel.setPendingRegistrationProfile(registrationName, registrationPhone, registrationGender)
                                         viewModel.startPasswordRegistration()
                                     } else {
                                         viewModel.startPasswordLogin()
@@ -352,6 +394,7 @@ fun LoginScreen(
                                     noticeMessage = null
                                     if (mode == AuthEntryMode.Login) {
                                         viewModel.setPendingRegistrationProfile("", "")
+                                        registrationGender = ""
                                     }
                                 }
                             )

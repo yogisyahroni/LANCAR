@@ -80,6 +80,9 @@ data class CustomerPasswordRegisterStartRequest(
     @SerialName("password")
     val password: String,
 
+    @SerialName("gender")
+    val gender: String = "",
+
     @SerialName("device_id")
     val deviceId: String,
 

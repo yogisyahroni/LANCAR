@@ -454,12 +454,16 @@ func (s *AuthService) startPasswordLogin(ctx context.Context, email, password, d
 	}, nil
 }
 
-func (s *AuthService) StartCustomerPasswordRegistration(ctx context.Context, fullName, email, phoneNumber, password, deviceID string, deviceInfo []byte, awbSenderName string) (*AuthResponse, error) {
+func (s *AuthService) StartCustomerPasswordRegistration(ctx context.Context, fullName, email, phoneNumber, password, gender, deviceID string, deviceInfo []byte, awbSenderName string) (*AuthResponse, error) {
 	fullName = strings.TrimSpace(fullName)
 	email = strings.TrimSpace(strings.ToLower(email))
 	phoneNumber = strings.TrimSpace(phoneNumber)
 	if len(fullName) < 2 || email == "" || len(phoneNumber) < 9 || len(password) < 8 {
 		return nil, errors.New("registration data is incomplete")
+	}
+	gender, err := normalizeCustomerGender(gender)
+	if err != nil {
+		return nil, err
 	}
 	if strings.TrimSpace(deviceID) == "" {
 		return nil, errors.New("device_id is required")
@@ -503,6 +507,9 @@ func (s *AuthService) StartCustomerPasswordRegistration(ctx context.Context, ful
 	if awbSenderName != "" {
 		user.AWBSenderName = &awbSenderName
 	}
+	if gender != "" {
+		user.Gender = &gender
+	}
 	if err := s.userRepo.Create(ctx, user); err != nil {
 		return nil, err
 	}
@@ -528,6 +535,18 @@ func (s *AuthService) StartCustomerPasswordRegistration(ctx context.Context, ful
 		RequireOTP: true,
 		OTPReason:  "registration",
 	}, nil
+}
+
+// normalizeCustomerGender lowercases the value and rejects anything outside the
+// set the users.gender CHECK constraint allows. Empty stays empty so app builds
+// that predate the field keep registering.
+func normalizeCustomerGender(gender string) (string, error) {
+	gender = strings.ToLower(strings.TrimSpace(gender))
+	switch gender {
+	case "", "male", "female", "other":
+		return gender, nil
+	}
+	return "", errors.New("invalid gender value")
 }
 
 type AuthResponse struct {

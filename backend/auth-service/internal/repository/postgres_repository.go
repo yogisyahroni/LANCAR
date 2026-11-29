@@ -27,7 +27,7 @@ func (r *postgresRepo) GetByPhoneNumber(ctx context.Context, phoneNumber string)
 	query := `
 		SELECT id, phone_number, email, full_name, photo_url, role, status, referral_code, referred_by, password_hash, pin_hash, is_verified, 
 			   totp_secret, is_2fa_enabled, totp_backup_codes, last_login_at, store_name, default_pickup_address, awb_sender_name, awb_sender_code,
-			   profile_photo_locked_at, profile_photo_set_by, bank_code, bank_account_number, bank_account_name, bank_verified, created_at, updated_at 
+			   profile_photo_locked_at, profile_photo_set_by, bank_code, bank_account_number, bank_account_name, bank_verified, created_at, updated_at, gender 
 		FROM users
 		WHERE phone_number = $1 OR email = $1
 		ORDER BY
@@ -43,7 +43,7 @@ func (r *postgresRepo) GetByPhoneNumber(ctx context.Context, phoneNumber string)
 		&user.ID, &user.PhoneNumber, &user.Email, &user.FullName, &user.PhotoURL, &user.Role, &user.Status,
 		&user.ReferralCode, &user.ReferredBy, &user.PasswordHash, &user.PINHash, &user.IsVerified,
 		&user.TOTPSecret, &user.Is2FAEnabled, pq.Array(&user.TOTPBackupCodes), &user.LastLoginAt, &user.StoreName, &user.DefaultPickupAddress, &user.AWBSenderName, &user.AWBSenderCode,
-		&user.ProfilePhotoLockedAt, &user.ProfilePhotoSetBy, &user.BankName, &user.BankAccountNumber, &user.BankAccountHolder, &user.BankVerified, &user.CreatedAt, &user.UpdatedAt,
+		&user.ProfilePhotoLockedAt, &user.ProfilePhotoSetBy, &user.BankName, &user.BankAccountNumber, &user.BankAccountHolder, &user.BankVerified, &user.CreatedAt, &user.UpdatedAt, &user.Gender,
 	)
 	if err != nil {
 		return nil, err
@@ -55,7 +55,7 @@ func (r *postgresRepo) GetByID(ctx context.Context, id string) (*domain.User, er
 	query := `
 		SELECT id, phone_number, email, full_name, photo_url, role, status, referral_code, referred_by, password_hash, pin_hash, is_verified, 
 			   totp_secret, is_2fa_enabled, totp_backup_codes, last_login_at, store_name, default_pickup_address, awb_sender_name, awb_sender_code,
-			   profile_photo_locked_at, profile_photo_set_by, bank_code, bank_account_number, bank_account_name, bank_verified, created_at, updated_at 
+			   profile_photo_locked_at, profile_photo_set_by, bank_code, bank_account_number, bank_account_name, bank_verified, created_at, updated_at, gender 
 		FROM users
 		WHERE id = $1`
 	user := &domain.User{}
@@ -63,7 +63,7 @@ func (r *postgresRepo) GetByID(ctx context.Context, id string) (*domain.User, er
 		&user.ID, &user.PhoneNumber, &user.Email, &user.FullName, &user.PhotoURL, &user.Role, &user.Status,
 		&user.ReferralCode, &user.ReferredBy, &user.PasswordHash, &user.PINHash, &user.IsVerified,
 		&user.TOTPSecret, &user.Is2FAEnabled, pq.Array(&user.TOTPBackupCodes), &user.LastLoginAt, &user.StoreName, &user.DefaultPickupAddress, &user.AWBSenderName, &user.AWBSenderCode,
-		&user.ProfilePhotoLockedAt, &user.ProfilePhotoSetBy, &user.BankName, &user.BankAccountNumber, &user.BankAccountHolder, &user.BankVerified, &user.CreatedAt, &user.UpdatedAt,
+		&user.ProfilePhotoLockedAt, &user.ProfilePhotoSetBy, &user.BankName, &user.BankAccountNumber, &user.BankAccountHolder, &user.BankVerified, &user.CreatedAt, &user.UpdatedAt, &user.Gender,
 	)
 	if err != nil {
 		return nil, err
@@ -72,10 +72,10 @@ func (r *postgresRepo) GetByID(ctx context.Context, id string) (*domain.User, er
 }
 
 func (r *postgresRepo) Create(ctx context.Context, user *domain.User) error {
-	query := `INSERT INTO users (phone_number, email, full_name, role, status, is_verified, referral_code, password_hash, store_name, default_pickup_address, awb_sender_name, awb_sender_code, created_at, updated_at) 
-			  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`
+	query := `INSERT INTO users (phone_number, email, full_name, role, status, is_verified, referral_code, password_hash, store_name, default_pickup_address, awb_sender_name, awb_sender_code, gender, created_at, updated_at) 
+			  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`
 	return r.db.QueryRowContext(ctx, query,
-		user.PhoneNumber, user.Email, user.FullName, user.Role, user.Status, user.IsVerified, user.ReferralCode, user.PasswordHash, user.StoreName, user.DefaultPickupAddress, user.AWBSenderName, user.AWBSenderCode, time.Now(), time.Now(),
+		user.PhoneNumber, user.Email, user.FullName, user.Role, user.Status, user.IsVerified, user.ReferralCode, user.PasswordHash, user.StoreName, user.DefaultPickupAddress, user.AWBSenderName, user.AWBSenderCode, user.Gender, time.Now(), time.Now(),
 	).Scan(&user.ID)
 }
 

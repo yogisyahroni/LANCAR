@@ -66,7 +66,8 @@ class AuthRepository @Inject constructor(
         fullName: String,
         email: String,
         phoneNumber: String,
-        password: String
+        password: String,
+        gender: String = ""
     ): Result<AuthResponse> {
         return try {
             handleResponse(
@@ -76,6 +77,7 @@ class AuthRepository @Inject constructor(
                         email = email,
                         phoneNumber = phoneNumber,
                         password = password,
+                        gender = gender,
                         deviceId = deviceIdentityProvider.deviceId(),
                         deviceInfo = deviceIdentityProvider.deviceInfo()
                     )

@@ -206,4 +206,43 @@ class AuthViewModelTest {
             coVerify(exactly = 1) { sessionManager.updateCustomerName("Andi Customer") }
         }
     }
+
+    @Test
+    fun `startPasswordRegistration rejects missing gender before calling repository`() = runTest {
+        viewModel.setPhoneNumber("new@tembus.id")
+        viewModel.setPassword("Password123")
+        viewModel.setPendingRegistrationProfile("Andi Customer", "6281234567890")
+
+        viewModel.startPasswordRegistration()
+
+        val state = viewModel.authState.value
+        assertTrue(state is AuthState.Error)
+        assertEquals("Jenis kelamin wajib dipilih", (state as AuthState.Error).message)
+        coVerify(exactly = 0) {
+            authRepository.startPasswordRegistration(any(), any(), any(), any(), any())
+        }
+    }
+
+    @Test
+    fun `startPasswordRegistration forwards selected gender to repository`() = runTest {
+        viewModel.setPhoneNumber("new@tembus.id")
+        viewModel.setPassword("Password123")
+        viewModel.setPendingRegistrationProfile("Andi Customer", "6281234567890", "female")
+        coEvery {
+            authRepository.startPasswordRegistration(
+                "Andi Customer",
+                "new@tembus.id",
+                "6281234567890",
+                "Password123",
+                "female"
+            )
+        } returns Result.success(AuthResponse(success = true, message = "OTP sent"))
+
+        viewModel.authState.test {
+            assertEquals(AuthState.Idle, awaitItem())
+            viewModel.startPasswordRegistration()
+            assertEquals(AuthState.Loading, awaitItem())
+            assertEquals(AuthState.OtpSent, awaitItem())
+        }
+    }
 }

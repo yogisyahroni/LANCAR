@@ -73,6 +73,7 @@ class AuthViewModel @Inject constructor(
     val pendingRegistrationName: StateFlow<String> = _pendingRegistrationName.asStateFlow()
 
     private val _pendingRegistrationPhone = MutableStateFlow("")
+    private val _pendingRegistrationGender = MutableStateFlow("")
 
     private val _agreedToTerms = MutableStateFlow(false)
     val agreedToTerms: StateFlow<Boolean> = _agreedToTerms.asStateFlow()
@@ -85,9 +86,10 @@ class AuthViewModel @Inject constructor(
         _password.value = password
     }
 
-    fun setPendingRegistrationProfile(name: String, phone: String) {
+    fun setPendingRegistrationProfile(name: String, phone: String, gender: String = "") {
         _pendingRegistrationName.value = name.trim()
         _pendingRegistrationPhone.value = phone.filter { it.isDigit() }
+        _pendingRegistrationGender.value = gender
     }
 
     fun setAgreedToTerms(agreed: Boolean) {
@@ -179,6 +181,11 @@ class AuthViewModel @Inject constructor(
             _authState.value = AuthState.Error("Nomor handphone tidak valid")
             return
         }
+        val gender = _pendingRegistrationGender.value
+        if (gender !in listOf("male", "female", "other")) {
+            _authState.value = AuthState.Error("Jenis kelamin wajib dipilih")
+            return
+        }
         if (!emailRegex.matches(email)) {
             _authState.value = AuthState.Error("Email tidak valid")
             return
@@ -190,7 +197,7 @@ class AuthViewModel @Inject constructor(
 
         viewModelScope.launch {
             _authState.value = AuthState.Loading
-            authRepository.startPasswordRegistration(fullName, email, phone, password)
+            authRepository.startPasswordRegistration(fullName, email, phone, password, gender)
                 .onSuccess { _authState.value = AuthState.OtpSent }
                 .onFailure { exception ->
                     _authState.value = AuthState.Error(
