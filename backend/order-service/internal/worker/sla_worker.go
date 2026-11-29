@@ -26,6 +26,9 @@ func (w *SLAWorker) Start() {
 	w.ticker = time.NewTicker(1 * time.Minute)
 	go func() {
 		log.Println("SLAWorker started")
+		// Publish once at boot so the dashboard and staleness alert do not wait
+		// a full tick after a deploy.
+		w.process()
 		for {
 			select {
 			case <-w.ticker.C:
@@ -57,5 +60,9 @@ func (w *SLAWorker) process() {
 
 	if err := w.slaService.ProcessIdleCompensation(ctx); err != nil {
 		log.Printf("[SLAWorker] Error processing idle compensation: %v", err)
+	}
+
+	if err := w.slaService.PublishComplianceMetrics(ctx); err != nil {
+		log.Printf("[SLAWorker] Error publishing compliance metrics: %v", err)
 	}
 }

@@ -44,7 +44,9 @@ func (r *PostgresSLARepo) ListActiveLegs(ctx context.Context) ([]*domain.OrderLe
 	// Active legs for SLA monitoring (status not in delivered, failed, cancelled)
 	// And sla_deadline is not null
 	query := `
-		SELECT ol.id as leg_id, ol.order_id, ol.courier_id, o.model, ol.leg_number, ol.status, ol.sla_deadline
+		SELECT ol.id as leg_id, ol.order_id, ol.courier_id,
+		       COALESCE(ol.zone_id::text, 'unknown') as zone_id,
+		       o.model, ol.leg_number, ol.status, ol.sla_deadline
 		FROM order_legs ol
 		JOIN orders o ON ol.order_id = o.id
 		WHERE ol.status NOT IN ('delivered', 'failed', 'cancelled')
@@ -55,71 +57,72 @@ func (r *PostgresSLARepo) ListActiveLegs(ctx context.Context) ([]*domain.OrderLe
 	return legs, err
 }
 
-func (r *PostgresSLARepo) SaveSLALog(ctx context.Context, log *domain.SLALog) error {
+func (r *PostgresSLARepo) SaveSLALog(ctx context.Context, log *domain.SLALog) (bool, error) {
+	// One breach row per leg: the worker rescans every minute, so a duplicate
+	// insert must be a no-op rather than a new row.
 	query := `
 		INSERT INTO sla_logs (
-			id, order_id, leg_id, courier_id, sla_deadline, 
-			breach_detected_at, breach_minutes, penalty_amount, status, created_at
+			id, order_id, order_leg_id, courier_id, sla_deadline,
+			breach_detected_at, breach_minutes, penalty_idr, created_at
 		) VALUES (
-			:id, :order_id, :leg_id, :courier_id, :sla_deadline,
-			:breach_detected_at, :breach_minutes, :penalty_amount, :status, :created_at
+			:id, :order_id, :order_leg_id, :courier_id, :sla_deadline,
+			:breach_detected_at, :breach_minutes, :penalty_idr, :created_at
 		)
+		ON CONFLICT (order_leg_id) DO NOTHING
 	`
-	_, err := r.primaryDB.NamedExecContext(ctx, query, log)
-	return err
+	res, err := r.primaryDB.NamedExecContext(ctx, query, log)
+	if err != nil {
+		return false, err
+	}
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return rows > 0, nil
 }
 
 func (r *PostgresSLARepo) GetComplianceRate(ctx context.Context, zoneID string, date string) (float64, error) {
-	// Hitung compliance rate: 1.0 - (total breach legs / total completed legs)
-	// Filter per zone_id (dari tabel orders) dan tanggal (dari created_at order_leg).
-	// Jika zoneID kosong, hitung global (semua zona).
-	var (
-		query string
-		rate  float64
-		err   error
-	)
-
-	if zoneID != "" {
-		query = `
-			SELECT 
-				COALESCE(
-					1.0 - (
-						CAST(COUNT(DISTINCT s.leg_id) AS FLOAT) / 
-						NULLIF(COUNT(DISTINCT ol.id), 0)
-					), 
-					1.0
-				) as compliance_rate
-			FROM order_legs ol
-			JOIN orders o ON ol.order_id = o.id
-			LEFT JOIN sla_logs s ON ol.id = s.leg_id AND s.status = 'breached'
-			WHERE DATE(ol.created_at) = $1
-			  AND o.zone_id = $2
-		`
-		err = r.replicaDB.GetContext(ctx, &rate, query, date, zoneID)
-	} else {
-		query = `
-			SELECT 
-				COALESCE(
-					1.0 - (
-						CAST(COUNT(DISTINCT s.leg_id) AS FLOAT) / 
-						NULLIF(COUNT(DISTINCT ol.id), 0)
-					), 
-					1.0
-				) as compliance_rate
-			FROM order_legs ol
-			LEFT JOIN sla_logs s ON ol.id = s.leg_id AND s.status = 'breached'
-			WHERE DATE(ol.created_at) = $1
-		`
-		err = r.replicaDB.GetContext(ctx, &rate, query, date)
-	}
-
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return 1.0, nil
-		}
+	// Compliance = share of legs completed on that date that finished at or
+	// before their SLA deadline. The materialized view cannot answer this: it
+	// filters on a leg status ('completed') that this system never writes.
+	query := `
+		SELECT COALESCE(
+			AVG(CASE WHEN ol.completed_at <= ol.sla_deadline THEN 1.0 ELSE 0.0 END),
+			1.0
+		)
+		FROM order_legs ol
+		WHERE ol.status IN ('delivered', 'completed')
+		  AND ol.completed_at IS NOT NULL
+		  AND ol.sla_deadline IS NOT NULL
+		  AND ol.completed_at::date = $1::date
+		  AND ($2 = '' OR ol.zone_id::text = $2)
+	`
+	var rate float64
+	if err := r.replicaDB.GetContext(ctx, &rate, query, date, zoneID); err != nil {
 		return 0, err
 	}
 	return rate, nil
+}
+
+func (r *PostgresSLARepo) GetOnTimeSnapshot(ctx context.Context, since time.Time) ([]*domain.SLAOnTimeSnapshot, error) {
+	// Per zone and courier over the window, so the dashboard can slice either
+	// way without a second query. Cardinality is bounded by couriers who
+	// completed a leg in the window.
+	query := `
+		SELECT COALESCE(ol.zone_id::text, 'unknown') AS zone_id,
+		       COALESCE(ol.courier_id::text, 'unknown') AS courier_id,
+		       COUNT(*) AS completed,
+		       COUNT(*) FILTER (WHERE ol.completed_at <= ol.sla_deadline) AS on_time
+		FROM order_legs ol
+		WHERE ol.status IN ('delivered', 'completed')
+		  AND ol.completed_at IS NOT NULL
+		  AND ol.sla_deadline IS NOT NULL
+		  AND ol.completed_at >= $1
+		GROUP BY 1, 2
+	`
+	var rows []*domain.SLAOnTimeSnapshot
+	err := r.replicaDB.SelectContext(ctx, &rows, query, since)
+	return rows, err
 }
 
 func (r *PostgresSLARepo) GetIdleCouriers(ctx context.Context, threshold time.Time) ([]*domain.IdleCourier, error) {

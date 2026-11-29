@@ -1,0 +1,89 @@
+{
+  "annotations": {"list": []},
+  "editable": false,
+  "graphTooltip": 1,
+  "panels": [
+    {
+      "datasource": {"type": "prometheus", "uid": "tembus-prometheus"},
+      "fieldConfig": {"defaults": {"unit": "percentunit", "decimals": 2, "min": 0, "max": 1, "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "orange", "value": 0.9}, {"color": "green", "value": 0.95}]}}, "overrides": []},
+      "gridPos": {"h": 6, "w": 8, "x": 0, "y": 0},
+      "id": 1,
+      "title": "Fleet on-time ratio (24h)",
+      "type": "stat",
+      "targets": [
+        {"expr": "sum(tembus_sla_on_time_legs) / clamp_min(sum(tembus_sla_completed_legs), 1)", "legendFormat": "on time"}
+      ]
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "tembus-prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "decimals": 0}, "overrides": []},
+      "gridPos": {"h": 6, "w": 8, "x": 8, "y": 0},
+      "id": 2,
+      "title": "Completed legs (24h)",
+      "type": "stat",
+      "targets": [{"expr": "sum(tembus_sla_completed_legs)", "legendFormat": "legs"}]
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "tembus-prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "decimals": 0}, "overrides": [
+        {"matcher": {"id": "byName", "options": "breaches"}, "properties": [{"id": "custom.displayMode", "value": "color-background"}, {"id": "thresholds", "value": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 1}]}}]}
+      ]},
+      "gridPos": {"h": 6, "w": 8, "x": 16, "y": 0},
+      "id": 3,
+      "title": "Breaches persisted (per zone, since restart)",
+      "type": "stat",
+      "targets": [{"expr": "tembus_sla_breaches_total", "legendFormat": "{{zone_id}}"}]
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "tembus-prometheus"},
+      "fieldConfig": {"defaults": {"unit": "percentunit", "decimals": 3, "min": 0, "max": 1}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 6},
+      "id": 4,
+      "title": "On-time ratio by zone",
+      "type": "timeseries",
+      "targets": [
+        {"expr": "sum by (zone_id) (tembus_sla_on_time_legs) / clamp_min(sum by (zone_id) (tembus_sla_completed_legs), 1)", "legendFormat": "{{zone_id}}"}
+      ]
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "tembus-prometheus"},
+      "fieldConfig": {"defaults": {"unit": "percentunit", "decimals": 3, "min": 0, "max": 1, "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "green", "value": 0.9}]}}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 6},
+      "id": 5,
+      "title": "Worst courier on-time ratio (current snapshot)",
+      "type": "bargauge",
+      "options": {"displayMode": "gradient", "orientation": "horizontal"},
+      "targets": [
+        {"expr": "tembus_sla_compliance_ratio", "legendFormat": "{{zone_id}} / {{courier_id}}"}
+      ]
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "tembus-prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "decimals": 0}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 14},
+      "id": 6,
+      "title": "Completed vs on-time legs by zone",
+      "type": "timeseries",
+      "targets": [
+        {"expr": "sum by (zone_id) (tembus_sla_completed_legs)", "legendFormat": "completed {{zone_id}}"},
+        {"expr": "sum by (zone_id) (tembus_sla_on_time_legs)", "legendFormat": "on time {{zone_id}}"}
+      ]
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "tembus-prometheus"},
+      "fieldConfig": {"defaults": {"unit": "s", "decimals": 0}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 14},
+      "id": 7,
+      "title": "Snapshot age (seconds since last refresh)",
+      "type": "timeseries",
+      "targets": [{"expr": "time() - tembus_sla_last_refresh_timestamp_seconds", "legendFormat": "age"}]
+    }
+  ],
+  "schemaVersion": 39,
+  "tags": ["tembus", "sla", "delivery"],
+  "templating": {"list": []},
+  "time": {"from": "now-24h", "to": "now"},
+  "title": "Tembus SLA Compliance",
+  "uid": "tembus-sla-compliance",
+  "version": 1
+}

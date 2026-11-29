@@ -4,6 +4,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMetricsRenderExposesCountersAndHitRatio(t *testing.T) {
@@ -28,6 +29,33 @@ func TestMetricsRenderExposesCountersAndHitRatio(t *testing.T) {
 		`tembus_order_quote_cache_warms_total 1`,
 		`tembus_order_quote_cache_hit_ratio 0.6667`,
 		`# TYPE tembus_order_quote_cache_hits_total counter`,
+	}
+	for _, line := range expected {
+		if !strings.Contains(body, line) {
+			t.Errorf("metrics body missing %q\n%s", line, body)
+		}
+	}
+}
+
+func TestMetricsRenderExposesSLAOnTimeSnapshot(t *testing.T) {
+	metrics := &Metrics{}
+	metrics.SetSLASnapshot([]SLASample{
+		{ZoneID: "zone-a", CourierID: "c1", Completed: 4, OnTime: 3},
+		{ZoneID: "zone-a", CourierID: "c2", Completed: 2, OnTime: 0},
+	}, time.Unix(1_700_000_000, 0))
+	metrics.RecordSLABreach("zone-a")
+
+	recorder := httptest.NewRecorder()
+	metrics.Handler().ServeHTTP(recorder, httptest.NewRequest("GET", "/metrics", nil))
+	body := recorder.Body.String()
+
+	expected := []string{
+		`tembus_sla_completed_legs{zone_id="zone-a",courier_id="c1"} 4`,
+		`tembus_sla_on_time_legs{zone_id="zone-a",courier_id="c1"} 3`,
+		`tembus_sla_compliance_ratio{zone_id="zone-a",courier_id="c1"} 0.7500`,
+		`tembus_sla_compliance_ratio{zone_id="zone-a",courier_id="c2"} 0.0000`,
+		`tembus_sla_breaches_total{zone_id="zone-a"} 1`,
+		`tembus_sla_last_refresh_timestamp_seconds 1700000000`,
 	}
 	for _, line := range expected {
 		if !strings.Contains(body, line) {

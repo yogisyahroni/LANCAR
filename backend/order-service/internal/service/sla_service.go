@@ -8,7 +8,13 @@ import (
 
 	"github.com/google/uuid"
 	"tembus/order-service/internal/domain"
+	"tembus/order-service/internal/telemetry"
 )
+
+// slaComplianceWindow is the rolling window behind the on-time series. One day
+// is long enough to smooth a single bad hour and short enough that a courier
+// who stopped working drops out.
+const slaComplianceWindow = 24 * time.Hour
 
 type slaService struct {
 	repo       domain.SLARepository
@@ -76,41 +82,41 @@ func (s *slaService) ProcessSLABreaches(ctx context.Context) error {
 
 	now := time.Now()
 	for _, leg := range legs {
-		if now.After(leg.SLADeadline) {
-			breachMinutes := int(now.Sub(leg.SLADeadline).Minutes())
-
-			// If already breached, we might want to check if we already logged it today/for this leg
-			// For simplicity, we just log once at the time of completion or we could update the log.
-			// Let's assume we log it once when detected and then maybe later calculate exact penalty.
-			// To avoid spamming, we should mark the leg as breached in the DB.
-			// Let's create a SLALog.
-			logRecord := &domain.SLALog{
-				ID:               uuid.New(),
-				OrderID:          leg.OrderID,
-				LegID:            leg.LegID,
-				CourierID:        leg.CourierID,
-				SLADeadline:      leg.SLADeadline,
-				BreachDetectedAt: now,
-				BreachMinutes:    breachMinutes,
-				PenaltyAmount:    0, // Will be calculated upon completion
-				Status:           "detected",
-				CreatedAt:        now,
-			}
-
-			// In a robust system, check if log already exists before saving
-			err := s.repo.SaveSLALog(ctx, logRecord)
-			if err != nil {
-				log.Printf("Failed to save SLA breach log: %v", err)
-			}
-
-			// Inform Courier
-			_ = s.notifSvc.Send(ctx, domain.NotificationRequest{
-				UserID:  leg.CourierID,
-				Title:   "SLA Terlampaui",
-				Message: "Waktu SLA Anda telah habis. Penalti mungkin berlaku.",
-				Channel: domain.ChannelPush,
-			})
+		if !now.After(leg.SLADeadline) {
+			continue
 		}
+
+		logRecord := &domain.SLALog{
+			ID:               uuid.New(),
+			OrderID:          leg.OrderID,
+			OrderLegID:       leg.LegID,
+			CourierID:        leg.CourierID,
+			SLADeadline:      leg.SLADeadline,
+			BreachDetectedAt: now,
+			BreachMinutes:    int(now.Sub(leg.SLADeadline).Minutes()),
+			PenaltyIDR:       0, // calculated on completion
+			CreatedAt:        now,
+		}
+
+		inserted, err := s.repo.SaveSLALog(ctx, logRecord)
+		if err != nil {
+			log.Printf("Failed to save SLA breach log: %v", err)
+			continue
+		}
+		if !inserted {
+			// Recorded on an earlier tick. Counting or notifying again would
+			// inflate the breach series and spam the courier every minute.
+			continue
+		}
+
+		telemetry.Default().RecordSLABreach(leg.ZoneID)
+
+		_ = s.notifSvc.Send(ctx, domain.NotificationRequest{
+			UserID:  leg.CourierID,
+			Title:   "SLA Terlampaui",
+			Message: "Waktu SLA Anda telah habis. Penalti mungkin berlaku.",
+			Channel: domain.ChannelPush,
+		})
 	}
 	return nil
 }
@@ -145,4 +151,23 @@ func (s *slaService) GetComplianceDashboard(ctx context.Context, zoneID string, 
 		"date":                       date,
 		"compliance_rate_percentage": rate * 100,
 	}, nil
+}
+
+func (s *slaService) PublishComplianceMetrics(ctx context.Context) error {
+	rows, err := s.repo.GetOnTimeSnapshot(ctx, time.Now().Add(-slaComplianceWindow))
+	if err != nil {
+		return err
+	}
+
+	samples := make([]telemetry.SLASample, 0, len(rows))
+	for _, row := range rows {
+		samples = append(samples, telemetry.SLASample{
+			ZoneID:    row.ZoneID,
+			CourierID: row.CourierID,
+			Completed: row.Completed,
+			OnTime:    row.OnTime,
+		})
+	}
+	telemetry.Default().SetSLASnapshot(samples, time.Now())
+	return nil
 }

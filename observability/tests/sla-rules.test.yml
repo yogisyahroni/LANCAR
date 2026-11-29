@@ -1,0 +1,111 @@
+# Unit tests for the TEMBUS SLA rules (OPS-2026-005).
+#
+# These prove the breach, low-compliance and stale-snapshot expressions fire,
+# and stay quiet on a healthy fleet. Run with:
+#
+#   docker exec tembus-prometheus promtool test rules /etc/prometheus/rules/tests/sla-rules.test.yml
+#
+# The series mirror what the order-service SLA worker publishes: per
+# zone_id/courier_id on-time buckets plus a per-zone breach counter.
+rule_files:
+  - ../prometheus-rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Healthy fleet: 95% on time, no new breach, snapshot refreshed recently.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_sla_completed_legs{zone_id="jabodetabek",courier_id="c1"}'
+        values: '40x40'
+      - series: 'tembus_sla_on_time_legs{zone_id="jabodetabek",courier_id="c1"}'
+        values: '38x40'
+      - series: 'tembus_sla_breaches_total{zone_id="jabodetabek"}'
+        values: '0x40'
+      # Far in the future relative to test time, so the staleness rule stays quiet.
+      - series: 'tembus_sla_last_refresh_timestamp_seconds'
+        values: '999999999x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: TembusSLABreachDetected
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: TembusSLAComplianceLow
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: TembusSLAOnTimeMetricsStale
+        exp_alerts: []
+
+  # Two new breaches in the window: the breach alert fires for that zone only.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_sla_breaches_total{zone_id="bandung"}'
+        values: '0x10 2x30'
+      - series: 'tembus_sla_breaches_total{zone_id="jabodetabek"}'
+        values: '0x40'
+      - series: 'tembus_sla_last_refresh_timestamp_seconds'
+        values: '999999999x40'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: TembusSLABreachDetected
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: sla
+              zone_id: bandung
+            exp_annotations:
+              summary: "2 pelanggaran SLA baru di zona bandung"
+              description: "Ada leg yang melewati sla_deadline dan tercatat di sla_logs. Cek courier pada dashboard SLA dan apakah penalti serta notifikasi sudah terkirim."
+
+  # 80% on time with real volume in one zone: fires after 30 minutes.
+  # The same ratio with only 2 completed legs must stay quiet, so a single
+  # late leg in a quiet zone does not page anyone.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_sla_completed_legs{zone_id="surabaya",courier_id="c9"}'
+        values: '10x40'
+      - series: 'tembus_sla_on_time_legs{zone_id="surabaya",courier_id="c9"}'
+        values: '8x40'
+      - series: 'tembus_sla_last_refresh_timestamp_seconds'
+        values: '999999999x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: TembusSLAComplianceLow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: sla
+              zone_id: surabaya
+            exp_annotations:
+              summary: "On-time delivery zona surabaya turun ke 80%"
+              description: "Rasio leg selesai tepat waktu di bawah 90% selama 30 menit dengan minimal 5 leg. Cek beban courier per zona, jarak assign, dan meeting point yang menahan pickup."
+
+  - interval: 1m
+    input_series:
+      - series: 'tembus_sla_completed_legs{zone_id="surabaya",courier_id="c9"}'
+        values: '2x40'
+      - series: 'tembus_sla_on_time_legs{zone_id="surabaya",courier_id="c9"}'
+        values: '1x40'
+      - series: 'tembus_sla_last_refresh_timestamp_seconds'
+        values: '999999999x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: TembusSLAComplianceLow
+        exp_alerts: []
+
+  # Worker died: the refresh timestamp stops advancing. promtool time starts at
+  # 0, so a gauge stuck at 0 is stale by 25 minutes of test time.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_sla_last_refresh_timestamp_seconds'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: TembusSLAOnTimeMetricsStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: sla
+            exp_annotations:
+              summary: "Snapshot on-time SLA tidak diperbarui lebih dari 10 menit"
+              description: "SLA worker berhenti atau gagal query. Gauge terakhir tetap terlihat sehat, jadi alert breach dan compliance ikut diam sampai worker pulih. Cek log order-service SLAWorker."

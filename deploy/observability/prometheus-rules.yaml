@@ -164,3 +164,46 @@ groups:
       #   RabbitMQ queue backlog      -> needs rabbitmq_exporter scrape job
       #   WebSocket auth failures     -> needs socketio_auth_failures_total
       # Re-add each rule together with the instrumentation that emits it.
+
+  # SLA guardrails (OPS-2026-005). Series come from the order-service /metrics
+  # endpoint, published by the SLA worker every minute from order_legs.
+  # On time = completed_at <= sla_deadline, over a rolling 24h window.
+  # Breaches are counted only when a new sla_logs row is actually persisted,
+  # so the counter is monotonic per zone and cannot be inflated by the worker
+  # rescanning the same late leg every tick.
+  - name: tembus-sla
+    rules:
+      - alert: TembusSLABreachDetected
+        expr: increase(tembus_sla_breaches_total[15m]) > 0
+        labels:
+          severity: warning
+          slo: sla
+        annotations:
+          summary: "{{ $value | humanize }} pelanggaran SLA baru di zona {{ $labels.zone_id }}"
+          description: "Ada leg yang melewati sla_deadline dan tercatat di sla_logs. Cek courier pada dashboard SLA dan apakah penalti serta notifikasi sudah terkirim."
+      - alert: TembusSLAComplianceLow
+        expr: |
+          (
+            sum by (zone_id) (tembus_sla_on_time_legs)
+            /
+            clamp_min(sum by (zone_id) (tembus_sla_completed_legs), 1)
+          ) < 0.9
+          and
+          sum by (zone_id) (tembus_sla_completed_legs) >= 5
+        for: 30m
+        labels:
+          severity: warning
+          slo: sla
+        annotations:
+          summary: "On-time delivery zona {{ $labels.zone_id }} turun ke {{ $value | humanizePercentage }}"
+          description: "Rasio leg selesai tepat waktu di bawah 90% selama 30 menit dengan minimal 5 leg. Cek beban courier per zona, jarak assign, dan meeting point yang menahan pickup."
+      - alert: TembusSLAOnTimeMetricsStale
+        expr: time() - tembus_sla_last_refresh_timestamp_seconds > 600
+        for: 10m
+        labels:
+          severity: warning
+          slo: sla
+        annotations:
+          summary: "Snapshot on-time SLA tidak diperbarui lebih dari 10 menit"
+          description: "SLA worker berhenti atau gagal query. Gauge terakhir tetap terlihat sehat, jadi alert breach dan compliance ikut diam sampai worker pulih. Cek log order-service SLAWorker."
+
