@@ -7,6 +7,19 @@ dist/
 bin/
 *.exe
 *.test
+
+# HYGIENE-2026-001: compiled binaries stay out of git
+*.dll
+*.pdb
+*.so
+*.so.*
+*.dylib
+*.a
+*.o
+*.obj
+*.class
+*.jar
+!**/gradle/wrapper/gradle-wrapper.jar
 tmp_build
 tmp/
 auth_logs.txt

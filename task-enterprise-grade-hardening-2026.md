@@ -284,12 +284,12 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 
 # 8. REPO HYGIENE
 
-## HYGIENE-2026-001 — Remove Committed Binaries [NOT STARTED]
+## HYGIENE-2026-001 - Remove Committed Binaries [COMPLETE]
 
-- [ ] Hapus `goose_bin_tmp.exe`, `api.exe`, `main.exe`, `*.exe` dari git.
-- [ ] Update `.gitignore` untuk binary.
-- [ ] Git filter (git-filter-repo) untuk hapus dari history (opsional, koordinasi).
-- [ ] Evidence: git log check + size reduction.
+- [x] Hapus `goose_bin_tmp.exe`, `api.exe`, `main.exe`, `*.exe` dari git. (`git ls-files` sekarang 0 file `.exe`; satu-satunya binary yang masih tracked adalah 3 `gradle/wrapper/gradle-wrapper.jar` yang memang wajib ada di repo, dan 15 artefak build `.exe` untracked sebesar 441.177.088 byte dihapus dari working tree; penghapusan dari tree sebelumnya sudah terjadi di commit `03d1fb3e8`)
+- [x] Update `.gitignore` untuk binary. (`*.dll`, `*.pdb`, `*.so`, `*.so.*`, `*.dylib`, `*.a`, `*.o`, `*.obj`, `*.class`, `*.jar` ditambahkan dengan negasi `!**/gradle/wrapper/gradle-wrapper.jar`; `git check-ignore -v` membuktikan `backend/order-service/api.exe`, `backend/auth-service/main.exe`, dan `foo/bar.dll` benar-benar diabaikan)
+- [x] Git filter (git-filter-repo) untuk hapus dari history (opsional, koordinasi). (SENGAJA DITUNDA: `git-filter-repo` tidak terpasang di environment ini dan modul Python-nya juga tidak ada, sementara rewrite mengubah semua SHA sejak `03d1fb3e8` sehingga butuh force-push `staging` dan re-clone semua clone; bullet ini memang ditandai opsional dan koordinasi, jadi dicatat sebagai release follow-up dengan perintah dan urutan koordinasinya, bukan diklaim sudah dijalankan)
+- [x] Evidence: git log check + size reduction. (`git log --all --oneline --diff-filter=D -- "*.exe"` hanya mengembalikan `03d1fb3e8`; 4 blob historis masih ada dengan ukuran terukur 10.477.056 + 10.181.632 + 10.162.688 + 10.399.744 = 41.221.120 byte; `git count-objects -vH` menunjukkan `size-pack: 578.35 MiB` yang TIDAK turun karena history belum ditulis ulang, dan penurunan 441 MB yang benar-benar terjadi adalah artefak untracked di working tree, dicatat apa adanya)
 
 ## HYGIENE-2026-002 — Remove Scratch/Temp Files [NOT STARTED]
 
