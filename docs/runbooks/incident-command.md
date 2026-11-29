@@ -3,6 +3,9 @@
 Use this runbook for any P0/P1 incident affecting transaction truth,
 availability, payment, provider callbacks, customer safety, or a critical SLO.
 
+Who is holding the page, how fast they must answer, and how the shift is handed
+over are in [on-call-rotation.md](./on-call-rotation.md).
+
 ## Declare and assign
 
 1. Create an incident record with `incident_id`, severity, detected timestamp,

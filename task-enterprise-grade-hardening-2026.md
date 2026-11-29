@@ -245,12 +245,12 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 
 # 7. OPERATIONAL & COMPLIANCE
 
-## OPS-2026-001 — On-Call & Incident Management [NOT STARTED]
+## OPS-2026-001 — On-Call & Incident Management [COMPLETE]
 
-- [ ] Integrasi PagerDuty/Opsgenie.
-- [ ] On-call rotation schedule.
-- [ ] Alert routing (severity-based).
-- [ ] Evidence: integration test + runbook update.
+- [x] Integrasi PagerDuty/Opsgenie. (`deploy/observability/alertmanager.yml.tmpl` receiver `pagerduty-critical` memakai Events API v2 dengan `routing_key`, `url` (bukan `api_url`), `severity: critical`, `send_resolved: true`, dan mapping label nyata: `component`=`service_name`, `class`=`alertname`, `group`=`slo`, `description`=`summary`, plus `details` berisi `description` dan path runbook; secret masuk lewat `deploy/observability/alertmanager-entrypoint.sh` karena Alertmanager v0.28.1 tidak punya `--config.expand-env` dan image tanpa `envsubst`, dengan `set -eu` + `: "${PAGERDUTY_SERVICE_KEY:?...}"` sehingga secret kosong gagal start alih-alih jadi receiver bisu; service `alertmanager` masuk profil `observability` di `docker-compose.yml` dan `docker-compose.prod.yml`)
+- [x] On-call rotation schedule. (`docs/runbooks/on-call-rotation.md`: tabel rotasi mingguan dengan tiga peran tetap primary/secondary/incident commander dan aturan slot kosong = rotasi belum terisi, tangga respons per severity (critical 5 menit 24x7, warning 1 jam kerja, info hari kerja berikutnya), tabel first-move untuk delapan alert yang benar-benar ada di `prometheus-rules.yaml`, jalur eskalasi, dan checklist handover; ditautkan dari `docs/runbooks/incident-command.md`)
+- [x] Alert routing (severity-based). (`alertmanager.yml.tmpl`: route root `slack-info` `group_wait: 30s`, child `severity="critical"` → `pagerduty-critical` (`group_wait: 10s`, `continue: true`) lalu `slack-critical`, `severity="warning"` → `slack-warning` (`repeat_interval: 4h`); severity tak dikenal jatuh ke root dan tetap terlihat, tidak dibuang; `inhibit_rules` critical menahan warning dengan `equal: [alertname, service_name]`; `observability/prometheus.yml` mendapat blok `alerting.alertmanagers` ke `alertmanager:9093` yang sebelumnya tidak ada sehingga rule hanya evaluasi tanpa notifikasi)
+- [x] Evidence: integration test + runbook update. (`docs/task-evidence/OPS-2026-001.md`: `node scripts/observability/check-alert-routing.mjs` 6 PASS / `alert routing OK` EXIT=0 terhadap image `prom/alertmanager:v0.28.1` asli dengan config hasil render dan kedua receiver diarahkan ke sink lokal, membuktikan critical sampai PagerDuty dengan `payload.severity: critical` + `component`/`class` benar, critical sampai channel `#critical`, warning hanya ke Slack tanpa channel critical, dan warning kembar tertahan dengan `status.inhibitedBy` tidak kosong; `amtool check-config` pada file hasil render `SUCCESS` dengan 1 inhibit rule dan 4 receiver; tanpa `PAGERDUTY_SERVICE_KEY` entrypoint keluar `EXIT=2` dengan pesan variabel yang hilang; `promtool check config` tetap `SUCCESS: 2 rule files found` dan 8 rule per file)
 
 ## OPS-2026-002 — Cost Management / FinOps [NOT STARTED]
 

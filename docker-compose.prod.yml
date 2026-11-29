@@ -166,6 +166,33 @@ services:
       - tembus-private
     logging: *default-logging
 
+  alertmanager:
+    <<: *app-security
+    image: ${ALERTMANAGER_IMAGE:-prom/alertmanager:v0.28.1}
+    container_name: tembus-prod-alertmanager
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/etc/alertmanager/alertmanager-entrypoint.sh"]
+    environment:
+      PAGERDUTY_SERVICE_KEY: ${PAGERDUTY_SERVICE_KEY:-}
+      PAGERDUTY_EVENTS_URL: ${PAGERDUTY_EVENTS_URL:-https://events.pagerduty.com/v2/enqueue}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      SLACK_CHANNEL_CRITICAL: ${SLACK_CHANNEL_CRITICAL:-}
+      ALERTMANAGER_EXTERNAL_URL: ${ALERTMANAGER_EXTERNAL_URL:-http://localhost:9093}
+    volumes:
+      - ./deploy/observability/alertmanager.yml.tmpl:/etc/alertmanager/alertmanager.yml.tmpl:ro
+      - ./deploy/observability/alertmanager-entrypoint.sh:/etc/alertmanager/alertmanager-entrypoint.sh:ro
+      - tembus-prod-alertmanager-data:/alertmanager
+    ports:
+      - "${OBSERVABILITY_BIND:-127.0.0.1}:${ALERTMANAGER_PORT:-9093}:9093"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9093/-/ready >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - tembus-private
+
   grafana:
     <<: *app-security
     image: ${GRAFANA_IMAGE:-grafana/grafana:12.1.1}
@@ -766,6 +793,8 @@ volumes:
     name: tembus-prod-prometheus-data
   tembus-prod-grafana-data:
     name: tembus-prod-grafana-data
+  tembus-prod-alertmanager-data:
+    name: tembus-prod-alertmanager-data
 
 networks:
   tembus-private:

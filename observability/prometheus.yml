@@ -2,6 +2,13 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+# Firing alerts go to Alertmanager, which owns routing (severity -> page or
+# Slack). Without this block every rule below evaluates and notifies nobody.
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: [alertmanager:9093]
+
 rule_files:
   - /etc/prometheus/rules/prometheus-rules.yaml
   - /etc/prometheus/rules/slo.yaml
