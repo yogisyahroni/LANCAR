@@ -13,7 +13,7 @@
     "framer-motion": "^12.38.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.17.0",
-    "next": "16.3.8",
+    "next": "16.4.6",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-leaflet": "^5.0.0",
@@ -25,7 +25,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.3.8",
+    "eslint-config-next": "16.4.6",
     "typescript": "^5"
   },
   "overrides": {
@@ -33,6 +33,9 @@
     "postcss": "8.5.26",
     "js-yaml": "4.3.2",
     "sharp": "0.35.5",
-    "brace-expansion": "5.0.12"
+    "brace-expansion": "5.0.12",
+    "minimatch@3": {
+      "brace-expansion": "1.1.22"
+    }
   }
 }
