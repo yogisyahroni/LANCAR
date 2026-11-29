@@ -1,9 +1,10 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import QueryProvider from "@/components/providers/QueryProvider";
 import ThemeProvider from "@/components/providers/ThemeProvider";
 import { Analytics } from "@/components/Analytics";
+import { ServiceWorkerRegistrar } from "@/components/ServiceWorkerRegistrar";
 import I18nProvider from "@/components/i18n/I18nProvider";
 import { directionForLocale } from "@/i18n/config";
 import { getRequestLocale } from "@/i18n/server";
@@ -29,6 +30,12 @@ const themeBootstrapScript = `
 export const metadata: Metadata = {
   title: "TEMBUS Customer Portal",
   description: "Manage your deliveries and analytics with ease.",
+};
+
+// Lighthouse installability expects the address-bar colour on the page too,
+// not only in the manifest.
+export const viewport: Viewport = {
+  themeColor: "#006437",
 };
 
 export default async function RootLayout({
@@ -57,6 +64,7 @@ export default async function RootLayout({
           </I18nProvider>
         </ThemeProvider>
         <Analytics />
+        <ServiceWorkerRegistrar />
         {midtransClientKey ? (
           <script
             src="https://app.sandbox.midtrans.com/snap/snap.js"

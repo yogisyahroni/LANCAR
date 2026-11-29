@@ -228,12 +228,12 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 - [x] Automated a11y test di CI. (`.github/workflows/staging.yml`: job baru `admin-dashboard-a11y` menjalankan `npm run test:e2e:a11y` + `e2e/keyboard.spec.ts`; step `check-chart-accessibility.mjs` ditambahkan sehingga 18 guard statis berjalan per pipeline; `production.yml` sudah menjalankan a11y + visual admin)
 - [x] Evidence: audit report + test green. (`docs/task-evidence/PROD-2026-002.md`: admin `234 passed (11.5m)` EXIT=0, frontend `148 passed (6.2m)` EXIT=0, visual `3 passed`, guard statis 18 PASS / 1 unwired, `npm run lint` admin dan frontend EXIT=0 dengan 0 error)
 
-## PROD-2026-003 — Offline-First Customer Web [NOT STARTED]
+## PROD-2026-003 — Offline-First Customer Web [COMPLETE]
 
-- [ ] Service worker untuk cache + offline fallback.
-- [ ] Offline queue untuk tracking/chat.
-- [ ] Sync on reconnect.
-- [ ] Evidence: offline test + Lighthouse PWA score.
+- [x] Service worker untuk cache + offline fallback. (`frontend/public/sw.js`: `CACHE_VERSION = 'tembus-v1'`, bucket `-static` cache-first untuk `/_next/static/` dan `/icons/`, bucket `-pages` network-first untuk `request.mode === 'navigate'` dengan fallback cache lalu dokumen precache `/offline`; `activate` menghapus cache `tembus-*` lama; `next.config.ts` melayani `/sw.js` dengan `no-store`; `src/app/offline/page.tsx` + `src/app/manifest.ts` + `ServiceWorkerRegistrar.tsx` production-only; handler `push`/`notificationclick` lama dipertahankan)
+- [x] Offline queue untuk tracking/chat. (`src/lib/offlineQueue.ts`: chat di-queue ke `localStorage` `tembus-offline-chat-queue`, maksimum 50 entri, dedupe per `client_message_id` yang memang idempotency key server, `flushQueuedMessages` replay urut tertua dan berhenti di kegagalan pertama; tracking read-only jadi snapshot terakhir di-cache per order dan dirender saat `navigator.onLine === false`, bukan menulis antrian)
+- [x] Sync on reconnect. (`useOrderDetailRuntime.ts`: `flushOfflineChats` dipicu event `window` `online`, pesan worker `tembus:flush-offline-queue`, dan flush saat mount; `requestBackgroundSync()` mendaftarkan tag `tembus-offline-queue` di `sw.js` yang mem-postMessage semua window client, dengan guard untuk Safari yang tidak mendukung Background Sync)
+- [x] Evidence: offline test + Lighthouse PWA score. (`docs/task-evidence/PROD-2026-003.md`: `e2e/offline.spec.ts` 2 passed terhadap build standalone produksi di `:3100` termasuk route belum pernah dikunjungi jatuh ke `/offline` dan `/login` direplay dari cache saat context offline, Lighthouse 11 `--only-categories=pwa` skor **100** dengan keenam audit berbobot 1, `npx vitest run src/tests/unit/offlineQueue.test.ts` 7 passed, `npx tsc --noEmit` dan `npm run lint` EXIT=0)
 
 ## PROD-2026-004 — Personalization Foundation [NOT STARTED]
 

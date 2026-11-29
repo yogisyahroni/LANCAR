@@ -16,6 +16,13 @@ import {
   TrackingProof,
 } from './orderDetailTypes';
 import { createClientMessageId } from './orderDetailUtils';
+import {
+  cacheTrackingSnapshot,
+  flushQueuedMessages,
+  queueChatMessage,
+  readTrackingSnapshot,
+  requestBackgroundSync,
+} from '@/lib/offlineQueue';
 
 export function useOrderDetailRuntime(id: string) {
   const { user } = useAuthStore();
@@ -102,9 +109,19 @@ export function useOrderDetailRuntime(id: string) {
     if (!id) return;
     try {
       const res = await api.get('/tracking', { params: { order_id: id } });
-      setTracking(res.data?.data || res.data || null);
+      const snapshot = res.data?.data || res.data || null;
+      setTracking(snapshot);
       setTrackingError('');
+      cacheTrackingSnapshot(id, snapshot);
     } catch (error: any) {
+      const cached = typeof navigator !== 'undefined' && navigator.onLine === false
+        ? readTrackingSnapshot<TrackingData>(id)
+        : null;
+      if (cached) {
+        setTracking(cached);
+        setTrackingError('');
+        return;
+      }
       setTrackingError(error?.response?.data?.message || 'Tracking belum tersedia.');
     }
   }, [id]);
@@ -172,9 +189,82 @@ export function useOrderDetailRuntime(id: string) {
     if (chatScrollRef.current) chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
   }, [chatMessages]);
 
+  const postChat = useCallback(
+    (payload: { message: string; message_type: string; client_message_id: string }) =>
+      api.post(`/auth/web/orders/${id}/chats`, payload),
+    [id],
+  );
+
+  const appendOptimisticMessage = useCallback((entry: { message: string; message_type: string; client_message_id: string; created_at: string }) => {
+    const optimistic: ChatMessage = {
+      id: entry.client_message_id,
+      sender_id: user?.id || '',
+      sender_name: user?.name || user?.full_name || 'Anda',
+      sender_role: 'customer',
+      message: entry.message,
+      message_type: entry.message_type,
+      created_at: entry.created_at,
+      order_id: id,
+    };
+    setChatMessages((previous) => previous.some((message) => message.id === optimistic.id)
+      ? previous
+      : [...previous, optimistic]);
+  }, [id, user?.full_name, user?.id, user?.name]);
+
+  const flushOfflineChats = useCallback(async () => {
+    if (!id) return;
+    await flushQueuedMessages(id, async (entry) => {
+      try {
+        const res = await postChat(entry);
+        const chat = res.data?.chat as ChatMessage | undefined;
+        if (chat) {
+          setChatMessages((previous) => previous.some((message) => message.id === chat.id)
+            ? previous.filter((message) => message.id !== entry.client_message_id)
+            : previous.map((message) => (message.id === entry.client_message_id ? chat : message)));
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    });
+  }, [id, postChat]);
+
+  useEffect(() => {
+    if (!id) return;
+    const handleOnline = () => void flushOfflineChats();
+    const handleWorkerMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'tembus:flush-offline-queue') void flushOfflineChats();
+    };
+    window.addEventListener('online', handleOnline);
+    navigator.serviceWorker?.addEventListener('message', handleWorkerMessage);
+    void flushOfflineChats();
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      navigator.serviceWorker?.removeEventListener('message', handleWorkerMessage);
+    };
+  }, [flushOfflineChats, id]);
+
   const sendMessage = async (text: string, type = 'text') => {
+    const payload = { message: text, message_type: type, client_message_id: createClientMessageId() };
+
+    const queueOffline = () => {
+      const entry = { ...payload, order_id: id, created_at: new Date().toISOString() };
+      queueChatMessage(entry);
+      requestBackgroundSync();
+      appendOptimisticMessage(entry);
+      setChatInput('');
+      setPreviewImage(null);
+      setSelectedFile(null);
+      addNotification({ title: 'Disimpan offline', message: 'Pesan akan dikirim otomatis saat koneksi kembali.', type: 'warning' });
+    };
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      queueOffline();
+      return;
+    }
+
     try {
-      const res = await api.post(`/auth/web/orders/${id}/chats`, { message: text, message_type: type, client_message_id: createClientMessageId() });
+      const res = await postChat(payload);
       if (res.data?.success) {
         setChatMessages((previous) => [...previous, res.data.chat]);
         setChatInput('');
@@ -182,7 +272,12 @@ export function useOrderDetailRuntime(id: string) {
         setSelectedFile(null);
         addNotification({ title: 'Terkirim', message: 'Pesan terkirim.', type: 'success' });
       }
-    } catch (error) {
+    } catch (error: any) {
+      // No HTTP response means the request never reached the server: keep it queued.
+      if (!error?.response) {
+        queueOffline();
+        return;
+      }
       clientLog.error('Failed to send customer order message', { error, orderId: id });
       addNotification({ title: 'Gagal', message: 'Gagal mengirim pesan.', type: 'error' });
     }

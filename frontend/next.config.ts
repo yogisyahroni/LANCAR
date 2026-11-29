@@ -95,6 +95,17 @@ const nextConfig: any = {
           },
         ],
       },
+      {
+        // The worker must never be served stale, or a new deploy cannot ship
+        // a new CACHE_VERSION. Placed after `/(.*)` so this value wins.
+        source: '/sw.js',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'no-cache, no-store, must-revalidate',
+          },
+        ],
+      },
     ];
   },
 };

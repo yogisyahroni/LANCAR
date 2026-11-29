@@ -13,6 +13,9 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "public/sw.js",
+    // Node-only build script; eslint-config-next does not apply the
+    // react-hooks plugin to .cjs, so the project rule overrides below fail on it.
+    "scripts/generate-pwa-icons.cjs",
   ]),
   {
     // Project-level rule overrides — tuned for TEMBUS customer portal codebase.
