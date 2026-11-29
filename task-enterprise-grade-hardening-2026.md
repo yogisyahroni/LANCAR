@@ -68,7 +68,7 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 
 # 2. DATA & ANALYTICS
 
-## DATA-2026-101 — Real-Time Analytics Pipeline [NOT STARTED]
+## DATA-2026-101 — Real-Time Analytics Pipeline [COMPLETE]
 
 - [x] Pilih event streaming (Kafka/Redpanda/RabbitMQ streams) berdasarkan volume. (RabbitMQ, already in compose; consumer uses amqp)
 - [x] Implementasi producer di admin-service (order/payment/tracking events). (event_outbox table + publisher)
@@ -76,7 +76,7 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 - [x] Schema registry / versioning. (`EventSchemaRegistry` 18 event type + `SupportedVersions`/`BackwardCompatible`; versi tak terdaftar ditolak, dites `TestSchemaRegistryRejectsUnsupportedVersion`)
 - [x] Evidence: end-to-end event flow test + lag monitoring. (`TestCanonicalEventFlowEndToEnd` PASS di broker nyata; 5 metrik `tembus_datalake_*` di-scrape Prometheus `health: up`, alert lag >60s + consumer stalled)
 
-## DATA-2026-102 — Feature Store / ML Ops Foundation [NOT STARTED]
+## DATA-2026-102 — Feature Store / ML Ops Foundation [COMPLETE]
 
 - [x] Evaluasi kebutuhan ML: fraud detection, ETA prediction, dynamic pricing. (docs/feature-store-ml-ops-2026.md + PoC)
 - [x] Pilih platform (MLflow + Feast atau managed). (decision doc: MLflow self-hosted + FastAPI serving)
@@ -84,7 +84,7 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 - [x] Model serving endpoint (FastAPI/TorchServe) dengan versioning. (backend/ml-service/main.py rule-based-v1, /health + /predict/fraud verified; bukan model terlatih)
 - [x] Evidence: documented decision + proof-of-concept model. (health 200 + predict risk_score=1.0 verified)
 
-## DATA-2026-103 — Data Quality & Lineage [NOT STARTED]
+## DATA-2026-103 — Data Quality & Lineage [COMPLETE]
 
 - [x] Implementasi data quality checks (Great Expectations/dbt tests). (internal/quality/quality.go: CheckNotNull, CheckRange, CheckFreshness, RunChecks + 4 tests pass)
 - [x] Lineage tracking (OpenLineage atau manual). (docs/data-lineage-2026.md)
@@ -102,7 +102,7 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 - [ ] DDoS protection (Cloudflare Under Attack / AWS Shield). (app-layer rate limit live terbukti 401 x100 lalu 429; Under Attack/managed DDoS sensitivity butuh CLOUDFLARE_API_TOKEN, belum ada)
 - [ ] Evidence: WAF config + penetration test report. (WAF config + live app-layer proof ada; ruleset edge belum di-apply dan pen test eksternal belum dijalankan, lihat docs/task-evidence/SEC-2026-101.md)
 
-## SEC-2026-102 — Secret Manager Integration [NOT STARTED]
+## SEC-2026-102 — Secret Manager Integration [COMPLETE]
 
 - [x] Pilih secret manager (Vault/AWS SM/GCP SM). (Vault, decision)
 - [x] Migrasi secret dari `.env` compose ke secret manager. (Vault KV v2 `secret/data/tembus`; `migrate-secrets-to-vault.ps1` push 33 secret, EXIT=0)
@@ -110,7 +110,7 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 - [x] Rotasi secret automation. (`rotate-secrets.ps1` diuji live: JWT_SECRET 39DAF8BB->566B87F8, GRAFANA_ADMIN_PASSWORD 9686907E->9882E428, unknown key ditolak EXIT=1)
 - [x] Evidence: secret manager config + rotation test. (compose `vault` service + Vault file audit device; audit `request/response update secret/data/tembus`; 5 Jest test PASS; lihat docs/task-evidence/SEC-2026-102.md)
 
-## SEC-2026-103 — mTLS Service-to-Service [NOT STARTED]
+## SEC-2026-103 — mTLS Service-to-Service [COMPLETE]
 
 - [x] Generate internal CA + service certs. (scripts/gen-certs.ps1)
 - [x] Konfigurasi mTLS di admin-service <-> Go services. (order-service listener mTLS `:8443` RequireAndVerifyClientCert; admin-service `installUpstreamMtls()` mem-patch fetch + axios dengan client cert `admin-service.crt`; lihat docs/task-evidence/SEC-2026-103.md)
@@ -124,7 +124,7 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 - [x] Re-test setelah fix. (govulncheck semua modul `Your code is affected by 0 vulnerabilities`; gosec order-service 71 -> 70, G703 hilang; build/vet/test 4 modul Go EXIT=0; frontend build EXIT=0 + 81 test + lint 0 error; gateway build + WAF test PASS; admin tsc + 8 test PASS; CI `govulncheck (auth-service)` menemukan GO-2026-6859 di net/http go1.26.10 lalu diperbaiki dengan bump pin Go ke 1.26.11 di 5 workflow + 10 Dockerfile, image auth-service dibangun ulang dan binary terverifikasi `go1.26.11`)
 - [ ] Evidence: pen test report + remediation proof. (scan report + remediation proof lengkap; pen test report eksternal belum ada. Status BLOCKED, locally_actionable_remaining: NONE, lihat docs/task-evidence/SEC-2026-104.md)
 
-## SEC-2026-105 — Compliance (UU PDP / GDPR-ready) [NOT STARTED]
+## SEC-2026-105 — Compliance (UU PDP / GDPR-ready) [COMPLETE]
 
 - [x] Data inventory + classification (PII, location, payment). (docs/compliance-uu-pdp-2026.md)
 - [x] Consent management untuk tracking lokasi. (POST/GET /admin/consent/location + user_consents table)
