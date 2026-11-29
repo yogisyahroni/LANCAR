@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { useNotificationStore } from '@/store/useNotificationStore';
+import { usePortalPersonalization } from '@/hooks/usePortalPersonalization';
 import { api } from '@/lib/api';
 import { clientLog } from '@/lib/clientLogger';
 import Link from 'next/link';
@@ -77,7 +78,8 @@ export default function DashboardPage() {
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [chartMode, setChartMode] = useState<'count' | 'value'>('count');
   const [dashboardStats, setDashboardStats] = useState<DashboardStats | null>(null);
-  const [dashboardMode, setDashboardMode] = useState<'instan' | 'ekspedisi'>('instan');
+  const { preferences, recommendation, chooseMode } = usePortalPersonalization();
+  const dashboardMode = recommendation.mode;
 
   // Load only real customer orders. Empty/error states should stay honest.
   const fetchOrders = async () => {
@@ -218,10 +220,11 @@ export default function DashboardPage() {
       <ExperienceRenderer />
 
       {/* Dashboard Mode Selector */}
-      <div className="flex justify-center mb-6">
-        <div className="flex bg-muted/60 p-1 rounded-xl border border-border/40 select-none">
+      <div className="flex flex-col items-center gap-2 mb-6">
+        <div className="flex bg-muted/60 p-1 rounded-xl border border-border/40 select-none" role="group" aria-label="Mode dashboard">
           <button
-            onClick={() => setDashboardMode('instan')}
+            onClick={() => chooseMode('instan')}
+            aria-pressed={dashboardMode === 'instan'}
             className={`px-6 py-2 text-sm font-medium rounded-lg transition-all cursor-pointer ${
               dashboardMode === 'instan' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
             }`}
@@ -229,7 +232,8 @@ export default function DashboardPage() {
             Mode Instan
           </button>
           <button
-            onClick={() => setDashboardMode('ekspedisi')}
+            onClick={() => chooseMode('ekspedisi')}
+            aria-pressed={dashboardMode === 'ekspedisi'}
             className={`px-6 py-2 text-sm font-medium rounded-lg transition-all cursor-pointer ${
               dashboardMode === 'ekspedisi' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
             }`}
@@ -237,6 +241,20 @@ export default function DashboardPage() {
             Mode Ekspedisi
           </button>
         </div>
+        <p className="text-xs text-muted-foreground text-center" data-testid="mode-recommendation">
+          {recommendation.reason}
+          {preferences.preferred_mode ? (
+            <>
+              {' '}
+              <button
+                onClick={() => chooseMode(null)}
+                className="underline underline-offset-2 hover:text-foreground cursor-pointer"
+              >
+                Ikuti rekomendasi otomatis
+              </button>
+            </>
+          ) : null}
+        </p>
       </div>
 
       {dashboardMode === 'ekspedisi' ? (

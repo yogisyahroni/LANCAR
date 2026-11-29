@@ -235,11 +235,11 @@ Acceptance: setiap endpoint kritis punya SLO documented + alert aktif di staging
 - [x] Sync on reconnect. (`useOrderDetailRuntime.ts`: `flushOfflineChats` dipicu event `window` `online`, pesan worker `tembus:flush-offline-queue`, dan flush saat mount; `requestBackgroundSync()` mendaftarkan tag `tembus-offline-queue` di `sw.js` yang mem-postMessage semua window client, dengan guard untuk Safari yang tidak mendukung Background Sync)
 - [x] Evidence: offline test + Lighthouse PWA score. (`docs/task-evidence/PROD-2026-003.md`: `e2e/offline.spec.ts` 2 passed terhadap build standalone produksi di `:3100` termasuk route belum pernah dikunjungi jatuh ke `/offline` dan `/login` direplay dari cache saat context offline, Lighthouse 11 `--only-categories=pwa` skor **100** dengan keenam audit berbobot 1, `npx vitest run src/tests/unit/offlineQueue.test.ts` 7 passed, `npx tsc --noEmit` dan `npm run lint` EXIT=0)
 
-## PROD-2026-004 — Personalization Foundation [NOT STARTED]
+## PROD-2026-004 — Personalization Foundation [COMPLETE]
 
-- [ ] User preference store.
-- [ ] Recommendation hook (rule-based awal).
-- [ ] Evidence: documented design + MVP.
+- [x] User preference store. (`src/lib/personalization.ts`: `PortalPreferences { preferred_mode: 'instan'|'ekspedisi'|null; recent_modes: PortalMode[] }` di `localStorage` key `tembus-portal-preferences`, maksimum 20 riwayat, validasi per-field (mode tak dikenal dibuang, history non-array diabaikan, JSON rusak jatuh ke `DEFAULT_PREFERENCES`), guard SSR dan quota/private-mode; ditulis hanya saat order benar-benar tersimpan: `orders/new/ondemand` `recordOrderMode('instan')` setelah persist, `AggregatorWizard.startPaymentForOrder` `recordOrderMode('ekspedisi')` sebagai choke point order aggregator. Profil server `GET/PUT /customer/profile` tetap sumber kebenaran identitas/wallet/alamat; preferensi ini hint presentasi dan tidak dibaca jalur order)
+- [x] Recommendation hook (rule-based awal). (`recommendMode()` murni dengan urutan aturan pertama-menang: preferensi eksplisit → mayoritas ketat dari minimal 2 order tercatat → default `instan`; alasan dibangun dari hitungan nyata `"2 dari 3 order terakhirmu pakai mode ekspedisi."` sehingga UI tidak bisa menampilkan angka yang tidak ada di store; `src/hooks/usePortalPersonalization.ts` membaca store setelah mount dan mengekspos `chooseMode(null)` untuk mengembalikan kontrol ke aturan; dashboard memakai `recommendation.mode` sebagai mode aktif dengan `aria-pressed` pada toggle plus baris alasan dan link `Ikuti rekomendasi otomatis`)
+- [x] Evidence: documented design + MVP. (`docs/contracts/personalization-2026.md` mencatat batas kepemilikan, bentuk data, tabel aturan, titik tulis, surface, dan out-of-scope eksplisit; `docs/task-evidence/PROD-2026-004.md`: `npx vitest run src/tests/unit/personalization.test.ts src/tests/unit/usePortalPersonalization.test.tsx` 11 passed, `npx tsc --noEmit` EXIT=0, `npm run lint` 0 errors, `npm run build` EXIT=0 dan chunk dashboard hasil build memuat string alasan baru)
 
 ---
 

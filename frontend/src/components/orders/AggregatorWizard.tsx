@@ -57,6 +57,7 @@ import {
   requestAggregatorOrder,
   requestAggregatorPaymentSession,
 } from "@/hooks/useCreateAggregatorOrder";
+import { recordOrderMode } from "@/lib/personalization";
 import {
   isLogisticsProviderAvailable,
   providerAvailabilityMessage,
@@ -377,6 +378,7 @@ export function AggregatorWizard() {
 
   const startPaymentForOrder = useCallback(async (order: AggregatorOrder) => {
     if (!order.id) throw new Error("Referensi order tidak valid");
+    recordOrderMode("ekspedisi");
 
     if (order.status && order.status !== "pending_payment") {
       clearPendingAggregatorTransaction();

@@ -21,6 +21,7 @@ import {
   requestPersistedCustomerOrder,
   type PersistedCustomerOrder,
 } from "@/lib/orderTransaction";
+import { recordOrderMode } from "@/lib/personalization";
 
 interface RoutePreviewSnapshot {
   active_provider?: string;
@@ -553,6 +554,7 @@ export default function NewOrderPage() {
         currentOrderId = currentOrder.id;
         setOrderData(currentOrder);
         orderDataRef.current = currentOrder;
+        recordOrderMode("instan");
       }
 
       if (!currentOrderId || !currentOrder?.id || typeof currentOrder.status !== "string") {
