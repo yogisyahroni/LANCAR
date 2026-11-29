@@ -3,7 +3,9 @@ package handler
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -53,6 +55,7 @@ type AuthHandler struct {
 		Complete2FALogin(ctx context.Context, userID, code, deviceID string, deviceInfo []byte) (*service.AuthResponse, error)
 		CreateAdminUser(ctx context.Context, actorID string, fullName, phoneNumber, role string) (*domain.User, error)
 		VerifyCourierLiveness(ctx context.Context, userID string, imageBase64 string) (bool, error)
+		VerifyCourierKTP(ctx context.Context, userID string, imageBase64 string) (*service.KTPVerificationResult, error)
 		LogLocalSecurityEvent(ctx context.Context, userID string, actionType string, method string, orderID *string) error
 		UpdateBankProfile(ctx context.Context, userID, bankName, accountNumber, accountHolder string) error
 	}
@@ -901,6 +904,34 @@ func (h *AuthHandler) CreateAdminUser(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(user)
 }
 
+// readVerificationImage accepts both the multipart photo the courier app uploads
+// and the legacy JSON {image_base64} body. Returns raw base64 without a data URI.
+func (h *AuthHandler) readVerificationImage(r *http.Request) (string, error) {
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		if err := r.ParseMultipartForm(8 << 20); err != nil {
+			return "", errors.New("invalid multipart body")
+		}
+		file, header, err := r.FormFile("photo")
+		if err != nil {
+			return "", errors.New("photo is required")
+		}
+		defer file.Close()
+		upload, err := service.ValidateSecureUpload(service.ProfilePhotoUpload, header.Filename, file)
+		if err != nil {
+			return "", err
+		}
+		return base64.StdEncoding.EncodeToString(upload.Content), nil
+	}
+
+	var req struct {
+		ImageBase64 string `json:"image_base64"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return "", errors.New("Invalid request body")
+	}
+	return req.ImageBase64, nil
+}
+
 // VerifyLiveness godoc
 // @Summary Courier Liveness Verification (Mobile)
 // @Description Verify courier is a real person via face capture
@@ -918,15 +949,17 @@ func (h *AuthHandler) VerifyLiveness(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req struct {
-		ImageBase64 string `json:"image_base64"`
+	imageBase64, err := h.readVerificationImage(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+	if imageBase64 == "" {
+		http.Error(w, "image_base64 is required", http.StatusBadRequest)
 		return
 	}
 
-	success, err := h.svc.VerifyCourierLiveness(r.Context(), userID, req.ImageBase64)
+	success, err := h.svc.VerifyCourierLiveness(r.Context(), userID, imageBase64)
 	if err != nil {
 		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", "Internal server error", middleware.GetCorrelationID(r.Context()), middleware.GetRequestID(r.Context()), middleware.GetTraceID(r.Context()))
 		return
@@ -940,6 +973,56 @@ func (h *AuthHandler) VerifyLiveness(w http.ResponseWriter, r *http.Request) {
 
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(map[string]string{"message": "Liveness verification successful"})
+}
+
+// VerifyKTP godoc
+// @Summary Courier KTP Verification (Mobile)
+// @Description OCR the KTP then match it against Dukcapil via the configured provider
+// @Tags couriers
+// @Accept json
+// @Produce json
+// @Security Bearer
+// @Param request body object true "KTP Image"
+// @Success 200 {object} map[string]string
+// @Router /couriers/verify-ktp [post]
+func (h *AuthHandler) VerifyKTP(w http.ResponseWriter, r *http.Request) {
+	userID := middleware.GetUserIDFromContext(r.Context())
+	if userID == "" {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	var req struct {
+		ImageBase64 string `json:"image_base64"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+	if req.ImageBase64 == "" {
+		http.Error(w, "image_base64 is required", http.StatusBadRequest)
+		return
+	}
+
+	result, err := h.svc.VerifyCourierKTP(r.Context(), userID, req.ImageBase64)
+	if err == service.ErrKTPDocumentMissing {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_ = json.NewEncoder(w).Encode(map[string]string{"message": "Upload your KTP document before verifying it."})
+		return
+	}
+	if err != nil {
+		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", "Internal server error", middleware.GetCorrelationID(r.Context()), middleware.GetRequestID(r.Context()), middleware.GetTraceID(r.Context()))
+		return
+	}
+
+	// The provider verdict and reason are safe to return; NIK, name and birth
+	// date stay server-side.
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"verified": result.Verified,
+		"provider": result.Provider,
+		"reason":   result.Reason,
+	})
 }
 
 // HandleAdminSetCourierProfilePhoto handles admin requests to set and lock a courier's profile photo

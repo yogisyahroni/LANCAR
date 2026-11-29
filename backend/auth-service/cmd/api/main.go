@@ -265,10 +265,27 @@ func main() {
 		log.Println("[auth-service] Using mock liveness detection")
 	}
 
+	// ─────────────────────────────────────────────
+	// KTP Verification Service (Mock vs Verihubs)
+	// ─────────────────────────────────────────────
+	var ktpSvc service.KTPVerificationService
+	if os.Getenv("KTP_DRIVER") == "verihubs" {
+		appID := os.Getenv("VERIHUBS_APP_ID")
+		apiKey := os.Getenv("VERIHUBS_API_KEY")
+		if appID == "" || apiKey == "" {
+			log.Fatal("[auth-service] KTP_DRIVER=verihubs requires VERIHUBS_APP_ID and VERIHUBS_API_KEY")
+		}
+		ktpSvc = service.NewVerihubsKTP(appID, apiKey)
+		log.Println("[auth-service] Using Verihubs KTP verification")
+	} else {
+		ktpSvc = service.NewKTPVerificationService()
+		log.Println("[auth-service] Using mock KTP verification")
+	}
+
 	repo := repository.NewPostgresRepository(db, readDB)
 	deviceFpRepo := repository.NewDeviceFingerprintRepository(db)
 	emailSvc := service.NewEmailService()
-	svc := service.NewAuthService(repo, repo, repo, repo, repo, deviceFpRepo, livenessSvc, storageSvc, emailSvc)
+	svc := service.NewAuthService(repo, repo, repo, repo, repo, deviceFpRepo, livenessSvc, ktpSvc, storageSvc, emailSvc)
 	authAbuseProtector := middleware.NewAuthAbuseProtector(rdb)
 	h := handler.NewAuthHandler(svc, authAbuseProtector)
 	s3PresignHandler := handler.NewS3PresignHandler(storageSvc)
@@ -423,6 +440,7 @@ func main() {
 	mux.HandleFunc("/api/v1/couriers/documents", middleware.MobileAuthIntegrityChain(repo, repo, h.UploadCourierDocument))
 	mux.HandleFunc("/api/v1/couriers/me", middleware.MobileAuthIntegrityChain(repo, repo, h.GetCourierProfile))
 	mux.HandleFunc("/api/v1/couriers/verify-liveness", middleware.MobileAuthIntegrityChain(repo, repo, h.VerifyLiveness))
+	mux.HandleFunc("/api/v1/couriers/verify-ktp", middleware.MobileAuthIntegrityChain(repo, repo, h.VerifyKTP))
 	mux.HandleFunc("/api/v1/couriers/local-security-log", middleware.MobileAuthIntegrityChain(repo, repo, h.LogLocalSecurity))
 
 	// ─────────────────────────────────────────────

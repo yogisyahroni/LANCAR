@@ -475,11 +475,12 @@ func (r *postgresRepo) GetDocuments(ctx context.Context, courierID string) ([]*d
 	return docs, nil
 }
 
-func (r *postgresRepo) VerifyDocument(ctx context.Context, docID string) error {
+func (r *postgresRepo) VerifyDocument(ctx context.Context, docID string, source string) error {
 	query := `UPDATE courier_documents
-		SET document_status = 'verified', is_verified = true, verified_at = NOW(), updated_at = NOW()
+		SET document_status = 'verified', is_verified = true, verified_at = NOW(),
+			verification_source = COALESCE(NULLIF($2, ''), verification_source), updated_at = NOW()
 		WHERE id = $1 AND deleted_at IS NULL`
-	_, err := r.db.ExecContext(ctx, query, docID)
+	_, err := r.db.ExecContext(ctx, query, docID, source)
 	return err
 }
 

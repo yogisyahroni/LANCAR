@@ -44,7 +44,7 @@ type CourierRepository interface {
 	ActivateProfile(ctx context.Context, userID string) error
 	AddDocument(ctx context.Context, doc *CourierDocument) error
 	GetDocuments(ctx context.Context, courierID string) ([]*CourierDocument, error)
-	VerifyDocument(ctx context.Context, docID string) error
+	VerifyDocument(ctx context.Context, docID string, source string) error
 	ListProfiles(ctx context.Context, limit, offset int) ([]*CourierProfile, error)
 	UpdateStatus(ctx context.Context, id string, status CourierStatus) error
 	SetZone(ctx context.Context, id string, zoneID string) error

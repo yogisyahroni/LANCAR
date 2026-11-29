@@ -374,6 +374,13 @@ services:
       OTEL_DEPLOYMENT_ENVIRONMENT: ${OTEL_DEPLOYMENT_ENVIRONMENT:-development}
       OTEL_TRACES_SAMPLER: ${OTEL_TRACES_SAMPLER:-traceidratio}
       OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-1.0}
+      # ─── KYC / Identity Verification ────────────────────────────────────────
+      # Defaults to local mocks. Set KTP_DRIVER=verihubs (and LIVENESS_DRIVER
+      # for liveness) with real credentials to call the provider.
+      LIVENESS_DRIVER: ${LIVENESS_DRIVER:-mock}
+      KTP_DRIVER: ${KTP_DRIVER:-mock}
+      VERIHUBS_APP_ID: ${VERIHUBS_APP_ID:-}
+      VERIHUBS_API_KEY: ${VERIHUBS_API_KEY:-}
     ports:
       - "${AUTH_HOST_PORT:-${AUTH_PORT:-8081}}:8081"
     healthcheck:

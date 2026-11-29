@@ -30,6 +30,7 @@ type AuthService struct {
 	auditRepo       domain.AuditRepository
 	deviceFpRepo    domain.DeviceFingerprintRepository
 	livenessService LivenessService
+	ktpService      KTPVerificationService
 	storageService  StorageService
 	emailService    EmailService
 }
@@ -41,7 +42,7 @@ const (
 
 var authTracer = otel.Tracer("tembus/auth-service")
 
-func NewAuthService(u domain.UserRepository, a domain.AuthRepository, s domain.SessionRepository, c domain.CourierRepository, au domain.AuditRepository, df domain.DeviceFingerprintRepository, l LivenessService, st StorageService, e EmailService) *AuthService {
+func NewAuthService(u domain.UserRepository, a domain.AuthRepository, s domain.SessionRepository, c domain.CourierRepository, au domain.AuditRepository, df domain.DeviceFingerprintRepository, l LivenessService, k KTPVerificationService, st StorageService, e EmailService) *AuthService {
 	return &AuthService{
 		userRepo:        u,
 		authRepo:        a,
@@ -50,6 +51,7 @@ func NewAuthService(u domain.UserRepository, a domain.AuthRepository, s domain.S
 		auditRepo:       au,
 		deviceFpRepo:    df,
 		livenessService: l,
+		ktpService:      k,
 		storageService:  st,
 		emailService:    e,
 	}
@@ -1352,6 +1354,57 @@ func (s *AuthService) VerifyCourierLiveness(ctx context.Context, userID string, 
 	}
 
 	return success, nil
+}
+
+// VerifyCourierKTP runs provider KTP verification and, on success, marks the
+// courier's existing ktp document verified so courier activation eligibility
+// (courier_profile_documents_eligible) sees it.
+func (s *AuthService) VerifyCourierKTP(ctx context.Context, userID string, imageBase64 string) (*KTPVerificationResult, error) {
+	profile, err := s.courierRepo.GetProfileByUserID(ctx, userID)
+	if err != nil {
+		return nil, errors.New("courier profile not found")
+	}
+
+	docs, err := s.courierRepo.GetDocuments(ctx, profile.ID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load courier documents: %w", err)
+	}
+
+	var ktpDoc *domain.CourierDocument
+	for _, doc := range docs {
+		if doc.DocumentType == "ktp" {
+			ktpDoc = doc
+			break
+		}
+	}
+	if ktpDoc == nil {
+		return nil, ErrKTPDocumentMissing
+	}
+
+	result, err := s.ktpService.VerifyKTP(ctx, imageBase64)
+	if err != nil {
+		return nil, fmt.Errorf("ktp verification failed: %w", err)
+	}
+
+	if result.Verified {
+		if err := s.courierRepo.VerifyDocument(ctx, ktpDoc.ID, result.Provider); err != nil {
+			return nil, err
+		}
+	}
+
+	action := "ktp_verification_failed"
+	if result.Verified {
+		action = "ktp_verification_success"
+	}
+	_ = s.auditRepo.CreateAuditLog(ctx, &domain.AuditLog{
+		ActorID:  userID,
+		Action:   action,
+		TargetID: profile.ID,
+		Payload: fmt.Sprintf(`{"provider": "%s", "document_id": "%s", "nik_masked": "%s", "reason": "%s"}`,
+			result.Provider, ktpDoc.ID, maskNIK(result.NIK), result.Reason),
+	})
+
+	return result, nil
 }
 
 func generateOTP(max int) (string, error) {
