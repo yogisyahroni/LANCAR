@@ -566,7 +566,6 @@ export const getCustomerOrderPaymentRow = async (customerId: string, orderId: st
             o.order_number,
             o.status AS order_status,
             o.total_price_idr,
-            o.market_code,
             COALESCE(o.currency_code, 'IDR') AS currency_code,
             COALESCE(o.currency_minor_unit, 0) AS currency_minor_unit,
             o.service_snapshot,
@@ -1591,7 +1590,7 @@ export const completeCustomerLapayPayment = async (customerId: string, orderId: 
           $4, NULL, NULL, NULL, NULL,
           NOW() + INTERVAL '5 minutes', NOW(), NOW()
         )
-        ON CONFLICT (order_id) DO UPDATE
+        ON CONFLICT (order_id) WHERE purpose = 'order' DO UPDATE
           SET provider = 'lapay',
               method = 'lapay',
               status = 'paid',
