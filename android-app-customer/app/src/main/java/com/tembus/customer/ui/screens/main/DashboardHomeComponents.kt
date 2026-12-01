@@ -881,6 +881,7 @@ internal fun FigmaHomeHeader(
             Spacer(Modifier.width(8.dp))
             Surface(
                 modifier = Modifier
+                    .heightIn(min = 44.dp)
                     .clickable(role = Role.Button, onClick = onLocationClick)
                     .semantics {
                         contentDescription = if (locationLabel.isNullOrBlank()) {
@@ -895,7 +896,9 @@ internal fun FigmaHomeHeader(
                 border = BorderStroke(1.dp, OrangeCta.copy(alpha = 0.28f)),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(12.dp))
@@ -908,6 +911,7 @@ internal fun FigmaHomeHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 44.dp)
                 .clickable(role = Role.Button, onClick = onLocationClick)
                 .semantics {
                     contentDescription = if (locationLabel.isNullOrBlank()) {

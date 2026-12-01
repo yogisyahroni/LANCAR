@@ -114,7 +114,7 @@ import com.tembus.customer.ui.components.maps.RuntimeMapMarker
 import com.tembus.customer.ui.components.maps.RuntimeMapRenderer
 import com.tembus.customer.ui.theme.Accent
 import com.tembus.customer.ui.theme.AccentSoft
-import com.tembus.customer.ui.theme.CustomerCanvas
+import com.tembus.customer.ui.theme.customerCanvas
 import com.tembus.customer.ui.theme.Error
 import com.tembus.customer.ui.theme.Outline
 import com.tembus.customer.ui.theme.OutlineStrong
@@ -274,7 +274,7 @@ fun BookingScreen(
     }
 
     Scaffold(
-        containerColor = CustomerCanvas,
+        containerColor = customerCanvas(),
         topBar = {
             BookingHeader(onBackClick = {
                 if (currentStep > 1) {

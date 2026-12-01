@@ -364,7 +364,7 @@ export default function Register() {
 
       <main className="mx-auto max-w-3xl px-5 py-10">
         {/* Stepper */}
-        <ol className="flex items-center gap-1.5 overflow-x-auto pb-2">
+        <ol tabIndex={0} aria-label="Langkah pendaftaran" className="flex items-center gap-1.5 overflow-x-auto pb-2">
           {STEPS.map((label, i) => (
             <li key={label} className="flex items-center gap-1.5">
               <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-black ${i <= step ? 'bg-[#003A20] text-white' : 'bg-zinc-200 text-zinc-500'}`}>

@@ -262,7 +262,7 @@ export default function LoginPage() {
       <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-[1720px] flex-col px-5 py-5 sm:px-8 sm:py-7 lg:px-12 xl:px-16">
         <header className="flex items-center justify-between gap-6">
           <div className="flex items-center gap-4">
-            <Link href="/" aria-label="TEMBUS beranda">
+            <Link href="/" aria-label="TEMBUS beranda" className="inline-flex min-h-11 items-center">
               <img src="/tembus-logo-dark.svg" alt="TEMBUS" className="h-10 w-auto object-contain sm:h-12" />
             </Link>
             <span aria-hidden="true" className="hidden h-7 w-px bg-emerald-100/25 sm:block" />
@@ -276,7 +276,7 @@ export default function LoginPage() {
             </a>
             <a
               href="#bantuan"
-              className="inline-flex items-center gap-2 rounded-full border border-emerald-300/60 px-4 py-2 font-medium transition hover:bg-emerald-300/10 hover:text-white"
+              className="inline-flex min-h-11 items-center gap-2 rounded-full border border-emerald-300/60 px-4 py-2 font-medium transition hover:bg-emerald-300/10 hover:text-white"
             >
               <Headset className="h-4 w-4" aria-hidden="true" />
               <span>Hubungi Kami</span>
@@ -395,7 +395,7 @@ export default function LoginPage() {
                             <KeyRound className="h-4 w-4 text-emerald-200" aria-hidden="true" />
                             {t('auth.password')}
                           </label>
-                          <a href="/forgot-pin" className="text-sm font-medium text-emerald-300 transition hover:text-emerald-200 hover:underline">
+                          <a href="/forgot-pin" className="inline-flex min-h-11 items-center text-sm font-medium text-emerald-300 transition hover:text-emerald-200 hover:underline">
                             {t('auth.forgotPassword')}
                           </a>
                         </div>
@@ -490,7 +490,7 @@ export default function LoginPage() {
                   )}
                 </AnimatePresence>
 
-                <label className="flex cursor-pointer select-none items-center gap-2 text-sm text-emerald-50/85">
+                <label className="flex min-h-11 cursor-pointer select-none items-center gap-2 text-sm text-emerald-50/85">
                   <input
                     id="customer-login-remember"
                     aria-label={t('auth.rememberMe')}
@@ -557,7 +557,7 @@ export default function LoginPage() {
 
               <div className="mt-7 text-center text-sm text-emerald-50/70">
                 {t('auth.noAccount')}{' '}
-                <a href="/daftar" className="font-semibold text-emerald-300 transition hover:text-emerald-200 hover:underline">
+                <a href="/daftar" className="inline-flex min-h-11 items-center font-semibold text-emerald-300 transition hover:text-emerald-200 hover:underline">
                   {t('auth.createAccount')}
                 </a>
               </div>

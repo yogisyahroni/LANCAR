@@ -12,6 +12,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -71,6 +72,11 @@ private val LightColorScheme = lightColorScheme(
     onError = OnError,
     onErrorContainer = Error
 )
+
+/** Theme-aware Figma canvas for parcel/food/booking screens. */
+@Composable
+fun customerCanvas(): Color =
+    if (LocalCustomerThemeController.current.isDarkTheme) DarkCustomerCanvas else CustomerCanvas
 
 private val TembusShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),

@@ -202,14 +202,14 @@ export default function DashboardPage() {
         <div className="flex flex-wrap items-center gap-3">
           <Link
             href="/orders/new"
-            className="flex items-center gap-2 px-4 py-2.5 bg-primary hover:bg-primary/90 text-on-primary font-medium text-sm rounded-xl transition-all hover:scale-[1.02] active:scale-[0.98] shadow-md shadow-primary/20 cursor-pointer select-none"
+            className="inline-flex min-h-11 items-center gap-2 px-4 py-2.5 bg-primary hover:bg-primary/90 text-on-primary font-medium text-sm rounded-xl transition-all hover:scale-[1.02] active:scale-[0.98] shadow-md shadow-primary/20 cursor-pointer select-none"
           >
             <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
             Kirim Sekarang
           </Link>
           <Link
             href="/orders/bulk"
-            className="flex items-center gap-2 px-4 py-2.5 bg-card border border-border/40 text-foreground hover:bg-muted font-medium text-sm rounded-xl transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer shadow-sm select-none"
+            className="inline-flex min-h-11 items-center gap-2 px-4 py-2.5 bg-card border border-border/40 text-foreground hover:bg-muted font-medium text-sm rounded-xl transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer shadow-sm select-none"
           >
             <Layers className="h-4 w-4 shrink-0" aria-hidden="true" />
             Kirim Massal
@@ -225,7 +225,7 @@ export default function DashboardPage() {
           <button
             onClick={() => chooseMode('instan')}
             aria-pressed={dashboardMode === 'instan'}
-            className={`px-6 py-2 text-sm font-medium rounded-lg transition-all cursor-pointer ${
+            className={`min-h-11 px-6 py-2 text-sm font-medium rounded-lg transition-all cursor-pointer ${
               dashboardMode === 'instan' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
             }`}
           >
@@ -234,7 +234,7 @@ export default function DashboardPage() {
           <button
             onClick={() => chooseMode('ekspedisi')}
             aria-pressed={dashboardMode === 'ekspedisi'}
-            className={`px-6 py-2 text-sm font-medium rounded-lg transition-all cursor-pointer ${
+            className={`min-h-11 px-6 py-2 text-sm font-medium rounded-lg transition-all cursor-pointer ${
               dashboardMode === 'ekspedisi' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
             }`}
           >
@@ -439,7 +439,7 @@ export default function DashboardPage() {
             <div className="flex bg-muted/60 p-1 rounded-xl border border-border/40 self-start sm:self-center select-none shrink-0">
               <button
                 onClick={() => setChartMode('count')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer ${
+                className={`min-h-11 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer ${
                   chartMode === 'count' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -447,7 +447,7 @@ export default function DashboardPage() {
               </button>
               <button
                 onClick={() => setChartMode('value')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer ${
+                className={`min-h-11 px-3 py-1.5 text-xs font-medium rounded-lg transition-all cursor-pointer ${
                   chartMode === 'value' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -499,7 +499,7 @@ export default function DashboardPage() {
             </div>
             <Link
               href="/orders"
-              className="text-xs font-medium text-primary hover:underline select-none cursor-pointer shrink-0"
+              className="inline-flex min-h-11 items-center text-xs font-medium text-primary hover:underline select-none cursor-pointer shrink-0"
             >
               Lihat Semua
             </Link>

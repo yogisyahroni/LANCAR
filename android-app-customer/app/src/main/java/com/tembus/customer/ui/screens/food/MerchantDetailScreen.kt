@@ -75,7 +75,7 @@ import com.tembus.customer.data.model.FoodMerchant
 import com.tembus.customer.data.model.FoodOrderItemVariantRequest
 import com.tembus.customer.data.model.MenuItemVariant
 import com.tembus.customer.ui.theme.Accent
-import com.tembus.customer.ui.theme.CustomerCanvas
+import com.tembus.customer.ui.theme.customerCanvas
 import com.tembus.customer.ui.theme.Error
 import com.tembus.customer.ui.theme.Primary
 import com.tembus.customer.ui.theme.PrimaryLight
@@ -119,7 +119,7 @@ fun MerchantDetailScreen(
     }
 
     Scaffold(
-        containerColor = CustomerCanvas,
+        containerColor = customerCanvas(),
         bottomBar = {
             if (cartSize > 0) {
                 Surface(

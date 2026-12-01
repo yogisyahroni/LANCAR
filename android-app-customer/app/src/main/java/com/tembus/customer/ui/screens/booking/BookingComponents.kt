@@ -85,8 +85,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -112,7 +119,6 @@ import com.tembus.customer.ui.components.maps.RuntimeMapMarker
 import com.tembus.customer.ui.components.maps.RuntimeMapRenderer
 import com.tembus.customer.ui.theme.Accent
 import com.tembus.customer.ui.theme.AccentSoft
-import com.tembus.customer.ui.theme.CustomerCanvas
 import com.tembus.customer.ui.theme.Error
 import com.tembus.customer.ui.theme.OnOrangeCta
 import com.tembus.customer.ui.theme.OrangeCta
@@ -1537,6 +1543,7 @@ internal fun LocationInputSheet(
 ) {
     var address by remember { mutableStateOf("") }
     var saveFavorite by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
     var label by remember { mutableStateOf(if (addressKind == "pickup") "Pickup utama" else "Tujuan favorit") }
     val selectedAddress = selectedMapAddress.ifBlank { address.trim() }
     val canSave = selectedMapLocation != null && selectedAddress.length >= 6 && !isResolvingMapPoint
@@ -1615,7 +1622,20 @@ internal fun LocationInputSheet(
         OutlinedTextField(
             value = address,
             onValueChange = { address = it },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                // Multiline field swallows TAB as a literal character, which would
+                // trap keyboard users, so route it to the next focus target instead.
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && event.key == Key.Tab) {
+                        focusManager.moveFocus(
+                            if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next
+                        )
+                        true
+                    } else {
+                        false
+                    }
+                },
             label = { Text(if (addressKind == "pickup") "Cari alamat pickup" else "Cari alamat tujuan") },
             minLines = 2,
             shape = RoundedCornerShape(TembusRadius.Input),

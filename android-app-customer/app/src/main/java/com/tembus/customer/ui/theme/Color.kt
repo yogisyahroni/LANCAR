@@ -89,6 +89,10 @@ val DarkBackground = Color(0xFF0B120E)
 val DarkSurface = Color(0xFF142019)
 val DarkSurfaceVariant = Color(0xFF1B2921)
 val DarkSurfaceSubtle = Color(0xFF203329)
+// Dark twins of the Figma canvases; read them through customerCanvas() so the
+// screen background follows the active light/dark choice.
+val DarkCustomerCanvas = Color(0xFF0E1A13)
+val DarkCustomerHomeCanvas = Color(0xFF0B120E)
 val DarkOutline = Color(0xFF4B5D52)
 val DarkOutlineStrong = Color(0xFF71877A)
 val DarkInputBorder = Color(0xFF71877A)

@@ -728,7 +728,7 @@ function RegisterContent() {
             <a
               href="/login"
               onClick={() => { clearGoogleSession(); resetGoogleStore(); }}
-              className="font-semibold text-primary hover:underline"
+              className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline"
             >
               Masuk
             </a>

@@ -222,16 +222,16 @@ function CekResiContent() {
     <main className="min-h-screen bg-background text-foreground">
       <section className="mx-auto flex min-h-screen w-full max-w-3xl flex-col px-5 py-8">
         <header className="mb-6 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2">
+          <Link href="/" className="inline-flex min-h-11 items-center gap-2">
             <img src="/tembusweb.svg" alt="TEMBUS" className="h-8 object-contain" />
           </Link>
           <nav aria-label="Breadcrumb" className="flex items-center gap-3 text-sm">
-            <Link href="/" className="text-foreground-muted transition-colors hover:text-foreground">
+            <Link href="/" className="inline-flex min-h-11 items-center text-foreground-muted transition-colors hover:text-foreground">
               Beranda
             </Link>
             <Link
               href="/login"
-              className="rounded-xl border border-border px-3.5 py-1.5 font-bold text-foreground-muted transition-all hover:bg-surface-subtle"
+              className="inline-flex min-h-11 items-center rounded-xl border border-border px-3.5 py-1.5 font-bold text-foreground-muted transition-all hover:bg-surface-subtle"
             >
               Masuk
             </Link>

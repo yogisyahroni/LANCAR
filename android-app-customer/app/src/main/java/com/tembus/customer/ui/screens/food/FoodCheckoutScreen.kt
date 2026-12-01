@@ -58,7 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.tembus.customer.ui.theme.Error
 import com.tembus.customer.ui.theme.Accent
-import com.tembus.customer.ui.theme.CustomerCanvas
+import com.tembus.customer.ui.theme.customerCanvas
 import com.tembus.customer.ui.theme.Primary
 import com.tembus.customer.ui.theme.Success
 import com.tembus.customer.ui.theme.TembusRadius
@@ -255,13 +255,13 @@ fun FoodCheckoutScreen(
     }
 
     Scaffold(
-        containerColor = CustomerCanvas,
+        containerColor = customerCanvas(),
         topBar = {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .background(CustomerCanvas)
+                    .background(customerCanvas())
                     .padding(horizontal = 4.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -329,7 +329,7 @@ fun FoodCheckoutScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-            .background(CustomerCanvas)
+            .background(customerCanvas())
             .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             // Figma checkout hierarchy: show destination context before the

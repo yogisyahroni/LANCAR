@@ -67,7 +67,6 @@ import androidx.compose.ui.draw.clip
 import com.tembus.customer.ui.theme.Accent
 import com.tembus.customer.ui.theme.TembusRadius
 import com.tembus.customer.ui.theme.Background
-import com.tembus.customer.ui.theme.CustomerCanvas
 import com.tembus.customer.ui.theme.Error
 import com.tembus.customer.ui.theme.Outline
 import com.tembus.customer.ui.theme.Primary

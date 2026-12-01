@@ -432,7 +432,7 @@ export default function PortalLayout({
                   type="button"
                   onClick={() => setIsMobileMenuOpen(false)}
                   aria-label="Tutup navigasi" title="Tutup navigasi"
-                  className="p-2 text-foreground-muted hover:bg-surface-subtle rounded-xl transition-all"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center p-2 text-foreground-muted hover:bg-surface-subtle rounded-xl transition-all"
                 >
                   <X size={24} aria-hidden="true" />
                 </button>
@@ -529,7 +529,7 @@ export default function PortalLayout({
             <button
               onClick={cycleTheme}
               aria-pressed={theme === "dark"}
-              className="relative p-2.5 text-foreground-muted hover:text-foreground hover:bg-surface-subtle rounded-xl transition-all"
+              className="relative inline-flex min-h-11 min-w-11 items-center justify-center p-2.5 text-foreground-muted hover:text-foreground hover:bg-surface-subtle rounded-xl transition-all"
               title={`${t("common.toggleTheme")} (${theme})`}
               aria-label={`${t("common.toggleTheme")} (${theme}). ${resolvedTheme}`}
             >
@@ -553,7 +553,7 @@ export default function PortalLayout({
                   setIsNotifOpen(!isNotifOpen);
                   setIsUserOpen(false);
                 }}
-                className="relative p-2.5 text-foreground-muted dark:text-foreground-muted hover:text-foreground hover:bg-surface-subtle dark:hover:bg-surface-subtle rounded-xl transition-all"
+                className="relative inline-flex min-h-11 min-w-11 items-center justify-center p-2.5 text-foreground-muted dark:text-foreground-muted hover:text-foreground hover:bg-surface-subtle dark:hover:bg-surface-subtle rounded-xl transition-all"
               >
                 <Bell className="h-5 w-5" aria-hidden="true" />
                 {bellNotifications.some((n) => !n.is_read) && (

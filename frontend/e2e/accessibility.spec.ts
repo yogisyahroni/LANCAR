@@ -286,6 +286,44 @@ async function assertVisibleFocusIndicators(page: Page) {
   expect(findings, JSON.stringify(findings)).toEqual([]);
 }
 
+async function assertVisibleTouchTargets(page: Page) {
+  const MIN_TARGET_PX = 44;
+  const findings = await page.evaluate((min) => {
+    const selectors = 'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"]';
+    const visible = (element: Element) => element instanceof HTMLElement && element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden';
+    // WCAG 2.5.5/2.5.8 exempt links inline in a sentence; a wrapping label is the real target for its control.
+    const isEmbeddedLink = (element: Element) => {
+      if (element.tagName !== 'A') return false;
+      if (!getComputedStyle(element).display.startsWith('inline')) return false;
+      const parent = element.parentElement;
+      if (!parent) return false;
+      return Array.from(parent.childNodes).some(
+        (node) => node.nodeType === Node.TEXT_NODE && node !== element && /\S/.test(node.textContent ?? ''),
+      );
+    };
+    // Skip links are clipped to 1px at rest and expand on focus, so their resting box is not the target.
+    const isClippedUntilFocused = (element: Element) => {
+      const style = getComputedStyle(element);
+      return (style.clip === 'rect(0px, 0px, 0px, 0px)' || style.clipPath === 'inset(50%)') && style.overflow === 'hidden';
+    };
+    const measure = (element: HTMLElement) => (element.closest('label') as HTMLElement | null)?.getBoundingClientRect() ?? element.getBoundingClientRect();
+    return Array.from(document.querySelectorAll<HTMLElement>(selectors))
+      .filter((element) => visible(element) && !element.matches(':disabled, [aria-disabled="true"]') && !isEmbeddedLink(element) && !isClippedUntilFocused(element))
+      .map((element) => {
+        const rect = measure(element);
+        return {
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+          tag: element.tagName.toLowerCase(),
+          name: element.getAttribute('aria-label') || element.textContent?.replace(/\s+/g, ' ').trim().slice(0, 60) || element.getAttribute('name') || '',
+        };
+      })
+      .filter((entry) => entry.width < min || entry.height < min);
+  }, MIN_TARGET_PX);
+
+  expect(findings, JSON.stringify(findings)).toEqual([]);
+}
+
 async function assertTembusLoginLogo(page: Page) {
   const findings = await page.evaluate(() => {
     return Array.from(document.querySelectorAll<HTMLImageElement>('[data-testid="tembus-login-logo"]'))
@@ -475,6 +513,17 @@ test.describe('WCAG 2.1 AA public surfaces', () => {
   }
 });
 
+test.describe('WCAG 2.5.5 mobile touch targets', () => {
+  for (const route of PUBLIC_ROUTES) {
+    test(`keeps visible targets at least 44px: ${route} @a11y @touch`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await gotoAccessibilityRoute(page, route);
+
+      await assertVisibleTouchTargets(page);
+    });
+  }
+});
+
 test.describe('Customer root entry contract', () => {
   test('redirects the customer application root to login', async ({ page }) => {
     await page.goto('/', { waitUntil: 'networkidle' });
@@ -598,10 +647,12 @@ test.describe('Customer mobile shell semantics', () => {
       await assertVisibleInteractiveNames(page);
       await assertVisibleIconSemantics(page);
       await assertDocumentSemantics(page);
+      await assertVisibleTouchTargets(page);
       await page.getByRole('button', { name: 'Open navigation' }).click();
       await expect(page.getByRole('navigation', { name: 'Navigasi mobile' })).toBeVisible();
       await assertVisibleInteractiveNames(page);
       await assertVisibleIconSemantics(page);
+      await assertVisibleTouchTargets(page);
     });
   }
 });

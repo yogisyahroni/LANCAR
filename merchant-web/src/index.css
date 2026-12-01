@@ -33,7 +33,8 @@ a {
 }
 
 a:focus-visible,
-button:focus-visible {
+button:focus-visible,
+[tabindex]:focus-visible {
   outline: 3px solid var(--tembus-accent-bright);
   outline-offset: 4px;
 }

@@ -203,7 +203,7 @@ export default function WalletWidget({ isCollapsed }: WalletWidgetProps) {
             onClick={() => fetchBalance()}
             disabled={isLoading}
             className={cn(
-              "p-1 rounded-full hover:bg-surface-subtle dark:hover:bg-surface-subtle transition-colors text-foreground-muted",
+              "inline-flex min-h-11 min-w-11 items-center justify-center p-1 rounded-full hover:bg-surface-subtle dark:hover:bg-surface-subtle transition-colors text-foreground-muted",
               isLoading && "animate-spin"
             )}
           >
