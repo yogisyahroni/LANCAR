@@ -58,15 +58,15 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 	if intent.Filters["open_now"] == "true" {
 		q.OpenNow = true
 	}
-	items, err := h.repo.Search(r.Context(), q, intent)
+	userID := r.Header.Get("X-User-ID")
+	items, rankingVersion, err := h.repo.Search(r.Context(), q, intent, userID)
 	if err != nil {
 		fail(w, http.StatusServiceUnavailable, "search temporarily unavailable")
 		return
 	}
-	userID := r.Header.Get("X-User-ID")
 	_ = h.repo.SaveHistory(r.Context(), userID, q.Text)
-	_ = h.repo.SaveQueryEvent(r.Context(), userID, q.Text, q, intent, len(items), int(time.Since(start).Milliseconds()))
-	write(w, http.StatusOK, domain.Response{SchemaVersion: "search.v1", Query: q.Text, Intent: intent, Results: items, Total: len(items), RankingVersion: "organic-v1", OrganicOnly: true})
+	_ = h.repo.SaveQueryEvent(r.Context(), userID, q.Text, q, intent, len(items), int(time.Since(start).Milliseconds()), rankingVersion)
+	write(w, http.StatusOK, domain.Response{SchemaVersion: "search.v1", Query: q.Text, Intent: intent, Results: items, Total: len(items), RankingVersion: rankingVersion, OrganicOnly: rankingVersion == repository.RankVersionOrganic})
 }
 func (h *Handler) Autocomplete(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("q")

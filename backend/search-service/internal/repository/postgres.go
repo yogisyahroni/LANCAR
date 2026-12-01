@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 
@@ -13,11 +14,42 @@ import (
 	"github.com/google/uuid"
 )
 
-type Repository struct{ db *sql.DB }
+// Ranking versions are reported per response and persisted per query event so
+// relevance can be attributed to the retriever that actually served it.
+const (
+	RankVersionHybrid  = "hybrid-trgm-v1"
+	RankVersionOrganic = "organic-v1"
 
-func New(db *sql.DB) *Repository { return &Repository{db: db} }
+	maxPromotedSlots = 3
+	// personalBoost stays below the fuzzy weight gap of a clearly better match,
+	// so order history only breaks near-ties. Not a ranking model.
+	personalBoost = 0.03
 
-func (r *Repository) Search(ctx context.Context, q domain.Query, intent domain.Intent) ([]domain.Document, error) {
+	// Trigram similarity covers typos where ts_rank_cd is 0, so the hybrid
+	// predicate must accept trigram hits as well as lexical ones.
+	hybridMatch  = `d.title ILIKE $3 OR d.searchable_text ILIKE $3 OR d.search_vector @@ plainto_tsquery('simple',$4) OR d.title % $4`
+	organicMatch = `d.title ILIKE $3 OR d.searchable_text ILIKE $3`
+)
+
+// hybridScore merges normalized lexical rank with trigram similarity. Weights
+// come from RankingWeights so relevance can be tuned without a code change.
+func hybridScore(w RankingWeights) string {
+	return fmt.Sprintf(`(%.4f * ts_rank_cd(d.search_vector, plainto_tsquery('simple',$4)) + %.4f * GREATEST(similarity(d.title,$4), word_similarity($4,d.title)))`, w.Lexical, w.Fuzzy)
+}
+
+type Repository struct {
+	db      *sql.DB
+	weights RankingWeights
+}
+
+func New(db *sql.DB) *Repository {
+	return &Repository{db: db, weights: LoadRankingWeights(os.Getenv)}
+}
+
+// Search retrieves with hybrid lexical plus trigram scoring. If the hybrid
+// retriever fails (missing migration, index outage) it falls back to the
+// organic-v1 ILIKE ranking and reports that version instead of failing search.
+func (r *Repository) Search(ctx context.Context, q domain.Query, intent domain.Intent, userID string) ([]domain.Document, string, error) {
 	limit := q.Limit
 	if limit <= 0 || limit > 50 {
 		limit = 20
@@ -36,12 +68,50 @@ func (r *Repository) Search(ctx context.Context, q domain.Query, intent domain.I
 	}
 	rules, err := r.activeRules(ctx, market, locale, intent.CanonicalQuery)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	text := "%" + strings.ReplaceAll(intent.CanonicalQuery, "%", "") + "%"
-	args := []any{market, locale, text}
-	where := `d.index_version=(SELECT index_version FROM search_index_aliases WHERE alias_name='search-read') AND d.market_code=$1 AND d.locale=$2 AND d.status='active' AND (d.title ILIKE $3 OR d.searchable_text ILIKE $3)`
-	arg := 4
+	fetchLimit := limit + len(rules) + 20
+	if fetchLimit > 100 {
+		fetchLimit = 100
+	}
+	items, version, err := firstAvailable(
+		func() ([]domain.Document, error) { return r.searchHybrid(ctx, q, intent, market, locale, fetchLimit, offset) },
+		func() ([]domain.Document, error) { return r.searchOrganic(ctx, q, intent, market, locale, fetchLimit, offset) },
+	)
+	if err != nil {
+		return nil, "", err
+	}
+	if favorites := r.favorites(ctx, userID); len(favorites) > 0 {
+		items = applyPersonalBoost(items, favorites)
+	}
+	items = applyMerchandisingRules(items, rules, q, intent)
+	if len(items) > limit {
+		items = items[:limit]
+	}
+	return items, version, nil
+}
+
+// firstAvailable prefers the hybrid retriever and only reports the organic
+// version when the hybrid query actually failed, so a missing migration or
+// index outage degrades ranking instead of breaking search.
+func firstAvailable(hybrid, organic func() ([]domain.Document, error)) ([]domain.Document, string, error) {
+	items, err := hybrid()
+	if err == nil {
+		return items, RankVersionHybrid, nil
+	}
+	items, err = organic()
+	if err != nil {
+		return nil, "", err
+	}
+	return items, RankVersionOrganic, nil
+}
+
+// searchFilters builds the shared predicate. $1..$4 are always market, locale,
+// ILIKE pattern and canonical query, so both retrievers stay interchangeable.
+func searchFilters(q domain.Query, intent domain.Intent, market, locale, match string) (string, []any) {
+	args := []any{market, locale, "%" + strings.ReplaceAll(intent.CanonicalQuery, "%", "") + "%", intent.CanonicalQuery}
+	where := `d.index_version=(SELECT index_version FROM search_index_aliases WHERE alias_name='search-read') AND d.market_code=$1 AND d.locale=$2 AND d.status='active' AND (` + match + `)`
+	arg := 5
 	if intent.Service != "" {
 		where += fmt.Sprintf(" AND d.service_code=$%d", arg)
 		args = append(args, intent.Service)
@@ -59,13 +129,31 @@ func (r *Repository) Search(ctx context.Context, q domain.Query, intent domain.I
 		args = append(args, q.Longitude, q.Latitude, radius)
 		arg += 3
 	}
-	query := `SELECT entity_id, entity_type, market_code, locale, status, COALESCE(service_code,''), title, canonical_route, open_now, source_version, updated_at FROM search_documents d WHERE ` + where + ` ORDER BY (CASE WHEN lower(title)=lower($3) THEN 1 ELSE 0 END) DESC, quality_score DESC, updated_at DESC LIMIT $` + fmt.Sprint(arg) + ` OFFSET $` + fmt.Sprint(arg+1)
+	return where, args
+}
+
+func (r *Repository) searchHybrid(ctx context.Context, q domain.Query, intent domain.Intent, market, locale string, limit, offset int) ([]domain.Document, error) {
+	where, args := searchFilters(q, intent, market, locale, hybridMatch)
+	arg := len(args) + 1
+	query := `SELECT entity_id, entity_type, market_code, locale, status, COALESCE(service_code,''), title, canonical_route, open_now, source_version, updated_at, ` + hybridScore(r.weights) + ` AS rank_score FROM search_documents d WHERE ` + where +
+		` ORDER BY rank_score DESC, (CASE WHEN lower(d.title)=lower($4) THEN 1 ELSE 0 END) DESC, d.quality_score DESC, d.updated_at DESC LIMIT $` + fmt.Sprint(arg) + ` OFFSET $` + fmt.Sprint(arg+1)
 	args = append(args, limit, offset)
-	fetchLimit := limit + len(rules) + 20
-	if fetchLimit > 100 {
-		fetchLimit = 100
-	}
-	args[len(args)-2] = fetchLimit
+	return r.scanDocuments(ctx, query, args)
+}
+
+// searchOrganic is the pre-hybrid organic-v1 ranking, kept as the declared
+// fallback when the hybrid index or scoring is unavailable.
+func (r *Repository) searchOrganic(ctx context.Context, q domain.Query, intent domain.Intent, market, locale string, limit, offset int) ([]domain.Document, error) {
+	match := `d.title ILIKE $3 OR d.searchable_text ILIKE $3`
+	where, args := searchFilters(q, intent, market, locale, match)
+	arg := len(args) + 1
+	query := `SELECT entity_id, entity_type, market_code, locale, status, COALESCE(service_code,''), title, canonical_route, open_now, source_version, updated_at, 0 FROM search_documents d WHERE ` + where +
+		` ORDER BY (CASE WHEN lower(d.title)=lower($4) THEN 1 ELSE 0 END) DESC, d.quality_score DESC, d.updated_at DESC LIMIT $` + fmt.Sprint(arg) + ` OFFSET $` + fmt.Sprint(arg+1)
+	args = append(args, limit, offset)
+	return r.scanDocuments(ctx, query, args)
+}
+
+func (r *Repository) scanDocuments(ctx context.Context, query string, args []any) ([]domain.Document, error) {
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -74,7 +162,7 @@ func (r *Repository) Search(ctx context.Context, q domain.Query, intent domain.I
 	items := []domain.Document{}
 	for rows.Next() {
 		var item domain.Document
-		if err := rows.Scan(&item.EntityID, &item.EntityType, &item.MarketCode, &item.Locale, &item.Status, &item.ServiceCode, &item.Title, &item.CanonicalRoute, &item.OpenNow, &item.SourceVersion, &item.UpdatedAt); err != nil {
+		if err := rows.Scan(&item.EntityID, &item.EntityType, &item.MarketCode, &item.Locale, &item.Status, &item.ServiceCode, &item.Title, &item.CanonicalRoute, &item.OpenNow, &item.SourceVersion, &item.UpdatedAt, &item.RankScore); err != nil {
 			return nil, err
 		}
 		item.Available = item.Status == "active"
@@ -83,11 +171,62 @@ func (r *Repository) Search(ctx context.Context, q domain.Query, intent domain.I
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	items = applyMerchandisingRules(items, rules, q, intent)
-	if len(items) > limit {
-		items = items[:limit]
-	}
 	return items, nil
+}
+
+// favorites reads only the requesting user's own signals: order history plus
+// merchants the customer favourited explicitly. A bad or unknown subject yields
+// no signal (never another customer's history), and a lookup failure degrades
+// to organic ranking instead of failing the search.
+func (r *Repository) favorites(ctx context.Context, userID string) map[string]bool {
+	uid, err := uuid.Parse(strings.TrimSpace(userID))
+	if err != nil {
+		return nil
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT DISTINCT mi.id::text FROM food_order_items i
+		JOIN orders o ON o.id=i.order_id
+		JOIN merchant_menu_items mi ON mi.id=i.menu_item_id
+		WHERE o.customer_id=$1 AND o.status<>'cancelled'
+		UNION
+		SELECT DISTINCT mi.merchant_id::text FROM food_order_items i
+		JOIN orders o ON o.id=i.order_id
+		JOIN merchant_menu_items mi ON mi.id=i.menu_item_id
+		WHERE o.customer_id=$1 AND o.status<>'cancelled'
+		UNION
+		SELECT merchant_id::text FROM customer_favorite_merchants WHERE customer_id=$1`, uid)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err == nil {
+			out[id] = true
+		}
+	}
+	if rows.Err() != nil {
+		return nil
+	}
+	return out
+}
+
+// applyPersonalBoost adds the bounded history bonus and re-sorts. It returns a
+// copy so callers can never mutate a shared result slice.
+func applyPersonalBoost(items []domain.Document, favorites map[string]bool) []domain.Document {
+	if len(favorites) == 0 || len(items) == 0 {
+		return items
+	}
+	out := make([]domain.Document, len(items))
+	copy(out, items)
+	for i := range out {
+		if favorites[out[i].EntityID] {
+			out[i].RankScore += personalBoost
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].RankScore > out[j].RankScore })
+	return out
 }
 
 // ResolveIntent layers reviewed, market/locale-scoped aliases over the
@@ -175,15 +314,9 @@ func applyMerchandisingRules(items []domain.Document, rules []domain.Merchandisi
 		}
 	}
 	result := make([]domain.Document, 0, len(items))
-	for _, item := range items {
-		if !excluded[item.EntityID] {
-			if _, isPromoted := promoted[item.EntityID]; isPromoted {
-				continue
-			}
-			result = append(result, item)
-		}
-	}
 	// Stable promotion keeps the organic order for all non-promoted results.
+	// maxPromotedSlots bounds how many may outrank organic hits; the rest of
+	// the requested promotions keep their organic position instead of vanishing.
 	promotedItems := make([]domain.Document, 0, len(promoted))
 	for id, rank := range promoted {
 		if item, ok := byID[id]; ok && !excluded[id] {
@@ -192,15 +325,27 @@ func applyMerchandisingRules(items []domain.Document, rules []domain.Merchandisi
 		}
 	}
 	sort.SliceStable(promotedItems, func(i, j int) bool { return promotedItems[i].RankScore > promotedItems[j].RankScore })
+	if len(promotedItems) > maxPromotedSlots {
+		promotedItems = promotedItems[:maxPromotedSlots]
+	}
+	kept := make(map[string]bool, len(promotedItems))
+	for _, item := range promotedItems {
+		kept[item.EntityID] = true
+	}
+	for _, item := range items {
+		if !excluded[item.EntityID] && !kept[item.EntityID] {
+			result = append(result, item)
+		}
+	}
 	return append(promotedItems, result...)
 }
 
-func (r *Repository) SaveQueryEvent(ctx context.Context, userID, query string, q domain.Query, intent domain.Intent, resultCount, latency int) error {
+func (r *Repository) SaveQueryEvent(ctx context.Context, userID, query string, q domain.Query, intent domain.Intent, resultCount, latency int, rankingVersion string) error {
 	var id any
 	if parsed, err := uuid.Parse(userID); err == nil {
 		id = parsed
 	}
-	_, err := r.db.ExecContext(ctx, `INSERT INTO search_query_events(user_id,query_hash,market_code,locale,intent,result_count,organic_count,ranking_version,decision_source,latency_ms) VALUES($1,$2,$3,$4,$5,$6,$6,'organic-v1','organic-v1',$7)`, id, domain.HashQuery(query), q.MarketCode, q.Locale, intent.Service, resultCount, latency)
+	_, err := r.db.ExecContext(ctx, `INSERT INTO search_query_events(user_id,query_hash,market_code,locale,intent,result_count,organic_count,ranking_version,decision_source,latency_ms) VALUES($1,$2,$3,$4,$5,$6,$6,$7,$7,$8)`, id, domain.HashQuery(query), q.MarketCode, q.Locale, intent.Service, resultCount, rankingVersion, latency)
 	return err
 }
 

@@ -99,15 +99,15 @@ atau sinyal personalisasi di jalur ranking.
 - `backend/search-service/internal/service/ranking_test.go`
 
 **Checklist**
-- [ ] Index retrieval dibuat dengan migration: trigram untuk toleransi typo, `tsvector` untuk full-text, dan kolom embedding bila vector search dipakai.
-- [ ] Query memakai hybrid scoring (lexical + fuzzy + vector) dengan bobot yang dapat dikonfigurasi, bukan `organic-v1` hardcoded.
-- [ ] Typo dan variasi ejaan Bahasa Indonesia menghasilkan hasil relevan pada test yang dideklarasikan.
-- [ ] Personalisasi memakai sinyal riwayat order dan preferensi tanpa membocorkan data lintas pengguna.
-- [ ] Promoted item tetap punya slot terdokumentasi dan tidak menenggelamkan hasil organik secara tidak wajar.
-- [ ] Evaluasi relevansi diukur dengan metrik yang dideklarasikan (mis. precision@k) pada query set tetap.
-- [ ] Fallback ke ranking organik saat index atau model tidak tersedia.
-- [ ] Latency pencarian diukur dan tidak melewati target yang dideklarasikan.
-- [ ] Evidence: `docs/task-evidence/PARITY-2026-002.md`.
+- [x] Index retrieval dibuat dengan migration: trigram untuk toleransi typo, `tsvector` untuk full-text, dan kolom embedding bila vector search dipakai.
+- [x] Query memakai hybrid scoring (lexical + fuzzy + vector) dengan bobot yang dapat dikonfigurasi, bukan `organic-v1` hardcoded.
+- [x] Typo dan variasi ejaan Bahasa Indonesia menghasilkan hasil relevan pada test yang dideklarasikan.
+- [x] Personalisasi memakai sinyal riwayat order dan preferensi tanpa membocorkan data lintas pengguna.
+- [x] Promoted item tetap punya slot terdokumentasi dan tidak menenggelamkan hasil organik secara tidak wajar.
+- [x] Evaluasi relevansi diukur dengan metrik yang dideklarasikan (mis. precision@k) pada query set tetap.
+- [x] Fallback ke ranking organik saat index atau model tidak tersedia.
+- [x] Latency pencarian diukur dan tidak melewati target yang dideklarasikan.
+- [x] Evidence: `docs/task-evidence/PARITY-2026-002.md`.
 
 **Acceptance:** hasil pencarian untuk query nyata membaik terhadap baseline `organic-v1` pada query set tetap, dengan metrik yang dilaporkan dan dapat diulang.
 
