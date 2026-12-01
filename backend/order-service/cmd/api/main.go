@@ -526,6 +526,11 @@ func main() {
 	foodPrepWorker.Start()
 	foodBatchWorker := worker.NewFoodBatchWorker(orderSvc) // FB-088
 	foodBatchWorker.Start()
+	// PARITY-2026-003: batching generik lintas vertical, terpisah dari food.
+	deliveryBatchWorker := worker.NewDeliveryBatchWorker(
+		service.NewBatchPlanner(pgRepo, configRepo, slaRepo),
+	)
+	deliveryBatchWorker.Start()
 	scheduledOrderWorker := worker.NewScheduledOrderWorker(orderSvc) // FB-123
 	scheduledOrderWorker.Start()
 	ghostDetectWorker := worker.NewGhostDetectionWorker(pgRepo, penaltySvc) // FOOD-BIKE-066

@@ -137,15 +137,15 @@ khusus food, dikunci `merchant_id`. `batch_dispatch` dan `multi_order` 0 hit.
 - `backend/order-service/internal/service/batch_planner_test.go`
 
 **Checklist**
-- [ ] Model batch generik mendukung lebih dari dua order dan lebih dari satu vertikal.
-- [ ] Constraint kapasitas (berat, volume, jumlah titik) ditegakkan di server, bukan hanya di klien.
-- [ ] Constraint arah dan jarak antar titik ditegakkan saat pembentukan batch.
-- [ ] SLA per order dipertahankan: penambahan order ke batch tidak boleh melanggar ETA janji order yang sudah ada.
-- [ ] Biaya kurir dialokasikan per order dalam batch dengan aturan yang terdokumentasi dan dapat direkonsiliasi.
-- [ ] Pembatalan atau kegagalan satu order dalam batch tidak merusak order lain.
-- [ ] Batching dapat dimatikan per vertikal dan per pasar lewat konfigurasi.
-- [ ] Test membuktikan penolakan batch yang melanggar kapasitas, arah, atau SLA.
-- [ ] Evidence: `docs/task-evidence/PARITY-2026-003.md`.
+- [x] Model batch generik mendukung lebih dari dua order dan lebih dari satu vertikal.
+- [x] Constraint kapasitas (berat, volume, jumlah titik) ditegakkan di server, bukan hanya di klien.
+- [x] Constraint arah dan jarak antar titik ditegakkan saat pembentukan batch.
+- [x] SLA per order dipertahankan: penambahan order ke batch tidak boleh melanggar ETA janji order yang sudah ada.
+- [x] Biaya kurir dialokasikan per order dalam batch dengan aturan yang terdokumentasi dan dapat direkonsiliasi.
+- [x] Pembatalan atau kegagalan satu order dalam batch tidak merusak order lain.
+- [x] Batching dapat dimatikan per vertikal dan per pasar lewat konfigurasi.
+- [x] Test membuktikan penolakan batch yang melanggar kapasitas, arah, atau SLA.
+- [x] Evidence: `docs/task-evidence/PARITY-2026-003.md`.
 
 **Acceptance:** satu perjalanan kurir dapat membawa order dari minimal dua vertikal berbeda tanpa melanggar SLA dan tanpa salah alokasi biaya.
 
