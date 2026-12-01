@@ -185,6 +185,52 @@ type DispatchModelOutput struct {
 	Confidence   string
 	Source       string
 	ModelVersion string
+	// ETAMinutes, when positive, replaces the courier arrival leg. The other
+	// score components stay exactly as the deterministic rules computed them.
+	ETAMinutes float64
+}
+
+// ApplyModelDispatchETA applies a served arrival estimate and recomposes the
+// score with the same policy weights. Only the arrival leg changes: a served
+// ETA can tighten or relax that component, never bypass another constraint.
+func ApplyModelDispatchETA(policy DispatchScoringPolicy, decision DispatchDecision, arrivalMinutes float64, modelVersion, confidence string) DispatchDecision {
+	if math.IsNaN(arrivalMinutes) || math.IsInf(arrivalMinutes, 0) || arrivalMinutes < 0 {
+		return decision
+	}
+	policy = policy.Normalized()
+	eta := decision.ETA
+	total := math.Max(eta.PrepWaitMinutes, arrivalMinutes) + eta.DeliveryTravelMinutes + eta.BatchingMinutes
+	eta.PredictedAt = eta.PredictedAt.Add(time.Duration((total - eta.TotalMinutes) * float64(time.Minute)))
+	eta.CourierArrivalMinutes = arrivalMinutes
+	eta.TotalMinutes = total
+	eta.Source = "model"
+	if strings.TrimSpace(confidence) != "" {
+		eta.Confidence = confidence
+	}
+	if strings.TrimSpace(modelVersion) != "" {
+		eta.ModelVersion = modelVersion
+	}
+	decision.ETA = eta
+
+	b := decision.Breakdown
+	b.ETA = clamp01(1 - total/policy.MaxETAMinutes)
+	decision.Breakdown = b
+	decision.Score = clamp01(b.ETA*policy.ETAWeight + b.Distance*policy.DistanceWeight + b.Vehicle*policy.VehicleWeight + b.Capability*policy.CapabilityWeight + b.Workload*policy.WorkloadWeight + b.Acceptance*policy.AcceptanceWeight + b.Completion*policy.CompletionWeight + b.Marketplace*policy.MarketplaceWeight + b.Reliability*policy.ReliabilityWeight + b.Food*policy.FoodMatchingWeight)
+
+	if total > policy.MaxETAMinutes && !hasConstraint(decision.ConstraintReasons, "eta_exceeds_policy") {
+		decision.ConstraintReasons = append(decision.ConstraintReasons, "eta_exceeds_policy")
+		decision.Eligible = false
+	}
+	return decision
+}
+
+func hasConstraint(reasons []string, target string) bool {
+	for _, reason := range reasons {
+		if reason == target {
+			return true
+		}
+	}
+	return false
 }
 
 func ScoreDispatchCandidate(policy DispatchScoringPolicy, input DispatchCandidateInput) (DispatchDecision, error) {

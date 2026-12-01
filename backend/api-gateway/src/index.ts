@@ -12,6 +12,7 @@ import { validate } from './middleware/validator';
 import jwt from 'jsonwebtoken';
 import {
   applyInternalGatewayAuth,
+  createInternalApiKeyGate,
   resolveInternalGatewaySecret,
   stripInternalIdentityHeaders,
 } from './internalAuth';
@@ -140,18 +141,9 @@ app.use((req, res, next) => {
   next();
 });
 
-// Block external access to internal routes
-app.use((req, res, next) => {
-  if (req.path.includes('/api/v1/internal/')) {
-    logger.logger.warn({ path: req.path, ip: req.ip }, 'Blocked external access to internal route');
-    return res.status(403).json({
-      status: 'error',
-      code: 'ERR_FORBIDDEN',
-      message: 'Access to internal routes is forbidden from external gateway'
-    });
-  }
-  next();
-});
+// Internal service routes are closed to external callers. Only a verified
+// internal API key reaches them, and the gate fails closed when the key is unset.
+app.use(createInternalApiKeyGate());
 
 // --- ENTERPRISE RESILIENCE (Circuit Breakers) ---
 const breakerOptions = {
@@ -209,6 +201,7 @@ const searchBreaker = createServiceBreaker('search-service');
 const routingBreaker = createServiceBreaker('routing-service');
 const developerPlatformBreaker = createServiceBreaker('developer-platform-service');
 const customerMobileBreaker = createServiceBreaker('customer-mobile', customerProxyBreakerOptions);
+const mlBreaker = createServiceBreaker('ml-service');
 
 const authBulkhead = new Bulkhead(resolveBulkheadLimit('auth-service'));
 const orderBulkhead = new Bulkhead(resolveBulkheadLimit('order-service'));
@@ -220,6 +213,7 @@ const searchBulkhead = new Bulkhead(resolveBulkheadLimit('search-service'));
 const routingBulkhead = new Bulkhead(resolveBulkheadLimit('routing-service'));
 const developerPlatformBulkhead = new Bulkhead(resolveBulkheadLimit('developer-platform-service'));
 const customerMobileBulkhead = new Bulkhead(resolveBulkheadLimit('customer-mobile'));
+const mlBulkhead = new Bulkhead(resolveBulkheadLimit('ml-service'));
 const customerMobileInFlight = new WeakSet<object>();
 
 // The breaker needs both outcomes. Recording only failures pins the rolling
@@ -371,6 +365,11 @@ const directProxyPolicies: DirectProxyPolicy[] = [
     matches: (path) => path === '/merchant-uploads' || path.startsWith('/merchant-uploads/'),
     serviceName: 'merchant-service', breaker: merchantBreaker,
     bulkhead: merchantBulkhead, observeResponse: true,
+  },
+  {
+    matches: (path) => path === '/api/v1/internal/ml' || path.startsWith('/api/v1/internal/ml/'),
+    serviceName: 'ml-service', breaker: mlBreaker,
+    bulkhead: mlBulkhead, observeResponse: true,
   },
   {
     matches: (path) => path.startsWith('/docs/auth'),
@@ -679,6 +678,7 @@ const SEARCH_SERVICE_URL = process.env.SEARCH_SERVICE_URL || 'http://localhost:8
 const ADMIN_SERVICE_URL = process.env.ADMIN_SERVICE_URL || 'http://localhost:3000';
 const ROUTING_SERVICE_URL = process.env.ROUTING_SERVICE_URL || 'http://localhost:8082';
 const DEVELOPER_PLATFORM_SERVICE_URL = process.env.DEVELOPER_PLATFORM_SERVICE_URL || 'http://localhost:8090';
+const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://localhost:8100';
 
 logger.logger.info({
   event: 'gateway_upstream_configured',
@@ -2194,6 +2194,32 @@ app.use(createProxyMiddleware({
   }
 }));
 
+
+// Internal ML inference. Service callers present the internal API key; the
+// gateway strips its own prefix so ml-service keeps its native route names.
+app.use(createProxyMiddleware({
+  pathFilter: (pathname: string) =>
+    pathname === '/api/v1/internal/ml' || pathname.startsWith('/api/v1/internal/ml/'),
+  pathRewrite: { '^/api/v1/internal/ml': '' },
+  target: ML_SERVICE_URL,
+  changeOrigin: true,
+  on: {
+    proxyReq: (proxyReq: any, req: any) => {
+      logProxyForward('ml_service', req, ML_SERVICE_URL);
+      prepareProxyRequest(proxyReq, req);
+    },
+    error: (err: Error, req: any, res: any) => {
+      logProxyError('ml_service', ML_SERVICE_URL, err, req as Request);
+      if (canWriteProxyError(res)) {
+        res.status(502).json({
+          status: 'error',
+          code: 'ERR_BAD_GATEWAY',
+          message: 'ML service is currently unavailable',
+        });
+      }
+    },
+  },
+}));
 
 app.use('/api/v1/merchant', authenticateMerchantWebSession);
 // NOTE: pakai pathFilter (BUKAN express app.use prefix) supaya full path

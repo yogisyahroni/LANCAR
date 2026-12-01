@@ -41,6 +41,17 @@ scrape_configs:
         labels:
           service: order-service
 
+  # Model serving: inference latency, timeouts, shadow deltas and the feature
+  # drift gauges that the tembus-ml-serving alert group reads. The service
+  # exposes its registry state through /metrics, so this job is what makes the
+  # drift alert reachable at all.
+  - job_name: ml-service
+    metrics_path: /metrics
+    static_configs:
+      - targets: [ml-service:8100]
+        labels:
+          service: ml-service
+
   # admin-service exports unprefixed HTTP/process metrics that would collide
   # with other services' series, so only the FinOps gauges are kept here.
   - job_name: admin-service

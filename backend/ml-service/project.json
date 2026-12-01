@@ -6,7 +6,7 @@
     "test": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "python -m unittest -v test_features",
+        "command": "python -m unittest -v test_features test_inference",
         "cwd": "{projectRoot}"
       }
     }

@@ -59,6 +59,8 @@ assertPolicy('POST', '/api/v1/routing/plan', 'jwt', 'routing-api');
 assertPolicy('GET', '/api/v1/wallet/balance', 'jwt', 'wallet-api');
 assertPolicy('GET', '/docs/auth', 'ops-protected', 'swagger-docs');
 assertPolicy('GET', '/metrics', 'ops-protected', 'gateway-metrics');
+assertPolicy('POST', '/api/v1/internal/ml/predict/eta', 'ops-protected', 'internal-service-api');
+assertPolicy('GET', '/api/v1/internal/ml/health', 'ops-protected', 'internal-service-api');
 
 const invokeGuard = ({ method = 'GET', path, headers = {} }) => {
   let jwtCalled = false;

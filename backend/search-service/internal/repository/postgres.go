@@ -200,7 +200,7 @@ func (r *Repository) SaveQueryEvent(ctx context.Context, userID, query string, q
 	if parsed, err := uuid.Parse(userID); err == nil {
 		id = parsed
 	}
-	_, err := r.db.ExecContext(ctx, `INSERT INTO search_query_events(user_id,query_hash,market_code,locale,intent,result_count,organic_count,ranking_version,latency_ms) VALUES($1,$2,$3,$4,$5,$6,$6,'organic-v1',$7)`, id, domain.HashQuery(query), q.MarketCode, q.Locale, intent.Service, resultCount, latency)
+	_, err := r.db.ExecContext(ctx, `INSERT INTO search_query_events(user_id,query_hash,market_code,locale,intent,result_count,organic_count,ranking_version,decision_source,latency_ms) VALUES($1,$2,$3,$4,$5,$6,$6,'organic-v1','organic-v1',$7)`, id, domain.HashQuery(query), q.MarketCode, q.Locale, intent.Service, resultCount, latency)
 	return err
 }
 

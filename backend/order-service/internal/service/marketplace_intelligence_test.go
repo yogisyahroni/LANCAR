@@ -117,6 +117,33 @@ func TestMarketplaceIntelligenceFallsBackOnModelFailureOrInvalidOutput(t *testin
 	}
 }
 
+func TestEvaluateWithPolicyAppliesServedETAWithoutBypassingConstraints(t *testing.T) {
+	input := domain.DispatchCandidateInput{CandidateID: "courier-1", DistanceKM: 1, CapabilityFit: 1, VehicleFit: 1, MarketplaceConstraintScore: 1, FoodMatchingScore: 1}
+	served := &MarketplaceIntelligence{model: dispatchModelStub{output: domain.DispatchModelOutput{
+		Source: "model", Confidence: "high", ModelVersion: "eta-2026-v1", ETAMinutes: 5,
+	}}}
+	decision := served.Evaluate(context.Background(), input)
+	if decision.UsedFallback || decision.ModelVersion != "eta-2026-v1" || decision.Source != "model" {
+		t.Fatalf("expected served model decision, got %+v", decision)
+	}
+	if decision.ETA.CourierArrivalMinutes != 5 || decision.ETA.Source != "model" || decision.ETA.ModelVersion != "eta-2026-v1" {
+		t.Fatalf("expected served arrival leg, got %+v", decision.ETA)
+	}
+	if decision.Score <= 0 || decision.Score > 1 {
+		t.Fatalf("expected recomposed bounded score, got %f", decision.Score)
+	}
+	if !decision.Eligible || len(decision.ConstraintReasons) != 0 {
+		t.Fatalf("served ETA within policy must stay eligible, got %+v", decision)
+	}
+
+	policy := domain.DefaultDispatchScoringPolicy()
+	policy.MaxETAMinutes = 4
+	late := served.EvaluateWithPolicy(context.Background(), input, policy)
+	if late.Eligible || !containsString(late.ConstraintReasons, "eta_exceeds_policy") {
+		t.Fatalf("served ETA beyond policy must block the offer, got %+v", late)
+	}
+}
+
 func TestHashDispatchIdentityDoesNotExposeCourierID(t *testing.T) {
 	hash := hashDispatchIdentity("order-1", "courier-secret-id")
 	if len(hash) != 64 || strings.Contains(hash, "courier-secret-id") {
@@ -142,6 +169,18 @@ func TestRecordDecisionPublishesGovernedAuditEventWithoutRawCourierID(t *testing
 	}
 	if strings.Contains(string(payload), "courier-secret-id") {
 		t.Fatalf("raw courier id leaked into audit payload: %s", payload)
+	}
+	var fields map[string]interface{}
+	if err := json.Unmarshal(payload, &fields); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"model_version", "rule_version", "decision_source", "used_fallback", "fallback_reason"} {
+		if _, ok := fields[key]; !ok {
+			t.Fatalf("audit payload must record %q for replay: %s", key, payload)
+		}
+	}
+	if source, _ := fields["decision_source"].(string); source == "" {
+		t.Fatalf("decision_source must be auditable, got %s", payload)
 	}
 }
 

@@ -17,6 +17,7 @@ import (
 	"tembus/order-service/internal/handler"
 	"tembus/order-service/internal/infrastructure"
 	"tembus/order-service/internal/infrastructure/eventbus"
+	"tembus/order-service/internal/infrastructure/mlclient"
 	notificationinfra "tembus/order-service/internal/infrastructure/notification"
 	"tembus/order-service/internal/infrastructure/payment_gateway"
 	"tembus/order-service/internal/infrastructure/queue"
@@ -326,6 +327,14 @@ func main() {
 			SetCanonicalEventPublisher(domain.CanonicalEventPublisher)
 		}); ok {
 			configurable.SetCanonicalEventPublisher(canonicalPublisher)
+		}
+	}
+	// PARITY-2026-001: the ETA model is served through the gateway. Absence of
+	// ML_SERVICE_URL keeps the deterministic dispatch rules authoritative.
+	if mlURL := strings.TrimSpace(os.Getenv("ML_SERVICE_URL")); mlURL != "" {
+		if configurable, ok := orderSvc.(interface{ SetDispatchModel(domain.DispatchModel) }); ok {
+			configurable.SetDispatchModel(mlclient.NewETADispatchModel(mlURL))
+			log.Printf("[MarketplaceIntelligence] eta model wired url=%s", mlURL)
 		}
 	}
 	handoffSvc := service.NewHandoffService(pgRepo, pgRepo)

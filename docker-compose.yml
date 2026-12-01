@@ -227,7 +227,7 @@ services:
       - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-15d}
     volumes:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./observability:/etc/prometheus/rules:ro
+      - ./observability/slo.yaml:/etc/prometheus/rules/slo.yaml:ro
       - ./deploy/observability/prometheus-rules.yaml:/etc/prometheus/rules/prometheus-rules.yaml:ro
       - tembus-prometheus-data:/prometheus
     depends_on:
@@ -731,6 +731,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      ml-service:
+        condition: service_started
     environment:
       DATABASE_URL: "postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-1234}@pgbouncer:6432/tembus_session?sslmode=disable&search_path=public"
       READ_DATABASE_URL: "postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-1234}@pgbouncer:6432/tembus_session?sslmode=disable&search_path=public"
@@ -744,6 +746,11 @@ services:
       RATE_LIMIT_ORDER_CREATE_MAX: ${RATE_LIMIT_ORDER_CREATE_MAX:-50}
       RATE_LIMIT_ORDER_CREATE_WINDOW_SECONDS: ${RATE_LIMIT_ORDER_CREATE_WINDOW_SECONDS:-300}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?INTERNAL_API_KEY must be supplied by the deployment secret manager}
+      # Online model serving (ETA / dispatch ranking). Routed through the
+      # gateway's internal API-key proxy so serving traffic takes the same
+      # authenticated path as any other internal caller. A malformed or absent
+      # URL keeps the rule-based baselines, so the service still boots.
+      ML_SERVICE_URL: ${ORDER_ML_SERVICE_URL:-http://api-gateway:8080/api/v1/internal/ml}
       INTEGRATION_GATEWAY_URL: ${INTEGRATION_GATEWAY_URL:-http://integration-gateway:8085}
       TOMTOM_SERVER_API_KEY: ${TOMTOM_SERVER_API_KEY:-}
       TOMTOM_API_KEY: ${TOMTOM_API_KEY:-}
@@ -892,6 +899,8 @@ services:
         condition: service_started
       search-service:
         condition: service_started
+      ml-service:
+        condition: service_started
       redis:
         condition: service_healthy
     environment:
@@ -903,6 +912,10 @@ services:
       DEVELOPER_PLATFORM_SERVICE_URL: "http://developer-platform-service:8090"
       ADS_SERVICE_URL: "http://ads-service:8091"
       SEARCH_SERVICE_URL: "http://search-service:8092"
+      # Internal model serving. Same shared secret the ml-service expects; the
+      # gateway strips the /api/v1/internal/ml prefix before proxying.
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?INTERNAL_API_KEY must be supplied by the deployment secret manager}
+      ML_SERVICE_URL: ${ML_SERVICE_URL:-http://ml-service:8100}
       # Always use the compose-network Redis hostname. The root .env may carry
       # localhost for host-side tools, which is unreachable from this container.
       REDIS_URL: "redis://redis:6379"
@@ -1082,6 +1095,9 @@ services:
     restart: unless-stopped
     environment:
       CANONICAL_EVENT_SPOOL_DIR: /var/lib/lancar/events
+      # Model registry (serving status, metrics, reference datasets).
+      ML_DATABASE_DSN: "postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-1234}@db:5432/tembus?sslmode=disable"
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?INTERNAL_API_KEY must be supplied by the deployment secret manager}
     ports:
       - "${ML_SERVICE_PORT:-127.0.0.1:8100}:8100"
     volumes:

@@ -1,8 +1,9 @@
-import { createHmac } from 'crypto';
+import { createHmac, timingSafeEqual } from 'crypto';
 import { NextFunction, Request, Response } from 'express';
 
 const INTERNAL_AUTH_HEADER = 'x-internal-auth';
 const INTERNAL_AUTH_TS_HEADER = 'x-internal-auth-ts';
+const INTERNAL_API_KEY_HEADER = 'x-internal-api-key';
 
 const INTERNAL_IDENTITY_HEADERS = [
   'x-user-id',
@@ -46,6 +47,41 @@ export const stripInternalIdentityHeaders = (req: Request, _res: Response, next:
   }
 
   next();
+};
+
+// The gateway is the only hop that terminates service-to-service calls. A caller
+// proves it is an internal service with the shared key instead of a user JWT.
+export const internalApiKeyAccepted = (provided: string, expected: string | undefined): boolean => {
+  if (!provided || !expected) {
+    return false;
+  }
+  const providedBuffer = Buffer.from(provided);
+  const expectedBuffer = Buffer.from(expected);
+  return (
+    providedBuffer.length === expectedBuffer.length &&
+    timingSafeEqual(providedBuffer, expectedBuffer)
+  );
+};
+
+export const createInternalApiKeyGate = (env: EnvLike = process.env) => (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  if (req.path !== '/api/v1/internal' && !req.path.startsWith('/api/v1/internal/')) {
+    return next();
+  }
+
+  const provided = readHeader(req.headers[INTERNAL_API_KEY_HEADER]);
+  if (internalApiKeyAccepted(provided, env.INTERNAL_API_KEY)) {
+    return next();
+  }
+
+  res.status(403).json({
+    status: 'error',
+    code: 'ERR_INTERNAL_ROUTE_FORBIDDEN',
+    message: 'Access to internal routes requires a valid internal API key',
+  });
 };
 
 export const applyInternalGatewayAuth = (proxyReq: any, req: Request) => {

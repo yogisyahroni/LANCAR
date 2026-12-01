@@ -1,17 +1,94 @@
 import json
 import os
-import time
+import hmac
 from datetime import datetime, timedelta, timezone
 from glob import glob
 from typing import Optional
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Header, HTTPException, Response
 from pydantic import BaseModel
 
-app = FastAPI(title="TEMBUS ML Service (PoC)", version="0.1.0")
+from internal.model import eta as eta_module
+from internal.model import fraud as fraud_module
+from internal.model import ranking as ranking_module
+from internal.model.registry import (
+    InMemoryRegistry,
+    PostgresRegistry,
+    RegistryError,
+)
+from internal.service.inference import InferenceService
+from internal.service.metrics import METRICS
+from internal.service.monitor import DriftMonitor, references_from
+
+app = FastAPI(title="TEMBUS ML Service", version="1.0.0")
 
 SPOOL_DIR = os.getenv("CANONICAL_EVENT_SPOOL_DIR", "/var/lib/lancar/events")
 MAX_SCAN_LINES = int(os.getenv("FEATURE_MAX_SCAN_LINES", "200000"))
+MODEL_FAMILIES = (eta_module.MODEL_NAME, ranking_module.MODEL_NAME, fraud_module.MODEL_NAME)
+
+
+# -- registry and inference ------------------------------------------------
+
+
+def build_registry():
+    """Postgres when a DSN is configured, in-memory otherwise.
+
+    Connection is lazy, so an unreachable database degrades every prediction to
+    the deterministic fallback instead of failing the service at import time.
+    """
+    registry = PostgresRegistry()
+    return registry if registry.dsn else InMemoryRegistry()
+
+
+REGISTRY = build_registry()
+MONITOR = DriftMonitor()
+
+
+def _eta_score(model, payload):
+    seconds = model.predict_seconds(payload["distance_meters"])
+    return seconds, "eta", None
+
+
+def _eta_fallback(payload):
+    return eta_module.duration_seconds_for(payload["distance_meters"]), "rule_based_distance"
+
+
+def _ranking_score(model, payload):
+    keys = list(payload["keys"])
+    order = model.rank(keys)
+    scores = {key: round(model.score(key), 8) for key in keys}
+    value = model.score(order[0]) if order else model.global_ctr
+    return value, "ranked", {"order": order, "scores": scores}
+
+
+def _ranking_fallback(payload):
+    return 0.0, "organic_order"
+
+
+def _fraud_score(model, payload):
+    probability, reason = model.assess(payload["features"])
+    return probability, reason, None
+
+
+def _fraud_fallback(payload):
+    score, reason, _ = fraud_module.rule_assess(payload["features"])
+    return score, reason
+
+
+SERVICES = {
+    eta_module.MODEL_NAME: InferenceService(
+        REGISTRY, eta_module.MODEL_NAME, eta_module.load_model, _eta_score, _eta_fallback
+    ),
+    ranking_module.MODEL_NAME: InferenceService(
+        REGISTRY, ranking_module.MODEL_NAME, ranking_module.load_model, _ranking_score, _ranking_fallback
+    ),
+    fraud_module.MODEL_NAME: InferenceService(
+        REGISTRY, fraud_module.MODEL_NAME, fraud_module.load_model, _fraud_score, _fraud_fallback
+    ),
+}
+
+
+# -- request and response contracts ---------------------------------------
 
 
 class FraudCheckRequest(BaseModel):
@@ -19,7 +96,10 @@ class FraudCheckRequest(BaseModel):
     lat: float
     lng: float
     speed_kmh: Optional[float] = None
+    accuracy_m: Optional[float] = None
     location_jump_km: Optional[float] = None
+    sensor_integrity: Optional[bool] = None
+    mock_setting_enabled: Optional[bool] = None
 
 
 class FraudCheckResponse(BaseModel):
@@ -27,6 +107,41 @@ class FraudCheckResponse(BaseModel):
     is_suspicious: bool
     reason: str
     model_version: str
+    decision_source: str
+    latency_ms: float
+
+
+class ETAPredictRequest(BaseModel):
+    distance_meters: float
+
+
+class ETAPredictResponse(BaseModel):
+    eta_seconds: float
+    eta_minutes: float
+    model_version: str
+    decision_source: str
+    latency_ms: float
+
+
+class RankingPredictRequest(BaseModel):
+    keys: list[str]
+
+
+class RankingPredictResponse(BaseModel):
+    order: list[str]
+    scores: dict
+    model_version: str
+    decision_source: str
+    latency_ms: float
+
+
+class CanaryRequest(BaseModel):
+    version: str
+    traffic_weight: float
+
+
+class PromoteRequest(BaseModel):
+    version: str
 
 
 class FeatureExtractRequest(BaseModel):
@@ -44,29 +159,166 @@ class FeatureExtractResponse(BaseModel):
     spool_dir: str
 
 
+# -- admin guard -----------------------------------------------------------
+
+
+def require_internal_key(key: Optional[str]) -> None:
+    expected = os.getenv("INTERNAL_API_KEY", "")
+    if not expected:
+        raise HTTPException(status_code=503, detail="INTERNAL_API_KEY is not configured")
+    if not key or not hmac.compare_digest(key, expected):
+        raise HTTPException(status_code=401, detail="invalid internal api key")
+
+
+def _records(model_name: str) -> list:
+    try:
+        return REGISTRY.records(model_name)
+    except Exception:  # noqa: BLE001 - an unreadable registry must not 500 the caller
+        return []
+
+
+# -- serving ---------------------------------------------------------------
+
+
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "ml-service", "version": "0.1.0", "spool_dir": SPOOL_DIR}
+    return {
+        "status": "ok",
+        "service": "ml-service",
+        "version": "1.0.0",
+        "spool_dir": SPOOL_DIR,
+        "registry": type(REGISTRY).__name__,
+    }
+
+
+@app.post("/predict/eta", response_model=ETAPredictResponse)
+def predict_eta(req: ETAPredictRequest):
+    distance = max(float(req.distance_meters or 0.0), 0.0)
+    MONITOR.observe(eta_module.MODEL_NAME, {"route_distance_meters": distance})
+    decision = SERVICES[eta_module.MODEL_NAME].predict({"distance_meters": distance})
+    return ETAPredictResponse(
+        eta_seconds=round(decision.value, 3),
+        eta_minutes=round(decision.value / 60.0, 3),
+        model_version=decision.model_version,
+        decision_source=decision.decision_source,
+        latency_ms=decision.latency_ms,
+    )
+
+
+@app.post("/predict/ranking", response_model=RankingPredictResponse)
+def predict_ranking(req: RankingPredictRequest):
+    keys = list(req.keys)
+    decision = SERVICES[ranking_module.MODEL_NAME].predict({"keys": keys})
+    order = decision.details.get("order") or keys
+    scores = decision.details.get("scores") or {}
+    return RankingPredictResponse(
+        order=order,
+        scores=scores,
+        model_version=decision.model_version,
+        decision_source=decision.decision_source,
+        latency_ms=decision.latency_ms,
+    )
 
 
 @app.post("/predict/fraud", response_model=FraudCheckResponse)
 def predict_fraud(req: FraudCheckRequest):
-    # Rule-based baseline (PoC). Replace with trained model later.
-    score = 0.0
-    reason = "ok"
-    if req.speed_kmh is not None and req.speed_kmh > 120:
-        score += 0.6
-        reason = "speed_too_high"
-    if req.location_jump_km is not None and req.location_jump_km > 5:
-        score += 0.5
-        reason = "location_jump"
-    suspicious = score >= 0.5
+    features = {
+        "speed_kmh": req.speed_kmh or 0.0,
+        "accuracy_m": req.accuracy_m or 0.0,
+        "location_jump_km": req.location_jump_km or 0.0,
+        "sensor_integrity": bool(req.sensor_integrity),
+        "mock_setting_enabled": bool(req.mock_setting_enabled),
+    }
+    MONITOR.observe(fraud_module.MODEL_NAME, features)
+    decision = SERVICES[fraud_module.MODEL_NAME].predict({"features": features})
     return FraudCheckResponse(
-        risk_score=round(min(score, 1.0), 3),
-        is_suspicious=suspicious,
-        reason=reason,
-        model_version="rule-based-v1",
+        risk_score=round(min(max(decision.value, 0.0), 1.0), 3),
+        is_suspicious=decision.value >= fraud_module.RULE_THRESHOLD,
+        reason=decision.reason,
+        model_version=decision.model_version,
+        decision_source=decision.decision_source,
+        latency_ms=decision.latency_ms,
     )
+
+
+# -- registry administration ----------------------------------------------
+
+
+@app.get("/registry")
+def list_registry(x_internal_api_key: Optional[str] = Header(default=None)):
+    require_internal_key(x_internal_api_key)
+    return {
+        "registry": type(REGISTRY).__name__,
+        "models": {family: [record.public() for record in _records(family)] for family in MODEL_FAMILIES},
+    }
+
+
+@app.post("/registry/{model_name}/promote")
+def promote(model_name: str, req: PromoteRequest, x_internal_api_key: Optional[str] = Header(default=None)):
+    require_internal_key(x_internal_api_key)
+    if model_name not in MODEL_FAMILIES:
+        raise HTTPException(status_code=404, detail=f"unknown model {model_name}")
+    try:
+        records = REGISTRY.promote(model_name, req.version)
+    except RegistryError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    SERVICES[model_name].invalidate()
+    return {"models": [record.public() for record in records]}
+
+
+@app.post("/registry/{model_name}/rollback")
+def rollback(model_name: str, x_internal_api_key: Optional[str] = Header(default=None)):
+    require_internal_key(x_internal_api_key)
+    if model_name not in MODEL_FAMILIES:
+        raise HTTPException(status_code=404, detail=f"unknown model {model_name}")
+    try:
+        records = REGISTRY.rollback(model_name)
+    except RegistryError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    SERVICES[model_name].invalidate()
+    return {"models": [record.public() for record in records]}
+
+
+@app.post("/registry/{model_name}/canary")
+def canary(model_name: str, req: CanaryRequest, x_internal_api_key: Optional[str] = Header(default=None)):
+    require_internal_key(x_internal_api_key)
+    if model_name not in MODEL_FAMILIES:
+        raise HTTPException(status_code=404, detail=f"unknown model {model_name}")
+    if not 0.0 <= req.traffic_weight <= 1.0:
+        raise HTTPException(status_code=400, detail="traffic_weight must be between 0 and 1")
+    try:
+        record = REGISTRY.set_traffic_weight(model_name, req.version, req.traffic_weight)
+    except RegistryError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    SERVICES[model_name].invalidate()
+    return {"model": record.public()}
+
+
+# -- observability ---------------------------------------------------------
+
+
+@app.get("/metrics")
+def metrics():
+    for family, service in SERVICES.items():
+        service.latency_snapshot()
+    try:
+        MONITOR.export(references_from(record for family in MODEL_FAMILIES for record in _records(family)))
+    except Exception:  # noqa: BLE001 - drift export must not break the scrape
+        pass
+    return Response(content=METRICS.render(), media_type="text/plain; version=0.0.4")
+
+
+@app.get("/drift")
+def drift(x_internal_api_key: Optional[str] = Header(default=None)):
+    require_internal_key(x_internal_api_key)
+    references = {
+        family: (records[0].reference_dataset if records else {})
+        for family, records in ((family, _records(family)) for family in MODEL_FAMILIES)
+    }
+    return {"threshold": MONITOR.threshold, "min_samples": MONITOR.min_samples, "models": MONITOR.export(references)}
+
+
+# -- canonical spool features ---------------------------------------------
 
 
 def _parse_ts(value: str) -> Optional[datetime]:

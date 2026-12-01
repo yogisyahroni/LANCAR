@@ -1,2 +1,4 @@
 fastapi==0.115.6
 uvicorn==0.34.0
+# Model registry reads/writes; the service degrades to baselines without it.
+psycopg2-binary==2.9.10

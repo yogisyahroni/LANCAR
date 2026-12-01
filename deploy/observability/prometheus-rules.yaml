@@ -207,3 +207,36 @@ groups:
           summary: "Snapshot on-time SLA tidak diperbarui lebih dari 10 menit"
           description: "SLA worker berhenti atau gagal query. Gauge terakhir tetap terlihat sehat, jadi alert breach dan compliance ikut diam sampai worker pulih. Cek log order-service SLAWorker."
 
+  # Model serving guardrails (PARITY-2026-001). Series are exported by the
+  # ml-service /metrics endpoint and scraped by the ml-service job. Drift is the
+  # live feature mean deviation from the model's reference dataset, in standard
+  # deviations; the service flags a single sample window at z > 3.
+  - name: tembus-ml-serving
+    rules:
+      - alert: TembusMlFeatureDrift
+        expr: max by (model, feature) (ml_feature_drift_alert) > 0
+        for: 5m
+        labels:
+          severity: warning
+          slo: ml-drift
+        annotations:
+          summary: "Distribusi fitur {{ $labels.feature }} model {{ $labels.model }} bergeser dari dataset referensi"
+          description: "Rata-rata fitur live menyimpang lebih dari 3 standar deviasi dari dataset referensi selama 5 menit. Model mungkin sudah tidak cocok dengan trafik saat ini. Cek /drift untuk angka per fitur lalu pertimbangkan rollback."
+      - alert: TembusMlInferenceLatencyTargetMissed
+        expr: min by (model) (ml_inference_target_met) == 0
+        for: 10m
+        labels:
+          severity: warning
+          slo: ml-latency
+        annotations:
+          summary: "p95 inferensi model {{ $labels.model }} melewati target latency"
+          description: "p95 latency inferensi di atas target yang dideklarasikan selama 10 menit. Caller tetap mendapat fallback deterministik saat timeout, jadi dampaknya adalah kualitas keputusan, bukan error 5xx."
+      - alert: TembusMlInferenceTimeouts
+        expr: increase(ml_inference_timeouts_total[5m]) > 0
+        labels:
+          severity: warning
+          slo: ml-latency
+        annotations:
+          summary: "Inferensi model {{ $labels.model }} timeout dan jatuh ke fallback"
+          description: "Ada panggilan inferensi yang melewati timeout sehingga hasilnya diganti fallback deterministik. Cek beban ml-service dan waktu muat model."
+

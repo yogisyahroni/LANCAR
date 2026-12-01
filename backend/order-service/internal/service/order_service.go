@@ -135,6 +135,19 @@ func (s *orderServiceImpl) SetMarketplaceIntelligence(mi *MarketplaceIntelligenc
 	}
 }
 
+// SetDispatchModel wires the optional serving model. When it is absent the
+// deterministic rule score stays authoritative.
+func (s *orderServiceImpl) SetDispatchModel(model domain.DispatchModel) {
+	if model == nil {
+		return
+	}
+	if s.marketplaceIntelligence == nil {
+		s.marketplaceIntelligence = NewMarketplaceIntelligence(s.configRepo, nil, model)
+		return
+	}
+	s.marketplaceIntelligence.SetModel(model)
+}
+
 // SetRiskService injects the canonical risk boundary. The service is
 // optional for lightweight legacy tests, but production wiring always sets it.
 func (s *orderServiceImpl) SetRiskService(rs domain.RiskService) {

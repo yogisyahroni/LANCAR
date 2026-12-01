@@ -29,6 +29,12 @@ func (m *MarketplaceIntelligence) SetCanonicalEventPublisher(publisher domain.Ca
 	}
 }
 
+func (m *MarketplaceIntelligence) SetModel(model domain.DispatchModel) {
+	if m != nil && model != nil {
+		m.model = model
+	}
+}
+
 func (m *MarketplaceIntelligence) Evaluate(ctx context.Context, input domain.DispatchCandidateInput) domain.DispatchDecision {
 	return m.EvaluateWithPolicy(ctx, input, m.loadPolicy(ctx))
 }
@@ -72,6 +78,13 @@ func (m *MarketplaceIntelligence) EvaluateWithPolicy(ctx context.Context, input 
 			decision.Source = firstIntelligenceNonEmpty(output.Source, "model")
 			decision.Confidence = firstIntelligenceNonEmpty(output.Confidence, "medium")
 			decision.ModelVersion = firstIntelligenceNonEmpty(output.ModelVersion, policy.ModelVersion)
+			if output.ETAMinutes > 0 {
+				// A served arrival estimate replaces only the arrival leg. The
+				// score is recomposed with the same policy weights so a model
+				// cannot promote a candidate past a deterministic constraint.
+				decision = domain.ApplyModelDispatchETA(policy, decision, output.ETAMinutes, decision.ModelVersion, decision.Confidence)
+				decision.Source = firstIntelligenceNonEmpty(output.Source, "model")
+			}
 			decision.UsedFallback = false
 			decision.FallbackReason = ""
 		}
