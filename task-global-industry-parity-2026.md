@@ -61,17 +61,17 @@ hanya `/health`, `/predict/fraud`, `/features/extract`. Fraud berbasis aturan (`
 - `database/migrations/<ts>_ml_model_registry.sql`
 
 **Checklist**
-- [ ] Model registry menyimpan versi model, metrik evaluasi, dataset referensi, dan status (`staging`, `production`, `retired`).
-- [ ] ETA model dilatih dari data historis order dan dievaluasi dengan metrik error yang dideklarasikan sebelum dipakai.
-- [ ] Ranking model dilatih dari data eksposur dan konversi, dengan evaluasi offline yang dilaporkan.
-- [ ] Fraud model memakai fitur dari feature store, bukan aturan hardcoded, dan tetap menyediakan fallback rule-based saat model tidak tersedia.
-- [ ] Inferensi online punya target latency terdokumentasi dan diukur, dengan timeout serta fallback deterministik.
-- [ ] Canary atau shadow mode tersedia: model baru berjalan paralel sebelum menggantikan produksi.
-- [ ] Drift monitoring membandingkan distribusi fitur produksi dengan dataset referensi dan memicu alert saat melewati ambang.
-- [ ] Setiap keputusan dispatch/ETA/ranking mencatat `model_version` dan `decision_source` agar dapat diaudit.
-- [ ] Rollback ke versi model sebelumnya terbukti lewat test.
-- [ ] Tidak ada kebocoran data pribadi ke artefak model, log, atau metrik.
-- [ ] Evidence: `docs/task-evidence/PARITY-2026-001.md`.
+- [x] Model registry menyimpan versi model, metrik evaluasi, dataset referensi, dan status (`staging`, `production`, `retired`).
+- [x] ETA model dilatih dari data historis order dan dievaluasi dengan metrik error yang dideklarasikan sebelum dipakai.
+- [x] Ranking model dilatih dari data eksposur dan konversi, dengan evaluasi offline yang dilaporkan.
+- [x] Fraud model memakai fitur dari feature store, bukan aturan hardcoded, dan tetap menyediakan fallback rule-based saat model tidak tersedia.
+- [x] Inferensi online punya target latency terdokumentasi dan diukur, dengan timeout serta fallback deterministik.
+- [x] Canary atau shadow mode tersedia: model baru berjalan paralel sebelum menggantikan produksi.
+- [x] Drift monitoring membandingkan distribusi fitur produksi dengan dataset referensi dan memicu alert saat melewati ambang.
+- [x] Setiap keputusan dispatch/ETA/ranking mencatat `model_version` dan `decision_source` agar dapat diaudit.
+- [x] Rollback ke versi model sebelumnya terbukti lewat test.
+- [x] Tidak ada kebocoran data pribadi ke artefak model, log, atau metrik.
+- [x] Evidence: `docs/task-evidence/PARITY-2026-001.md`.
 
 **Acceptance:** minimal satu model (ETA atau ranking) melayani trafik nyata lewat gateway dengan registry, canary, drift alert, dan rollback yang terbukti.
 
