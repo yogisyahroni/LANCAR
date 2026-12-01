@@ -156,7 +156,9 @@ export type ApiPath =
   | '/admin/experience/service-controls'
   | '/admin/experience/upload'
   | '/admin/experiments'
+  | '/admin/experiments/sample-size'
   | '/admin/experiments/{key}'
+  | '/admin/experiments/{key}/analysis'
   | '/admin/experiments/{key}/kill'
   | '/admin/feature-flags'
   | '/admin/feature-flags/{key}'
@@ -229,6 +231,7 @@ export type ApiPath =
   | '/admin/finance/wallet-reconciliation/run'
   | '/admin/gps-risk-alerts'
   | '/admin/gps-risk-alerts/{id}'
+  | '/admin/gps/fraud-reviews'
   | '/admin/health'
   | '/admin/hr/applications'
   | '/admin/hr/applications/{id}/status'
@@ -766,8 +769,10 @@ export type ApiOperationId =
   | 'post_admin_experience_upload'
   | 'listExperiments'
   | 'createExperiment'
+  | 'planExperimentSampleSize'
   | 'getExperiment'
   | 'updateExperiment'
+  | 'getExperimentAnalysis'
   | 'killExperiment'
   | 'getAllFlags'
   | 'createFlag'
@@ -849,6 +854,7 @@ export type ApiOperationId =
   | 'walletReconciliation_triggerWalletReconciliation'
   | 'listAdminGpsRiskAlerts'
   | 'updateAdminGpsRiskAlert'
+  | 'listGPSFraudReviews'
   | 'getSystemHealth_admin_health'
   | 'hr_getAdminApplications'
   | 'hr_updateAdminApplicationStatus'
@@ -1421,7 +1427,9 @@ export type ApiPathMethods = {
   '/admin/experience/service-controls': 'get' | 'post';
   '/admin/experience/upload': 'post';
   '/admin/experiments': 'get' | 'post';
+  '/admin/experiments/sample-size': 'get';
   '/admin/experiments/{key}': 'get' | 'patch';
+  '/admin/experiments/{key}/analysis': 'get';
   '/admin/experiments/{key}/kill': 'post';
   '/admin/feature-flags': 'get' | 'post';
   '/admin/feature-flags/{key}': 'get';
@@ -1494,6 +1502,7 @@ export type ApiPathMethods = {
   '/admin/finance/wallet-reconciliation/run': 'post';
   '/admin/gps-risk-alerts': 'get';
   '/admin/gps-risk-alerts/{id}': 'patch';
+  '/admin/gps/fraud-reviews': 'get';
   '/admin/health': 'get';
   '/admin/hr/applications': 'get';
   '/admin/hr/applications/{id}/status': 'put';

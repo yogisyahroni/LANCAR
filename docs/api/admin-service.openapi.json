@@ -185,6 +185,10 @@
       "description": "Operations under the finance area."
     },
     {
+      "name": "gps",
+      "description": "Operations under the gps area."
+    },
+    {
       "name": "gps-risk-alerts",
       "description": "Operations under the gps-risk-alerts area."
     },
@@ -4832,6 +4836,25 @@
         "x-idempotency-scope": "admin.experiment.create"
       }
     },
+    "/admin/experiments/sample-size": {
+      "get": {
+        "operationId": "planExperimentSampleSize",
+        "tags": [
+          "experiments"
+        ],
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Unmodelled response. Status and body are decided by the controller; see x-source-controller."
+          }
+        },
+        "x-source-controller": "planExperimentSampleSize"
+      }
+    },
     "/admin/experiments/{key}": {
       "get": {
         "operationId": "getExperiment",
@@ -4887,6 +4910,35 @@
           }
         ],
         "x-idempotency-scope": "admin.experiment.update"
+      }
+    },
+    "/admin/experiments/{key}/analysis": {
+      "get": {
+        "operationId": "getExperimentAnalysis",
+        "tags": [
+          "experiments"
+        ],
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Unmodelled response. Status and body are decided by the controller; see x-source-controller."
+          }
+        },
+        "x-source-controller": "getExperimentAnalysis",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/admin/experiments/{key}/kill": {
@@ -6629,6 +6681,25 @@
             }
           }
         ]
+      }
+    },
+    "/admin/gps/fraud-reviews": {
+      "get": {
+        "operationId": "listGPSFraudReviews",
+        "tags": [
+          "gps"
+        ],
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Unmodelled response. Status and body are decided by the controller; see x-source-controller."
+          }
+        },
+        "x-source-controller": "listGPSFraudReviews"
       }
     },
     "/admin/health": {
