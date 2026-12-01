@@ -456,14 +456,14 @@ seluruh layar teruji.
 - `android-app-customer/app/src/main/java/com/tembus/customer/ui/screens/**`
 
 **Checklist**
-- [ ] Tidak ada warna literal di luar token semantik pada layar yang sudah dimigrasi.
-- [ ] Seluruh layar kritis dapat diuji dalam mode gelap tanpa teks atau ikon yang hilang kontras.
-- [ ] Mode gelap mengikuti preferensi sistem dan dapat diubah manual, dengan pilihan yang tersimpan.
-- [ ] Kedua mode berfungsi penuh; tidak ada kontrol yang hanya bekerja di satu mode.
-- [ ] Screenshot bukti diambil untuk setiap layar kritis pada kedua mode.
-- [ ] Kontras pada mode gelap memenuhi ambang yang sama dengan mode terang.
-- [ ] Android menyediakan `values-night` atau padanan Compose yang konsisten dengan token web.
-- [ ] Evidence: `docs/task-evidence/PARITY-2026-012.md`.
+- [x] Tidak ada warna literal di luar token semantik pada layar yang sudah dimigrasi.
+- [x] Seluruh layar kritis dapat diuji dalam mode gelap tanpa teks atau ikon yang hilang kontras.
+- [x] Mode gelap mengikuti preferensi sistem dan dapat diubah manual, dengan pilihan yang tersimpan.
+- [x] Kedua mode berfungsi penuh; tidak ada kontrol yang hanya bekerja di satu mode.
+- [x] Screenshot bukti diambil untuk setiap layar kritis pada kedua mode.
+- [x] Kontras pada mode gelap memenuhi ambang yang sama dengan mode terang.
+- [x] Android menyediakan `values-night` atau padanan Compose yang konsisten dengan token web.
+- [x] Evidence: `docs/task-evidence/PARITY-2026-012.md`.
 
 **Acceptance:** setiap layar kritis lolos pemeriksaan kontras dan tampilan pada kedua mode, dengan bukti screenshot dan tanpa warna literal di luar token.
 

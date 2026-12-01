@@ -18,13 +18,13 @@ type StatusResult = {
 }
 
 const statusMeta: Record<string, { icon: LucideIcon; cls: string }> = {
-  DRAFT: { icon: Clock3, cls: 'bg-amber-100 text-amber-800 border-amber-200' },
-  SUBMITTED: { icon: Clock3, cls: 'bg-amber-100 text-amber-800 border-amber-200' },
-  VERIFYING: { icon: Clock3, cls: 'bg-amber-100 text-amber-800 border-amber-200' },
-  ACTIVE: { icon: CheckCircle2, cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
-  REJECTED: { icon: XCircle, cls: 'bg-red-100 text-red-700 border-red-200' },
-  SUSPENDED: { icon: XCircle, cls: 'bg-red-100 text-red-700 border-red-200' },
-  NO_MERCHANT: { icon: Clock3, cls: 'bg-zinc-100 text-zinc-700 border-zinc-200' },
+  DRAFT: { icon: Clock3, cls: 'bg-warning-surface text-warning border-warning/30' },
+  SUBMITTED: { icon: Clock3, cls: 'bg-warning-surface text-warning border-warning/30' },
+  VERIFYING: { icon: Clock3, cls: 'bg-warning-surface text-warning border-warning/30' },
+  ACTIVE: { icon: CheckCircle2, cls: 'bg-success-surface text-success border-success/30' },
+  REJECTED: { icon: XCircle, cls: 'bg-error-surface text-error border-error/30' },
+  SUSPENDED: { icon: XCircle, cls: 'bg-error-surface text-error border-error/30' },
+  NO_MERCHANT: { icon: Clock3, cls: 'bg-surface-subtle text-foreground-secondary border-border' },
 }
 
 export default function StatusCheck() {
@@ -69,51 +69,51 @@ export default function StatusCheck() {
   const StatusIcon = meta?.icon || Clock3
 
   return (
-    <div className="min-h-screen bg-zinc-50">
-      <header className="border-b border-zinc-100 bg-white">
+    <div className="min-h-screen bg-surface-subtle">
+      <header className="border-b border-border bg-surface">
         <div className="mx-auto flex max-w-2xl items-center justify-between px-5 py-4">
           <Link to="/" className="flex items-center gap-2">
             <img src="/tembus-login-logo.webp" alt="TEMBUS" className="merchant-brand-image merchant-brand-image--auth" />
-            <span className="font-black text-emerald-900">Mitra</span>
+            <span className="font-black text-primary">Mitra</span>
           </Link>
-          <Link to="/daftar" className="text-sm font-bold text-[#F97316] hover:underline">Daftar Merchant</Link>
+          <Link to="/daftar" className="text-sm font-bold text-accent hover:underline">Daftar Merchant</Link>
         </div>
       </header>
 
       <main className="mx-auto max-w-2xl px-5 py-14">
-        <Link to="/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-zinc-500 hover:text-emerald-900">
+        <Link to="/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground-muted hover:text-primary">
           <ArrowLeft className="h-4 w-4" /> Kembali
         </Link>
-        <h1 className="mt-5 text-3xl font-black tracking-tight text-zinc-900">Cek Status Pendaftaran</h1>
-        <p className="mt-2 text-zinc-600">Masukkan email atau nomor HP yang kamu pakai saat mendaftar.</p>
+        <h1 className="mt-5 text-3xl font-black tracking-tight text-foreground">Cek Status Pendaftaran</h1>
+        <p className="mt-2 text-foreground-secondary">Masukkan email atau nomor HP yang kamu pakai saat mendaftar.</p>
 
-        <div className="mt-8 rounded-2xl border border-zinc-100 bg-white p-6 shadow-sm">
-          <label className="block text-sm font-bold text-zinc-700">Email</label>
+        <div className="mt-8 rounded-2xl border border-border bg-surface p-6 shadow-sm">
+          <label className="block text-sm font-bold text-foreground-secondary">Email</label>
           <input
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="nama@email.com"
-            className="mt-1.5 w-full rounded-xl border border-zinc-200 px-4 py-3 outline-none transition focus:border-emerald-900 focus:ring-2 focus:ring-emerald-900/10"
+            className="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-3 text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/10"
           />
-          <div className="my-4 flex items-center gap-3 text-xs font-semibold uppercase tracking-widest text-zinc-400">
-            <span className="h-px flex-1 bg-zinc-100" /> atau <span className="h-px flex-1 bg-zinc-100" />
+          <div className="my-4 flex items-center gap-3 text-xs font-semibold uppercase tracking-widest text-foreground-faint">
+            <span className="h-px flex-1 bg-border" /> atau <span className="h-px flex-1 bg-border" />
           </div>
-          <label className="block text-sm font-bold text-zinc-700">Nomor HP</label>
+          <label className="block text-sm font-bold text-foreground-secondary">Nomor HP</label>
           <input
             type="tel"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             placeholder="08xxxxxxxxxx"
-            className="mt-1.5 w-full rounded-xl border border-zinc-200 px-4 py-3 outline-none transition focus:border-emerald-900 focus:ring-2 focus:ring-emerald-900/10"
+            className="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-3 text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/10"
           />
 
-          {error && <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</p>}
+          {error && <p className="mt-4 rounded-xl bg-error-surface px-4 py-3 text-sm font-semibold text-error">{error}</p>}
 
           <button
             onClick={check}
             disabled={loading}
-            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#003A20] px-6 py-3.5 font-bold text-white transition hover:bg-emerald-950 disabled:opacity-60"
+            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary-solid px-6 py-3.5 font-bold text-on-primary transition hover:bg-primary-solid-hover disabled:opacity-60"
           >
             {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Search className="h-5 w-5" />}
             Periksa Status

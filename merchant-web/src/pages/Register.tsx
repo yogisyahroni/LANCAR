@@ -65,13 +65,13 @@ function Field({ label, value, onChange, type = 'text', placeholder, required }:
 }) {
   return (
     <label className="block">
-      <span className="text-sm font-bold text-zinc-700">{label} {required && <span className="text-[#F97316]">*</span>}</span>
+      <span className="text-sm font-bold text-foreground-secondary">{label} {required && <span className="text-accent">*</span>}</span>
       <input
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="mt-1.5 w-full rounded-xl border border-zinc-200 px-4 py-3 outline-none transition focus:border-emerald-900 focus:ring-2 focus:ring-emerald-900/10"
+        className="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-3 text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/10"
       />
     </label>
   )
@@ -270,40 +270,40 @@ export default function Register() {
 
   if (otpRequired) {
     return (
-      <div className="min-h-screen bg-zinc-50">
-        <header className="border-b border-zinc-100 bg-white">
+      <div className="min-h-screen bg-background">
+        <header className="border-b border-border bg-surface">
           <div className="mx-auto flex max-w-3xl items-center justify-between px-5 py-4">
             <Link to="/" className="flex items-center gap-2">
               <img src="/tembus-login-logo.webp" alt="TEMBUS" className="merchant-brand-image merchant-brand-image--auth" />
-              <span className="font-black text-emerald-900">Mitra</span>
+              <span className="font-black text-primary">Mitra</span>
             </Link>
-            <span className="text-xs font-bold text-zinc-400">Verifikasi akun</span>
+            <span className="text-xs font-bold text-foreground-faint">Verifikasi akun</span>
           </div>
         </header>
         <main className="mx-auto max-w-xl px-5 py-14">
-          <div className="rounded-[1.75rem] border border-zinc-100 bg-white p-6 shadow-sm md:p-8">
-            <h1 className="text-2xl font-black tracking-tight text-zinc-900">Verifikasi pendaftaran</h1>
-            <p className="mt-2 text-sm leading-relaxed text-zinc-500">Masukkan 6 digit kode yang dikirim ke {form.email}. Kode berlaku selama 5 menit.</p>
+          <div className="rounded-[1.75rem] border border-border bg-surface p-6 shadow-sm md:p-8">
+            <h1 className="text-2xl font-black tracking-tight text-foreground">Verifikasi pendaftaran</h1>
+            <p className="mt-2 text-sm leading-relaxed text-foreground-muted">Masukkan 6 digit kode yang dikirim ke {form.email}. Kode berlaku selama 5 menit.</p>
             <form onSubmit={verifyRegistrationOtp} className="mt-8 space-y-4">
               <label className="block">
-                <span className="text-sm font-bold text-zinc-700">Kode verifikasi</span>
+                <span className="text-sm font-bold text-foreground-secondary">Kode verifikasi</span>
                 <input
                   value={otpCode}
                   onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   placeholder="000000"
-                  className="mt-1.5 w-full rounded-xl border border-zinc-200 px-4 py-3 text-center text-xl font-black tracking-[0.35em] outline-none transition focus:border-emerald-900 focus:ring-2 focus:ring-emerald-900/10"
+                  className="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-3 text-center text-xl font-black tracking-[0.35em] text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/10"
                 />
               </label>
-              {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</p>}
-              <button type="submit" disabled={otpSubmitting} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#003A20] px-7 py-3.5 font-bold text-white shadow-lg shadow-emerald-900/20 transition hover:bg-emerald-950 disabled:opacity-60">
+              {error && <p className="rounded-xl bg-error-surface px-4 py-3 text-sm font-semibold text-error">{error}</p>}
+              <button type="submit" disabled={otpSubmitting} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary-solid px-7 py-3.5 font-bold text-on-primary shadow-lg shadow-primary/20 transition hover:bg-primary-solid-hover disabled:opacity-60">
                 {otpSubmitting ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
                 {otpSubmitting ? 'Memverifikasi…' : 'Verifikasi dan kirim pendaftaran'}
               </button>
               <div className="flex items-center justify-between text-sm">
-                <button type="button" onClick={() => { setOtpRequired(false); setError('') }} className="font-semibold text-zinc-500 hover:text-zinc-900">Kembali</button>
-                <button type="button" onClick={resendRegistrationOtp} disabled={otpSubmitting} className="font-bold text-emerald-900 hover:underline disabled:opacity-50">Kirim ulang kode</button>
+                <button type="button" onClick={() => { setOtpRequired(false); setError('') }} className="font-semibold text-foreground-muted hover:text-foreground">Kembali</button>
+                <button type="button" onClick={resendRegistrationOtp} disabled={otpSubmitting} className="font-bold text-primary hover:underline disabled:opacity-50">Kirim ulang kode</button>
               </div>
             </form>
           </div>
@@ -313,22 +313,22 @@ export default function Register() {
   }
 
   const docUrlInput = (d: (typeof DOC_FIELDS)[number]) => (
-    <div key={d.key} className="rounded-2xl border border-zinc-100 bg-white p-5">
+    <div key={d.key} className="rounded-2xl border border-border bg-surface p-5">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="font-bold text-zinc-900">{d.label} {d.required && <span className="text-[#F97316]">*</span>}</p>
-          <p className="mt-0.5 text-xs text-zinc-500">{d.hint}</p>
+          <p className="font-bold text-foreground">{d.label} {d.required && <span className="text-accent">*</span>}</p>
+          <p className="mt-0.5 text-xs text-foreground-muted">{d.hint}</p>
         </div>
         {form[d.key] ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
+          <span className="inline-flex items-center gap-1 rounded-full bg-success-surface px-3 py-1 text-xs font-bold text-success">
             <Check className="h-3.5 w-3.5" /> {uploadingNames[d.key] || 'Terupload'}
           </span>
         ) : uploading === d.key ? (
-          <Loader2 className="h-5 w-5 animate-spin text-emerald-900" />
+          <Loader2 className="h-5 w-5 animate-spin text-primary" />
         ) : null}
       </div>
       <div className="mt-4 flex items-center gap-3">
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-zinc-200 px-4 py-2.5 text-sm font-bold text-zinc-700 transition hover:border-emerald-900/30 hover:text-emerald-900">
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-border px-4 py-2.5 text-sm font-bold text-foreground-secondary transition hover:border-primary/30 hover:text-primary">
           <FileUp className="h-4 w-4" /> Pilih File
           <input
             type="file"
@@ -338,7 +338,7 @@ export default function Register() {
           />
         </label>
         {form[d.key] && (
-          <a href={previewUrls[d.key] || form[d.key]} target="_blank" rel="noreferrer" className="text-sm font-semibold text-emerald-900 hover:underline">
+          <a href={previewUrls[d.key] || form[d.key]} target="_blank" rel="noreferrer" className="text-sm font-semibold text-primary hover:underline">
             Lihat file
           </a>
         )}
@@ -349,14 +349,14 @@ export default function Register() {
   const isLastStep = step === STEPS.length - 1
 
   return (
-    <div className="min-h-screen bg-zinc-50">
-      <header className="border-b border-zinc-100 bg-white">
+    <div className="min-h-screen bg-background">
+      <header className="border-b border-border bg-surface">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-5 py-4">
           <Link to="/" className="flex items-center gap-2">
             <img src="/tembus-login-logo.webp" alt="TEMBUS" className="merchant-brand-image merchant-brand-image--auth" />
-            <span className="font-black text-emerald-900">Mitra</span>
+            <span className="font-black text-primary">Mitra</span>
           </Link>
-          <span className="rounded-full bg-emerald-900/5 px-4 py-1.5 text-xs font-bold text-emerald-900">
+          <span className="rounded-full bg-primary-soft px-4 py-1.5 text-xs font-bold text-primary">
             Langkah {step + 1} dari {STEPS.length}
           </span>
         </div>
@@ -367,24 +367,24 @@ export default function Register() {
         <ol tabIndex={0} aria-label="Langkah pendaftaran" className="flex items-center gap-1.5 overflow-x-auto pb-2">
           {STEPS.map((label, i) => (
             <li key={label} className="flex items-center gap-1.5">
-              <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-black ${i <= step ? 'bg-[#003A20] text-white' : 'bg-zinc-200 text-zinc-500'}`}>
+              <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-black ${i <= step ? 'bg-primary-solid text-on-primary' : 'bg-surface-subtle text-foreground-muted'}`}>
                 {i < step ? <Check className="h-4 w-4" /> : i + 1}
               </span>
-              <span className={`whitespace-nowrap text-xs font-bold ${i <= step ? 'text-emerald-900' : 'text-zinc-400'}`}>{label}</span>
-              {i < STEPS.length - 1 && <span className="h-px w-4 bg-zinc-200" />}
+              <span className={`whitespace-nowrap text-xs font-bold ${i <= step ? 'text-primary' : 'text-foreground-faint'}`}>{label}</span>
+              {i < STEPS.length - 1 && <span className="h-px w-4 bg-border-strong" />}
             </li>
           ))}
         </ol>
 
-        <div className="mt-6 rounded-[1.75rem] border border-zinc-100 bg-white p-6 shadow-sm md:p-8">
+        <div className="mt-6 rounded-[1.75rem] border border-border bg-surface p-6 shadow-sm md:p-8">
           {isResubmit && (
-            <div className="mb-6 rounded-2xl border border-orange-200 bg-orange-50 p-4">
-              <p className="font-bold text-orange-950">Perbaiki pengajuan sebelumnya</p>
-              <p className="mt-1 text-sm leading-relaxed text-orange-900/80">
+            <div className="mb-6 rounded-2xl border border-warning/40 bg-warning-surface p-4">
+              <p className="font-bold text-warning">Perbaiki pengajuan sebelumnya</p>
+              <p className="mt-1 text-sm leading-relaxed text-foreground-secondary">
                 Lengkapi kembali data toko dan dokumen yang diminta, lalu kirim ulang untuk diperiksa tim TEMBUS.
               </p>
               {!isLoggedIn() && (
-                <p className="mt-2 text-sm font-semibold text-orange-950">
+                <p className="mt-2 text-sm font-semibold text-warning">
                   Masuk terlebih dahulu agar perbaikan tersimpan pada pengajuan yang sama.{' '}
                   <Link to="/masuk?returnTo=%2Fdaftar%3Fmode%3Dresubmit" className="underline">Masuk ke Portal Mitra</Link>
                 </p>
@@ -394,10 +394,10 @@ export default function Register() {
           {/* Step 0: Akun */}
           {step === 0 && (
             <div className="space-y-4">
-              <h1 className="text-2xl font-black tracking-tight text-zinc-900">Buat akun bisnis</h1>
-              <div className="flex items-start gap-3 rounded-2xl bg-emerald-900/5 p-4">
-                <Building2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-900" />
-                <p className="text-sm leading-relaxed text-zinc-600">Pendaftaran web ini khusus untuk PT atau badan usaha. Usaha perorangan dapat mendaftar melalui aplikasi TEMBUS Merchant.</p>
+              <h1 className="text-2xl font-black tracking-tight text-foreground">Buat akun bisnis</h1>
+              <div className="flex items-start gap-3 rounded-2xl bg-primary-soft p-4">
+                <Building2 className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+                <p className="text-sm leading-relaxed text-foreground-secondary">Pendaftaran web ini khusus untuk PT atau badan usaha. Usaha perorangan dapat mendaftar melalui aplikasi TEMBUS Merchant.</p>
               </div>
               <Field label="Nama lengkap penanggung jawab" required value={form.fullName} onChange={update('fullName')} placeholder="Nama sesuai dokumen resmi" />
               <Field label="Email bisnis" required type="email" value={form.email} onChange={update('email')} placeholder="nama@perusahaan.com" />
@@ -409,17 +409,17 @@ export default function Register() {
           {/* Step 1: Data bisnis */}
           {step === 1 && (
             <div className="space-y-4">
-              <h1 className="text-2xl font-black tracking-tight text-zinc-900">Data tokomu</h1>
-              <p className="text-sm text-zinc-500">Info ini yang tampil ke pelanggan & dipakai driver untuk antar order.</p>
+              <h1 className="text-2xl font-black tracking-tight text-foreground">Data tokomu</h1>
+              <p className="text-sm text-foreground-muted">Info ini yang tampil ke pelanggan & dipakai driver untuk antar order.</p>
               <Field label="Nama toko" required value={form.storeName} onChange={update('storeName')} placeholder="Nama toko / warung" />
               <label className="block">
-                <span className="text-sm font-bold text-zinc-700">Alamat lengkap <span className="text-[#F97316]">*</span></span>
+                <span className="text-sm font-bold text-foreground-secondary">Alamat lengkap <span className="text-accent">*</span></span>
                 <textarea
                   value={form.address}
                   onChange={(e) => update('address')(e.target.value)}
                   placeholder="Jalan, RT/RW, kelurahan, kecamatan, kota"
                   rows={3}
-                  className="mt-1.5 w-full rounded-xl border border-zinc-200 px-4 py-3 outline-none transition focus:border-emerald-900 focus:ring-2 focus:ring-emerald-900/10"
+                  className="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-3 text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/10"
                 />
               </label>
               <div className="grid grid-cols-2 gap-4">
@@ -437,8 +437,8 @@ export default function Register() {
           {/* Step 2: Dokumen */}
           {step === 2 && (
             <div className="space-y-4">
-              <h1 className="text-2xl font-black tracking-tight text-zinc-900">Upload dokumen</h1>
-              <p className="text-sm text-zinc-500">Dokumen akan diperiksa setelah pengajuan dikirim. Data diproses melalui alur verifikasi merchant.</p>
+              <h1 className="text-2xl font-black tracking-tight text-foreground">Upload dokumen</h1>
+              <p className="text-sm text-foreground-muted">Dokumen akan diperiksa setelah pengajuan dikirim. Data diproses melalui alur verifikasi merchant.</p>
               {requiredDocsFor(form.businessType).map(docUrlInput)}
             </div>
           )}
@@ -446,9 +446,9 @@ export default function Register() {
           {/* Step 3: Review */}
           {step === 3 && (
             <div>
-              <h1 className="text-2xl font-black tracking-tight text-zinc-900">Periksa kembali</h1>
-              <p className="mt-1 text-sm text-zinc-500">Pastikan semua data benar sebelum dikirim.</p>
-              <div className="mt-6 overflow-hidden rounded-2xl border border-zinc-100">
+              <h1 className="text-2xl font-black tracking-tight text-foreground">Periksa kembali</h1>
+              <p className="mt-1 text-sm text-foreground-muted">Pastikan semua data benar sebelum dikirim.</p>
+              <div className="mt-6 overflow-hidden rounded-2xl border border-border">
                 {[
                   ['Jenis usaha', 'PT atau badan usaha'],
                   ['Penanggung jawab', form.fullName],
@@ -461,21 +461,21 @@ export default function Register() {
                     ? `${form.latitude.toFixed(6)}, ${form.longitude.toFixed(6)}`
                     : 'Belum ditandai di peta'],
                 ].map(([label, value]) => (
-                  <div key={label} className="flex items-start justify-between gap-6 border-b border-zinc-100 px-5 py-3.5 last:border-0">
-                    <span className="text-sm text-zinc-500">{label}</span>
-                    <span className="text-right text-sm font-bold text-zinc-900">{value}</span>
+                  <div key={label} className="flex items-start justify-between gap-6 border-b border-border px-5 py-3.5 last:border-0">
+                    <span className="text-sm text-foreground-muted">{label}</span>
+                    <span className="text-right text-sm font-bold text-foreground">{value}</span>
                   </div>
                 ))}
-                <div className="flex items-start justify-between gap-6 bg-zinc-50 px-5 py-3.5">
-                  <span className="text-sm text-zinc-500">Dokumen</span>
-                  <span className="text-right text-sm font-bold text-emerald-900">
+                <div className="flex items-start justify-between gap-6 bg-surface-subtle px-5 py-3.5">
+                  <span className="text-sm text-foreground-muted">Dokumen</span>
+                  <span className="text-right text-sm font-bold text-primary">
                     {requiredDocsFor(form.businessType).filter((d) => form[d.key]).length}/{requiredDocsFor(form.businessType).length} terupload
                   </span>
                 </div>
               </div>
-              <div className="mt-5 flex items-start gap-3 rounded-2xl bg-emerald-900/5 p-4">
-                <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-900" />
-                <p className="text-xs leading-relaxed text-zinc-600">
+              <div className="mt-5 flex items-start gap-3 rounded-2xl bg-primary-soft p-4">
+                <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+                <p className="text-xs leading-relaxed text-foreground-secondary">
                   Dengan mengirim, kamu setuju data & dokumen diperiksa admin TEMBUS untuk verifikasi.
                   Pengajuan akan masuk ke alur verifikasi merchant setelah dikirim. Pastikan data dan dokumen yang diunggah sudah benar.
                 </p>
@@ -483,12 +483,12 @@ export default function Register() {
             </div>
           )}
 
-          {error && <p className="mt-5 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</p>}
+          {error && <p className="mt-5 rounded-xl bg-error-surface px-4 py-3 text-sm font-semibold text-error">{error}</p>}
 
           {/* Nav buttons */}
           <div className="mt-8 flex items-center justify-between gap-4">
             {step > (isResubmit ? 1 : 0) ? (
-              <button onClick={() => { setStep((s) => s - 1); setError('') }} className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 px-5 py-3 font-bold text-zinc-700 transition hover:border-zinc-300">
+              <button onClick={() => { setStep((s) => s - 1); setError('') }} className="inline-flex items-center gap-2 rounded-xl border border-border px-5 py-3 font-bold text-foreground-secondary transition hover:border-border-strong">
                 <ArrowLeft className="h-4 w-4" /> Kembali
               </button>
             ) : (
@@ -498,13 +498,13 @@ export default function Register() {
               <button
                 onClick={submit}
                 disabled={submitting}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#F97316] px-7 py-3.5 font-bold text-white shadow-lg shadow-orange-500/25 transition hover:bg-orange-600 disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-xl bg-accent px-7 py-3.5 font-bold text-on-accent shadow-lg shadow-accent/25 transition hover:bg-accent-bright disabled:opacity-60"
               >
                 {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : <Store className="h-5 w-5" />}
                 {submitting ? 'Mengirim...' : isResubmit ? 'Kirim ulang pengajuan' : 'Kirim Pendaftaran'}
               </button>
             ) : (
-              <button onClick={next} className="inline-flex items-center gap-2 rounded-xl bg-[#003A20] px-7 py-3.5 font-bold text-white transition hover:bg-emerald-950">
+              <button onClick={next} className="inline-flex items-center gap-2 rounded-xl bg-primary-solid px-7 py-3.5 font-bold text-on-primary transition hover:bg-primary-solid-hover">
                 Lanjut <ArrowRight className="h-4 w-4" />
               </button>
             )}

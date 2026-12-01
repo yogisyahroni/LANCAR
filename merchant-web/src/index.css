@@ -1,22 +1,139 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --tembus-primary: #003a20;
+  --tembus-primary-solid: #003a20;
+  --tembus-primary-solid-hover: #002f1a;
   --tembus-primary-deep: #001f12;
   --tembus-primary-soft: #e7f1eb;
+  --tembus-on-primary: #ffffff;
   --tembus-accent: #e95700;
   --tembus-accent-bright: #ff6a00;
+  --tembus-accent-soft: #fff1e6;
+  --tembus-on-accent: #ffffff;
+  /* Inverse panel keeps the brand-dark art direction in both modes. */
+  --tembus-inverse-surface: #064e3b;
+  --tembus-inverse-surface-deep: #022c22;
+  --tembus-on-inverse: #ffffff;
+  --tembus-scrim: rgb(15 23 42 / 0.55);
+  --tembus-background: #f6f8f4;
+  --tembus-surface: #ffffff;
+  --tembus-surface-subtle: #eef3ef;
+  --tembus-border: #dce5dd;
+  --tembus-border-strong: #a9b8ae;
+  --tembus-text: #122019;
+  --tembus-text-secondary: #415047;
+  --tembus-muted: #617068;
+  --tembus-faint: #8e9a92;
+  --tembus-error: #b91c1c;
+  --tembus-error-surface: #fee2e2;
+  --tembus-error-solid: #b91c1c;
+  --tembus-on-error: #ffffff;
+  --tembus-warning: #b45309;
+  --tembus-warning-surface: #fef3c7;
+  --tembus-info: #1d4ed8;
+  --tembus-info-surface: #dbeafe;
+  --tembus-success: #15803d;
+  --tembus-success-surface: #dcfce7;
+}
+
+/* Dark values mirror design-tokens/tembus.tokens.json so web, admin and Android agree. */
+.dark {
+  --tembus-primary: #34d399;
+  --tembus-primary-solid: #0e7a46;
+  --tembus-primary-solid-hover: #0b6238;
+  --tembus-primary-deep: #6ee7b7;
+  --tembus-primary-soft: #123b25;
+  --tembus-on-primary: #ffffff;
+  --tembus-accent: #fb923c;
+  --tembus-accent-bright: #fdba74;
+  --tembus-accent-soft: #4a3210;
+  --tembus-on-accent: #2a1200;
+  --tembus-inverse-surface: #041a12;
+  --tembus-inverse-surface-deep: #020f0a;
+  --tembus-on-inverse: #f4f7f5;
+  --tembus-scrim: rgb(0 0 0 / 0.65);
+  --tembus-background: #0b120e;
+  --tembus-surface: #142019;
+  --tembus-surface-subtle: #203329;
+  --tembus-border: #4b5d52;
+  --tembus-border-strong: #71877a;
+  --tembus-text: #f4f7f5;
+  --tembus-text-secondary: #d0dbd3;
+  --tembus-muted: #aab5ae;
+  --tembus-faint: #aab5ae;
+  --tembus-error: #f87171;
+  --tembus-error-surface: #4a1717;
+  --tembus-error-solid: #dc2626;
+  --tembus-on-error: #ffffff;
+  --tembus-warning: #fbbf24;
+  --tembus-warning-surface: #4a3210;
+  --tembus-info: #60a5fa;
+  --tembus-info-surface: #132e52;
+  --tembus-success: #4ade80;
+  --tembus-success-surface: #123b25;
+}
+
+@theme inline {
+  --color-primary: var(--tembus-primary);
+  --color-primary-solid: var(--tembus-primary-solid);
+  --color-primary-solid-hover: var(--tembus-primary-solid-hover);
+  --color-primary-deep: var(--tembus-primary-deep);
+  --color-primary-soft: var(--tembus-primary-soft);
+  --color-on-primary: var(--tembus-on-primary);
+  --color-accent: var(--tembus-accent);
+  --color-accent-bright: var(--tembus-accent-bright);
+  --color-accent-soft: var(--tembus-accent-soft);
+  --color-on-accent: var(--tembus-on-accent);
+  --color-inverse-surface: var(--tembus-inverse-surface);
+  --color-inverse-surface-deep: var(--tembus-inverse-surface-deep);
+  --color-on-inverse: var(--tembus-on-inverse);
+  --color-scrim: var(--tembus-scrim);
+  --color-background: var(--tembus-background);
+  --color-surface: var(--tembus-surface);
+  --color-surface-subtle: var(--tembus-surface-subtle);
+  --color-border: var(--tembus-border);
+  --color-border-strong: var(--tembus-border-strong);
+  --color-foreground: var(--tembus-text);
+  --color-foreground-secondary: var(--tembus-text-secondary);
+  --color-foreground-muted: var(--tembus-muted);
+  --color-foreground-faint: var(--tembus-faint);
+  --color-error: var(--tembus-error);
+  --color-error-surface: var(--tembus-error-surface);
+  --color-error-solid: var(--tembus-error-solid);
+  --color-on-error: var(--tembus-on-error);
+  --color-warning: var(--tembus-warning);
+  --color-warning-surface: var(--tembus-warning-surface);
+  --color-info: var(--tembus-info);
+  --color-info-surface: var(--tembus-info-surface);
+  --color-success: var(--tembus-success);
+  --color-success-surface: var(--tembus-success-surface);
+}
+
+html {
+  color-scheme: light;
+  scroll-behavior: smooth;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+/* Public marketing page keeps its approved light art direction in both modes. */
+.landing-page {
+  color-scheme: light;
+  --tembus-primary: #003a20;
+  --tembus-primary-solid: #003a20;
+  --tembus-primary-deep: #001f12;
+  --tembus-primary-soft: #e7f1eb;
   --tembus-background: #f6f8f4;
   --tembus-surface: #ffffff;
   --tembus-border: #dce5dd;
   --tembus-text: #122019;
   --tembus-muted: #617068;
   --tembus-faint: #8e9a92;
-}
-
-html {
-  color-scheme: light;
-  scroll-behavior: smooth;
 }
 
 body {

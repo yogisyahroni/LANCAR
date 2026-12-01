@@ -4,12 +4,15 @@ import { BrowserRouter } from 'react-router'
 import { Toaster } from 'sonner'
 import './index.css'
 import App from './App'
+import ThemeProvider from './providers/ThemeProvider'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter>
-      <App />
-      <Toaster position="top-center" richColors />
-    </BrowserRouter>
+    <ThemeProvider>
+      <BrowserRouter>
+        <App />
+        <Toaster position="top-center" richColors />
+      </BrowserRouter>
+    </ThemeProvider>
   </StrictMode>,
 )

@@ -3,7 +3,7 @@ import type { HTMLAttributes } from 'react'
 type SkeletonProps = HTMLAttributes<HTMLDivElement>
 
 export function Skeleton({ className = '', ...props }: SkeletonProps) {
-  return <div aria-hidden="true" className={`animate-pulse rounded-xl bg-zinc-200/80 ${className}`} {...props} />
+  return <div aria-hidden="true" className={`animate-pulse rounded-xl bg-surface-subtle ${className}`} {...props} />
 }
 
 /** Shared first-load placeholder for merchant portal pages. */
@@ -22,7 +22,7 @@ export function MerchantPageSkeleton() {
         <Skeleton className="h-28" />
         <Skeleton className="h-28" />
       </div>
-      <div className="space-y-3 rounded-[1.75rem] bg-white p-6 shadow-sm">
+      <div className="space-y-3 rounded-[1.75rem] bg-surface p-6 shadow-sm">
         <Skeleton className="h-5 w-40" />
         {Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-14 w-full" />)}
       </div>

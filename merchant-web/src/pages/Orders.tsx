@@ -164,28 +164,28 @@ export default function Orders() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-black tracking-tight text-zinc-900">Pesanan</h1>
-          <p className="mt-1 text-sm text-zinc-500">Auto-refresh tiap 15 detik{lastSyncedAt ? ` · terakhir ${new Date(lastSyncedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}` : ''}.</p>
+          <h1 className="text-2xl font-black tracking-tight text-foreground">Pesanan</h1>
+          <p className="mt-1 text-sm text-foreground-muted">Auto-refresh tiap 15 detik{lastSyncedAt ? ` · terakhir ${new Date(lastSyncedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}` : ''}.</p>
         </div>
-        <button onClick={() => load(true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-white px-4 py-2.5 text-sm font-bold text-zinc-600 transition hover:border-emerald-900/30 hover:text-emerald-900 disabled:opacity-60">
+        <button onClick={() => load(true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-2.5 text-sm font-bold text-foreground-secondary transition hover:border-primary/40 hover:text-primary disabled:opacity-60">
           <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} /> Muat Ulang
         </button>
       </div>
 
-      {syncError && <div role="status" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">Data pesanan belum tersinkron. Tampilan terakhir mungkin sudah usang; coba muat ulang sebelum mengambil tindakan.</div>}
+      {syncError && <div role="status" className="rounded-2xl border border-warning/40 bg-warning-surface px-4 py-3 text-sm text-warning">Data pesanan belum tersinkron. Tampilan terakhir mungkin sudah usang; coba muat ulang sebelum mengambil tindakan.</div>}
 
-      <div className="flex gap-1.5 overflow-x-auto rounded-full border border-zinc-100 bg-white p-1.5 shadow-sm">
+      <div className="flex gap-1.5 overflow-x-auto rounded-full border border-border bg-surface p-1.5 shadow-sm">
         {TABS.map((t) => (
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
             className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition ${
-              tab === t.key ? 'bg-[#003A20] text-white shadow-md shadow-emerald-900/20' : 'text-zinc-500 hover:text-emerald-900'
+              tab === t.key ? 'bg-primary-solid text-on-primary shadow-md shadow-primary/20' : 'text-foreground-muted hover:text-primary'
             }`}
           >
             {t.label}
             {t.key === 'baru' && orders.some((o) => o.status === 'pending_merchant') && (
-              <span className={`ml-1.5 inline-block h-2 w-2 animate-pulse rounded-full ${tab === 'baru' ? 'bg-orange-300' : 'bg-[#F97316]'}`} />
+              <span className={`ml-1.5 inline-block h-2 w-2 animate-pulse rounded-full ${tab === 'baru' ? 'bg-accent-bright' : 'bg-accent'}`} />
             )}
           </button>
         ))}
@@ -194,9 +194,9 @@ export default function Orders() {
       {loading ? (
         <MerchantPageSkeleton />
       ) : filtered.length === 0 ? (
-        <div className="rounded-[1.75rem] border border-zinc-100 bg-white p-12 text-center shadow-sm">
-          <p className="font-bold text-zinc-700">Tidak ada pesanan di tab ini</p>
-          <p className="mt-1 text-sm text-zinc-400">Pesanan baru akan muncul otomatis saat masuk.</p>
+        <div className="rounded-[1.75rem] border border-border bg-surface p-12 text-center shadow-sm">
+          <p className="font-bold text-foreground-secondary">Tidak ada pesanan di tab ini</p>
+          <p className="mt-1 text-sm text-foreground-faint">Pesanan baru akan muncul otomatis saat masuk.</p>
         </div>
       ) : (
         <div className="space-y-4">

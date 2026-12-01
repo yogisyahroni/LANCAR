@@ -8,6 +8,9 @@ import type { Merchant, MerchantPortalContext } from '../lib/types'
 import { loadMerchantPortalContext } from '../lib/portal-context'
 import { MerchantPageSkeleton } from './Skeleton'
 
+const primaryButton = 'rounded-xl bg-primary-solid px-5 py-3 text-sm font-bold text-on-primary hover:bg-primary-solid-hover'
+const secondaryButton = 'rounded-xl border border-border px-5 py-3 text-sm font-bold text-foreground-secondary hover:bg-surface-subtle'
+
 export default function ProtectedRoute({ children }: { children: ReactNode }) {
   const location = useLocation()
   const [loading, setLoading] = useState(true)
@@ -45,12 +48,12 @@ export default function ProtectedRoute({ children }: { children: ReactNode }) {
   if (error || !merchant) {
     return (
       <main className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-5 py-12">
-        <div className="w-full rounded-[1.75rem] border border-red-200 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-xl font-black text-zinc-900">Portal belum bisa dibuka</h1>
-          <p className="mt-2 text-sm leading-relaxed text-zinc-600">{error || 'Akun ini belum memiliki profil toko yang aktif.'}</p>
+        <div className="w-full rounded-[1.75rem] border border-error/40 bg-surface p-8 text-center shadow-sm">
+          <h1 className="text-xl font-black text-foreground">Portal belum bisa dibuka</h1>
+          <p className="mt-2 text-sm leading-relaxed text-foreground-muted">{error || 'Akun ini belum memiliki profil toko yang aktif.'}</p>
           <div className="mt-5 flex justify-center gap-3">
-            <button onClick={() => window.location.reload()} className="rounded-xl bg-[#003A20] px-5 py-3 text-sm font-bold text-white">Coba lagi</button>
-            <Link to="/masuk" className="rounded-xl border border-zinc-200 px-5 py-3 text-sm font-bold text-zinc-700">Kembali ke login</Link>
+            <button onClick={() => window.location.reload()} className={primaryButton}>Coba lagi</button>
+            <Link to="/masuk" className={secondaryButton}>Kembali ke login</Link>
           </div>
         </div>
       </main>
@@ -62,12 +65,12 @@ export default function ProtectedRoute({ children }: { children: ReactNode }) {
     const blocked = status === 'REJECTED' || status === 'SUSPENDED'
     return (
       <main className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-5 py-12">
-        <div className={`w-full rounded-[1.75rem] border bg-white p-8 text-center shadow-sm ${blocked ? 'border-red-200' : 'border-amber-200'}`}>
-          <div className={`mx-auto flex h-12 w-12 items-center justify-center rounded-xl ${blocked ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-600'}`}>
+        <div className={`w-full rounded-[1.75rem] border bg-surface p-8 text-center shadow-sm ${blocked ? 'border-error/40' : 'border-warning/40'}`}>
+          <div className={`mx-auto flex h-12 w-12 items-center justify-center rounded-xl ${blocked ? 'bg-error-surface text-error' : 'bg-warning-surface text-warning'}`}>
             {blocked ? <XCircle className="h-6 w-6" /> : <Clock3 className="h-6 w-6" />}
           </div>
-          <h1 className="mt-4 text-xl font-black text-zinc-900">{merchantStatusLabel(status)}</h1>
-          <p className="mt-2 text-sm leading-relaxed text-zinc-600">
+          <h1 className="mt-4 text-xl font-black text-foreground">{merchantStatusLabel(status)}</h1>
+          <p className="mt-2 text-sm leading-relaxed text-foreground-muted">
             {status === 'REJECTED'
               ? 'Data toko perlu diperbaiki sebelum portal dapat digunakan.'
               : status === 'SUSPENDED'
@@ -75,8 +78,8 @@ export default function ProtectedRoute({ children }: { children: ReactNode }) {
                 : 'Tim TEMBUS sedang memproses data toko. Fitur portal akan aktif setelah disetujui.'}
           </p>
           <div className="mt-5 flex justify-center gap-3">
-            <Link to="/status" className="rounded-xl border border-zinc-200 px-5 py-3 text-sm font-bold text-zinc-700">Cek status</Link>
-            <Link to="/masuk" className="rounded-xl bg-[#003A20] px-5 py-3 text-sm font-bold text-white">Kembali ke login</Link>
+            <Link to="/status" className={secondaryButton}>Cek status</Link>
+            <Link to="/masuk" className={primaryButton}>Kembali ke login</Link>
           </div>
         </div>
       </main>
@@ -93,10 +96,10 @@ export default function ProtectedRoute({ children }: { children: ReactNode }) {
   if (portalContext && !portalContext.capabilities.includes(requiredCapability)) {
     return (
       <main className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-5 py-12">
-        <div className="w-full rounded-[1.75rem] border border-amber-200 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-xl font-black text-zinc-900">Akses belum tersedia</h1>
-          <p className="mt-2 text-sm leading-relaxed text-zinc-600">Peran akun ini belum memiliki izin untuk membuka halaman tersebut.</p>
-          <Link to="/dashboard" className="mt-5 inline-block rounded-xl bg-[#003A20] px-5 py-3 text-sm font-bold text-white">Kembali ke dashboard</Link>
+        <div className="w-full rounded-[1.75rem] border border-warning/40 bg-surface p-8 text-center shadow-sm">
+          <h1 className="text-xl font-black text-foreground">Akses belum tersedia</h1>
+          <p className="mt-2 text-sm leading-relaxed text-foreground-muted">Peran akun ini belum memiliki izin untuk membuka halaman tersebut.</p>
+          <Link to="/dashboard" className={`mt-5 inline-block ${primaryButton}`}>Kembali ke dashboard</Link>
         </div>
       </main>
     )

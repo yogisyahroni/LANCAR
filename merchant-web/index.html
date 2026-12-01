@@ -6,6 +6,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Ruang kerja merchant TEMBUS untuk mengelola pesanan food, menu, tim, outlet, dan pencairan." />
     <title>TEMBUS Merchant | Daftar Bisnis</title>
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem('tembus-theme') || localStorage.getItem('theme');
+          var mode = stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system';
+          var dark = mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var root = document.documentElement;
+          root.dataset.theme = mode;
+          root.classList.toggle('dark', dark);
+          root.style.colorScheme = dark ? 'dark' : 'light';
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

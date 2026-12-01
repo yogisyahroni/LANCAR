@@ -227,20 +227,20 @@ export default function Menu() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-black tracking-tight text-zinc-900">Menu</h1>
-          <p className="mt-1 text-sm text-zinc-500">{items.length} item · tandai habis bila stok kosong.</p>
+          <h1 className="text-2xl font-black tracking-tight text-foreground">Menu</h1>
+          <p className="mt-1 text-sm text-foreground-muted">{items.length} item · tandai habis bila stok kosong.</p>
         </div>
         <div className="flex gap-2">
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-zinc-200 bg-white px-4 py-2.5 text-sm font-bold text-zinc-600 transition hover:border-emerald-900/30 hover:text-emerald-900">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border bg-surface px-4 py-2.5 text-sm font-bold text-foreground-secondary transition hover:border-primary/30 hover:text-primary">
             <FileUp className="h-4 w-4" /> Import CSV
             <input type="file" accept=".csv,text/csv" onChange={chooseBulkFile} className="sr-only" />
           </label>
-          <button onClick={() => load(true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-white px-4 py-2.5 text-sm font-bold text-zinc-600 transition hover:border-emerald-900/30 hover:text-emerald-900 disabled:opacity-60">
+          <button onClick={() => load(true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-2.5 text-sm font-bold text-foreground-secondary transition hover:border-primary/30 hover:text-primary disabled:opacity-60">
             <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
           </button>
           <button
             onClick={() => { setEditing(null); setShowEditor(true) }}
-            className="inline-flex items-center gap-2 rounded-full bg-[#F97316] px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-orange-500/20 transition hover:bg-orange-600"
+            className="inline-flex items-center gap-2 rounded-full bg-primary-solid px-5 py-2.5 text-sm font-bold text-on-primary shadow-sm transition hover:bg-primary-solid-hover"
           >
             <Plus className="h-4 w-4" /> Tambah Menu
           </button>
@@ -248,43 +248,43 @@ export default function Menu() {
       </div>
 
       {(bulkRows.length > 0 || bulkError) && (
-        <section className="rounded-2xl border border-orange-200 bg-orange-50/60 p-5">
+        <section className="rounded-2xl border border-warning/40 bg-warning-surface p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div><p className="font-black text-orange-950">Preview import menu</p><p className="text-xs text-orange-800">Kolom: nama, harga, kategori, prep_time_minutes.</p></div>
-            {bulkRows.length > 0 && <div className="flex flex-wrap gap-2"><button onClick={validateBulkMenu} disabled={importing || validating} className="rounded-xl border border-orange-300 px-4 py-2 text-sm font-bold text-orange-800 disabled:opacity-60">{validating ? 'Memvalidasi…' : 'Validasi server'}</button><button onClick={importBulkMenu} disabled={importing || validating} className="rounded-xl bg-orange-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-60">{importing ? 'Mengimpor…' : `Impor ${bulkRows.length} menu`}</button></div>}
+            <div><p className="font-black text-warning">Preview import menu</p><p className="text-xs text-warning/80">Kolom: nama, harga, kategori, prep_time_minutes.</p></div>
+            {bulkRows.length > 0 && <div className="flex flex-wrap gap-2"><button onClick={validateBulkMenu} disabled={importing || validating} className="rounded-xl border border-warning/40 px-4 py-2 text-sm font-bold text-warning disabled:opacity-60">{validating ? 'Memvalidasi…' : 'Validasi server'}</button><button onClick={importBulkMenu} disabled={importing || validating} className="rounded-xl bg-primary-solid px-4 py-2 text-sm font-bold text-on-primary disabled:opacity-60">{importing ? 'Mengimpor…' : `Impor ${bulkRows.length} menu`}</button></div>}
           </div>
-          {bulkError ? <p className="mt-3 text-sm font-semibold text-red-700">{bulkError}</p> : <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[500px] text-left text-sm"><thead><tr className="text-xs uppercase text-orange-800"><th className="pb-2">Nama</th><th className="pb-2">Harga</th><th className="pb-2">Kategori</th><th className="pb-2">Prep</th></tr></thead><tbody>{bulkRows.slice(0, 10).map((row, index) => <tr key={`${row.nama}-${index}`} className="border-t border-orange-200"><td className="py-2 font-semibold">{row.nama}</td><td className="py-2">{rupiah(row.harga)}</td><td className="py-2">{row.kategori}</td><td className="py-2">{row.prep_time_minutes} menit</td></tr>)}</tbody></table>{bulkRows.length > 10 && <p className="mt-2 text-xs text-orange-800">Menampilkan 10 dari {bulkRows.length} baris.</p>}</div>}
+          {bulkError ? <p className="mt-3 text-sm font-semibold text-error">{bulkError}</p> : <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[500px] text-left text-sm"><thead><tr className="text-xs uppercase text-warning"><th className="pb-2">Nama</th><th className="pb-2">Harga</th><th className="pb-2">Kategori</th><th className="pb-2">Prep</th></tr></thead><tbody>{bulkRows.slice(0, 10).map((row, index) => <tr key={`${row.nama}-${index}`} className="border-t border-border"><td className="py-2 font-semibold">{row.nama}</td><td className="py-2">{rupiah(row.harga)}</td><td className="py-2">{row.kategori}</td><td className="py-2">{row.prep_time_minutes} menit</td></tr>)}</tbody></table>{bulkRows.length > 10 && <p className="mt-2 text-xs text-warning/80">Menampilkan 10 dari {bulkRows.length} baris.</p>}</div>}
         </section>
       )}
 
-      <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm">
+      <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
-              {readiness?.ready ? <CheckCircle2 className="h-5 w-5 text-emerald-700" /> : <AlertTriangle className="h-5 w-5 text-orange-600" />}
-              <h2 className="font-black text-zinc-900">Kesiapan katalog pelanggan</h2>
+              {readiness?.ready ? <CheckCircle2 className="h-5 w-5 text-success" /> : <AlertTriangle className="h-5 w-5 text-warning" />}
+              <h2 className="font-black text-foreground">Kesiapan katalog pelanggan</h2>
             </div>
-            <p className="mt-1 text-sm text-zinc-500">
+            <p className="mt-1 text-sm text-foreground-muted">
               {readiness ? `Versi edit ${readiness.catalog_version} · ${readiness.item_count} menu siap` : 'Memeriksa data menu…'}
             </p>
             {!readiness?.ready && readiness?.blocking_reasons?.length ? (
-              <ul className="mt-3 space-y-1 text-sm text-orange-800">{readiness.blocking_reasons.map((reason) => <li key={reason}>• {reason}</li>)}</ul>
+              <ul className="mt-3 space-y-1 text-sm text-warning">{readiness.blocking_reasons.map((reason) => <li key={reason}>• {reason}</li>)}</ul>
             ) : null}
           </div>
-          <button onClick={publishCatalog} disabled={!readiness?.ready || publishing} className="inline-flex items-center gap-2 rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">
+          <button onClick={publishCatalog} disabled={!readiness?.ready || publishing} className="inline-flex items-center gap-2 rounded-xl bg-primary-solid px-4 py-2.5 text-sm font-bold text-on-primary hover:bg-primary-solid-hover disabled:cursor-not-allowed disabled:opacity-40">
             <UploadCloud className="h-4 w-4" /> {publishing ? 'Mempublikasikan…' : 'Publikasikan ke pelanggan'}
           </button>
         </div>
-        <div className="mt-4 flex flex-wrap gap-3 text-xs text-zinc-500">
-          <span className="rounded-full bg-zinc-100 px-3 py-1.5">Terbit ke pelanggan: {readiness?.published_version ? `versi ${readiness.published_version}` : 'belum ada'}</span>
-          <span className="rounded-full bg-zinc-100 px-3 py-1.5">Perubahan baru tidak tampil sebelum diterbitkan</span>
+        <div className="mt-4 flex flex-wrap gap-3 text-xs text-foreground-muted">
+          <span className="rounded-full bg-surface-subtle px-3 py-1.5">Terbit ke pelanggan: {readiness?.published_version ? `versi ${readiness.published_version}` : 'belum ada'}</span>
+          <span className="rounded-full bg-surface-subtle px-3 py-1.5">Perubahan baru tidak tampil sebelum diterbitkan</span>
         </div>
         {publications.length > 1 && (
-          <div className="mt-4 border-t border-zinc-100 pt-4">
-            <p className="text-xs font-black uppercase tracking-wide text-zinc-400">Riwayat publikasi</p>
+          <div className="mt-4 border-t border-border pt-4">
+            <p className="text-xs font-black uppercase tracking-wide text-foreground-faint">Riwayat publikasi</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {publications.slice(1).map((publication) => (
-                <button key={publication.id} onClick={() => rollbackCatalog(publication)} disabled={rollingBack} className="inline-flex items-center gap-2 rounded-full border border-zinc-200 px-3 py-1.5 text-xs font-bold text-zinc-600 hover:border-orange-300 hover:text-orange-700 disabled:opacity-50">
+                <button key={publication.id} onClick={() => rollbackCatalog(publication)} disabled={rollingBack} className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-1.5 text-xs font-bold text-foreground-secondary hover:border-warning/40 hover:text-warning disabled:opacity-50">
                   <RotateCcw className="h-3.5 w-3.5" /> Kembalikan versi {publication.publication_version}
                 </button>
               ))}
@@ -293,82 +293,82 @@ export default function Menu() {
         )}
       </section>
 
-      <section className="rounded-2xl border border-emerald-100 bg-emerald-50/50 p-5 shadow-sm">
+      <section className="rounded-2xl border border-primary/20 bg-primary-soft p-5 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-black uppercase tracking-wide text-emerald-700">Pengaturan per outlet</p>
-            <h2 className="mt-1 font-black text-emerald-950">Harga dan ketersediaan mengikuti outlet aktif</h2>
-            <p className="mt-1 text-sm text-emerald-900/70">Katalog pusat tetap menjadi dasar. Kosongkan harga atau pilih “Ikuti katalog” untuk menghapus override outlet.</p>
+            <p className="text-xs font-black uppercase tracking-wide text-primary">Pengaturan per outlet</p>
+            <h2 className="mt-1 font-black text-foreground">Harga dan ketersediaan mengikuti outlet aktif</h2>
+            <p className="mt-1 text-sm text-foreground-secondary">Katalog pusat tetap menjadi dasar. Kosongkan harga atau pilih “Ikuti katalog” untuk menghapus override outlet.</p>
           </div>
-          <span className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-emerald-900">{activeBranch?.name || 'Outlet belum dipilih'}</span>
+          <span className="rounded-full bg-surface px-3 py-1.5 text-xs font-bold text-primary">{activeBranch?.name || 'Outlet belum dipilih'}</span>
         </div>
       </section>
 
       {loading ? (
         <MerchantPageSkeleton />
       ) : items.length === 0 ? (
-        <div className="rounded-[1.75rem] border border-zinc-100 bg-white p-12 text-center shadow-sm">
-          <p className="font-bold text-zinc-700">Belum ada menu</p>
-          <p className="mt-1 text-sm text-zinc-400">Tambahkan menu pertamamu supaya pelanggan bisa order.</p>
+        <div className="rounded-[1.75rem] border border-border bg-surface p-12 text-center shadow-sm">
+          <p className="font-bold text-foreground-secondary">Belum ada menu</p>
+          <p className="mt-1 text-sm text-foreground-faint">Tambahkan menu pertamamu supaya pelanggan bisa order.</p>
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {items.map((item) => (
-            <div key={item.id} className={`flex flex-col rounded-2xl border bg-white p-4 shadow-sm transition ${item.is_available ? 'border-zinc-100' : 'border-dashed border-zinc-200 opacity-75'}`}>
+            <div key={item.id} className={`flex flex-col rounded-2xl border bg-surface p-4 shadow-sm transition ${item.is_available ? 'border-border' : 'border-dashed border-border-strong opacity-75'}`}>
               <div className="flex items-start gap-3">
-                <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-zinc-100">
+                <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-surface-subtle">
                   {item.foto ? (
                     <img src={item.foto} alt={item.nama} className="h-full w-full object-cover" onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center"><ImageOff className="h-5 w-5 text-zinc-300" /></div>
+                    <div className="flex h-full w-full items-center justify-center"><ImageOff className="h-5 w-5 text-foreground-faint" /></div>
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-bold text-zinc-900">{item.nama}</p>
-                  <p className="text-xs text-zinc-400">{item.kategori}</p>
-                  <p className="mt-1 font-black text-emerald-900">{rupiah(item.harga)}</p>
+                  <p className="truncate font-bold text-foreground">{item.nama}</p>
+                  <p className="text-xs text-foreground-faint">{item.kategori}</p>
+                  <p className="mt-1 font-black text-primary">{rupiah(item.harga)}</p>
                 </div>
               </div>
-              <div className="mt-3 flex items-center justify-between border-t border-zinc-50 pt-3">
+              <div className="mt-3 flex items-center justify-between border-t border-border pt-3">
                 <button
                   onClick={() => toggleAvailability(item)}
-                  className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${item.is_available ? 'bg-emerald-100 text-emerald-800 hover:bg-red-50 hover:text-red-700' : 'bg-red-100 text-red-700 hover:bg-emerald-50 hover:text-emerald-800'}`}
+                  className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${item.is_available ? 'bg-success-surface text-success hover:bg-error-surface hover:text-error' : 'bg-error-surface text-error hover:bg-success-surface hover:text-success'}`}
                 >
                   {item.is_available ? 'Tersedia' : 'Habis'}
                 </button>
                 <button
                   onClick={() => { setEditing(item); setShowEditor(true) }}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 px-3 py-1.5 text-xs font-bold text-zinc-600 transition hover:border-emerald-900/30 hover:text-emerald-900"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-bold text-foreground-secondary transition hover:border-primary/30 hover:text-primary"
                 >
                   <Pencil className="h-3.5 w-3.5" /> Edit
                 </button>
               </div>
-              <details className="mt-3 border-t border-zinc-100 pt-3">
-                <summary className="cursor-pointer text-xs font-black text-emerald-900">Atur outlet {activeBranch?.name || ''}</summary>
-                <div className="mt-3 space-y-3 rounded-xl bg-zinc-50 p-3">
-                  <p className="text-xs text-zinc-500">Harga katalog: <span className="font-bold text-zinc-700">{rupiah(item.harga)}</span></p>
-                  <label className="block text-xs font-bold text-zinc-600">Harga outlet
+              <details className="mt-3 border-t border-border pt-3">
+                <summary className="cursor-pointer text-xs font-black text-primary">Atur outlet {activeBranch?.name || ''}</summary>
+                <div className="mt-3 space-y-3 rounded-xl bg-surface-subtle p-3">
+                  <p className="text-xs text-foreground-muted">Harga katalog: <span className="font-bold text-foreground">{rupiah(item.harga)}</span></p>
+                  <label className="block text-xs font-bold text-foreground-secondary">Harga outlet
                     <input
                       type="text"
                       inputMode="numeric"
                       placeholder={String(item.harga)}
                       value={overrideDrafts[item.id]?.price ?? ''}
                       onChange={(event) => setOverrideDrafts((prev) => ({ ...prev, [item.id]: { ...(prev[item.id] || { availability: 'inherit' }), price: event.target.value } }))}
-                      className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm font-normal outline-none focus:border-emerald-700"
+                      className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm font-normal text-foreground outline-none focus:border-primary"
                     />
                   </label>
-                  <label className="block text-xs font-bold text-zinc-600">Ketersediaan outlet
+                  <label className="block text-xs font-bold text-foreground-secondary">Ketersediaan outlet
                     <select
                       value={overrideDrafts[item.id]?.availability ?? 'inherit'}
                       onChange={(event) => setOverrideDrafts((prev) => ({ ...prev, [item.id]: { ...(prev[item.id] || { price: '' }), availability: event.target.value as 'inherit' | 'available' | 'unavailable' } }))}
-                      className="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm font-normal outline-none focus:border-emerald-700"
+                      className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm font-normal text-foreground outline-none focus:border-primary"
                     >
                       <option value="inherit">Ikuti katalog</option>
                       <option value="available">Tersedia di outlet</option>
                       <option value="unavailable">Tidak tersedia di outlet</option>
                     </select>
                   </label>
-                  <button onClick={() => void saveOutletOverride(item)} disabled={!activeBranch || savingOverride === item.id} className="w-full rounded-lg bg-emerald-900 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">
+                  <button onClick={() => void saveOutletOverride(item)} disabled={!activeBranch || savingOverride === item.id} className="w-full rounded-lg bg-primary-solid px-3 py-2 text-xs font-bold text-on-primary disabled:opacity-50">
                     {savingOverride === item.id ? 'Menyimpan…' : 'Simpan pengaturan outlet'}
                   </button>
                 </div>
