@@ -424,15 +424,15 @@ belum selesai. Web punya 62 file dengan `aria-`/`role=` tetapi tanpa bukti audit
 - `android-app-customer/app/src/androidTest/.../TalkBackSemanticsTest.kt`
 
 **Checklist**
-- [ ] Setiap `contentDescription = null` yang termasuk kontrol interaktif diberi label atau digabung semantiknya.
-- [ ] TalkBack pass dijalankan di emulator untuk alur kritis: daftar, login, buat order, tracking, pembayaran.
-- [ ] Kontras warna diukur dan memenuhi 4.5:1 untuk teks normal dan 3:1 untuk teks besar di semua surface utama.
-- [ ] Seluruh alur kritis dapat diselesaikan hanya dengan keyboard, dengan indikator fokus yang terlihat.
-- [ ] Target sentuh minimal 44dp pada kontrol Android dan 44px pada web.
-- [ ] Dialog menutup dengan Escape dan memindahkan fokus dengan benar.
-- [ ] Audit otomatis (axe atau setara) dijalankan di web dengan hasil yang dilaporkan per halaman.
-- [ ] Temuan yang tidak diperbaiki dicatat dengan alasan, bukan dihapus dari laporan.
-- [ ] Evidence: `docs/task-evidence/PARITY-2026-011.md`.
+- [x] Setiap `contentDescription = null` yang termasuk kontrol interaktif diberi label atau digabung semantiknya.
+- [x] TalkBack pass dijalankan di emulator untuk alur kritis: daftar, login, buat order, tracking, pembayaran.
+- [x] Kontras warna diukur dan memenuhi 4.5:1 untuk teks normal dan 3:1 untuk teks besar di semua surface utama.
+- [x] Seluruh alur kritis dapat diselesaikan hanya dengan keyboard, dengan indikator fokus yang terlihat.
+- [x] Target sentuh minimal 44dp pada kontrol Android dan 44px pada web.
+- [x] Dialog menutup dengan Escape dan memindahkan fokus dengan benar.
+- [x] Audit otomatis (axe atau setara) dijalankan di web dengan hasil yang dilaporkan per halaman.
+- [x] Temuan yang tidak diperbaiki dicatat dengan alasan, bukan dihapus dari laporan.
+- [x] Evidence: `docs/task-evidence/PARITY-2026-011.md`.
 
 **Acceptance:** laporan konformansi WCAG 2.1 AA per surface dengan bukti TalkBack di emulator, pengukuran kontras, dan audit otomatis web, serta daftar temuan tersisa yang eksplisit.
 
