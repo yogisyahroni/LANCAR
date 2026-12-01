@@ -6,7 +6,22 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"tembus/payment-service/internal/domain"
 )
+
+// paymentMethodResponse is the wire shape of one catalog row. It stays separate
+// from domain.PaymentMethodOption so the internal row (market code, enabled
+// flag) never reaches the client.
+type paymentMethodResponse struct {
+	PaymentMethod  string         `json:"payment_method"`
+	Provider       string         `json:"provider"`
+	Currency       string         `json:"currency"`
+	MinAmountMinor *int64         `json:"min_amount_minor,omitempty"`
+	MaxAmountMinor *int64         `json:"max_amount_minor,omitempty"`
+	RiskContext    map[string]any `json:"risk_context"`
+	Version        int64          `json:"version"`
+}
 
 type PaymentMethodCatalogHandler struct{ db *sql.DB }
 
@@ -30,32 +45,21 @@ func (h *PaymentMethodCatalogHandler) List(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	rows, err := h.db.QueryContext(r.Context(), `
-		SELECT payment_method, provider, currency, min_amount_minor,
-		       max_amount_minor, risk_context, version
+		SELECT market_code, currency, payment_method, provider, enabled,
+		       min_amount_minor, max_amount_minor, risk_context, version
 		  FROM payment_method_catalog
-		 WHERE market_code = $1 AND currency = $2 AND enabled
-		   AND (min_amount_minor IS NULL OR min_amount_minor <= $3)
-		   AND (max_amount_minor IS NULL OR max_amount_minor >= $3)
-		 ORDER BY payment_method, provider`, marketCode, currency, amount)
+		 WHERE market_code = $1 AND currency = $2
+		 ORDER BY payment_method, provider`, marketCode, currency)
 	if err != nil {
 		writePaymentIntentError(w, http.StatusServiceUnavailable, "ERR_PAYMENT_METHOD_CATALOG_UNAVAILABLE")
 		return
 	}
 	defer rows.Close()
-	type method struct {
-		PaymentMethod  string         `json:"payment_method"`
-		Provider       string         `json:"provider"`
-		Currency       string         `json:"currency"`
-		MinAmountMinor *int64         `json:"min_amount_minor,omitempty"`
-		MaxAmountMinor *int64         `json:"max_amount_minor,omitempty"`
-		RiskContext    map[string]any `json:"risk_context"`
-		Version        int64          `json:"version"`
-	}
-	methods := make([]method, 0)
+	catalog := make([]domain.PaymentMethodOption, 0)
 	for rows.Next() {
-		var item method
+		var item domain.PaymentMethodOption
 		var risk []byte
-		if err := rows.Scan(&item.PaymentMethod, &item.Provider, &item.Currency, &item.MinAmountMinor, &item.MaxAmountMinor, &risk, &item.Version); err != nil {
+		if err := rows.Scan(&item.MarketCode, &item.Currency, &item.PaymentMethod, &item.Provider, &item.Enabled, &item.MinAmountMinor, &item.MaxAmountMinor, &risk, &item.Version); err != nil {
 			writePaymentIntentError(w, http.StatusServiceUnavailable, "ERR_PAYMENT_METHOD_CATALOG_UNAVAILABLE")
 			return
 		}
@@ -66,11 +70,26 @@ func (h *PaymentMethodCatalogHandler) List(w http.ResponseWriter, r *http.Reques
 				return
 			}
 		}
-		methods = append(methods, item)
+		catalog = append(catalog, item)
 	}
 	if err := rows.Err(); err != nil {
 		writePaymentIntentError(w, http.StatusServiceUnavailable, "ERR_PAYMENT_METHOD_CATALOG_UNAVAILABLE")
 		return
+	}
+	// Eligibility lives in the domain filter, not in the SQL predicate, so the
+	// same rule can be unit tested without a database.
+	available := domain.FilterAvailablePaymentMethods(catalog, marketCode, currency, amount)
+	methods := make([]paymentMethodResponse, 0, len(available))
+	for _, item := range available {
+		methods = append(methods, paymentMethodResponse{
+			PaymentMethod:  item.PaymentMethod,
+			Provider:       item.Provider,
+			Currency:       item.Currency,
+			MinAmountMinor: item.MinAmountMinor,
+			MaxAmountMinor: item.MaxAmountMinor,
+			RiskContext:    item.RiskContext,
+			Version:        item.Version,
+		})
 	}
 	w.Header().Set("Cache-Control", "private, max-age=60")
 	w.Header().Set("Content-Type", "application/json")

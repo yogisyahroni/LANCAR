@@ -28,6 +28,9 @@ const (
 	PaymentIntentPartiallyRefunded PaymentIntentState = "PARTIALLY_REFUNDED"
 	PaymentIntentRefunded          PaymentIntentState = "REFUNDED"
 	PaymentIntentChargeback        PaymentIntentState = "CHARGEBACK"
+	// PaymentIntentUnknown keeps an unrecognized provider status visible for
+	// reconciliation instead of silently treating it as failure or success.
+	PaymentIntentUnknown PaymentIntentState = "UNKNOWN"
 )
 
 var (
@@ -72,6 +75,10 @@ type PaymentIntentEvent struct {
 type PaymentIntentRepository interface {
 	Create(ctx context.Context, intent *PaymentIntent) (*PaymentIntent, error)
 	GetByID(ctx context.Context, id, customerID uuid.UUID) (*PaymentIntent, error)
+	// FindByProviderReference resolves a provider callback to its intent without
+	// a customer scope. Callers must treat "not found" as an unknown callback,
+	// not as an error.
+	FindByProviderReference(ctx context.Context, providerName, reference string) (*PaymentIntent, error)
 	ApplyEvent(ctx context.Context, event PaymentIntentEvent) (*PaymentIntent, error)
 }
 
@@ -91,11 +98,13 @@ func canTransitionPaymentIntent(from, to PaymentIntentState) bool {
 	}
 	switch from {
 	case PaymentIntentCreated:
-		return to == PaymentIntentRequiresAction || to == PaymentIntentProcessing || to == PaymentIntentFailed || to == PaymentIntentCancelled || to == PaymentIntentExpired
+		return to == PaymentIntentRequiresAction || to == PaymentIntentProcessing || to == PaymentIntentFailed || to == PaymentIntentCancelled || to == PaymentIntentExpired || to == PaymentIntentUnknown
 	case PaymentIntentRequiresAction:
-		return to == PaymentIntentProcessing || to == PaymentIntentAuthorized || to == PaymentIntentPaid || to == PaymentIntentCaptured || to == PaymentIntentFailed || to == PaymentIntentCancelled || to == PaymentIntentExpired
+		return to == PaymentIntentProcessing || to == PaymentIntentAuthorized || to == PaymentIntentPaid || to == PaymentIntentCaptured || to == PaymentIntentFailed || to == PaymentIntentCancelled || to == PaymentIntentExpired || to == PaymentIntentUnknown
 	case PaymentIntentProcessing:
-		return to == PaymentIntentAuthorized || to == PaymentIntentPaid || to == PaymentIntentCaptured || to == PaymentIntentSettled || to == PaymentIntentFailed || to == PaymentIntentCancelled || to == PaymentIntentExpired
+		return to == PaymentIntentAuthorized || to == PaymentIntentPaid || to == PaymentIntentCaptured || to == PaymentIntentSettled || to == PaymentIntentFailed || to == PaymentIntentCancelled || to == PaymentIntentExpired || to == PaymentIntentUnknown
+	case PaymentIntentUnknown:
+		return to == PaymentIntentProcessing || to == PaymentIntentAuthorized || to == PaymentIntentPaid || to == PaymentIntentCaptured || to == PaymentIntentSettled || to == PaymentIntentFailed || to == PaymentIntentCancelled || to == PaymentIntentExpired
 	case PaymentIntentAuthorized, PaymentIntentPaid:
 		return to == PaymentIntentCaptured || to == PaymentIntentSettled || to == PaymentIntentFailed || to == PaymentIntentCancelled || to == PaymentIntentPartiallyRefunded || to == PaymentIntentRefunded || to == PaymentIntentChargeback
 	case PaymentIntentCaptured:

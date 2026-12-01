@@ -844,7 +844,16 @@ services:
       PAYMENT_PORT: ${PAYMENT_PORT:-8084}
       ENVIRONMENT: ${ENVIRONMENT:-development}
       INTERNAL_PAYMENT_API_KEY: ${INTERNAL_PAYMENT_API_KEY:-${INTERNAL_API_KEY:?INTERNAL_API_KEY must be supplied by the deployment secret manager}}
+      # Acquirer credentials. A provider with no credentials stays unregistered,
+      # so it can neither route a payment nor accept a webhook it cannot verify.
+      MIDTRANS_SERVER_KEY: ${MIDTRANS_SERVER_KEY:-}
+      MIDTRANS_BASE_URL: ${MIDTRANS_BASE_URL:-}
+      XENDIT_SECRET_KEY: ${XENDIT_SECRET_KEY:-}
+      XENDIT_BASE_URL: ${XENDIT_BASE_URL:-}
       XENDIT_CALLBACK_TOKEN: ${XENDIT_CALLBACK_TOKEN:-}
+      DOKU_CLIENT_ID: ${DOKU_CLIENT_ID:-}
+      DOKU_SECRET_KEY: ${DOKU_SECRET_KEY:-}
+      DOKU_BASE_URL: ${DOKU_BASE_URL:-}
     ports:
       - "${PAYMENT_HOST_PORT:-${PAYMENT_PORT:-8084}}:8084"
     healthcheck:

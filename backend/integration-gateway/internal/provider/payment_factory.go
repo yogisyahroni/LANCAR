@@ -29,13 +29,14 @@ func GetPaymentProvider(providerName string) (domain.PaymentProvider, error) {
 		providerName = os.Getenv("ACTIVE_PAYMENT_PROVIDER")
 	}
 
-	switch strings.ToLower(providerName) {
+	switch strings.ToLower(strings.TrimSpace(providerName)) {
 	case "midtrans":
 		return midtransProv, nil
 	case "xendit":
 		return xenditProv, nil
 	default:
-		fmt.Printf("[integration-gateway] Warning: Unknown payment provider '%s', falling back to midtrans\n", providerName)
-		return midtransProv, nil
+		// Silently selecting an acquirer would charge through a provider the
+		// caller never asked for, so an unknown name is an error.
+		return nil, fmt.Errorf("unsupported payment provider %q", providerName)
 	}
 }

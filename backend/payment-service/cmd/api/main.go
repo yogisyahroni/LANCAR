@@ -13,6 +13,7 @@ import (
 	"tembus/payment-service/internal/handler"
 	_ "tembus/payment-service/internal/handler/docs"
 	"tembus/payment-service/internal/middleware"
+	"tembus/payment-service/internal/provider"
 	"tembus/payment-service/internal/repository"
 	"tembus/payment-service/internal/service"
 	"tembus/pkg/logger"
@@ -145,8 +146,18 @@ func main() {
 	ledgerRepo := repository.NewPostgresLedgerRepository(db)
 	svc := service.NewWalletService(repo, ledgerRepo, repo.(domain.SettingsRepository), db, flagReader)
 	h := handler.NewWalletHandler(svc)
-	wh := handler.NewWebhookHandler(svc)
 	paymentIntentRepo := repository.NewPostgresPaymentIntentRepository(db)
+	providerRegistry, err := provider.NewEnvRegistry()
+	if err != nil {
+		if isProductionRuntime() {
+			log.Fatal("Payment provider configuration is invalid:", err)
+		}
+		// Without credentials no provider can be selected or verified, so the
+		// webhook route rejects every callback instead of trusting one.
+		log.Printf("payment providers unavailable, webhooks will be rejected: %v", err)
+		providerRegistry = provider.NewRegistry()
+	}
+	wh := handler.NewWebhookHandler(svc, providerRegistry, paymentIntentRepo)
 	paymentIntentHandler := handler.NewPaymentIntentHandler(paymentIntentRepo)
 	paymentMethodCatalogHandler := handler.NewPaymentMethodCatalogHandler(db)
 	chargebackHandler := handler.NewChargebackHandler(db)
@@ -185,7 +196,7 @@ func main() {
 	mux.HandleFunc("/api/internal/wallet/tip/refund", middleware.BaseChain(h.TipRefund)) // FB-083
 
 	// Webhooks
-	mux.HandleFunc("/webhooks/xendit", middleware.BaseChain(wh.XenditWebhook))
+	mux.HandleFunc("/webhooks/{provider}", middleware.BaseChain(wh.Webhook))
 
 	// Health Check
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {

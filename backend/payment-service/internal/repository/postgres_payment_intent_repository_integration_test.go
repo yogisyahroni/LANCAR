@@ -93,6 +93,18 @@ func TestPaymentIntentAndRefundIdempotencyAgainstStagingSchema(t *testing.T) {
 	if err != nil || replayed.ID != created.ID {
 		t.Fatalf("same idempotency key must return original intent: created=%s replayed=%+v err=%v", created.ID, replayed, err)
 	}
+	crossProvider := *intent
+	crossProvider.ID = uuid.New()
+	crossProvider.Provider = "other-acquirer"
+	crossProvider.PaymentMethod = "va"
+	crossProvider.ProviderReference = "cross-provider-ref"
+	crossReplayed, err := repo.Create(ctx, &crossProvider)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if crossReplayed.ID != created.ID || crossReplayed.Provider != created.Provider || crossReplayed.PaymentMethod != created.PaymentMethod {
+		t.Fatalf("retrying the same key under a different provider must return the original intent: %+v", crossReplayed)
+	}
 	conflict := *intent
 	conflict.ID = uuid.New()
 	conflict.RequestHash = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -107,6 +119,18 @@ func TestPaymentIntentAndRefundIdempotencyAgainstStagingSchema(t *testing.T) {
 		if _, err := repo.ApplyEvent(ctx, event); err != nil {
 			t.Fatal(err)
 		}
+	}
+
+	settled, err := repo.GetByID(ctx, intentID, customerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settled.ProviderReference == "" {
+		t.Fatal("a settled intent must persist the provider reference")
+	}
+	byReference, err := repo.FindByProviderReference(ctx, settled.Provider, settled.ProviderReference)
+	if err != nil || byReference.ID != intentID {
+		t.Fatalf("webhook reference lookup must resolve the intent: got=%v err=%v", byReference, err)
 	}
 
 	refundID := uuid.New()

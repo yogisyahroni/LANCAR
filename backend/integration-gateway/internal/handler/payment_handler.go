@@ -24,7 +24,11 @@ func (h *PaymentHandler) CreateInvoice(w http.ResponseWriter, r *http.Request) {
 	}
 
 	providerName := r.Header.Get("X-Payment-Provider")
-	prov, _ := provider.GetPaymentProvider(providerName)
+	prov, err := provider.GetPaymentProvider(providerName)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 
 	resp, err := prov.CreateInvoice(r.Context(), req)
 	if err != nil {
@@ -45,7 +49,11 @@ func (h *PaymentHandler) CreateDisbursement(w http.ResponseWriter, r *http.Reque
 	}
 
 	providerName := r.Header.Get("X-Payment-Provider")
-	prov, _ := provider.GetPaymentProvider(providerName)
+	prov, err := provider.GetPaymentProvider(providerName)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 
 	resp, err := prov.CreateDisbursement(r.Context(), req)
 	if err != nil {
@@ -69,7 +77,11 @@ func (h *PaymentHandler) QueryDisbursement(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	providerName := r.Header.Get("X-Payment-Provider")
-	prov, _ := provider.GetPaymentProvider(providerName)
+	prov, err := provider.GetPaymentProvider(providerName)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	resp, err := prov.QueryDisbursement(r.Context(), referenceID)
 	if err != nil {
 		log.Printf("[integration-gateway] QueryDisbursement Error: %v", err)

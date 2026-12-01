@@ -28,6 +28,10 @@ func (s *paymentIntentRepoStub) GetByID(_ context.Context, id, customerID uuid.U
 	return &domain.PaymentIntent{ID: id, CustomerID: customerID}, nil
 }
 
+func (s *paymentIntentRepoStub) FindByProviderReference(_ context.Context, providerName, reference string) (*domain.PaymentIntent, error) {
+	return &domain.PaymentIntent{Provider: providerName, ProviderReference: reference}, nil
+}
+
 func (s *paymentIntentRepoStub) ApplyEvent(_ context.Context, event domain.PaymentIntentEvent) (*domain.PaymentIntent, error) {
 	s.event = &event
 	return &domain.PaymentIntent{ID: event.IntentID, State: event.NormalizedState}, nil

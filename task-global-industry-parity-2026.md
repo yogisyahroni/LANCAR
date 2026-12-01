@@ -176,15 +176,15 @@ Tidak ada Doku, Nicepay, atau Duitku.
 - `database/migrations/<ts>_payment_channel_catalog.sql`
 
 **Checklist**
-- [ ] Katalog metode pembayaran didefinisikan sebagai data, bukan kondisi hardcoded di handler.
-- [ ] Minimal satu akuirer tambahan terintegrasi penuh: create, callback, status query, refund.
-- [ ] Verifikasi signature callback per provider dilakukan dengan test yang membuktikan penolakan signature salah.
-- [ ] Status provider dipetakan ke status kanonik, termasuk penanganan status `UNKNOWN`.
-- [ ] Idempotency berlaku lintas provider sehingga retry tidak menciptakan pembayaran ganda.
-- [ ] Metode yang tidak tersedia untuk suatu pasar tidak ditampilkan ke pengguna.
-- [ ] Provider health dan fallback antar provider terbukti lewat test.
-- [ ] Raw payload provider disimpan sesuai kebijakan retensi dan tanpa data sensitif yang dilarang.
-- [ ] Evidence: `docs/task-evidence/PARITY-2026-004.md`.
+- [x] Katalog metode pembayaran didefinisikan sebagai data, bukan kondisi hardcoded di handler.
+- [x] Minimal satu akuirer tambahan terintegrasi penuh: create, callback, status query, refund.
+- [x] Verifikasi signature callback per provider dilakukan dengan test yang membuktikan penolakan signature salah.
+- [x] Status provider dipetakan ke status kanonik, termasuk penanganan status `UNKNOWN`.
+- [x] Idempotency berlaku lintas provider sehingga retry tidak menciptakan pembayaran ganda.
+- [x] Metode yang tidak tersedia untuk suatu pasar tidak ditampilkan ke pengguna.
+- [x] Provider health dan fallback antar provider terbukti lewat test.
+- [x] Raw payload provider disimpan sesuai kebijakan retensi dan tanpa data sensitif yang dilarang.
+- [x] Evidence: `docs/task-evidence/PARITY-2026-004.md`.
 
 **Acceptance:** minimal tiga provider aktif dengan alur create, callback, refund, dan rekonsiliasi yang terbukti, tanpa perubahan pada ledger kanonik.
 

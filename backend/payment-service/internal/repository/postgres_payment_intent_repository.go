@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -63,6 +64,15 @@ func (r *PostgresPaymentIntentRepository) Create(ctx context.Context, intent *do
 
 func (r *PostgresPaymentIntentRepository) GetByID(ctx context.Context, id, customerID uuid.UUID) (*domain.PaymentIntent, error) {
 	return scanPaymentIntent(r.db.QueryRowContext(ctx, `SELECT `+paymentIntentColumns+` FROM payment_intents WHERE id = $1 AND customer_id = $2`, id, customerID))
+}
+
+func (r *PostgresPaymentIntentRepository) FindByProviderReference(ctx context.Context, providerName, reference string) (*domain.PaymentIntent, error) {
+	providerName = strings.TrimSpace(providerName)
+	reference = strings.TrimSpace(reference)
+	if providerName == "" || reference == "" {
+		return nil, errors.New("provider and provider reference are required")
+	}
+	return scanPaymentIntent(r.db.QueryRowContext(ctx, `SELECT `+paymentIntentColumns+` FROM payment_intents WHERE provider = $1 AND provider_reference = $2 ORDER BY created_at DESC LIMIT 1`, providerName, reference))
 }
 
 func (r *PostgresPaymentIntentRepository) ApplyEvent(ctx context.Context, event domain.PaymentIntentEvent) (*domain.PaymentIntent, error) {

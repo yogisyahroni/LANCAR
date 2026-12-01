@@ -75,4 +75,34 @@ func TestProviderOutageNeverFailsOverAfterUnknownMutation(t *testing.T) {
 	}
 }
 
+func TestProviderHealthSnapshotDrivesFallbackSelection(t *testing.T) {
+	registry := provider.NewRegistry(
+		contractAdapter{name: "primary", capabilities: map[provider.Capability]bool{provider.CapabilityCreate: true}},
+		contractAdapter{name: "backup", capabilities: map[provider.Capability]bool{provider.CapabilityCreate: true}},
+	)
+	router := NewProviderRouter(registry, nil)
+	router.SetHealth("primary", ProviderDegraded, "elevated decline rate", false)
+	router.SetHealth("backup", ProviderHealthy, "", true)
+
+	health := router.Health()
+	if len(health) != 2 {
+		t.Fatalf("health snapshot must report every tracked provider, got %+v", health)
+	}
+	for _, entry := range health {
+		if entry.Provider == "primary" && (entry.State != ProviderDegraded || entry.AllowNew) {
+			t.Fatalf("degraded provider must be recorded as no-new-traffic: %+v", entry)
+		}
+	}
+
+	adapter, version, err := router.Route(RoutingContext{MarketCode: "id-jk", Currency: "IDR", PaymentMethod: "qris", Capability: provider.CapabilityCreate, RuleVersion: "route-2026-09-12"}, []ProviderCandidate{{Provider: "primary", Priority: 1}, {Provider: "backup", Priority: 2}})
+	if err != nil || adapter.Name() != "backup" || version != "route-2026-09-12" {
+		t.Fatalf("unhealthy primary must fall back to backup: adapter=%v version=%s err=%v", adapter, version, err)
+	}
+
+	router.SetHealth("backup", ProviderDisabled, "provider outage", false)
+	if _, _, err := router.Route(RoutingContext{MarketCode: "id-jk", Currency: "IDR", PaymentMethod: "qris", Capability: provider.CapabilityCreate, RuleVersion: "route-2026-09-12"}, []ProviderCandidate{{Provider: "primary", Priority: 1}, {Provider: "backup", Priority: 2}}); err == nil {
+		t.Fatal("routing must fail closed when every candidate is unhealthy")
+	}
+}
+
 func uuidForTest() uuid.UUID { return uuid.New() }
