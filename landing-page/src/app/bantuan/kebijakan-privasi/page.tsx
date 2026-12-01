@@ -35,7 +35,7 @@ export default function KebijakanPrivasiPage() {
       <section className="py-20 px-6 sm:px-10 lg:px-16 xl:px-20 2xl:px-24 max-w-4xl mx-auto">
         <motion.div {...fadeUp(0.2)} className="bg-white p-8 md:p-12 rounded-[32px] border border-zinc-200 shadow-sm prose prose-lg max-w-none text-zinc-700">
           <p className="lead font-semibold text-zinc-900">
-            PT TEMBUS LINTAS TEKNOLOGI ("Tembus", "kami", "milik kami") menghormati privasi Anda dan berkomitmen untuk melindungi data pribadi yang Anda bagikan kepada kami. Kebijakan Privasi ini menjelaskan bagaimana kami mengumpulkan, menggunakan, mengungkapkan, dan menjaga informasi Anda ketika Anda mengunjungi situs web atau menggunakan aplikasi kami.
+            PT TEMBUS LINTAS TEKNOLOGI (&ldquo;Tembus&rdquo;, &ldquo;kami&rdquo;, &ldquo;milik kami&rdquo;) menghormati privasi Anda dan berkomitmen untuk melindungi data pribadi yang Anda bagikan kepada kami. Kebijakan Privasi ini menjelaskan bagaimana kami mengumpulkan, menggunakan, mengungkapkan, dan menjaga informasi Anda ketika Anda mengunjungi situs web atau menggunakan aplikasi kami.
           </p>
 
           <h2 className="text-2xl font-black text-zinc-900 mt-8 mb-4">1. Data yang Kami Kumpulkan</h2>

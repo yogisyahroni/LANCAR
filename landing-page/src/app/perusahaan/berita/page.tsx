@@ -7,6 +7,7 @@ import { motion } from "framer-motion";
 import { Loader2, Calendar, ChevronRight, Newspaper } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
+import type { NewsItem } from "@/types/news";
 
 function fadeUp(delay = 0) {
   return {
@@ -18,25 +19,24 @@ function fadeUp(delay = 0) {
 }
 
 export default function NewsPage() {
-  const [news, setNews] = useState<any[]>([]);
+  const [news, setNews] = useState<NewsItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    const fetchNews = async () => {
+      try {
+        const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3002/api/v1";
+        const res = await fetch(`${baseUrl}/public/news`);
+        const data = await res.json();
+        if (res.ok) setNews(data.data || []);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setIsLoading(false);
+      }
+    };
     fetchNews();
   }, []);
-
-  const fetchNews = async () => {
-    try {
-      const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3002/api/v1";
-      const res = await fetch(`${baseUrl}/public/news`);
-      const data = await res.json();
-      if (res.ok) setNews(data.data || []);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   return (
     <main className="page-shell bg-zinc-50 min-h-screen">

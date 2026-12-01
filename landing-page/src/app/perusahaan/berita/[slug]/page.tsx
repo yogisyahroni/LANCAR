@@ -7,6 +7,7 @@ import { motion } from "framer-motion";
 import { Loader2, Calendar, ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import type { NewsItem } from "@/types/news";
 
 function fadeUp(delay = 0) {
   return {
@@ -20,31 +21,31 @@ function fadeUp(delay = 0) {
 export default function NewsDetailPage() {
   const params = useParams();
   const slug = params?.slug as string;
-  const [news, setNews] = useState<any>(null);
+  const [news, setNews] = useState<NewsItem | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(false);
 
   useEffect(() => {
-    if (slug) fetchNewsDetail();
-  }, [slug]);
-
-  const fetchNewsDetail = async () => {
-    try {
-      const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3002/api/v1";
-      const res = await fetch(`${baseUrl}/public/news/${slug}`);
-      const data = await res.json();
-      if (res.ok && data.data) {
-        setNews(data.data);
-      } else {
+    if (!slug) return;
+    const fetchNewsDetail = async () => {
+      try {
+        const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3002/api/v1";
+        const res = await fetch(`${baseUrl}/public/news/${slug}`);
+        const data = await res.json();
+        if (res.ok && data.data) {
+          setNews(data.data);
+        } else {
+          setError(true);
+        }
+      } catch (err) {
+        console.error(err);
         setError(true);
+      } finally {
+        setIsLoading(false);
       }
-    } catch (err) {
-      console.error(err);
-      setError(true);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    };
+    fetchNewsDetail();
+  }, [slug]);
 
   return (
     <main className="page-shell bg-zinc-50 min-h-screen">

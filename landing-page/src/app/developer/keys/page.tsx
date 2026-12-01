@@ -59,8 +59,8 @@ export default function RequestApiKeyPage() {
       }
 
       setIsSuccess(true);
-    } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan pada sistem. Silakan coba lagi.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Terjadi kesalahan pada sistem. Silakan coba lagi.');
     } finally {
       setIsSubmitting(false);
     }

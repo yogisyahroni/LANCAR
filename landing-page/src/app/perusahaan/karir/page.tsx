@@ -5,6 +5,7 @@ import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { motion, AnimatePresence } from "framer-motion";
 import { Briefcase, MapPin, Building, ChevronRight, X, Loader2, FileText, Send } from "lucide-react";
+import type { Job } from "@/types/job";
 
 function fadeUp(delay = 0) {
   return {
@@ -16,26 +17,25 @@ function fadeUp(delay = 0) {
 }
 
 export default function CareerPage() {
-  const [jobs, setJobs] = useState<any[]>([]);
+  const [jobs, setJobs] = useState<Job[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedJob, setSelectedJob] = useState<any | null>(null);
+  const [selectedJob, setSelectedJob] = useState<Job | null>(null);
 
   useEffect(() => {
+    const fetchJobs = async () => {
+      try {
+        const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3002/api";
+        const res = await fetch(`${baseUrl}/public/hr/jobs`);
+        const data = await res.json();
+        if (res.ok) setJobs(data);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setIsLoading(false);
+      }
+    };
     fetchJobs();
   }, []);
-
-  const fetchJobs = async () => {
-    try {
-      const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3002/api";
-      const res = await fetch(`${baseUrl}/public/hr/jobs`);
-      const data = await res.json();
-      if (res.ok) setJobs(data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   return (
     <main className="page-shell bg-zinc-50 min-h-screen">
@@ -107,7 +107,7 @@ export default function CareerPage() {
   );
 }
 
-function ApplicationModal({ job, onClose }: { job: any, onClose: () => void }) {
+function ApplicationModal({ job, onClose }: { job: Job, onClose: () => void }) {
   const [formData, setFormData] = useState({
     full_name: '',
     email: '',

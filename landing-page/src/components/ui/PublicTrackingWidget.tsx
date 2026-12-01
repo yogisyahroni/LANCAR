@@ -72,8 +72,8 @@ export default function PublicTrackingWidget() {
       } else {
         throw new Error("Format respons tidak valid");
       }
-    } catch (err: any) {
-      let errorMessage = err.message || "Gagal melacak paket";
+    } catch (err) {
+      let errorMessage = err instanceof Error ? err.message : "Gagal melacak paket";
       const errLower = errorMessage.toLowerCase();
       
       // Translate generic technical errors into user-friendly messages

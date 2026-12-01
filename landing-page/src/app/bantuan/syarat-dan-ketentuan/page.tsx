@@ -36,7 +36,7 @@ export default function SyaratDanKetentuanPage() {
         <motion.div {...fadeUp(0.2)} className="bg-white p-8 md:p-12 rounded-[32px] border border-zinc-200 shadow-sm prose prose-lg max-w-none text-zinc-700">
           <h2 className="text-2xl font-black text-zinc-900 mb-4">1. Penerimaan Syarat & Ketentuan</h2>
           <p>
-            Dengan menggunakan situs web dan layanan aplikasi dari PT TEMBUS LINTAS TEKNOLOGI ("Tembus", "kami", "milik kami"), Anda ("Pengguna", "Anda") menyetujui untuk terikat oleh syarat dan ketentuan ini. Jika Anda tidak setuju dengan bagian apa pun dari persyaratan ini, Anda tidak diperkenankan menggunakan layanan kami.
+            Dengan menggunakan situs web dan layanan aplikasi dari PT TEMBUS LINTAS TEKNOLOGI (&ldquo;Tembus&rdquo;, &ldquo;kami&rdquo;, &ldquo;milik kami&rdquo;), Anda (&ldquo;Pengguna&rdquo;, &ldquo;Anda&rdquo;) menyetujui untuk terikat oleh syarat dan ketentuan ini. Jika Anda tidak setuju dengan bagian apa pun dari persyaratan ini, Anda tidak diperkenankan menggunakan layanan kami.
           </p>
 
           <h2 className="text-2xl font-black text-zinc-900 mt-8 mb-4">2. Layanan Pengiriman</h2>
