@@ -1,0 +1,9 @@
+// Keeps this service's in-repo replace targets in the workspace so
+// go mod verify skips hashing a local directory (golang/go#79942).
+go 1.26.10
+
+use (
+	.
+	../pkg/logger
+	../pkg/sentry
+)
