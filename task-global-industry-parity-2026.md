@@ -388,15 +388,15 @@ pada `backend` hanya menghasilkan file test, lockfile, dan aset gambar.
 - `database/migrations/<ts>_support_ai_conversations.sql`
 
 **Checklist**
-- [ ] Triage menjawab pertanyaan tier-1 dari basis pengetahuan yang dikurasi, dengan sitasi sumber.
-- [ ] Eskalasi ke agen manusia terjadi otomatis saat keyakinan rendah atau topik sensitif.
-- [ ] Data pribadi diredaksi sebelum dikirim ke penyedia model.
-- [ ] Tidak ada tindakan irreversible (refund, pembatalan, perubahan payout) yang dieksekusi tanpa persetujuan.
-- [ ] Percakapan dan keputusan tercatat untuk audit dan evaluasi kualitas.
-- [ ] Evaluasi kualitas dijalankan pada set pertanyaan tetap dengan metrik yang dideklarasikan.
-- [ ] Biaya per percakapan diukur dan dibatasi lewat kuota.
-- [ ] Prompt injection dari input pengguna tidak dapat mengubah kebijakan sistem, dibuktikan dengan test.
-- [ ] Evidence: `docs/task-evidence/PARITY-2026-010.md`.
+- [x] Triage menjawab pertanyaan tier-1 dari basis pengetahuan yang dikurasi, dengan sitasi sumber.
+- [x] Eskalasi ke agen manusia terjadi otomatis saat keyakinan rendah atau topik sensitif.
+- [x] Data pribadi diredaksi sebelum dikirim ke penyedia model.
+- [x] Tidak ada tindakan irreversible (refund, pembatalan, perubahan payout) yang dieksekusi tanpa persetujuan.
+- [x] Percakapan dan keputusan tercatat untuk audit dan evaluasi kualitas.
+- [x] Evaluasi kualitas dijalankan pada set pertanyaan tetap dengan metrik yang dideklarasikan.
+- [x] Biaya per percakapan diukur dan dibatasi lewat kuota.
+- [x] Prompt injection dari input pengguna tidak dapat mengubah kebijakan sistem, dibuktikan dengan test.
+- [x] Evidence: `docs/task-evidence/PARITY-2026-010.md`.
 
 **Acceptance:** agen support menjawab pertanyaan tier-1 dengan sitasi, mengeskalasi kasus sensitif, dan tidak dapat mengeksekusi tindakan irreversible, dibuktikan dengan test.
 

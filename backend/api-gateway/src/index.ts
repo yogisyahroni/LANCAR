@@ -202,6 +202,7 @@ const routingBreaker = createServiceBreaker('routing-service');
 const developerPlatformBreaker = createServiceBreaker('developer-platform-service');
 const customerMobileBreaker = createServiceBreaker('customer-mobile', customerProxyBreakerOptions);
 const mlBreaker = createServiceBreaker('ml-service');
+const supportAiBreaker = createServiceBreaker('support-ai-service');
 
 const authBulkhead = new Bulkhead(resolveBulkheadLimit('auth-service'));
 const orderBulkhead = new Bulkhead(resolveBulkheadLimit('order-service'));
@@ -214,6 +215,7 @@ const routingBulkhead = new Bulkhead(resolveBulkheadLimit('routing-service'));
 const developerPlatformBulkhead = new Bulkhead(resolveBulkheadLimit('developer-platform-service'));
 const customerMobileBulkhead = new Bulkhead(resolveBulkheadLimit('customer-mobile'));
 const mlBulkhead = new Bulkhead(resolveBulkheadLimit('ml-service'));
+const supportAiBulkhead = new Bulkhead(resolveBulkheadLimit('support-ai-service'));
 const customerMobileInFlight = new WeakSet<object>();
 
 // The breaker needs both outcomes. Recording only failures pins the rolling
@@ -279,6 +281,13 @@ const directProxyPolicies: DirectProxyPolicy[] = [
     matches: (path) => path.startsWith('/api/v1/maps') || path.startsWith('/api/v1/public'),
     serviceName: 'admin-service', breaker: adminBreaker,
     bulkhead: new Bulkhead(resolveBulkheadLimit('admin-service')), observeResponse: false,
+  },
+  {
+    // The tier-1 support assistant is its own service. Match it before the
+    // broad /api/v1/support policy so the case queue stays with admin-service.
+    matches: (path) => path.startsWith('/api/v1/support/ai'),
+    serviceName: 'support-ai-service', breaker: supportAiBreaker,
+    bulkhead: new Bulkhead(resolveBulkheadLimit('support-ai-service')), observeResponse: true,
   },
   {
     matches: (path) => path.startsWith('/api/v1/support'),
@@ -679,6 +688,7 @@ const ADMIN_SERVICE_URL = process.env.ADMIN_SERVICE_URL || 'http://localhost:300
 const ROUTING_SERVICE_URL = process.env.ROUTING_SERVICE_URL || 'http://localhost:8082';
 const DEVELOPER_PLATFORM_SERVICE_URL = process.env.DEVELOPER_PLATFORM_SERVICE_URL || 'http://localhost:8090';
 const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://localhost:8100';
+const SUPPORT_AI_SERVICE_URL = process.env.SUPPORT_AI_SERVICE_URL || 'http://localhost:8086';
 
 logger.logger.info({
   event: 'gateway_upstream_configured',
@@ -688,6 +698,7 @@ logger.logger.info({
   developer_platform_service_configured: Boolean(DEVELOPER_PLATFORM_SERVICE_URL),
   ads_service_configured: Boolean(ADS_SERVICE_URL),
   search_service_configured: Boolean(SEARCH_SERVICE_URL),
+  support_ai_service_configured: Boolean(SUPPORT_AI_SERVICE_URL),
 }, 'Gateway upstream services configured');
 
 const phoneRegex = /^(08|628|\+628)[0-9]{8,11}$/;
@@ -1538,6 +1549,30 @@ app.use(createProxyMiddleware({
       }
     }
   }
+}));
+
+// Tier-1 support assistant (PARITY-2026-010). Registered before the case-queue
+// proxy so /api/v1/support/ai never reaches admin-service by prefix.
+app.use(createProxyMiddleware({
+  pathFilter: '/api/v1/support/ai',
+  target: SUPPORT_AI_SERVICE_URL,
+  changeOrigin: true,
+  on: {
+    proxyReq: (proxyReq: any, req: any) => {
+      logProxyForward('support_ai', req, SUPPORT_AI_SERVICE_URL);
+      prepareProxyRequest(proxyReq, req);
+    },
+    proxyRes: (proxyRes: any) => {
+      recordBreakerOutcome(supportAiBreaker, proxyRes.statusCode);
+    },
+    error: (err: Error, req: any, res: any) => {
+      recordBreakerFailure(supportAiBreaker);
+      logProxyError('support_ai', SUPPORT_AI_SERVICE_URL, err, req as Request);
+      if (canWriteProxyError(res)) {
+        res.status(503).json(upstreamUnavailableBody('Support assistant is currently unavailable'));
+      }
+    },
+  },
 }));
 
 // First-class support cases are owned by admin-service. Keep the route

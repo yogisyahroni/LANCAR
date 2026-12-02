@@ -178,6 +178,13 @@ export const GATEWAY_ROUTE_AUTH_MATRIX: GatewayRouteRule[] = [
     matches: prefix('/api/v1/compliance'),
   },
   {
+    // PARITY-2026-010: the assistant needs a customer identity so the gateway
+    // can inject X-User-ID; anonymous callers are rejected before the service.
+    id: 'support-ai-api',
+    requirement: 'web-session-or-jwt',
+    matches: prefix('/api/v1/support/ai'),
+  },
+  {
     id: 'support-case-api',
     requirement: 'web-session-or-jwt',
     matches: prefix('/api/v1/support'),

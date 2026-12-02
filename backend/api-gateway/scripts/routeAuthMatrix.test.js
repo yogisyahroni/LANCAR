@@ -60,6 +60,8 @@ assertPolicy('GET', '/api/v1/wallet/balance', 'jwt', 'wallet-api');
 assertPolicy('POST', '/api/v1/bnpl/loans', 'jwt', 'bnpl-api');
 assertPolicy('GET', '/api/v1/dining/availability', 'jwt', 'dining-api');
 assertPolicy('POST', '/api/v1/dining/reservations', 'jwt', 'dining-api');
+assertPolicy('POST', '/api/v1/support/ai/messages', 'web-session-or-jwt', 'support-ai-api');
+assertPolicy('GET', '/api/v1/support/ai/conversations/abc', 'web-session-or-jwt', 'support-ai-api');
 assertPolicy('GET', '/docs/auth', 'ops-protected', 'swagger-docs');
 assertPolicy('GET', '/metrics', 'ops-protected', 'gateway-metrics');
 assertPolicy('POST', '/api/v1/internal/ml/predict/eta', 'ops-protected', 'internal-service-api');
