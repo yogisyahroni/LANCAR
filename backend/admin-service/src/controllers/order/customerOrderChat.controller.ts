@@ -241,7 +241,8 @@ export const endOrderCall = async (req: Request, res: Response): Promise<void> =
       String(req.params.id || ''),
       String(req.params.callId || ''),
       req.user,
-      req.body?.status
+      req.body?.status,
+      req.body?.failure_code,
     );
     try {
       const { getIO } = await import('../../websocket');

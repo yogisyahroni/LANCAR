@@ -24,6 +24,7 @@ import { startCostObservabilityWorker } from './workers/cost-observability-worke
 import { startCustomerScheduledOrderWorker } from './workers/customer-scheduled-order-worker';
 import { startSupportCaseNotificationWorker } from './workers/support-case-notification-worker';
 import { startSupportCaseRetentionWorker } from './workers/support-case-retention-worker';
+import { startCallSessionExpiryWorker } from './workers/call-session-expiry-worker';
 import { startDataRetentionWorker } from './workers/data-retention-worker';
 import { initFirebase } from './notifications';
 import { requestContext } from './middleware/requestContext';
@@ -154,6 +155,7 @@ server.listen(port, async () => {
     startCustomerScheduledOrderWorker();
     startSupportCaseNotificationWorker();
     startSupportCaseRetentionWorker();
+    startCallSessionExpiryWorker();
 startDataRetentionWorker();
   } catch (error) {
     console.error(JSON.stringify({

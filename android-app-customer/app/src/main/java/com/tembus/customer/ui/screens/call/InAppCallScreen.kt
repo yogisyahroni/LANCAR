@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -233,6 +234,11 @@ fun InAppCallScreen(
             CallRouteCard()
             Spacer(modifier = Modifier.height(12.dp))
 
+            if (shouldShowRelayFallback(uiState.relayAvailable, callState)) {
+                CallRelayFallbackCard(onOpenChat = onOpenChat)
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
             if (!micPermissionGranted) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -333,6 +339,52 @@ private fun CallIdentityCard(targetName: String, callState: InAppCallState) {
                     fontSize = 10.sp,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                 )
+            }
+        }
+    }
+}
+
+/** Relay warning is only actionable while the call can still be diverted to chat. */
+internal fun shouldShowRelayFallback(relayAvailable: Boolean, callState: InAppCallState): Boolean =
+    !relayAvailable &&
+        callState !in setOf(InAppCallState.ENDED, InAppCallState.MISSED, InAppCallState.FAILED)
+
+@Composable
+internal fun CallRelayFallbackCard(onOpenChat: () -> Unit) {
+    Surface(
+        color = Color(0xFFFFF3E8),
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, CallBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.Warning,
+                    contentDescription = null,
+                    tint = CallOrange,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "Jalur suara belum optimal",
+                    color = CallText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+            Text(
+                text = "Relay panggilan belum tersedia di jaringan ini. Bila suara tidak tersambung, lanjutkan koordinasi lewat chat order yang tetap tercatat.",
+                color = CallMuted,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+            OutlinedButton(
+                onClick = onOpenChat,
+                modifier = Modifier.padding(top = 10.dp)
+            ) {
+                Text("Buka chat order", color = CallGreen, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
         }
     }

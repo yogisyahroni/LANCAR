@@ -58,6 +58,8 @@ export type CallSessionPayload = {
   call_token: string;
   expires_at: string;
   ice_servers: IceServerPayload[];
+  relay_available: boolean;
+  fallback_channel: 'chat' | null;
 };
 
 /** Contact data stays masked; support reveal is disabled until separately approved. */
@@ -130,15 +132,20 @@ const isAdminRole = (role?: string | null) => adminRoles.has(String(role || '').
 
 const jsonString = (value: Record<string, unknown>) => JSON.stringify(value);
 
+type CommunicationQueryable = {
+  query<T = any>(text: string, values?: readonly unknown[]): Promise<{ rows: T[] }>;
+};
+
 const writeCommunicationAuditEvent = async (
   orderId: string,
   actorId: string,
   eventType: string,
   description: string,
   metadata: Record<string, unknown>,
+  queryable: CommunicationQueryable = db,
 ) => {
   try {
-    await db.query(
+    await queryable.query(
       `INSERT INTO order_events (order_id, user_id, event_type, description, metadata)
        VALUES ($1, $2, $3, $4, $5::jsonb)`,
       [orderId, actorId, eventType, description, jsonString(metadata)],
@@ -268,6 +275,21 @@ const buildTurnIceServers = (actorId: string): IceServerPayload[] => {
 
   return servers;
 };
+
+const relayAvailableFrom = (servers: IceServerPayload[]): boolean =>
+  servers.some((server) => server.urls.some((url) => /^turns?:/i.test(url)));
+
+/** Orders in these states finish the conversation, so live calls must not stay open. */
+export const CALL_TERMINAL_ORDER_STATUSES = Object.freeze([
+  'delivered',
+  'completed',
+  'cancelled',
+  'canceled',
+  'failed_delivery',
+  'failed',
+  'payment_failed',
+  'returned',
+]);
 
 const getOrderAccessRow = async (orderId: string, user: CommunicationUser) => {
   const { rows } = await db.query(
@@ -903,6 +925,15 @@ export const createOrderCallSession = async (
   const rawToken = crypto.randomBytes(CALL_TOKEN_BYTES).toString('base64url');
   const expiresAt = new Date(Date.now() + CALL_TTL_SECONDS * 1000);
   const iceServers = buildTurnIceServers(user.id);
+  const relayAvailable = relayAvailableFrom(iceServers);
+  if (!relayAvailable) {
+    // No TURN relay configured: media may fail on restrictive NAT, so the client is told to fall back to chat.
+    void recordRealtimeMetric('communication_call_degraded', {
+      reason: 'no_relay',
+      caller_type: access.memberType,
+      target_type: target.targetType,
+    });
+  }
 
   const { rows } = await db.query(
     `INSERT INTO order_call_sessions (
@@ -949,6 +980,7 @@ export const createOrderCallSession = async (
       target_type: target.targetType,
       has_direct_target: Boolean(targetId),
       ttl_seconds: CALL_TTL_SECONDS,
+      relay_available: relayAvailable,
     },
   );
 
@@ -958,6 +990,8 @@ export const createOrderCallSession = async (
       ...rows[0],
       call_token: rawToken,
       ice_servers: rows[0].ice_servers || iceServers,
+      relay_available: relayAvailable,
+      fallback_channel: relayAvailable ? null : 'chat',
     },
   };
 };
@@ -1033,12 +1067,16 @@ export const joinOrderCallSession = async (
     );
   }
 
+  const iceServers = call.ice_servers || buildTurnIceServers(user.id);
+  const relayAvailable = relayAvailableFrom(iceServers);
   return {
     access,
     call: {
       ...call,
       status,
-      ice_servers: call.ice_servers || buildTurnIceServers(user.id),
+      ice_servers: iceServers,
+      relay_available: relayAvailable,
+      fallback_channel: relayAvailable ? null : 'chat',
     },
   };
 };
@@ -1048,6 +1086,7 @@ export const endOrderCallSession = async (
   callIdValue: unknown,
   user: CommunicationUser,
   statusValue: unknown,
+  failureCodeValue?: unknown,
 ) => {
   const access = await getConversationAccess(orderId, user);
   const callId = normalizeUuid(callIdValue);
@@ -1061,12 +1100,16 @@ export const endOrderCallSession = async (
   const finalStatus = ['rejected', 'missed', 'ended', 'failed'].includes(normalizedStatus)
     ? normalizedStatus
     : 'ended';
+  const failureCode = typeof failureCodeValue === 'string' && failureCodeValue.trim()
+    ? failureCodeValue.trim().slice(0, 64)
+    : null;
 
   const { rows } = await db.query(
     `UPDATE order_call_sessions
      SET status = $4,
          ended_by = $3,
          ended_at = NOW(),
+         failure_code = COALESCE($7, failure_code),
          updated_at = NOW()
      WHERE id = $1
        AND order_id = $2
@@ -1077,8 +1120,8 @@ export const endOrderCallSession = async (
          OR ($6::boolean = true AND target_type = 'recipient')
          OR $5::boolean = true
        )
-     RETURNING id, order_id, conversation_id, caller_id, target_id, target_type, status, ended_at`,
-    [callId, access.orderId, user.id, finalStatus, isAdminRole(user.role), access.memberType === 'recipient']
+     RETURNING id, order_id, conversation_id, caller_id, target_id, target_type, status, answered_at, ended_at, failure_code`,
+    [callId, access.orderId, user.id, finalStatus, isAdminRole(user.role), access.memberType === 'recipient', failureCode]
   );
 
   if (rows.length === 0) {
@@ -1087,10 +1130,30 @@ export const endOrderCallSession = async (
     throw error;
   }
 
+  const call = rows[0];
+  const answeredAtMs = call.answered_at ? new Date(call.answered_at).getTime() : null;
+  const endedAtMs = call.ended_at ? new Date(call.ended_at).getTime() : Date.now();
+  const durationSeconds = answeredAtMs !== null && Number.isFinite(answeredAtMs)
+    ? Math.max(0, Math.round((endedAtMs - answeredAtMs) / 1000))
+    : null;
+
   void recordRealtimeMetric('communication_call_closed', {
     actor_type: access.memberType,
-    status: rows[0].status || finalStatus,
+    status: call.status || finalStatus,
   });
+  if (durationSeconds !== null) {
+    void recordRealtimeMetric('communication_call_duration_seconds', {
+      status: call.status || finalStatus,
+      target_type: call.target_type || 'unknown',
+    }, durationSeconds);
+  }
+  if (['failed', 'rejected', 'missed', 'expired'].includes(String(call.status))) {
+    void recordRealtimeMetric('communication_call_failed', {
+      status: call.status,
+      target_type: call.target_type || 'unknown',
+      failure_code: call.failure_code || 'none',
+    });
+  }
   await writeCommunicationAuditEvent(
     access.orderId,
     user.id,
@@ -1098,13 +1161,108 @@ export const endOrderCallSession = async (
     'In-app voice call closed',
     {
       conversation_id: access.conversationId,
-      call_id: rows[0].id,
+      call_id: call.id,
       actor_type: access.memberType,
-      status: rows[0].status || finalStatus,
+      status: call.status || finalStatus,
+      failure_code: call.failure_code || null,
+      duration_seconds: durationSeconds,
     },
   );
 
-  return { access, call: rows[0] };
+  return { access, call: { ...call, duration_seconds: durationSeconds } };
+};
+
+export type CallSessionSweepResult = {
+  expired: number;
+  orderClosed: number;
+};
+
+const callSweepBatchSize = () => {
+  const parsed = Number.parseInt(String(process.env.CALL_SESSION_SWEEP_BATCH_SIZE || ''), 10);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 500) : 200;
+};
+
+/**
+ * Ends live calls that outlived their TTL or whose order already finished, so no
+ * session is left ringing forever and the socket room cannot be reused.
+ */
+export const sweepStaleCallSessions = async (
+  queryable: CommunicationQueryable = db,
+): Promise<CallSessionSweepResult> => {
+  const batchSize = callSweepBatchSize();
+
+  const expired = await queryable.query<{ id: string; order_id: string; caller_id: string; target_type: string }>(
+    `WITH stale AS (
+       SELECT id
+         FROM order_call_sessions
+        WHERE status IN ('ringing', 'accepted')
+          AND expires_at <= NOW()
+        ORDER BY expires_at ASC
+        FOR UPDATE SKIP LOCKED
+        LIMIT $1
+     )
+     UPDATE order_call_sessions session
+        SET status = 'expired',
+            ended_at = NOW(),
+            failure_code = 'ttl_expired',
+            updated_at = NOW()
+       FROM stale
+      WHERE session.id = stale.id
+      RETURNING session.id, session.order_id, session.caller_id, session.target_type`,
+    [batchSize],
+  );
+
+  const orderClosed = await queryable.query<{ id: string; order_id: string; caller_id: string; target_type: string }>(
+    `WITH stale AS (
+       SELECT session.id
+         FROM order_call_sessions session
+         JOIN orders o ON o.id = session.order_id
+        WHERE session.status IN ('ringing', 'accepted')
+          AND lower(o.status) = ANY($2::text[])
+        ORDER BY session.created_at ASC
+        FOR UPDATE OF session SKIP LOCKED
+        LIMIT $1
+     )
+     UPDATE order_call_sessions session
+        SET status = 'ended',
+            ended_at = NOW(),
+            failure_code = 'order_terminal',
+            updated_at = NOW()
+       FROM stale
+      WHERE session.id = stale.id
+      RETURNING session.id, session.order_id, session.caller_id, session.target_type`,
+    [batchSize, CALL_TERMINAL_ORDER_STATUSES],
+  );
+
+  for (const call of expired.rows) {
+    await writeCommunicationAuditEvent(
+      call.order_id,
+      call.caller_id,
+      'communication_call_closed',
+      'In-app voice call expired without answer',
+      { call_id: call.id, status: 'expired', failure_code: 'ttl_expired', target_type: call.target_type },
+      queryable,
+    );
+  }
+  for (const call of orderClosed.rows) {
+    await writeCommunicationAuditEvent(
+      call.order_id,
+      call.caller_id,
+      'communication_call_closed',
+      'In-app voice call closed because the order finished',
+      { call_id: call.id, status: 'ended', failure_code: 'order_terminal', target_type: call.target_type },
+      queryable,
+    );
+  }
+
+  if (expired.rows.length > 0) {
+    void recordRealtimeMetric('communication_call_expired', { reason: 'ttl_expired' }, expired.rows.length);
+  }
+  if (orderClosed.rows.length > 0) {
+    void recordRealtimeMetric('communication_call_closed', { actor_type: 'system', status: 'ended', reason: 'order_terminal' }, orderClosed.rows.length);
+  }
+
+  return { expired: expired.rows.length, orderClosed: orderClosed.rows.length };
 };
 
 export const authorizeCallSocketRoom = async (

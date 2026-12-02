@@ -73,7 +73,9 @@ data class CallSession(
     @SerialName("status") val status: String? = null,
     @SerialName("call_token") val callToken: String? = null,
     @SerialName("expires_at") val expiresAt: String? = null,
-    @SerialName("ice_servers") val iceServers: List<IceServerConfig> = emptyList()
+    @SerialName("ice_servers") val iceServers: List<IceServerConfig> = emptyList(),
+    @SerialName("relay_available") val relayAvailable: Boolean = true,
+    @SerialName("fallback_channel") val fallbackChannel: String? = null
 )
 
 @Serializable

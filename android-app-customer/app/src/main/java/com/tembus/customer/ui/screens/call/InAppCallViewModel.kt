@@ -27,7 +27,9 @@ data class InAppCallUiState(
     val micMuted: Boolean = false,
     val isStarting: Boolean = false,
     val errorMessage: String? = null,
-    val callId: String? = null
+    val callId: String? = null,
+    val relayAvailable: Boolean = true,
+    val fallbackChannel: String? = null
 )
 
 @HiltViewModel
@@ -166,6 +168,12 @@ class InAppCallViewModel @Inject constructor(
     }
 
     private fun prepareRtc(call: CallSession, createOffer: Boolean) {
+        _uiState.update {
+            it.copy(
+                relayAvailable = call.relayAvailable,
+                fallbackChannel = call.fallbackChannel
+            )
+        }
         val started = rtcAudioClient.start(
             iceServerConfigs = call.iceServers,
             onLocalSignal = ::sendLocalSignal,

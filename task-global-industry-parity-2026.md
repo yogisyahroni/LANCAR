@@ -249,14 +249,14 @@ pelanggan dan kurir tanpa membocorkan nomor telepon.
 - `android-app-customer/.../voice/VoiceCallManager.kt`
 
 **Checklist**
-- [ ] Sesi panggilan dibuat server-side dengan token berumur pendek dan terikat pada order serta kedua pihak.
-- [ ] Nomor telepon asli tidak pernah dikirim ke klien dalam bentuk apa pun.
-- [ ] Signalling berjalan lewat kanal terautentikasi dan ditolak untuk pihak di luar order.
-- [ ] Panggilan berakhir otomatis saat order selesai atau sesi kedaluwarsa.
-- [ ] Log dan metrik mencatat durasi serta kegagalan tanpa merekam isi panggilan.
-- [ ] Penolakan dan fallback (mis. chat) bekerja saat media relay tidak tersedia.
-- [ ] Test membuktikan token kedaluwarsa dan token milik order lain ditolak.
-- [ ] Evidence: `docs/task-evidence/PARITY-2026-006.md`.
+- [x] Sesi panggilan dibuat server-side dengan token berumur pendek dan terikat pada order serta kedua pihak.
+- [x] Nomor telepon asli tidak pernah dikirim ke klien dalam bentuk apa pun.
+- [x] Signalling berjalan lewat kanal terautentikasi dan ditolak untuk pihak di luar order.
+- [x] Panggilan berakhir otomatis saat order selesai atau sesi kedaluwarsa.
+- [x] Log dan metrik mencatat durasi serta kegagalan tanpa merekam isi panggilan.
+- [x] Penolakan dan fallback (mis. chat) bekerja saat media relay tidak tersedia.
+- [x] Test membuktikan token kedaluwarsa dan token milik order lain ditolak.
+- [x] Evidence: `docs/task-evidence/PARITY-2026-006.md`.
 
 **Acceptance:** panggilan suara pelanggan ke kurir berjalan di dalam aplikasi dengan nomor tersamarkan dan otorisasi per order yang terbukti.
 

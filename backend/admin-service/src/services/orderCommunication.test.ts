@@ -1,10 +1,14 @@
 import {
+  authorizeCallSocketRoom,
   createOrderCallSession,
   CONTACT_ACCESS_POLICY,
+  endOrderCallSession,
   getConversationAccess,
+  joinOrderCallSession,
   listConversationChats,
   maskContactDetails,
   sendConversationChat,
+  sweepStaleCallSessions,
 } from './orderCommunication';
 import crypto from 'crypto';
 
@@ -19,6 +23,7 @@ jest.mock('./realtimeObservability', () => ({
 
 describe('orderCommunication', () => {
   const { db } = jest.requireMock('../db');
+  const { recordRealtimeMetric } = jest.requireMock('./realtimeObservability');
   const orderId = '11111111-1111-4111-8111-111111111111';
   const customerId = '22222222-2222-4222-8222-222222222222';
   const courierId = '33333333-3333-4333-8333-333333333333';
@@ -238,6 +243,9 @@ describe('orderCommunication', () => {
       'courier',
     );
 
+    // Raw contact data must never reach the client through the call payload.
+    expect(JSON.stringify(result.call)).not.toMatch(/phone|recipient_phone_hash|\+62/);
+
     const callInsert = db.query.mock.calls.find(([query]: [string]) =>
       query.includes('INSERT INTO order_call_sessions'),
     );
@@ -336,5 +344,172 @@ describe('orderCommunication', () => {
       { id: courierId, role: 'courier', full_name: 'Kurir' },
       'customer',
     )).rejects.toMatchObject({ message: 'Customer call target is not available', statusCode: 409 });
+  });
+
+  it('tells the caller to fall back to chat when no TURN relay is configured', async () => {
+    mockConversationBootstrap();
+    db.query
+      .mockResolvedValueOnce({
+        rows: [{
+          id: callId,
+          order_id: orderId,
+          conversation_id: conversationId,
+          caller_id: customerId,
+          target_id: courierId,
+          target_type: 'courier',
+          status: 'ringing',
+          expires_at: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+          ice_servers: null,
+        }],
+      })
+      .mockResolvedValueOnce({ rows: [] });
+
+    const result = await createOrderCallSession(
+      orderId,
+      { id: customerId, role: 'customer', full_name: 'Customer' },
+      'courier',
+    );
+
+    expect(result.call.relay_available).toBe(false);
+    expect(result.call.fallback_channel).toBe('chat');
+    expect(result.call.ice_servers.every((server) => !/^turns?:/i.test(String(server.urls[0])))).toBe(true);
+    expect(recordRealtimeMetric).toHaveBeenCalledWith('communication_call_degraded', expect.objectContaining({ reason: 'no_relay' }));
+  });
+
+  it('rejects an expired call token', async () => {
+    mockConversationBootstrap();
+    db.query.mockResolvedValueOnce({ rows: [] });
+
+    await expect(joinOrderCallSession(
+      orderId,
+      callId,
+      { id: courierId, role: 'courier', full_name: 'Kurir' },
+      'a'.repeat(43),
+    )).rejects.toMatchObject({ message: 'Call session not found or expired', statusCode: 404 });
+
+    const joinQuery = db.query.mock.calls.find(([query]: [string]) =>
+      query.includes('join_token_hash') && query.includes('FROM order_call_sessions'),
+    );
+    expect(joinQuery[0]).toContain('expires_at > NOW()');
+    expect(joinQuery[1][2]).toHaveLength(64);
+  });
+
+  it('scopes a call token to its own order', async () => {
+    mockConversationBootstrap();
+    db.query.mockResolvedValueOnce({ rows: [] });
+
+    await expect(joinOrderCallSession(
+      orderId,
+      callId,
+      { id: courierId, role: 'courier', full_name: 'Kurir' },
+      'b'.repeat(43),
+    )).rejects.toMatchObject({ statusCode: 404 });
+
+    const joinQuery = db.query.mock.calls.find(([query]: [string]) =>
+      query.includes('join_token_hash') && query.includes('FROM order_call_sessions'),
+    );
+    expect(joinQuery[0]).toContain('AND order_id = $2');
+    expect(joinQuery[1][0]).toBe(callId);
+    expect(joinQuery[1][1]).toBe(orderId);
+  });
+
+  it('records answered call duration when the session closes', async () => {
+    mockConversationBootstrap();
+    db.query
+      .mockResolvedValueOnce({
+        rows: [{
+          id: callId,
+          order_id: orderId,
+          conversation_id: conversationId,
+          caller_id: customerId,
+          target_id: courierId,
+          target_type: 'courier',
+          status: 'ended',
+          answered_at: '2026-12-02T10:00:00.000Z',
+          ended_at: '2026-12-02T10:01:30.000Z',
+          failure_code: null,
+        }],
+      })
+      .mockResolvedValue({ rows: [] });
+
+    const result = await endOrderCallSession(
+      orderId,
+      callId,
+      { id: customerId, role: 'customer', full_name: 'Customer' },
+      'ended',
+    );
+
+    expect(result.call.duration_seconds).toBe(90);
+    expect(recordRealtimeMetric).toHaveBeenCalledWith(
+      'communication_call_duration_seconds',
+      expect.objectContaining({ status: 'ended', target_type: 'courier' }),
+      90,
+    );
+  });
+
+  it('denies the call socket room to a user outside the order', async () => {
+    db.query.mockResolvedValueOnce({ rows: [{ ...orderRow }] });
+
+    await expect(authorizeCallSocketRoom(
+      orderId,
+      callId,
+      { id: '99999999-9999-4999-8999-999999999999', role: 'customer', full_name: 'Orang Luar' },
+    )).rejects.toMatchObject({ message: 'Order not found or access denied', statusCode: 404 });
+
+    const callQuery = db.query.mock.calls.find(([query]: [string]) =>
+      query.includes('FROM order_call_sessions'),
+    );
+    expect(callQuery).toBeUndefined();
+  });
+
+  it('denies the call socket room to an in-order user who is not a call participant', async () => {
+    const merchantId = '77777777-7777-4777-8777-777777777777';
+    mockConversationBootstrap({ ...orderRow, merchant_id: merchantId });
+    db.query.mockResolvedValueOnce({
+      rows: [{
+        id: callId,
+        caller_id: customerId,
+        target_id: courierId,
+        target_type: 'courier',
+        status: 'ringing',
+      }],
+    });
+
+    await expect(authorizeCallSocketRoom(
+      orderId,
+      callId,
+      { id: merchantId, role: 'merchant', full_name: 'Merchant' },
+    )).rejects.toMatchObject({ message: 'Call access denied', statusCode: 403 });
+  });
+
+  it('sweeps expired and terminal-order call sessions without touching live ones', async () => {    const queryable = {
+      query: jest.fn()
+        .mockResolvedValueOnce({
+          rows: [{ id: callId, order_id: orderId, caller_id: customerId, target_type: 'courier' }],
+        })
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValue({ rows: [] }),
+    };
+
+    const result = await sweepStaleCallSessions(queryable as any);
+
+    expect(result).toEqual({ expired: 1, orderClosed: 0 });
+    const [expireSql, expireParams] = queryable.query.mock.calls[0];
+    expect(expireSql).toContain("SET status = 'expired'");
+    expect(expireSql).toContain('expires_at <= NOW()');
+    expect(expireSql).toContain("status IN ('ringing', 'accepted')");
+    expect(expireParams[0]).toBe(200);
+
+    const [orderSql, orderParams] = queryable.query.mock.calls[1];
+    expect(orderSql).toContain('JOIN orders o');
+    expect(orderSql).toContain("SET status = 'ended'");
+    expect(orderSql).toContain('order_terminal');
+    expect(orderParams[1]).toEqual(expect.arrayContaining(['delivered', 'cancelled', 'failed']));
+
+    expect(recordRealtimeMetric).toHaveBeenCalledWith(
+      'communication_call_expired',
+      { reason: 'ttl_expired' },
+      1,
+    );
   });
 });
