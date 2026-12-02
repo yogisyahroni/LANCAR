@@ -282,14 +282,14 @@ Tracking hanya di dalam aplikasi dan halaman web `/track/[token]`.
 - `android-app-customer/app/src/main/java/com/tembus/customer/notification/OngoingOrderNotification.kt`
 
 **Checklist**
-- [ ] Widget menampilkan status order aktif dan waktu perkiraan tiba.
-- [ ] Widget memperbarui dirinya lewat worker dengan interval yang menghormati batas baterai dan kuota sistem.
-- [ ] Widget menampilkan keadaan kosong yang jelas saat tidak ada order aktif.
-- [ ] Ongoing notification menampilkan progres dan membuka layar tracking yang benar saat ditekan.
-- [ ] Ongoing notification berhenti saat order selesai, dibatalkan, atau kedaluwarsa.
-- [ ] Widget dan notification tidak menampilkan data pribadi yang tidak perlu di layar kunci.
-- [ ] Perilaku terverifikasi pada emulator dengan screenshot dan `uiautomator dump`.
-- [ ] Evidence: `docs/task-evidence/PARITY-2026-007.md`.
+- [x] Widget menampilkan status order aktif dan waktu perkiraan tiba.
+- [x] Widget memperbarui dirinya lewat worker dengan interval yang menghormati batas baterai dan kuota sistem.
+- [x] Widget menampilkan keadaan kosong yang jelas saat tidak ada order aktif.
+- [x] Ongoing notification menampilkan progres dan membuka layar tracking yang benar saat ditekan.
+- [x] Ongoing notification berhenti saat order selesai, dibatalkan, atau kedaluwarsa.
+- [x] Widget dan notification tidak menampilkan data pribadi yang tidak perlu di layar kunci.
+- [x] Perilaku terverifikasi pada emulator dengan screenshot dan `uiautomator dump`.
+- [x] Evidence: `docs/task-evidence/PARITY-2026-007.md`.
 
 **Acceptance:** widget home screen dan ongoing notification menampilkan status order nyata dan terverifikasi di emulator, termasuk keadaan kosong dan keadaan selesai.
 

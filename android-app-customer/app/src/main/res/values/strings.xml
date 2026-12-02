@@ -56,4 +56,9 @@
     <string name="food_cart_empty">Keranjang masih kosong</string>
     <string name="food_cart_total">Total</string>
     <string name="food_checkout">Checkout</string>
+
+    <!-- Active order widget + ongoing notification -->
+    <string name="widget_order_status_title">Pesanan aktif</string>
+    <string name="widget_order_status_empty_body">Tidak ada pesanan aktif</string>
+    <string name="widget_order_status_description">Status dan perkiraan tiba pesanan aktif</string>
 </resources>

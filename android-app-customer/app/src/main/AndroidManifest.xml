@@ -143,6 +143,19 @@
             </intent-filter>
         </receiver>
 
+        <!-- Home-screen widget: active order status + ETA -->
+        <receiver
+            android:name=".widget.OrderStatusWidget"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/order_status_widget_info" />
+        </receiver>
+
     </application>
 
 </manifest>

@@ -28,6 +28,7 @@ import com.tembus.customer.ui.theme.LocalCustomerThemeController
 import com.tembus.customer.ui.theme.TEMBUSCustomerTheme
 import com.tembus.customer.ui.localization.CustomerLocaleRuntime
 import com.tembus.customer.util.UpdateManager
+import com.tembus.customer.worker.OrderStatusWorker
 import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -103,6 +104,11 @@ class MainActivity : FragmentActivity() {
             finish()
             return
         }
+
+        // Keeps the home-screen widget and the ongoing order notification fresh.
+        // Both calls are idempotent; WorkManager enforces network/battery/quota.
+        OrderStatusWorker.schedule(this)
+        OrderStatusWorker.refreshNow(this)
 
         setContent {
             CustomerLocaleRuntime {

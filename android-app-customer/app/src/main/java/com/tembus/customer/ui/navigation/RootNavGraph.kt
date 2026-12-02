@@ -153,13 +153,16 @@ fun RootNavGraph(
     var foregroundNotification by remember { mutableStateOf<NotificationRealtimeEvent?>(null) }
     val lastHandledDeepLink = remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(initialDeepLink?.toString(), isLoading, startDestination) {
+    LaunchedEffect(initialDeepLink?.toString(), isLoading, startDestination, currentRoute) {
         // The graph is not ready while startup auth is resolving. Keep the
         // validated link pending so a cold-start link is replayed after login
         // instead of navigating into an incomplete graph or being discarded.
+        // currentRoute stays null until NavHost has installed the graph, so
+        // keying on it replays the link on the frame the graph becomes ready.
         if (isLoading || startDestination == Screen.AuthGraph.route || startDestination == Screen.Onboarding.route) {
             return@LaunchedEffect
         }
+        if (currentRoute == null) return@LaunchedEffect
         val deepLink = initialDeepLink ?: return@LaunchedEffect
         val key = deepLink.toString()
         if (lastHandledDeepLink.value == key) return@LaunchedEffect
