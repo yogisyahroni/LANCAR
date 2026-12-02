@@ -27,7 +27,7 @@
     "react-dom": "^19.2.5",
     "react-is": "^19.0.0",
     "react-leaflet": "^5.0.0",
-    "react-router": "8.3.0",
+    "react-router": "8.5.3",
     "recharts": "^3.8.1",
     "socket.io-client": "^4.8.3",
     "sonner": "^2.0.7",
@@ -53,6 +53,7 @@
     "vite": "^8.1.6"
   },
   "overrides": {
-    "ws": "8.21.0"
+    "ws": "8.23.0",
+    "cross-spawn": "^7.1.0"
   }
 }

@@ -21,7 +21,7 @@
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
     "react-leaflet": "^5.0.0",
-    "react-router": "8.3.0",
+    "react-router": "8.5.3",
     "socket.io-client": "^4.8.4",
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.5.0"
@@ -41,5 +41,9 @@
     "typescript": "~5.9.0",
     "typescript-eslint": "^8.58.2",
     "vite": "^8.2.4"
+  },
+  "overrides": {
+    "ws": "8.23.0",
+    "cross-spawn": "^7.1.0"
   }
 }
