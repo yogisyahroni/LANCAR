@@ -14,6 +14,7 @@ import (
 	_ "tembus/payment-service/internal/handler/docs"
 	"tembus/payment-service/internal/middleware"
 	"tembus/payment-service/internal/provider"
+	bnplsim "tembus/payment-service/internal/provider/bnpl"
 	"tembus/payment-service/internal/repository"
 	"tembus/payment-service/internal/service"
 	"tembus/pkg/logger"
@@ -167,6 +168,20 @@ func main() {
 	reconciliationStore := repository.NewPostgresReconciliationStore(db)
 	reconciliationHandler := handler.NewReconciliationHandler(service.NewReconciliationService(reconciliationStore))
 
+	// BNPL: the local ledger stays the only money source of truth; the partner
+	// adapter is swappable and defaults to the simulator until a real financing
+	// partner is contracted.
+	bnplRepo := repository.NewPostgresBnplRepository(db, db)
+	var bnplPartner domain.BnplPartner = bnplsim.NewSimulator()
+	if partnerName := strings.TrimSpace(os.Getenv("BNPL_PARTNER")); partnerName != "" && !strings.EqualFold(partnerName, "simulator") {
+		if isProductionRuntime() {
+			log.Fatal("BNPL_PARTNER is not a configured adapter:", partnerName)
+		}
+		log.Printf("unknown BNPL_PARTNER %q, falling back to simulator", partnerName)
+	}
+	bnplService := service.NewBnplService(bnplRepo, ledgerRepo, bnplPartner)
+	bnplHandler := handler.NewBnplHandler(bnplService)
+
 	// Router
 	mux := http.NewServeMux()
 
@@ -179,6 +194,17 @@ func main() {
 	mux.HandleFunc("/api/v1/payment-intents", middleware.BaseChain(paymentIntentHandler.Create))
 	mux.HandleFunc("/api/v1/payment-intents/", middleware.BaseChain(paymentIntentHandler.Get))
 	mux.HandleFunc("/api/v1/payment-methods", middleware.BaseChain(paymentMethodCatalogHandler.List))
+
+	// BNPL (paylater): eligibility and customer-facing loan lifecycle.
+	mux.HandleFunc("/api/v1/bnpl/eligibility", middleware.BaseChain(bnplHandler.CheckEligibility))
+	mux.HandleFunc("/api/v1/bnpl/loans", middleware.BaseChain(bnplHandler.CreateLoan))
+	mux.HandleFunc("/api/v1/bnpl/loans/{id}", middleware.BaseChain(bnplHandler.GetLoan))
+	mux.HandleFunc("/api/v1/bnpl/loans/{id}/cancel", middleware.BaseChain(bnplHandler.CancelLoan))
+
+	// BNPL internal: merchant disbursement and the dunning clock.
+	mux.HandleFunc("/api/internal/bnpl/loans/{id}/disbursements", middleware.BaseChain(bnplHandler.InternalOnly(bnplHandler.Disburse)))
+	mux.HandleFunc("/api/internal/bnpl/loans/{id}/installments/{installmentId}/payments", middleware.BaseChain(bnplHandler.InternalOnly(bnplHandler.RepayInstallment)))
+	mux.HandleFunc("/api/internal/bnpl/loans/{id}/installments/{installmentId}/overdue", middleware.BaseChain(bnplHandler.InternalOnly(bnplHandler.MarkOverdue)))
 	mux.HandleFunc("/api/internal/payment-intents/events", middleware.BaseChain(paymentIntentHandler.ApplyInternalEvent))
 	mux.HandleFunc("/api/internal/payment/chargebacks/events", middleware.BaseChain(chargebackHandler.Ingest))
 	mux.HandleFunc("/api/internal/payment/refunds/events", middleware.BaseChain(refundEventHandler.Ingest))

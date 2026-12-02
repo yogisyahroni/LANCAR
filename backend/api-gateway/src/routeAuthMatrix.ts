@@ -348,6 +348,11 @@ export const GATEWAY_ROUTE_AUTH_MATRIX: GatewayRouteRule[] = [
     matches: prefix('/api/v1/payments'),
   },
   {
+    id: 'bnpl-api',
+    requirement: 'jwt',
+    matches: prefix('/api/v1/bnpl'),
+  },
+  {
     id: 'internal-service-api',
     requirement: 'ops-protected',
     matches: prefix('/api/v1/internal'),

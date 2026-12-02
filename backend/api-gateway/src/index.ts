@@ -2121,10 +2121,11 @@ app.use(createProxyMiddleware({
 const paymentApiPathFilter = (pathname: string) =>
   pathname.startsWith('/api/v1/payment-intents') ||
   pathname.startsWith('/api/v1/payment-methods') ||
+  pathname.startsWith('/api/v1/bnpl') ||
   pathname.startsWith('/api/v1/wallet');
 
 app.use(
-  ['/api/v1/payment-intents', '/api/v1/payment-methods', '/api/v1/wallet'],
+  ['/api/v1/payment-intents', '/api/v1/payment-methods', '/api/v1/bnpl', '/api/v1/wallet'],
   authenticateJWT,
 );
 app.use(

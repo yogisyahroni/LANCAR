@@ -57,6 +57,7 @@ assertPolicy('POST', '/api/v1/experiments/food-home-layout-v1/assignment', 'jwt'
 assertPolicy('POST', '/api/v1/experiments/food-home-layout-v1/exposure', 'jwt', 'experiment-assignment-api');
 assertPolicy('POST', '/api/v1/routing/plan', 'jwt', 'routing-api');
 assertPolicy('GET', '/api/v1/wallet/balance', 'jwt', 'wallet-api');
+assertPolicy('POST', '/api/v1/bnpl/loans', 'jwt', 'bnpl-api');
 assertPolicy('GET', '/docs/auth', 'ops-protected', 'swagger-docs');
 assertPolicy('GET', '/metrics', 'ops-protected', 'gateway-metrics');
 assertPolicy('POST', '/api/v1/internal/ml/predict/eta', 'ops-protected', 'internal-service-api');

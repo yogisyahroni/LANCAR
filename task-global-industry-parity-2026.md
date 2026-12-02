@@ -210,15 +210,15 @@ kontrak, eligibility, dan pencatatan tanpa mitra aktif.
 - `backend/payment-service/internal/provider/bnpl/<partner>.go`
 
 **Checklist**
-- [ ] Model data BNPL mencakup limit, tenor, bunga atau biaya, jadwal angsuran, dan status pinjaman.
-- [ ] Eligibility ditentukan server-side dari aturan yang dapat dikonfigurasi, bukan dari klien.
-- [ ] BNPL sebagai metode pembayaran terhubung ke ledger kanonik tanpa membuat sumber kebenaran kedua.
-- [ ] Pencairan dana ke merchant tercatat terpisah dari kewajiban pelanggan.
-- [ ] Angsuran yang gagal masuk ke alur penagihan yang terdokumentasi.
-- [ ] Pembatalan atau refund order membalik jadwal angsuran secara konsisten.
-- [ ] Kontrak adapter mitra didefinisikan sehingga mitra dapat ditukar tanpa mengubah domain.
-- [ ] Test membuktikan invarian saldo: total angsuran = pokok + biaya, dan ledger seimbang.
-- [ ] Evidence: `docs/task-evidence/PARITY-2026-005.md`.
+- [x] Model data BNPL mencakup limit, tenor, bunga atau biaya, jadwal angsuran, dan status pinjaman.
+- [x] Eligibility ditentukan server-side dari aturan yang dapat dikonfigurasi, bukan dari klien.
+- [x] BNPL sebagai metode pembayaran terhubung ke ledger kanonik tanpa membuat sumber kebenaran kedua.
+- [x] Pencairan dana ke merchant tercatat terpisah dari kewajiban pelanggan.
+- [x] Angsuran yang gagal masuk ke alur penagihan yang terdokumentasi.
+- [x] Pembatalan atau refund order membalik jadwal angsuran secara konsisten.
+- [x] Kontrak adapter mitra didefinisikan sehingga mitra dapat ditukar tanpa mengubah domain.
+- [x] Test membuktikan invarian saldo: total angsuran = pokok + biaya, dan ledger seimbang.
+- [x] Evidence: `docs/task-evidence/PARITY-2026-005.md`.
 
 **Acceptance:** BNPL berjalan end-to-end dengan mitra sandbox atau simulator resmi, dengan invarian ledger terbukti dan refund yang konsisten.
 
