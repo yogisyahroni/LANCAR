@@ -352,13 +352,13 @@ dan kontrak tanpa komitmen mitra.
 - `backend/order-service/internal/service/reservation_service_test.go`
 
 **Checklist**
-- [ ] Model reservasi meja mencakup merchant, slot waktu, jumlah tamu, dan status.
-- [ ] Ketersediaan slot dihitung server-side dan tidak dapat di-booking ganda pada waktu bersamaan.
-- [ ] Reservasi terhubung ke order dine-in tanpa memakai state machine delivery.
-- [ ] Pembatalan dan no-show tercatat dengan aturan yang dapat dikonfigurasi.
-- [ ] Merchant dapat mengelola slot dan kapasitas dari surface merchant yang ada.
-- [ ] Concurrency test membuktikan dua permintaan bersamaan untuk slot yang sama hanya menghasilkan satu reservasi.
-- [ ] Evidence: `docs/task-evidence/PARITY-2026-009.md`.
+- [x] Model reservasi meja mencakup merchant, slot waktu, jumlah tamu, dan status.
+- [x] Ketersediaan slot dihitung server-side dan tidak dapat di-booking ganda pada waktu bersamaan.
+- [x] Reservasi terhubung ke order dine-in tanpa memakai state machine delivery.
+- [x] Pembatalan dan no-show tercatat dengan aturan yang dapat dikonfigurasi.
+- [x] Merchant dapat mengelola slot dan kapasitas dari surface merchant yang ada.
+- [x] Concurrency test membuktikan dua permintaan bersamaan untuk slot yang sama hanya menghasilkan satu reservasi.
+- [x] Evidence: `docs/task-evidence/PARITY-2026-009.md`.
 
 **Acceptance:** satu slot meja dapat direservasi, dibatalkan, dan ditandai no-show dengan bukti penolakan double booking pada permintaan bersamaan.
 

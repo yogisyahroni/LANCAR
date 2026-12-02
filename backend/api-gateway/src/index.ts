@@ -1293,6 +1293,35 @@ app.use(createProxyMiddleware({
   }
 }));
 
+// PARITY-2026-009: dine-in table reservations. Slot, capacity, cancel window
+// and no-show rules live in order-service; the gateway only authenticates and
+// forwards identity.
+app.use(createProxyMiddleware({
+  pathFilter: '/api/v1/dining',
+  target: ORDER_SERVICE_URL,
+  changeOrigin: true,
+  on: {
+    proxyReq: (proxyReq: any, req: any) => {
+      logProxyForward('dining', req, ORDER_SERVICE_URL);
+      prepareProxyRequest(proxyReq, req);
+    },
+    proxyRes: (proxyRes: any) => {
+      recordBreakerOutcome(orderBreaker, proxyRes.statusCode);
+    },
+    error: (err: Error, req: any, res: any) => {
+      recordBreakerFailure(orderBreaker);
+      logProxyError('dining', ORDER_SERVICE_URL, err, req as Request);
+      if (canWriteProxyError(res)) {
+        res.status(502).json({
+          status: 'error',
+          code: 'ERR_BAD_GATEWAY',
+          message: 'Service is currently unavailable',
+        });
+      }
+    }
+  }
+}));
+
 // Couriers Service (Order-related actions)
 app.use(createProxyMiddleware({
   pathFilter: '/api/v1/couriers',

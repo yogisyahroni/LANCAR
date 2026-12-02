@@ -129,6 +129,9 @@ func main() {
 	h := handler.NewMerchantHandler(svc, uploadSvc, integrationRepo)
 	staffH := handler.NewStaffHandler(h, staffSvc)
 	accessH := handler.NewMerchantAccessHandler(h, accessSvc)
+	// PARITY-2026-009: dine-in tables and reservations are decided in
+	// order-service; this portal only resolves merchant/branch scope for it.
+	diningH := handler.NewDiningHandler(h, accessSvc)
 	auditH := handler.NewMerchantAuditHandler(h, auditRepo, accessSvc)
 	searchH := handler.NewMerchantSearchHandler(h, searchSvc)
 
@@ -285,6 +288,22 @@ func main() {
 		}
 	}))
 	mux.HandleFunc("/api/v1/merchant/promos/{id}/active", withAudit(promoH.SetActive))
+
+	// PARITY-2026-009: dining tables, availability and reservations.
+	mux.HandleFunc("/api/v1/merchant/dining/tables", withAudit(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			diningH.ListTables(w, r)
+		case http.MethodPost:
+			diningH.CreateTable(w, r)
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	}))
+	mux.HandleFunc("/api/v1/merchant/dining/tables/{id}", withAudit(diningH.UpdateTable))
+	mux.HandleFunc("/api/v1/merchant/dining/availability", withAudit(diningH.Availability))
+	mux.HandleFunc("/api/v1/merchant/dining/reservations", withAudit(diningH.ListReservations))
+	mux.HandleFunc("/api/v1/merchant/dining/reservations/{id}/no-show", withAudit(diningH.MarkNoShow))
 
 	// Order action (FOOD-BIKE-017/021)
 	mux.HandleFunc("/api/v1/merchant/orders", withAudit(h.ListOrders))

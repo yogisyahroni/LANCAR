@@ -359,6 +359,18 @@ func main() {
 	}); ok {
 		configurable.SetFoodMembershipRepository(foodMembershipRepo)
 	}
+	// PARITY-2026-009: reservasi meja dine-in. Slot dan status tetap milik
+	// order-service supaya merchant-service tidak menduplikasi aturannya.
+	reservationRepo := repository.NewReservationRepository(db)
+	if configurable, ok := orderSvc.(interface {
+		SetReservationRepository(domain.ReservationRepository)
+	}); ok {
+		configurable.SetReservationRepository(reservationRepo)
+	}
+	reservationSvc, ok := orderSvc.(domain.ReservationService)
+	if !ok {
+		log.Fatalf("[Dining] order service does not implement domain.ReservationService")
+	}
 	// FB-082: piutang cancellation fee merchant (dipotong dari settlement berikutnya)
 	merchantCancelFeeRepo := repository.NewMerchantCancellationFeeRepository(db, readDB)
 	// FB-080: refund partial per item butuh foodRepo (snapshot food_order_items)
@@ -430,6 +442,7 @@ func main() {
 	orderHandler.SetFoodMembershipService(foodMembershipSvc)
 	orderHandler.SetFoodSponsoredService(foodSponsoredSvc)
 	orderHandler.SetFoodBundleService(foodBundleSvc)
+	reservationHandler := handler.NewReservationHandler(reservationSvc)
 	adminHandler := handler.NewAdminHandler(meetingPointSvc, pricingSvc)
 	wsHandler := handler.NewWSHandler(eb)
 	paymentHandler := handler.NewPaymentHandler(paymentSvc)
@@ -662,6 +675,14 @@ func main() {
 	mux.HandleFunc("/api/v1/food/favorites", middleware.BaseChain(middleware.AuthMiddleware(orderHandler.ListFavoriteMerchants)))
 	mux.HandleFunc("/api/v1/food/favorites/check/{id}", middleware.BaseChain(middleware.AuthMiddleware(orderHandler.CheckIsFavoriteMerchant)))
 
+	// PARITY-2026-009: reservasi meja dine-in. Slot, kapasitas, jendela
+	// pembatalan dan no-show ditegakkan domain.ReservationService.
+	mux.HandleFunc("GET /api/v1/dining/availability", middleware.BaseChain(middleware.AuthMiddleware(reservationHandler.Availability)))
+	mux.HandleFunc("POST /api/v1/dining/reservations", middleware.BaseChain(middleware.AuthMiddleware(reservationHandler.CreateReservation)))
+	mux.HandleFunc("GET /api/v1/dining/reservations", middleware.BaseChain(middleware.AuthMiddleware(reservationHandler.ListMyReservations)))
+	mux.HandleFunc("POST /api/v1/dining/reservations/{id}/cancel", middleware.BaseChain(middleware.AuthMiddleware(reservationHandler.CancelReservation)))
+	mux.HandleFunc("POST /api/v1/dining/reservations/{id}/order", middleware.BaseChain(middleware.AuthMiddleware(reservationHandler.CreateDineInOrder)))
+
 	// FOOD-2026-007: item unavailable + substitution flow
 	mux.HandleFunc("/api/v1/food/orders/{order_id}/item-unavailable", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(writeDB, "food.item_unavailable", orderHandler.ReportFoodItemUnavailable))))
 	mux.HandleFunc("/api/v1/food/orders/{order_id}/substitution", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(writeDB, "food.substitution.propose", orderHandler.ProposeFoodSubstitution))))
@@ -758,6 +779,14 @@ func main() {
 	// Merchant cancellation must cross the canonical order boundary so courier
 	// assignment, refund policy, inventory release, and audit stay atomic.
 	mux.HandleFunc("/api/v1/internal/orders/merchant-cancel", orderHandler.InternalMerchantCancel)
+	// PARITY-2026-009: merchant-service memanggil route dining internal ini
+	// dengan X-Internal-Api-Key; aturan bisnis tetap milik order-service.
+	mux.HandleFunc("GET /api/v1/internal/dining/tables", middleware.BaseChain(reservationHandler.InternalListTables))
+	mux.HandleFunc("POST /api/v1/internal/dining/tables", middleware.BaseChain(reservationHandler.InternalCreateTable))
+	mux.HandleFunc("PATCH /api/v1/internal/dining/tables/{id}", middleware.BaseChain(reservationHandler.InternalUpdateTable))
+	mux.HandleFunc("GET /api/v1/internal/dining/availability", middleware.BaseChain(reservationHandler.InternalAvailability))
+	mux.HandleFunc("GET /api/v1/internal/dining/reservations", middleware.BaseChain(reservationHandler.InternalListReservations))
+	mux.HandleFunc("POST /api/v1/internal/dining/reservations/{id}/no-show", middleware.BaseChain(reservationHandler.InternalMarkNoShow))
 
 	// Rating Endpoints
 	mux.HandleFunc("/api/v1/customer/orders/", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {

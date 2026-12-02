@@ -13,6 +13,7 @@ const (
 	CanonicalTambalBan       CanonicalServiceCategory = "tambal_ban"
 	CanonicalAggregator      CanonicalServiceCategory = "aggregator"
 	CanonicalTowing          CanonicalServiceCategory = "towing"
+	CanonicalDineIn          CanonicalServiceCategory = "dine_in"
 )
 
 // VerticalFood and VerticalGrocery are the merchant catalog verticals that
@@ -66,12 +67,24 @@ type TowingFacts struct {
 	VehicleFacts   map[string]any `json:"vehicle_facts,omitempty"`
 }
 
+// DineInFacts links a dine-in order to its table reservation. Slot times are
+// RFC3339 strings so the metadata stays a plain JSON contract.
+type DineInFacts struct {
+	ReservationID string `json:"reservation_id,omitempty"`
+	TableID       string `json:"table_id,omitempty"`
+	TableCode     string `json:"table_code,omitempty"`
+	PartySize     int    `json:"party_size,omitempty"`
+	SlotStart     string `json:"slot_start,omitempty"`
+	SlotEnd       string `json:"slot_end,omitempty"`
+}
+
 type OrderServiceMetadata struct {
 	Parcel     *ParcelFacts     `json:"parcel,omitempty"`
 	Food       *FoodFacts       `json:"food,omitempty"`
 	Roadside   *RoadsideFacts   `json:"roadside,omitempty"`
 	Aggregator *AggregatorFacts `json:"aggregator,omitempty"`
 	Towing     *TowingFacts     `json:"towing,omitempty"`
+	DineIn     *DineInFacts     `json:"dine_in,omitempty"`
 }
 
 // CanonicalServiceCategoryFor returns nil for a genuinely unknown legacy
@@ -101,12 +114,18 @@ func CanonicalServiceCategoryFor(o *Order) *CanonicalServiceCategory {
 	case string(CanonicalTowing):
 		category := CanonicalTowing
 		return &category
+	case string(CanonicalDineIn), "dine-in", "dinein":
+		category := CanonicalDineIn
+		return &category
 	}
 
 	subtype := strings.ToLower(strings.TrimSpace(o.ServiceSubType))
 	switch {
 	case subtype == "food_delivery":
 		category := CanonicalFood
+		return &category
+	case subtype == string(CanonicalDineIn):
+		category := CanonicalDineIn
 		return &category
 	case strings.HasPrefix(subtype, "grocery"):
 		category := CanonicalGrocery
@@ -182,6 +201,8 @@ func BuildOrderServiceMetadata(o *Order) OrderServiceMetadata {
 			ServiceSubType: o.ServiceSubType,
 			VehicleFacts:   towingVehicleFacts(o.TowingReport),
 		}
+	case CanonicalDineIn:
+		metadata.DineIn = &DineInFacts{}
 	}
 	return metadata
 }
@@ -257,7 +278,7 @@ func (o *Order) ApplyCanonicalOrderContract() {
 	}
 	if o.ServiceMetadata.Parcel == nil && o.ServiceMetadata.Food == nil &&
 		o.ServiceMetadata.Roadside == nil && o.ServiceMetadata.Aggregator == nil &&
-		o.ServiceMetadata.Towing == nil {
+		o.ServiceMetadata.Towing == nil && o.ServiceMetadata.DineIn == nil {
 		o.ServiceMetadata = BuildOrderServiceMetadata(o)
 	}
 }

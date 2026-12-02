@@ -1,0 +1,82 @@
+=== customer availability (order-service) | GET http://127.0.0.1:18083/api/v1/dining/availability?merchant_id=40c418c3-04a5-4a69-8364-391a363da3a0&branch_id=22f5861c-14a0-483a-9d7f-90c8122f43ca&date=2026-12-08
+HTTP 200
+{"merchant_id":"40c418c3-04a5-4a69-8364-391a363da3a0","branch_id":"22f5861c-14a0-483a-9d7f-90c8122f43ca","date":"2026-12-08","tables":[{"table":{"id":"3f7f90b7-0cbe-41c2-aa36-74ea30d2656d","merchant_id":"40c418c3-04a5-4a69-8364-391a363da3a0","branch_id":"22f5861c-14a0-483a-9d7f-90c8122f43ca","table_code":"P1209","capacity":6,"is_active":true,"created_at":"2026-12-02T07:29:11.217809Z","updated_at":"2026-12-02T07:29:11.239093Z"},"slots":[{"start":"2026-12-08T10:00:00+07:00","end":"2026-12-08T10:30:00+07:00","available":true},{"start":"2026-12-08T10:30:00+07:00","end":"2026-12-08T11:00:00+07:00","available":true},{"start":"2026-12-08T11:00:00+07:00","end":"2026-12-08T11:30:00+07:00","available":true},{"start":"2026-12-08T11:30:00+07:00","end":"2026-12-08T12:00:00+07:00","available":true},{"start":"2026-12-08T12:00:00+07:00","end":"2026-12-08T12:30:00+07:00","available":true},{"start":"2026-12-08T12:30:00+07:00","end":"2026-12-08T13:00:00+07:00","available":true},{"start":"2026-12-08T13:00:00+07:00","end":"2026-12-08T13:30:00+07:00","available":true},{"start":"2026-12-08T13:30:00+07:00","end":"2026-12-08T14:00:00+07:00","available":true},{"start":"2026-12-08T14:00:00+07:00","end":"2026
+
+=== availability without auth is rejected | GET http://127.0.0.1:18083/api/v1/dining/availability?merchant_id=40c418c3-04a5-4a69-8364-391a363da3a0&branch_id=22f5861c-14a0-483a-9d7f-90c8122f43ca&date=2026-12-08
+HTTP 401
+Authorization required
+
+
+=== create reservation T01 | POST http://127.0.0.1:18083/api/v1/dining/reservations
+HTTP 201
+{"id":"4a23bcfb-36eb-4e90-b1a3-ff91f06d15e6","merchant_id":"40c418c3-04a5-4a69-8364-391a363da3a0","branch_id":"22f5861c-14a0-483a-9d7f-90c8122f43ca","table_id":"f9000000-0000-4000-8000-00000000f901","customer_id":"f567a612-8272-4c04-b42b-8f1f80817018","slot_start":"2026-12-08T04:00:00Z","slot_end":"2026-12-08T04:30:00Z","party_size":2,"status":"confirmed","created_at":"2026-12-02T07:31:30.416038Z","updated_at":"2026-12-02T07:31:30.416038Z","table_code":"T01"}
+
+
+=== duplicate same slot | POST http://127.0.0.1:18083/api/v1/dining/reservations
+HTTP 409
+{"success":false,"code":"RESERVATION_SLOT_UNAVAILABLE","message":"Slot meja sudah dipesan, pilih slot lain","correlation_id":"tmb-gxd0qiqqo8t7-436"}
+
+
+=== cancel reservation | POST http://127.0.0.1:18083/api/v1/dining/reservations/4a23bcfb-36eb-4e90-b1a3-ff91f06d15e6/cancel
+HTTP 200
+{"id":"4a23bcfb-36eb-4e90-b1a3-ff91f06d15e6","merchant_id":"40c418c3-04a5-4a69-8364-391a363da3a0","branch_id":"22f5861c-14a0-483a-9d7f-90c8122f43ca","table_id":"f9000000-0000-4000-8000-00000000f901","customer_id":"f567a612-8272-4c04-b42b-8f1f80817018","slot_start":"2026-12-08T04:00:00Z","slot_end":"2026-12-08T04:30:00Z","party_size":2,"status":"cancelled","cancelled_at":"2026-12-02T07:31:30.448211Z","cancel_reason":"customer berubah rencana","created_at":"2026-12-02T07:31:30.416038Z","updated_at":"2026-12-02T07:31:30.449179Z","table_code":"T01"}
+
+
+=== rebook after cancel | POST http://127.0.0.1:18083/api/v1/dining/reservations
+HTTP 201
+{"id":"5d2dfc50-751b-431e-a16f-dc3ac04fc12e","merchant_id":"40c418c3-04a5-4a69-8364-391a363da3a0","branch_id":"22f5861c-14a0-483a-9d7f-90c8122f43ca","table_id":"f9000000-0000-4000-8000-00000000f901","customer_id":"f567a612-8272-4c04-b42b-8f1f80817018","slot_start":"2026-12-08T04:00:00Z","slot_end":"2026-12-08T04:30:00Z","party_size":2,"status":"confirmed","created_at":"2026-12-02T07:31:30.459512Z","updated_at":"2026-12-02T07:31:30.459512Z","table_code":"T01"}
+
+
+=== create future reservation for no-show guard | POST http://127.0.0.1:18083/api/v1/dining/reservations
+HTTP 201
+{"id":"f2c351ea-a965-4652-841a-2440d9fd917c","merchant_id":"40c418c3-04a5-4a69-8364-391a363da3a0","branch_id":"22f5861c-14a0-483a-9d7f-90c8122f43ca","table_id":"f9000000-0000-4000-8000-00000000f902","customer_id":"f567a612-8272-4c04-b42b-8f1f80817018","slot_start":"2026-12-08T12:00:00Z","slot_end":"2026-12-08T12:30:00Z","party_size":3,"status":"confirmed","created_at":"2026-12-02T07:31:30.469952Z","updated_at":"2026-12-02T07:31:30.469952Z","table_code":"T02"}
+
+
+=== no-show too early (internal) | POST http://127.0.0.1:18083/api/v1/internal/dining/reservations/f2c351ea-a965-4652-841a-2440d9fd917c/no-show?merchant_id=40c418c3-04a5-4a69-8364-391a363da3a0&branch_id=22f5861c-14a0-483a-9d7f-90c8122f43ca
+HTTP 409
+{"success":false,"code":"RESERVATION_NO_SHOW_TOO_EARLY","message":"Tenggang no-show belum habis","correlation_id":"tmb-3zj8pgxdrdm0-475"}
+
+
+=== no-show on past-slot reservation (internal) | POST http://127.0.0.1:18083/api/v1/internal/dining/reservations/a9000000-0000-4000-8000-00000000a901/no-show?merchant_id=40c418c3-04a5-4a69-8364-391a363da3a0&branch_id=22f5861c-14a0-483a-9d7f-90c8122f43ca
+HTTP 200
+{"id":"a9000000-0000-4000-8000-00000000a901","merchant_id":"40c418c3-04a5-4a69-8364-391a363da3a0","branch_id":"22f5861c-14a0-483a-9d7f-90c8122f43ca","table_id":"f9000000-0000-4000-8000-00000000f903","customer_id":"f567a612-8272-4c04-b42b-8f1f80817018","slot_start":"2026-11-28T12:00:00Z","slot_end":"2026-11-28T12:30:00Z","party_size":2,"status":"no_show","no_show_at":"2026-12-02T07:31:30.482377Z","no_show_reason":"tamu tidak datang","created_at":"2026-12-02T07:31:26.307472Z","updated_at":"2026-12-02T07:31:30.482924Z","table_code":"T03"}
+
+
+=== dine-in order from reservation | POST http://127.0.0.1:18083/api/v1/dining/reservations/5d2dfc50-751b-431e-a16f-dc3ac04fc12e/order
+HTTP 201
+{"id":"3412f949-0e8e-41ba-bd9e-d502d1a18496","order_number":"TMBS622161","customer_id":"f567a612-8272-4c04-b42b-8f1f80817018","model":"p2p","status":"pending","pickup_address":"Jl. Uji Browser No. 1, Jakarta Selatan","pickup_lat":-6.2615,"pickup_lng":106.8106,"dropoff_address":"Jl. Uji Browser No. 1, Jakarta Selatan","dropoff_lat":-6.2615,"dropoff_lng":106.8106,"item_description":"Dine-in meja T01 untuk 2 tamu","distance_km":0,"included_distance_km":0,"currency":"IDR","currency_minor_unit":0,"base_price_minor":0,"distance_fee_minor":0,"volumetric_surcharge_minor":0,"dynamic_price_minor":0,"discount_minor":0,"insurance_premium_minor":0,"platform_fee_minor":0,"promo_subsidy_minor":0,"total_price_minor":0,"distance_fee_idr":0,"is_scheduled":false,"base_price_idr":0,"volumetric_weight_kg":0,"volumetric_surcharge_idr":0,"dynamic_price_idr":0,"surge_fee_idr":0,"discount_idr":0,"promo_sponsor":"platform","surge_multiplier":1,"weather_multiplier":1,"traffic_multiplier":1,"total_price_idr":0,"platform_fee_idr":0,"platform_fee_pct":0,"promo_subsidy_idr":0,"handover_token":"273315e3-3795-4225-aa80-fabe5f05ca21","service_sub_type":"dine_in","service_category":"dine_in","contract_version":"2026
+
+=== second order on same reservation | POST http://127.0.0.1:18083/api/v1/dining/reservations/5d2dfc50-751b-431e-a16f-dc3ac04fc12e/order
+HTTP 409
+{"success":false,"code":"RESERVATION_INVALID_STATE","message":"Status reservasi tidak mengizinkan aksi ini","correlation_id":"tmb-2p6x215xuw39-569"}
+
+
+DINE_IN_ORDER_ID=3412f949-0e8e-41ba-bd9e-d502d1a18496
+=== merchant list tables | GET http://127.0.0.1:18085/api/v1/merchant/dining/tables
+HTTP 200
+{"items":[{"id":"3f7f90b7-0cbe-41c2-aa36-74ea30d2656d","merchant_id":"40c418c3-04a5-4a69-8364-391a363da3a0","branch_id":"22f5861c-14a0-483a-9d7f-90c8122f43ca","table_code":"P1209","capacity":6,"is_active":true,"created_at":"2026-12-02T07:29:11.217809Z","updated_at":"2026-12-02T07:29:11.239093Z"},{"id":"e4dc0056-1a7c-44ee-80fa-5d6f78eefc7b","merchant_id":"40c418c3-04a5-4a69-8364-391a363da3a0","branch_id":"22f5861c-14a0-483a-9d7f-90c8122f43ca","table_code":"P9509","capacity":6,"is_active":true,"created_at":"2026-12-02T07:29:39.519369Z","updated_at":"2026-12-02T07:29:39.539128Z"},{"id":"f9000000-0000-4000-8000-00000000f901","merchant_id":"40c418c3-04a5-4a69-8364-391a363da3a0","branch_id":"22f5861c-14a0-483a-9d7f-90c8122f43ca","table_code":"T01","capacity":2,"is_active":true,"created_at":"2026-12-02T04:58:12.16219Z","updated_at":"2026-12-02T04:58:12.16219Z"},{"id":"f9000000-0000-4000-8000-00000000f902","merchant_id":"40c418c3-04a5-4a69-8364-391a363da3a0","branch_id":"22f5861c-14a0-483a-9d7f-90c8122f43ca","table_code":"T02","capacity":4,"is_active":true,"created_at":"2026-12-02T04:58:12.16219Z","updated_at":"2026-12-02T04:58:12.16219Z"},{"id":"f9000000-0000-4000-8000-00000000f903","merc
+
+=== merchant list tables without auth is rejected | GET http://127.0.0.1:18085/api/v1/merchant/dining/tables
+HTTP 401
+{"error":"Unauthorized"}
+
+
+=== merchant create table | POST http://127.0.0.1:18085/api/v1/merchant/dining/tables
+HTTP 201
+{"id":"312eb1d8-8d30-4e3a-9bf2-6ef4fd41375e","merchant_id":"40c418c3-04a5-4a69-8364-391a363da3a0","branch_id":"22f5861c-14a0-483a-9d7f-90c8122f43ca","table_code":"P0588","capacity":4,"is_active":true,"created_at":"2026-12-02T07:31:30.600129Z","updated_at":"2026-12-02T07:31:30.600129Z"}
+
+
+=== merchant patch table capacity | PATCH http://127.0.0.1:18085/api/v1/merchant/dining/tables/312eb1d8-8d30-4e3a-9bf2-6ef4fd41375e
+HTTP 200
+{"id":"312eb1d8-8d30-4e3a-9bf2-6ef4fd41375e","merchant_id":"40c418c3-04a5-4a69-8364-391a363da3a0","branch_id":"22f5861c-14a0-483a-9d7f-90c8122f43ca","table_code":"P0588","capacity":6,"is_active":true,"created_at":"2026-12-02T07:31:30.600129Z","updated_at":"2026-12-02T07:31:30.613809Z"}
+
+
+=== merchant duplicate table code | POST http://127.0.0.1:18085/api/v1/merchant/dining/tables
+HTTP 409
+{"success":false,"code":"DINING_TABLE_UNAVAILABLE","message":"Meja tidak tersedia","correlation_id":"tmb-hcrwh8sp7zah-628"}
+
+
+=== merchant availability | GET http://127.0.0.1:18085/api/v1/merchant/dining/availability?date=2026-12-08&merchant_id=40c418c3-04a5-4a69-8364-391a363da3a0&branch_id=22f5861c-14a0-483a-9d7f-90c8122f43ca
+HTTP 200
+{"merchant_id":"40c418c3-04a5-4a69-8364-391a363da3a0","branch_id":"22f5861c-14a0-483a-9d7f-90c8122f43ca","date":"2026-12-08","tables":[{"table":{"id":"312eb1d8-8d30-4e3a-9bf2-6ef4fd41375e","merchant_id":"40c418c3-04a5-4a69-8364-391a363da3a0","branch_id":"22f5861c-14a0-483a-9d7f-90c8122f43ca","table_code":"P0588","capacity":6,"is_active":true,"created_at":"2026-12-02T07:31:30.600129Z","updated_at":"2026-12-02T07:31:30.613809Z"},"slots":[{"start":"2026-12-08T10:00:00+07:00","end":"2026-12-08T10:30:00+07:00","available":true},{"start":"2026-12-08T10:30:00+07:00","end":"2026-12-08T11:00:00+07:00","available":true},{"start":"2026-12-08T11:00:00+07:00","end":"2026-12-08T11:30:00+07:00","available":true},{"start":"2026-12-08T11:30:00+07:00","end":"2026-12-08T12:00:00+07:00","available":true},{"start":"2026-12-08T12:00:00+07:00","end":"2026-12-08T12:30:00+07:00","available":true},{"start":"2026-12-08T12:30:00+07:00","end":"2026-12-08T13:00:00+07:00","available":true},{"start":"2026-12-08T13:00:00+07:00","end":"2026-12-08T13:30:00+07:00","available":true},{"start":"2026-12-08T13:30:00+07:00","end":"2026-12-08T14:00:00+07:00","available":true},{"start":"2026-12-08T14:00:00+07:00","end":"2026
+

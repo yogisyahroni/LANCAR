@@ -17,6 +17,7 @@ import Integrations from './pages/Integrations'
 import Reviews from './pages/Reviews'
 import Support from './pages/Support'
 import Outlets from './pages/Outlets'
+import Dining from './pages/Dining'
 import Layout from './components/Layout'
 import ProtectedRoute from './components/ProtectedRoute'
 
@@ -45,6 +46,7 @@ export default function App() {
         <Route path="/staff" element={<Staff />} />
         <Route path="/audit" element={<Audit />} />
         <Route path="/outlet" element={<Outlets />} />
+        <Route path="/dining" element={<Dining />} />
         <Route path="/integrasi" element={<Integrations />} />
         <Route path="/ulasan" element={<Reviews />} />
         <Route path="/dukungan" element={<Support />} />

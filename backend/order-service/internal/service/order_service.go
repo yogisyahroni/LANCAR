@@ -28,6 +28,7 @@ type orderServiceImpl struct {
 	ledgerRepo              domain.FinanceLedgerRepository
 	taxSvc                  domain.TaxService
 	foodRepo                domain.FoodRepository
+	reservationRepo         domain.ReservationRepository
 	mapsRepo                domain.MapsRepository
 	marketplaceIntelligence *MarketplaceIntelligence
 	riskService             domain.RiskService

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
-import { Banknote, Bell, Check, ChevronDown, CircleHelp, ClipboardList, LayoutDashboard, LogOut, Menu as MenuIcon, Percent, PlugZap, Search, Settings, Store, Users, UtensilsCrossed, X, BarChart3, ArrowRight, MessageSquareText, LifeBuoy } from 'lucide-react'
+import { Banknote, Bell, CalendarDays, Check, ChevronDown, CircleHelp, ClipboardList, LayoutDashboard, LogOut, Menu as MenuIcon, Percent, PlugZap, Search, Settings, Store, Users, UtensilsCrossed, X, BarChart3, ArrowRight, MessageSquareText, LifeBuoy } from 'lucide-react'
 import { toast } from 'sonner'
 import { clearMerchantDeviceSession, clearSession, getStoredUser, publishWebAuthEvent, setMerchantBranchSelection, subscribeToWebAuthEvents } from '../lib/auth'
 import { api } from '../lib/api'
@@ -21,6 +21,7 @@ const NAV = [
   { to: '/staff', label: 'Staff', icon: Users, capability: 'manage_staff' },
   { to: '/audit', label: 'Riwayat aktivitas', icon: ClipboardList, capability: 'manage_staff' },
   { to: '/outlet', label: 'Outlet', icon: Store, capability: 'manage_branch' },
+  { to: '/dining', label: 'Meja & Reservasi', icon: CalendarDays, capability: 'manage_branch' },
   { to: '/integrasi', label: 'Integrasi', icon: PlugZap, capability: 'view_store' },
   { to: '/pengaturan', label: 'Pengaturan', icon: Settings, capability: 'view_store' },
 ]

@@ -246,10 +246,12 @@ func (r *postgresRepo) insertOrder(ctx context.Context, q execer, o *domain.Orde
 		o.DistanceKM, o.IncludedDistanceKM, o.DistanceFeeIDR, o.VolumetricWeightKG,
 		o.BasePriceIDR, o.VolumetricSurchargeIDR,
 		o.DynamicPriceIDR, o.SurgeFeeIDR, o.DiscountIDR, o.PromoCode, o.PromoSponsor,
-		o.SurgeMultiplier, o.WeatherMultiplier, o.TrafficMultiplier, o.PricingSnapshot,
+		// pricing_snapshot is jsonb: an empty string is invalid JSON, so orders
+		// that carry no pricing snapshot (e.g. dine-in) must send NULL.
+		o.SurgeMultiplier, o.WeatherMultiplier, o.TrafficMultiplier, sqlNullableString(o.PricingSnapshot),
 		o.TotalPriceIDR, o.PPNIDR, mdr, o.HandoverToken,
 		o.DispatchExpiry, o.BatchID, o.SequenceNo, o.ReceiverName, o.ReceiverPhone, o.RoutingCode,
-		o.TaxRuleCode, o.PPNRateEffectivePct, o.PPNRateStatutoryPct, o.DPPIDR,
+		sqlNullableString(o.TaxRuleCode), o.PPNRateEffectivePct, o.PPNRateStatutoryPct, o.DPPIDR,
 		o.TaxInvoiceRequired, o.TaxInvoiceStatus, o.PlatformFeeIDR, o.PlatformFeePct, o.PromoSubsidyIDR,
 		o.ServiceSubType, o.MerchantID, o.PrepTimeMinutes,
 		o.Contactless,

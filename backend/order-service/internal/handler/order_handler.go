@@ -118,6 +118,24 @@ func userSafeError(w http.ResponseWriter, r *http.Request, err error, defaultSta
 		errors.Is(err, domain.ErrHandoffActorMismatch), errors.Is(err, domain.ErrHandoffOrderMismatch),
 		errors.Is(err, domain.ErrHandoffStageMismatch):
 		middleware.WriteError(w, http.StatusConflict, "HANDOFF_INVALID", "Verifikasi serah-terima tidak valid", correlationID)
+	case errors.Is(err, domain.ErrSlotUnavailable):
+		middleware.WriteError(w, http.StatusConflict, "RESERVATION_SLOT_UNAVAILABLE", "Slot meja sudah dipesan, pilih slot lain", correlationID)
+	case errors.Is(err, domain.ErrPartySizeExceeded):
+		middleware.WriteError(w, http.StatusUnprocessableEntity, "RESERVATION_PARTY_SIZE_EXCEEDED", "Jumlah tamu melebihi kapasitas", correlationID)
+	case errors.Is(err, domain.ErrOutsideBookingWindow):
+		middleware.WriteError(w, http.StatusBadRequest, "RESERVATION_OUTSIDE_BOOKING_WINDOW", "Slot di luar jendela reservasi yang tersedia", correlationID)
+	case errors.Is(err, domain.ErrCancelWindowClosed):
+		middleware.WriteError(w, http.StatusConflict, "RESERVATION_CANCEL_WINDOW_CLOSED", "Batas waktu pembatalan sudah lewat", correlationID)
+	case errors.Is(err, domain.ErrNoShowTooEarly):
+		middleware.WriteError(w, http.StatusConflict, "RESERVATION_NO_SHOW_TOO_EARLY", "Tenggang no-show belum habis", correlationID)
+	case errors.Is(err, domain.ErrReservationInvalidState):
+		middleware.WriteError(w, http.StatusConflict, "RESERVATION_INVALID_STATE", "Status reservasi tidak mengizinkan aksi ini", correlationID)
+	case errors.Is(err, domain.ErrDiningTableUnavailable):
+		middleware.WriteError(w, http.StatusConflict, "DINING_TABLE_UNAVAILABLE", "Meja tidak tersedia", correlationID)
+	case errors.Is(err, domain.ErrReservationNotFound):
+		middleware.WriteError(w, http.StatusNotFound, "RESERVATION_NOT_FOUND", "Reservasi tidak ditemukan", correlationID)
+	case errors.Is(err, domain.ErrReservationInvalidInput):
+		middleware.WriteError(w, http.StatusBadRequest, "RESERVATION_INVALID_INPUT", "Data reservasi tidak valid", correlationID)
 	case errors.As(err, &ufe) && ufe.UserMsg != "":
 		// UAT-C-012/C-014: error bisnis user-facing → tampilkan pesan asli
 		// (bukan ERR_INTERNAL generic).

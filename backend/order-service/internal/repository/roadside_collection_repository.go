@@ -102,10 +102,15 @@ func (r *roadsideCollectionRepo) ReserveRoadsideAdjustmentPayment(ctx context.Co
 }
 
 func paymentScanArgs(p *domain.Payment) []any { // exactly paymentColumns order
-	return []any{&p.ID, &p.OrderID, &p.PaymentNumber, &p.Provider, &p.Method, &p.Status, &p.Purpose, &p.ServiceAdjustmentID, &p.AmountIDR,
-		&p.MDRAmountIDR, &p.PPNAmountIDR, &p.WeatherReserveIDR, &p.InsuranceReserveIDR, &p.NetOperationalIDR, &p.ProviderReference, &p.QRCodeURL, &p.QRCodeString,
-		&p.WebhookPayload, &p.ExpiresAt, &p.PaidAt, &p.CreatedAt, &p.UpdatedAt, &p.SnapToken, &p.RedirectURL, &p.ClientKey, &p.SnapJSURL, &p.BatchID,
-		&p.ProviderVerifiedAt, &p.TaxRuleCode, &p.PPNRateEffectivePct, &p.PPNRateStatutoryPct, &p.DPPIDR, &p.TaxInvoiceRequired, &p.TaxInvoiceStatus}
+	return []any{&p.ID, &p.OrderID, &p.PaymentNumber, &p.Provider, &p.Method, &p.Status, &p.Purpose, &p.ServiceAdjustmentID,
+		&p.Currency, &p.CurrencyMinorUnit, &p.AmountMinor, &p.MDRAmountMinor, &p.PPNAmountMinor,
+		&p.WeatherReserveMinor, &p.InsuranceReserveMinor, &p.NetOperationalMinor, &p.AmountIDR,
+		&p.MDRAmountIDR, &p.PPNAmountIDR, &p.WeatherReserveIDR, &p.InsuranceReserveIDR, &p.NetOperationalIDR,
+		&p.ProviderReference, &p.QRCodeURL, &p.QRCodeString,
+		&p.WebhookPayload, &p.ExpiresAt, &p.PaidAt, &p.CreatedAt, &p.UpdatedAt,
+		&p.SnapToken, &p.RedirectURL, &p.ClientKey, &p.SnapJSURL, &p.BatchID,
+		&p.ProviderVerifiedAt, &p.TaxRuleCode, &p.PPNRateEffectivePct, &p.PPNRateStatutoryPct,
+		&p.DPPIDR, &p.TaxInvoiceRequired, &p.TaxInvoiceStatus, &p.TaxRuleVersion, &p.TaxJurisdiction}
 }
 
 func (r *roadsideCollectionRepo) SaveRoadsideGatewayResult(ctx context.Context, paymentID string, result domain.PaymentGatewayResponse, mdrIDR, ppnIDR int64) (*domain.Payment, error) {
