@@ -8,6 +8,7 @@ import { ServiceWorkerRegistrar } from "@/components/ServiceWorkerRegistrar";
 import I18nProvider from "@/components/i18n/I18nProvider";
 import { directionForLocale } from "@/i18n/config";
 import { getRequestLocale } from "@/i18n/server";
+import { tembusTokens } from "@/lib/generated/tembusTokens";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -33,9 +34,10 @@ export const metadata: Metadata = {
 };
 
 // Lighthouse installability expects the address-bar colour on the page too,
-// not only in the manifest.
+// not only in the manifest. Browsers cannot read CSS variables here, so the
+// value comes from the generated design-token source rather than a literal.
 export const viewport: Viewport = {
-  themeColor: "#006437",
+  themeColor: tembusTokens.themes.light.color.primary,
 };
 
 export default async function RootLayout({
