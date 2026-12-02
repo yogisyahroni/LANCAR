@@ -107,6 +107,22 @@ INSERT INTO system_configs (key, value, category, description) VALUES
   ('dining_close_hour', '22'::jsonb, 'dining', 'Jam tutup reservasi dine-in (waktu merchant, 1-24).')
 ON CONFLICT (key) DO NOTHING;
 
+-- Deterministic fixture: this migration also runs against an empty database
+-- (CI), so the merchant/branch referenced by the table seed must exist here.
+INSERT INTO users (id, phone_number, full_name, role) VALUES
+  ('f9100000-0000-4000-8000-00000000f901', '+6280000000901', 'Merchant Dine-In Seed', 'merchant')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO merchants (id, user_id, nama_toko, alamat, verification_status, is_open) VALUES
+  ('40c418c3-04a5-4a69-8364-391a363da3a0', 'f9100000-0000-4000-8000-00000000f901',
+   'Merchant Dine-In Seed', 'Jl. Seed No. 1', 'approved', TRUE)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO merchant_branches (id, merchant_id, code, name, address) VALUES
+  ('22f5861c-14a0-483a-9d7f-90c8122f43ca', '40c418c3-04a5-4a69-8364-391a363da3a0',
+   'MAIN', 'Cabang Utama', 'Jl. Seed No. 1')
+ON CONFLICT DO NOTHING;
+
 -- Seed meja untuk merchant food ACTIVE yang deterministik agar surface
 -- merchant dan E2E lokal punya data awal.
 INSERT INTO dining_tables (id, merchant_id, branch_id, table_code, capacity, is_active) VALUES
