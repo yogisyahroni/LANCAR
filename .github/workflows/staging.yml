@@ -527,13 +527,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { image: auth-service, context: ./backend, dockerfile: auth-service/Dockerfile }
+          - { image: auth-service, context: ./backend, dockerfile: ./backend/auth-service/Dockerfile }
           - { image: routing-service, context: ./backend/routing-service }
-          - { image: merchant-service, context: ./backend, dockerfile: merchant-service/Dockerfile }
+          - { image: merchant-service, context: ./backend, dockerfile: ./backend/merchant-service/Dockerfile }
           - { image: admin-service, context: ./backend/admin-service }
-          - { image: order-service, context: ./backend, dockerfile: order-service/Dockerfile }
+          - { image: order-service, context: ./backend, dockerfile: ./backend/order-service/Dockerfile }
           - { image: datalake-worker, context: ./backend/datalake-worker }
-          - { image: payment-service, context: ./backend, dockerfile: payment-service/Dockerfile }
+          - { image: payment-service, context: ./backend, dockerfile: ./backend/payment-service/Dockerfile }
           - { image: developer-platform-service, context: ./backend/developer-platform-service }
           - { image: api-gateway, context: ./backend/api-gateway }
           - { image: merchant-web, context: ./merchant-web }
@@ -549,7 +549,8 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ${{ matrix.context }}
-          file: ${{ matrix.dockerfile || 'Dockerfile' }}
+          # docker -f resolves against the workspace root, not the build context.
+          file: ${{ matrix.dockerfile || format('{0}/Dockerfile', matrix.context) }}
           pull: true
           push: false
           load: true
@@ -651,7 +652,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./backend
-          file: auth-service/Dockerfile
+          file: ./backend/auth-service/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=auth-v2
@@ -663,6 +664,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./backend/routing-service
+          file: ./backend/routing-service/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=routing-v2
@@ -674,7 +676,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./backend
-          file: merchant-service/Dockerfile
+          file: ./backend/merchant-service/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=merchant-v2
@@ -686,6 +688,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./backend/admin-service
+          file: ./backend/admin-service/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=admin-v2
@@ -697,7 +700,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./backend
-          file: order-service/Dockerfile
+          file: ./backend/order-service/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=order-v2
@@ -709,6 +712,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./backend/datalake-worker
+          file: ./backend/datalake-worker/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=datalake-v2
@@ -720,7 +724,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./backend
-          file: payment-service/Dockerfile
+          file: ./backend/payment-service/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=payment-v2
@@ -732,6 +736,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./backend/developer-platform-service
+          file: ./backend/developer-platform-service/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=developer-platform-v1
@@ -743,6 +748,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./backend/api-gateway
+          file: ./backend/api-gateway/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=gateway-v2
@@ -754,6 +760,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./merchant-web
+          file: ./merchant-web/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=merchant-web-v1
@@ -769,6 +776,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./frontend
+          file: ./frontend/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=frontend-v2
@@ -784,6 +792,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./admin-dashboard
+          file: ./admin-dashboard/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=dashboard-v2

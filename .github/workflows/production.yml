@@ -553,19 +553,19 @@ jobs:
         include:
           - image: auth-service
             context: ./backend
-            dockerfile: auth-service/Dockerfile
+            dockerfile: ./backend/auth-service/Dockerfile
           - image: routing-service
             context: ./backend/routing-service
           - image: admin-service
             context: ./backend/admin-service
           - image: order-service
             context: ./backend
-            dockerfile: order-service/Dockerfile
+            dockerfile: ./backend/order-service/Dockerfile
           - image: datalake-worker
             context: ./backend/datalake-worker
           - image: payment-service
             context: ./backend
-            dockerfile: payment-service/Dockerfile
+            dockerfile: ./backend/payment-service/Dockerfile
           - image: api-gateway
             context: ./backend/api-gateway
           - image: merchant-web
@@ -586,7 +586,8 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ${{ matrix.context }}
-          file: ${{ matrix.dockerfile || 'Dockerfile' }}
+          # docker -f resolves against the workspace root, not the build context.
+          file: ${{ matrix.dockerfile || format('{0}/Dockerfile', matrix.context) }}
           pull: true
           push: false
           load: true
@@ -701,7 +702,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./backend
-          file: auth-service/Dockerfile
+          file: ./backend/auth-service/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=auth-prod
@@ -713,6 +714,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./backend/routing-service
+          file: ./backend/routing-service/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=routing-prod
@@ -724,6 +726,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./backend/admin-service
+          file: ./backend/admin-service/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=admin-svc-prod
@@ -735,7 +738,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./backend
-          file: order-service/Dockerfile
+          file: ./backend/order-service/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=order-prod
@@ -747,6 +750,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./backend/datalake-worker
+          file: ./backend/datalake-worker/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=datalake-prod
@@ -758,7 +762,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./backend
-          file: payment-service/Dockerfile
+          file: ./backend/payment-service/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=payment-prod
@@ -770,6 +774,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./backend/api-gateway
+          file: ./backend/api-gateway/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=gateway-prod
@@ -781,6 +786,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./merchant-web
+          file: ./merchant-web/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=merchant-web-prod
@@ -796,6 +802,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./frontend
+          file: ./frontend/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=frontend-prod
@@ -811,6 +818,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: ./admin-dashboard
+          file: ./admin-dashboard/Dockerfile
           pull: true
           push: true
           cache-from: type=gha,scope=dashboard-prod
