@@ -529,7 +529,7 @@ func (r *Repository) Rebuild(ctx context.Context, version string) error {
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO search_documents(entity_id,entity_type,market_code,locale,status,service_code,title,searchable_text,canonical_route,geography,open_now,source_version,index_version,updated_at,indexed_at)
 		SELECT m.id,'merchant','id-jk','id-ID',CASE WHEN m.verification_status='approved' THEN 'active' ELSE 'inactive' END,
-		'food_delivery',m.nama_toko,COALESCE(m.alamat,''),'tembus://merchant/'||m.id,m.lokasi,m.is_open,EXTRACT(EPOCH FROM m.updated_at)::bigint,$1,m.updated_at,NOW()
+		COALESCE(NULLIF(m.vertical,''),'food')||'_delivery',m.nama_toko,COALESCE(m.alamat,''),'tembus://merchant/'||m.id,m.lokasi,m.is_open,EXTRACT(EPOCH FROM m.updated_at)::bigint,$1,m.updated_at,NOW()
 		FROM merchants m
 		ON CONFLICT(entity_id,entity_type,market_code,locale,index_version) DO UPDATE SET status=EXCLUDED.status,title=EXCLUDED.title,searchable_text=EXCLUDED.searchable_text,geography=EXCLUDED.geography,open_now=EXCLUDED.open_now,source_version=EXCLUDED.source_version,updated_at=EXCLUDED.updated_at,indexed_at=NOW()`, version)
 	if err != nil {
@@ -538,7 +538,7 @@ func (r *Repository) Rebuild(ctx context.Context, version string) error {
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO search_documents(entity_id,entity_type,market_code,locale,status,service_code,title,searchable_text,canonical_route,geography,open_now,source_version,index_version,updated_at,indexed_at)
 		SELECT i.id,'food_item','id-jk','id-ID',CASE WHEN i.is_available AND m.verification_status='approved' THEN 'active' ELSE 'inactive' END,
-		'food_delivery',i.nama,COALESCE(i.kategori,'')||' '||COALESCE(m.nama_toko,''),'tembus://food-item/'||i.id,m.lokasi,m.is_open,EXTRACT(EPOCH FROM i.updated_at)::bigint,$1,i.updated_at,NOW()
+		COALESCE(NULLIF(m.vertical,''),'food')||'_delivery',i.nama,COALESCE(i.kategori,'')||' '||COALESCE(m.nama_toko,''),'tembus://food-item/'||i.id,m.lokasi,m.is_open,EXTRACT(EPOCH FROM i.updated_at)::bigint,$1,i.updated_at,NOW()
 		FROM merchant_menu_items i JOIN merchants m ON m.id=i.merchant_id
 		ON CONFLICT(entity_id,entity_type,market_code,locale,index_version) DO UPDATE SET status=EXCLUDED.status,title=EXCLUDED.title,searchable_text=EXCLUDED.searchable_text,geography=EXCLUDED.geography,open_now=EXCLUDED.open_now,source_version=EXCLUDED.source_version,updated_at=EXCLUDED.updated_at,indexed_at=NOW()`, version)
 	if err != nil {

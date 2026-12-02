@@ -1,0 +1,3 @@
+orders_canonical_service_category_check|CHECK (((service_category IS NULL) OR ((service_category)::text = ANY ((ARRAY['package_on_demand'::character varying, 'food'::character varying, 'grocery'::character varying, 'tambal_ban'::character varying, 'aggregator'::character varying, 'towing'::character varying])::text[]))))
+vertical|character varying|NO|'food'::character varying
+v2|4

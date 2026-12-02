@@ -9,9 +9,17 @@ type CanonicalServiceCategory string
 const (
 	CanonicalPackageOnDemand CanonicalServiceCategory = "package_on_demand"
 	CanonicalFood            CanonicalServiceCategory = "food"
+	CanonicalGrocery         CanonicalServiceCategory = "grocery"
 	CanonicalTambalBan       CanonicalServiceCategory = "tambal_ban"
 	CanonicalAggregator      CanonicalServiceCategory = "aggregator"
 	CanonicalTowing          CanonicalServiceCategory = "towing"
+)
+
+// VerticalFood and VerticalGrocery are the merchant catalog verticals that
+// share the food ordering pipeline. Empty means food for legacy rows.
+const (
+	VerticalFood    = "food"
+	VerticalGrocery = "grocery"
 )
 
 const CurrentOrderContractVersion = "2026-09-01"
@@ -37,6 +45,7 @@ type FoodFacts struct {
 	MerchantName    *string `json:"merchant_name,omitempty"`
 	PrepTimeMinutes *int    `json:"prep_time_minutes,omitempty"`
 	Contactless     bool    `json:"contactless"`
+	Vertical        string  `json:"vertical,omitempty"`
 }
 
 type RoadsideFacts struct {
@@ -80,6 +89,9 @@ func CanonicalServiceCategoryFor(o *Order) *CanonicalServiceCategory {
 	case string(CanonicalFood), "food_delivery":
 		category := CanonicalFood
 		return &category
+	case string(CanonicalGrocery), "grocery_delivery":
+		category := CanonicalGrocery
+		return &category
 	case string(CanonicalTambalBan):
 		category := CanonicalTambalBan
 		return &category
@@ -95,6 +107,9 @@ func CanonicalServiceCategoryFor(o *Order) *CanonicalServiceCategory {
 	switch {
 	case subtype == "food_delivery":
 		category := CanonicalFood
+		return &category
+	case strings.HasPrefix(subtype, "grocery"):
+		category := CanonicalGrocery
 		return &category
 	case strings.HasPrefix(subtype, "tambal_ban"):
 		category := CanonicalTambalBan
@@ -140,6 +155,14 @@ func BuildOrderServiceMetadata(o *Order) OrderServiceMetadata {
 			MerchantName:    o.MerchantName,
 			PrepTimeMinutes: o.PrepTimeMinutes,
 			Contactless:     o.Contactless,
+		}
+	case CanonicalGrocery:
+		metadata.Food = &FoodFacts{
+			MerchantID:      o.MerchantID,
+			MerchantName:    o.MerchantName,
+			PrepTimeMinutes: o.PrepTimeMinutes,
+			Contactless:     o.Contactless,
+			Vertical:        VerticalGrocery,
 		}
 	case CanonicalTambalBan:
 		metadata.Roadside = &RoadsideFacts{

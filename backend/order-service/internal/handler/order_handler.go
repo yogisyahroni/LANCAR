@@ -89,6 +89,8 @@ func userSafeError(w http.ResponseWriter, r *http.Request, err error, defaultSta
 		})
 	case errors.Is(err, domain.ErrNotFound):
 		middleware.WriteError(w, http.StatusNotFound, "ERR_NOT_FOUND", "Data tidak ditemukan", correlationID)
+	case errors.Is(err, domain.ErrVerticalDisabled):
+		middleware.WriteError(w, http.StatusConflict, "ERR_VERTICAL_DISABLED", "Layanan ini sedang tidak tersedia di area ini", correlationID)
 	case errors.Is(err, domain.ErrForbidden):
 		middleware.WriteError(w, http.StatusForbidden, "ERR_FORBIDDEN", "Akses ditolak", correlationID)
 	case errors.Is(err, domain.ErrForbiddenItem):

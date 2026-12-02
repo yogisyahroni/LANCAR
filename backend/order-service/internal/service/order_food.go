@@ -58,6 +58,23 @@ func (s *orderServiceImpl) CreateFoodOrder(ctx context.Context, userID string, r
 		return nil, fmt.Errorf("merchant belum melengkapi lokasi toko — lengkapi pin lokasi di profil merchant dulu")
 	}
 
+	vertical := domain.NormalizeVertical(merchant.Vertical)
+	if s.configRepo != nil {
+		availability := domain.ParseVerticalAvailabilityPolicy(
+			s.configRepo.GetStringConfig(ctx, domain.VerticalConfigKeyEnabled, ""),
+			s.configRepo.GetStringConfig(ctx, domain.VerticalConfigKeyDisabledVerticals, ""),
+			s.configRepo.GetStringConfig(ctx, domain.VerticalConfigKeyDisabledMarkets, ""),
+		)
+		if !availability.Allows(vertical, normalizePricingMarket(req.Market)) {
+			return nil, domain.ErrVerticalDisabled
+		}
+	}
+	// Quote yang dibuat untuk vertical lain tidak boleh dipakai ulang di sini:
+	// harga grocery dan food berasal dari katalog berbeda.
+	if foodQuote.ServiceCategory != vertical {
+		return nil, &domain.RequoteRequiredError{QuoteID: req.QuoteID, Reason: "quote dibuat untuk jenis pesanan yang berbeda"}
+	}
+
 	// FOOD-2026-010: Customer Pickup/self-pickup — skip dropoff validasi kalau pickup.
 	if req.DeliveryMethod != "pickup" && req.DeliveryMethod != "" &&
 		(req.DropoffAddress == "" || req.DropoffLat == 0 || req.DropoffLng == 0) {
@@ -94,6 +111,7 @@ func (s *orderServiceImpl) CreateFoodOrder(ctx context.Context, userID string, r
 	// branch from the authoritative menu rows so the customer cannot choose a
 	// different branch by submitting an arbitrary branch identifier.
 	branchID := ""
+	groceryWeightGrams := 0
 
 	// 3. Validasi: semua item ketemu, available, milik merchant ini
 	for _, it := range req.Items {
@@ -123,6 +141,15 @@ func (s *orderServiceImpl) CreateFoodOrder(ctx context.Context, userID string, r
 		if mi.EnforcementActive {
 			return nil, domain.NewUserFacingError(fmt.Sprintf("menu item sedang ditangguhkan untuk peninjauan: %s", mi.Name))
 		}
+		if vertical == domain.VerticalGrocery {
+			if err := domain.ValidateGroceryItem(mi, it.AllowSubstitute, time.Now()); err != nil {
+				return nil, domain.NewUserFacingError(fmt.Sprintf("%s: %v", mi.Name, err))
+			}
+			groceryWeightGrams += domain.GroceryLineWeightGrams(mi, it.Quantity)
+		}
+	}
+	if vertical == domain.VerticalGrocery && groceryWeightGrams > domain.GroceryMaxOrderWeightGrams {
+		return nil, domain.NewUserFacingError(fmt.Sprintf("berat total belanja %d gram melebihi batas %d gram", groceryWeightGrams, domain.GroceryMaxOrderWeightGrams))
 	}
 
 	// 3b. FB-108: ambil grup varian semua menu item (map[menuID][]variant).
@@ -367,7 +394,13 @@ func (s *orderServiceImpl) CreateFoodOrder(ctx context.Context, userID string, r
 	}
 	// FOOD-2026-010: Customer Pickup/self-pickup — dinamis berdasarkan DeliveryMethod
 	var serviceSubType string
-	if req.DeliveryMethod == "pickup" {
+	if vertical == domain.VerticalGrocery {
+		if req.DeliveryMethod == "pickup" {
+			serviceSubType = "grocery_pickup"
+		} else {
+			serviceSubType = "grocery_delivery"
+		}
+	} else if req.DeliveryMethod == "pickup" {
 		serviceSubType = "food_pickup"
 	} else {
 		serviceSubType = "food_delivery"

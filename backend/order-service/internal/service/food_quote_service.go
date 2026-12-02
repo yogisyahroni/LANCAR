@@ -79,6 +79,17 @@ func (s *orderServiceImpl) QuoteFood(ctx context.Context, userID string, req dom
 		}
 	}
 
+	vertical := domain.NormalizeVertical(merchant.Vertical)
+	if s.configRepo != nil {
+		availability := domain.ParseVerticalAvailabilityPolicy(
+			s.configRepo.GetStringConfig(ctx, domain.VerticalConfigKeyEnabled, ""),
+			s.configRepo.GetStringConfig(ctx, domain.VerticalConfigKeyDisabledVerticals, ""),
+			s.configRepo.GetStringConfig(ctx, domain.VerticalConfigKeyDisabledMarkets, ""),
+		)
+		if !availability.Allows(vertical, normalizePricingMarket(req.Market)) {
+			return nil, domain.ErrVerticalDisabled
+		}
+	}
 	menuIDs := make([]string, 0, len(req.Items))
 	for _, item := range req.Items {
 		if item.Quantity < 1 || item.Quantity > 99 {
@@ -102,6 +113,8 @@ func (s *orderServiceImpl) QuoteFood(ctx context.Context, userID string, req dom
 	quoteItems := make([]domain.FoodQuoteItem, 0, len(req.Items))
 	var subtotal int64
 	maxPrep := 0
+	groceryWeightGrams := 0
+	now := time.Now()
 	for _, requested := range req.Items {
 		item, ok := menuByID[requested.MenuID]
 		if !ok {
@@ -121,6 +134,12 @@ func (s *orderServiceImpl) QuoteFood(ctx context.Context, userID string, req dom
 		}
 		if err := validateFoodInventory(item, requested.Quantity, time.Now()); err != nil {
 			return nil, domain.NewUserFacingError(err.Error())
+		}
+		if vertical == domain.VerticalGrocery {
+			if err := domain.ValidateGroceryItem(item, requested.AllowSubstitute, now); err != nil {
+				return nil, domain.NewUserFacingError(fmt.Sprintf("%s: %v", item.Name, err))
+			}
+			groceryWeightGrams += domain.GroceryLineWeightGrams(item, requested.Quantity)
 		}
 		variants := variantMap[requested.MenuID]
 		selectedByVariant := make(map[string][]string)
@@ -168,6 +187,9 @@ func (s *orderServiceImpl) QuoteFood(ctx context.Context, userID string, req dom
 			MenuItemID: item.ID, ItemName: item.Name, UnitPrice: unitPrice,
 			Quantity: requested.Quantity, Subtotal: lineTotal, Variants: selected,
 		})
+	}
+	if vertical == domain.VerticalGrocery && groceryWeightGrams > domain.GroceryMaxOrderWeightGrams {
+		return nil, domain.NewUserFacingError(fmt.Sprintf("berat total belanja %d gram melebihi batas %d gram", groceryWeightGrams, domain.GroceryMaxOrderWeightGrams))
 	}
 	if merchant.MinOrderIDR > 0 && subtotal < merchant.MinOrderIDR {
 		return nil, domain.NewUserFacingError(fmt.Sprintf("minimum order di toko ini Rp %d", merchant.MinOrderIDR))
@@ -358,7 +380,7 @@ func (s *orderServiceImpl) QuoteFood(ctx context.Context, userID string, req dom
 	}
 	stored := &domain.PricingEstimateResponse{
 		EstimateID: quote.QuoteID, QuoteID: quote.QuoteID, InputFingerprint: quote.InputFingerprint,
-		ServiceCategory: "food", Currency: currency, CurrencyMinorUnit: currencyMinorUnit, TotalPriceIDR: total, TotalPriceMinor: total, ExpiresAt: quote.ExpiresAt,
+		ServiceCategory: vertical, Currency: currency, CurrencyMinorUnit: currencyMinorUnit, TotalPriceIDR: total, TotalPriceMinor: total, ExpiresAt: quote.ExpiresAt,
 		Market:     market,
 		ETAMinutes: quote.ETAMinutes, PrepMinutes: quote.PrepMinutes,
 		PickupTravelMinutes: quote.PickupTravelMinutes, TrafficMinutes: quote.TrafficMinutes,
@@ -458,7 +480,7 @@ func (s *orderServiceImpl) requireFoodQuote(ctx context.Context, req domain.Crea
 		return nil, &domain.RequoteRequiredError{Reason: "food quote wajib dibuat sebelum order"}
 	}
 	quote, err := s.redisRepo.GetEstimate(ctx, quoteID)
-	if err != nil || quote == nil || quote.ServiceCategory != "food" {
+	if err != nil || quote == nil || (quote.ServiceCategory != string(domain.CanonicalFood) && quote.ServiceCategory != string(domain.CanonicalGrocery)) {
 		return nil, &domain.RequoteRequiredError{QuoteID: quoteID, Reason: "food quote tidak ditemukan atau sudah kedaluwarsa"}
 	}
 	if !quote.ExpiresAt.After(time.Now()) {

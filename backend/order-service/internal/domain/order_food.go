@@ -14,6 +14,9 @@ type FoodOrderItemRequest struct {
 	// FB-108: pilihan varian (opsional). Harga delta dihitung server-side
 	// dari menu_item_variant_options — client TIDAK kirim harga.
 	Variants []FoodOrderItemVariantRequest `json:"variants,omitempty"`
+	// PARITY-2026-008: preferensi substitusi untuk vertical grocery. Wajib
+	// diisi (true/false) pada order grocery; nil ditolak server.
+	AllowSubstitute *bool `json:"allow_substitute,omitempty"`
 }
 
 type FoodOrderItemVariantRequest struct {
@@ -153,8 +156,10 @@ type FoodOrderItemVariant struct {
 }
 
 type FoodMerchantInfo struct {
-	ID                   string     `json:"id"`
-	Name                 string     `json:"name"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// PARITY-2026-008: catalog vertical — food (default) atau grocery.
+	Vertical             string     `json:"vertical"`
 	Address              string     `json:"address"`
 	IsOpen               bool       `json:"is_open"`
 	AutoAcceptOrders     bool       `json:"auto_accept_orders"`
@@ -235,7 +240,21 @@ type FoodMenuItemInfo struct {
 	// FB-108: grup varian menu (Ukuran, Level Pedas, Tambahan, ...).
 	// Kosong [] = item single-variant (perilaku lama).
 	Variants []MenuItemVariant `json:"variants,omitempty"`
+	// PARITY-2026-008: atribut fulfillment grocery. NULL untuk item food.
+	TemperatureClass string     `json:"temperature_class,omitempty"`
+	ExpiresAt        *time.Time `json:"expires_at,omitempty"`
+	WeightGrams      *int       `json:"weight_grams,omitempty"`
+	// AllowSubstitute menandai merchant mengizinkan item ini diganti varian
+	// terdekat bila stok habis.
+	AllowSubstitute bool `json:"allow_substitute"`
 }
+
+// Temperature classes enforced for grocery items.
+const (
+	TemperatureAmbient = "ambient"
+	TemperatureChilled = "chilled"
+	TemperatureFrozen  = "frozen"
+)
 
 type MenuItemVariant struct {
 	ID         string                  `json:"id"`

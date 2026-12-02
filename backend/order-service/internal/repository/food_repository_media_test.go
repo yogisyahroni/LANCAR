@@ -19,13 +19,13 @@ func TestFoodRepositoryReadsMerchantProfileMedia(t *testing.T) {
 		"operating_state_reason", "operating_state_until", "operating_timezone", "verification_status",
 		"paused_until", "busy_until", "busy_extra_prep_minutes", "min_order_idr", "lat", "lng",
 		"jam_buka", "jam_tutup", "last_order_minutes_before_close", "halal_status", "banner_url",
-		"logo_url", "enforcement_active",
+		"logo_url", "enforcement_active", "vertical",
 	}).AddRow(
 		"merchant-1", "Warung Test", "Jl. Test", true, true, "open",
 		nil, nil, "Asia/Jakarta", "approved",
 		nil, nil, 0, int64(0), -6.2, 106.8,
 		"08:00", "22:00", 30, "halal_certified", "https://cdn.example/banner.jpg",
-		"https://cdn.example/logo.jpg", false,
+		"https://cdn.example/logo.jpg", false, "food",
 	)
 
 	mock.ExpectQuery(`(?s)SELECT.*merchant_profile_details.*FROM merchants.*WHERE id = \$1`).

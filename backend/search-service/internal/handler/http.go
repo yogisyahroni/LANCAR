@@ -50,11 +50,8 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 	if resolved, resolveErr := h.repo.ResolveIntent(r.Context(), q.Text, market, locale); resolveErr == nil {
 		intent = resolved
 	}
-	if q.Service == "" {
-		q.Service = intent.Service
-	} else if intent.Service == "" {
-		intent.Service = q.Service
-	}
+	intent.Service = domain.EffectiveService(q.Service, intent.Service)
+	q.Service = intent.Service
 	if intent.Filters["open_now"] == "true" {
 		q.OpenNow = true
 	}

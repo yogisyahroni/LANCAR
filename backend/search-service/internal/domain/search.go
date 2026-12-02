@@ -117,6 +117,9 @@ func Understand(raw, locale string) Intent {
 		service = "towing"
 	case strings.Contains(canonical, "paket"):
 		service = "aggregator"
+	case strings.Contains(canonical, "grocer") || strings.Contains(canonical, "sembako") || strings.Contains(canonical, "sayur") || strings.Contains(canonical, "belanja"):
+		// PARITY-2026-008: kebutuhan harian dirutekan ke vertikal grocery.
+		service = "grocery_delivery"
 	case strings.Contains(canonical, "food") || strings.Contains(canonical, "makan") || strings.Contains(canonical, "ayam") || strings.Contains(canonical, "geprek"):
 		service = "food_delivery"
 	}
@@ -129,6 +132,14 @@ func Understand(raw, locale string) Intent {
 		filters["open_now"] = "true"
 	}
 	return Intent{CanonicalQuery: canonical, Service: service, Filters: filters, Confidence: confidence}
+}
+
+// EffectiveService: filter vertikal yang diminta eksplisit menang atas tebakan intent.
+func EffectiveService(requested, inferred string) string {
+	if requested != "" {
+		return requested
+	}
+	return inferred
 }
 
 func Suggestions(raw string, ownHistory, popular []string) []string {

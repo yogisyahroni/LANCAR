@@ -321,15 +321,15 @@ dan kontrak tanpa komitmen mitra.
 - `backend/order-service/internal/service/vertical_quote_service_test.go`
 
 **Checklist**
-- [ ] Satu vertikal baru (grocery atau pharmacy) berjalan end-to-end: katalog, keranjang, quote, order, fulfillment.
-- [ ] Constraint `service_category` diperluas lewat migration yang dapat di-rollback.
-- [ ] Aturan fulfillment vertikal baru (suhu, kedaluwarsa, berat, pengganti item) ditegakkan di server.
-- [ ] Quote vertikal baru memakai mesin harga kanonik, bukan perhitungan terpisah.
-- [ ] Pencarian dan discovery menampilkan vertikal baru tanpa merusak ranking food.
-- [ ] Merchant dapat di-onboard ke vertikal baru lewat alur yang ada, bukan alur kedua.
-- [ ] Vertikal baru dapat dimatikan per pasar lewat konfigurasi.
-- [ ] Test membuktikan order vertikal baru tidak dapat dibuat saat vertikal dimatikan.
-- [ ] Evidence: `docs/task-evidence/PARITY-2026-008.md`.
+- [x] Satu vertikal baru (grocery atau pharmacy) berjalan end-to-end: katalog, keranjang, quote, order, fulfillment.
+- [x] Constraint `service_category` diperluas lewat migration yang dapat di-rollback.
+- [x] Aturan fulfillment vertikal baru (suhu, kedaluwarsa, berat, pengganti item) ditegakkan di server.
+- [x] Quote vertikal baru memakai mesin harga kanonik, bukan perhitungan terpisah.
+- [x] Pencarian dan discovery menampilkan vertikal baru tanpa merusak ranking food.
+- [x] Merchant dapat di-onboard ke vertikal baru lewat alur yang ada, bukan alur kedua.
+- [x] Vertikal baru dapat dimatikan per pasar lewat konfigurasi.
+- [x] Test membuktikan order vertikal baru tidak dapat dibuat saat vertikal dimatikan.
+- [x] Evidence: `docs/task-evidence/PARITY-2026-008.md`.
 
 **Acceptance:** minimal satu vertikal baru menyelesaikan satu order nyata di lingkungan lokal dengan katalog, harga, dan fulfillment yang terbukti.
 

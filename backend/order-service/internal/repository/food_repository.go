@@ -60,7 +60,8 @@ func (r *foodRepo) GetFoodMerchant(ctx context.Context, merchantID string) (*dom
 			halal_status,
 			COALESCE((SELECT NULLIF(d.banner_url, '') FROM merchant_profile_details d WHERE d.merchant_id = merchants.id), ''),
 			COALESCE((SELECT NULLIF(d.logo_url, '') FROM merchant_profile_details d WHERE d.merchant_id = merchants.id), ''),
-			merchant_enforcement_is_active(merchants.id, NULL, NULL, NULL)
+			merchant_enforcement_is_active(merchants.id, NULL, NULL, NULL),
+			COALESCE(NULLIF(vertical, ''), 'food')
 			FROM merchants
 			WHERE id = $1`
 
@@ -72,7 +73,7 @@ func (r *foodRepo) GetFoodMerchant(ctx context.Context, merchantID string) (*dom
 	var busyUntil sql.NullTime
 	err := r.readDB.QueryRowContext(ctx, query, merchantID).Scan(
 		&m.ID, &m.Name, &m.Address, &m.IsOpen, &m.AutoAcceptOrders, &operatingState, &operatingStateReason, &operatingStateUntil, &operatingTimezone, &m.VerificationStatus,
-		&pausedUntil, &busyUntil, &m.BusyExtraPrepMinutes, &m.MinOrderIDR, &m.Lat, &m.Lng, &jamBuka, &jamTutup, &m.LastOrderMinutesBeforeClose, &halalStatus, &bannerURL, &logoURL, &m.EnforcementActive,
+		&pausedUntil, &busyUntil, &m.BusyExtraPrepMinutes, &m.MinOrderIDR, &m.Lat, &m.Lng, &jamBuka, &jamTutup, &m.LastOrderMinutesBeforeClose, &halalStatus, &bannerURL, &logoURL, &m.EnforcementActive, &m.Vertical,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -162,7 +163,11 @@ func (r *foodRepo) GetFoodMenuItems(ctx context.Context, menuIDs []string) ([]do
 			merchant_menu_items.daily_sales_limit,
 			merchant_menu_items.daily_sales_count,
 			merchant_menu_items.sales_limit_reset_at,
-			merchant_enforcement_is_active(merchant_menu_items.merchant_id, merchant_menu_items.branch_id, merchant_menu_items.id, NULL)
+			merchant_enforcement_is_active(merchant_menu_items.merchant_id, merchant_menu_items.branch_id, merchant_menu_items.id, NULL),
+			merchant_menu_items.temperature_class,
+			merchant_menu_items.expires_at,
+			merchant_menu_items.weight_grams,
+			merchant_menu_items.allow_substitute
 		FROM merchant_menu_items
 		JOIN merchant_branches branch ON branch.id = merchant_menu_items.branch_id AND branch.is_active = TRUE
 		LEFT JOIN merchant_menu_item_outlet_overrides outlet_override
@@ -181,8 +186,12 @@ func (r *foodRepo) GetFoodMenuItems(ctx context.Context, menuIDs []string) ([]do
 		var it domain.FoodMenuItemInfo
 		var status string
 		var scheduleAvailable bool
-		if err := rows.Scan(&it.ID, &it.MerchantID, &it.BranchID, &it.Name, &it.Price, &it.IsAvailable, &status, &scheduleAvailable, &it.PrepTimeMinutes, &it.StockQuantity, &it.DailySalesLimit, &it.DailySalesCount, &it.SalesResetAt, &it.EnforcementActive); err != nil {
+		var temperatureClass sql.NullString
+		if err := rows.Scan(&it.ID, &it.MerchantID, &it.BranchID, &it.Name, &it.Price, &it.IsAvailable, &status, &scheduleAvailable, &it.PrepTimeMinutes, &it.StockQuantity, &it.DailySalesLimit, &it.DailySalesCount, &it.SalesResetAt, &it.EnforcementActive, &temperatureClass, &it.ExpiresAt, &it.WeightGrams, &it.AllowSubstitute); err != nil {
 			return nil, err
+		}
+		if temperatureClass.Valid {
+			it.TemperatureClass = temperatureClass.String
 		}
 		it.Status = status
 		it.ScheduleAvailable = &scheduleAvailable

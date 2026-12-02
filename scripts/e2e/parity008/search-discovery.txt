@@ -1,0 +1,14 @@
+
+=== grocery natural: sayur | q=sayur intent=grocery_delivery total=2 ranking=hybrid-trgm-v1
+ - food_item | grocery_delivery | Bayam Segar 250g | score=0.1300
+ - food_item | grocery_delivery | Tomat Merah 500g | score=0.0550
+
+=== grocery item + explicit filter: bayam | q=bayam intent=grocery_delivery total=1 ranking=hybrid-trgm-v1
+ - food_item | grocery_delivery | Bayam Segar 250g | score=0.5050
+
+=== food ranking unchanged: nasi goreng | q=nasi goreng intent=undefined total=3 ranking=hybrid-trgm-v1
+ - food_item | food_delivery | Nasi Goreng Spesial | score=0.5050
+ - food_item | food_delivery | Nasi Goreng Level | score=0.5050
+ - food_item | food_delivery | Pisang Goreng | score=0.2625
+
+=== food ranking unchanged: ayam geprek | q=ayam geprek intent=food_delivery total=0 ranking=hybrid-trgm-v1
