@@ -7,6 +7,10 @@ import { createNotification } from './notifications';
 import { getIO } from './websocket';
 import { ON_DEMAND_REALTIME_EVENTS } from './services/onDemandRealtime';
 
+// Istanbul instrumentation on a 2-core CI runner pushes the three-leg lifecycle
+// past Jest's 5s default, so the budget is raised without touching assertions.
+jest.setTimeout(30_000);
+
 jest.mock('./db', () => ({
   db: {
     connect: jest.fn(),
