@@ -296,12 +296,19 @@ func newTestRepo(t *testing.T) *postgresRepo {
 	t.Helper()
 	dsn := os.Getenv("TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL")
 	if dsn == "" {
-		// Default to local dev DB if not set.
-		dsn = "host=localhost port=5432 user=postgres password=1234 dbname=tembus_test_core006 sslmode=disable"
+		t.Skip("TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL is not configured")
 	}
 	db, err := sql.Open("postgres", dsn)
 	if err != nil {
 		t.Skipf("skip: cannot open postgres: %v", err)
+		return nil
+	}
+	// sql.Open is lazy; skip instead of erroring when no database is reachable.
+	pingCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := db.PingContext(pingCtx); err != nil {
+		db.Close()
+		t.Skipf("skip: postgres unreachable: %v", err)
 		return nil
 	}
 	db.SetMaxOpenConns(1)
