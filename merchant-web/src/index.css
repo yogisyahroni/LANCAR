@@ -9,7 +9,7 @@
   --tembus-primary-deep: #001f12;
   --tembus-primary-soft: #e7f1eb;
   --tembus-on-primary: #ffffff;
-  --tembus-accent: #e95700;
+  --tembus-accent: #c2410c;
   --tembus-accent-bright: #ff6a00;
   --tembus-accent-soft: #fff1e6;
   --tembus-on-accent: #ffffff;
@@ -26,7 +26,7 @@
   --tembus-text: #122019;
   --tembus-text-secondary: #415047;
   --tembus-muted: #617068;
-  --tembus-faint: #8e9a92;
+  --tembus-faint: #5f6b63;
   --tembus-error: #b91c1c;
   --tembus-error-surface: #fee2e2;
   --tembus-error-solid: #b91c1c;
@@ -133,7 +133,7 @@ html.dark {
   --tembus-border: #dce5dd;
   --tembus-text: #122019;
   --tembus-muted: #617068;
-  --tembus-faint: #8e9a92;
+  --tembus-faint: #5f6b63;
 }
 
 body {
