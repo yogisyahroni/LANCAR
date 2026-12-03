@@ -88,11 +88,13 @@ func TestQuoteFoodPersistsDeterministicExperimentContract(t *testing.T) {
 	})
 	redis := &experimentRedisRepoStub{}
 	svc := &orderServiceImpl{
-		foodRepo:    experimentFoodRepoStub{merchant: domain.FoodMerchantInfo{ID: "merchant-1", Address: "Jl. Merchant", Lat: -6.2, Lng: 106.8, IsOpen: true, VerificationStatus: "approved"}, item: domain.FoodMenuItemInfo{ID: "menu-1", MerchantID: "merchant-1", Name: "Nasi", Price: 25000, IsAvailable: true}},
-		redisRepo:   redis,
-		pricingRepo: experimentPricingRepoStub{},
-		configRepo:  experimentConfigStub{policy: policy, experiment: experiment},
-		taxSvc:      experimentTaxStub{},
+		orderServiceRepoDeps: orderServiceRepoDeps{
+			foodRepo:    experimentFoodRepoStub{merchant: domain.FoodMerchantInfo{ID: "merchant-1", Address: "Jl. Merchant", Lat: -6.2, Lng: 106.8, IsOpen: true, VerificationStatus: "approved"}, item: domain.FoodMenuItemInfo{ID: "menu-1", MerchantID: "merchant-1", Name: "Nasi", Price: 25000, IsAvailable: true}},
+			redisRepo:   redis,
+			pricingRepo: experimentPricingRepoStub{},
+			configRepo:  experimentConfigStub{policy: policy, experiment: experiment},
+		},
+		orderServiceDomainDeps: orderServiceDomainDeps{taxSvc: experimentTaxStub{}},
 	}
 	quote, err := svc.QuoteFood(context.Background(), "customer-1", domain.CreateFoodOrderRequest{
 		MerchantID: "merchant-1", Items: []domain.FoodOrderItemRequest{{MenuID: "menu-1", Quantity: 1}},

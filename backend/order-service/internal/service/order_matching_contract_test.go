@@ -81,7 +81,7 @@ func TestFilterEligibleDispatchCouriers_RejectsBusyAndKeepsConditional(t *testin
 			"conditional": {CurrentState: domain.AvailabilityStateNavigatingToPickup},
 		},
 	}
-	service := &orderServiceImpl{availabilityRepo: stub}
+	service := &orderServiceImpl{orderServiceRepoDeps: orderServiceRepoDeps{availabilityRepo: stub}}
 	got := service.filterEligibleDispatchCouriers(context.Background(), order, []string{"busy", "conditional"}, 3)
 	if len(got) != 1 || got[0] != "conditional" {
 		t.Fatalf("eligible couriers = %v, want [conditional]", got)
@@ -90,11 +90,11 @@ func TestFilterEligibleDispatchCouriers_RejectsBusyAndKeepsConditional(t *testin
 
 func TestCourierAvailableForMatching_AllowsOnlyIdleOrSafeConditional(t *testing.T) {
 	ctx := context.Background()
-	service := &orderServiceImpl{availabilityRepo: &matchingAvailabilityStub{
+	service := &orderServiceImpl{orderServiceRepoDeps: orderServiceRepoDeps{availabilityRepo: &matchingAvailabilityStub{
 		state:         &domain.CourierAvailabilityState{CurrentState: domain.AvailabilityStateNavigatingToPickup},
 		distanceKM:    1.2,
 		remainingMins: 20,
-	}}
+	}}}
 	if !service.courierAvailableForMatching(ctx, "courier-1", -6.2, 106.8) {
 		t.Fatal("safe conditional courier should be eligible")
 	}
