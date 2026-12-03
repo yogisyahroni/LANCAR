@@ -205,7 +205,12 @@ export function acceptFlow() {
     return;
   }
   const res = http.post(`${BASE}/api/v1/couriers/orders/accept?id=${orderId}`, null, {
-    headers: jsonHeaders(courierToken),
+    headers: {
+      ...jsonHeaders(courierToken),
+      // AUD-002: accept is idempotent; unique per iteration so a retry of the
+      // same logical accept is the only thing that replays.
+      'X-Idempotency-Key': `perf-accept-${orderId}-${exec.scenario.iterationInTest}`,
+    },
     tags: { flow: 'accept' },
   });
   const accepted = check(res, { 'accept 200': (r) => r.status === 200 });

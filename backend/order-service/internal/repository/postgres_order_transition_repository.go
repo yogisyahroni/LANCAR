@@ -47,6 +47,50 @@ func legacyLedgerAmount(currency string, amount int64) int64 {
 // effect. The row lock serializes competing actors; the idempotency index makes
 // retries safe across service instances.
 func (r *postgresRepo) TransitionOrder(ctx context.Context, request domain.OrderTransitionRequest) (domain.OrderTransitionResult, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return domain.OrderTransitionResult{}, fmt.Errorf("begin order transition: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	result, err := r.transitionOrderTx(ctx, tx, request)
+	if err != nil {
+		return domain.OrderTransitionResult{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return domain.OrderTransitionResult{}, fmt.Errorf("commit order transition: %w", err)
+	}
+	return result, nil
+}
+
+// TransitionOrderBatch applies every transition inside one transaction so a
+// batch accept is all-or-nothing: a failure on any order rolls the whole batch
+// back instead of leaving half the orders accepted.
+func (r *postgresRepo) TransitionOrderBatch(ctx context.Context, requests []domain.OrderTransitionRequest) ([]domain.OrderTransitionResult, error) {
+	if len(requests) == 0 {
+		return nil, nil
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("begin order transition batch: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	results := make([]domain.OrderTransitionResult, 0, len(requests))
+	for _, request := range requests {
+		result, err := r.transitionOrderTx(ctx, tx, request)
+		if err != nil {
+			return nil, err
+		}
+		results = append(results, result)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit order transition batch: %w", err)
+	}
+	return results, nil
+}
+
+func (r *postgresRepo) transitionOrderTx(ctx context.Context, tx *sql.Tx, request domain.OrderTransitionRequest) (domain.OrderTransitionResult, error) {
 	request = request.Normalized()
 	if request.OrderID == "" {
 		return domain.OrderTransitionResult{}, fmt.Errorf("order id is required")
@@ -58,24 +102,18 @@ func (r *postgresRepo) TransitionOrder(ctx context.Context, request domain.Order
 		return domain.OrderTransitionResult{}, fmt.Errorf("actor is required")
 	}
 
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return domain.OrderTransitionResult{}, fmt.Errorf("begin order transition: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
 	// Explicit transport/provider keys are checked before locking the order.
 	// The same check is repeated after the order lock for the concurrent case.
 	if request.IdempotencyKey != "" {
 		if replay, found, err := findTransitionReplay(ctx, tx, request.IdempotencyKey); err != nil {
 			return domain.OrderTransitionResult{}, err
 		} else if found {
-			return replay, tx.Commit()
+			return replay, nil
 		}
 	}
 
 	var order lockedOrderTransition
-	err = tx.QueryRowContext(ctx, `
+	err := tx.QueryRowContext(ctx, `
 		SELECT id::text, COALESCE(customer_id::text, ''), status,
 		       COALESCE(service_category, ''), COALESCE(model, ''),
 		       COALESCE(service_sub_type, ''), COALESCE(logistics_provider, ''),
@@ -106,7 +144,7 @@ func (r *postgresRepo) TransitionOrder(ctx context.Context, request domain.Order
 		if replay, found, err := findTransitionReplay(ctx, tx, request.IdempotencyKey); err != nil {
 			return domain.OrderTransitionResult{}, err
 		} else if found {
-			return replay, tx.Commit()
+			return replay, nil
 		}
 	} else {
 		request.IdempotencyKey = fmt.Sprintf("order-transition:%s:%d:%s:%s", order.ID, order.StateVersion, request.Actor, request.TargetStatus)
@@ -119,7 +157,7 @@ func (r *postgresRepo) TransitionOrder(ctx context.Context, request domain.Order
 		StateVersion:   order.StateVersion,
 	}
 	if order.Status == request.TargetStatus {
-		return result, tx.Commit()
+		return result, nil
 	}
 
 	category := domain.CanonicalServiceCategory(order.ServiceCategory)
@@ -289,9 +327,6 @@ func (r *postgresRepo) TransitionOrder(ctx context.Context, request domain.Order
 	result.AuditEventID = eventID
 	result.Applied = true
 
-	if err := tx.Commit(); err != nil {
-		return domain.OrderTransitionResult{}, fmt.Errorf("commit order transition: %w", err)
-	}
 	return result, nil
 }
 

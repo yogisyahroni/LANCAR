@@ -155,7 +155,7 @@ func (a *app) phaseRoutes() {
 	a.mux.HandleFunc("/api/v1/vouchers/validate", middleware.BaseChain(middleware.AuthMiddleware(a.voucherHandler.ValidateVoucher)))
 
 	// Courier Workflow Routes
-	a.mux.HandleFunc("/api/v1/couriers/orders/accept", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.AcceptOrder)))
+	a.mux.HandleFunc("/api/v1/couriers/orders/accept", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.order.accept", a.orderHandler.AcceptOrder))))
 	a.mux.HandleFunc("/api/v1/orders/status", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.status.update", middleware.LimitByIP(a.rdb)(a.orderHandler.UpdateStatus)))))
 	a.mux.HandleFunc("/api/v1/orders/scan", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.proof.scan", a.orderHandler.ScanPackage))))
 	a.mux.HandleFunc("/api/v1/orders/handoff/tokens", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.handoff.issue", a.proofHandler.IssueProofToken))))

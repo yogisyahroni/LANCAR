@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	_ "github.com/lib/pq"
+	"github.com/lib/pq"
 )
 
 // Run this test with TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL pointing at an
@@ -333,5 +333,253 @@ func TestPostgresAssignCourierAuditsCanonicalTransition(t *testing.T) {
 	}
 	if eventCount != 1 {
 		t.Fatalf("expected one assignment audit event, got %d", eventCount)
+	}
+}
+
+// AUD-002: the dispatch accept path must be atomic under real row locks. N
+// couriers race for the same order; exactly one transition may apply, and the
+// winner is the courier persisted on the leg.
+func TestPostgresTransitionConcurrentAcceptHasSingleWinner(t *testing.T) {
+	dsn := os.Getenv("TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL is not configured")
+	}
+	db, err := sql.Open("postgres", dsn)
+	if err != nil {
+		t.Fatalf("open postgres: %v", err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+
+	rows, err := db.QueryContext(ctx, `SELECT id::text FROM users ORDER BY id LIMIT 5`)
+	if err != nil {
+		t.Fatalf("list fixture users: %v", err)
+	}
+	var users []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			t.Fatalf("scan fixture user: %v", err)
+		}
+		users = append(users, id)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate fixture users: %v", err)
+	}
+	rows.Close()
+	if len(users) < 2 {
+		t.Skip("need at least two users to race couriers")
+	}
+	customerID := users[0]
+	couriers := users[1:]
+
+	orderID := uuid.NewString()
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO orders
+			(id, order_number, customer_id, model, status, pickup_location, pickup_address,
+			 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
+			 service_category)
+		VALUES ($1, $2, $3, 'p2p', 'searching',
+			ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup accept race',
+			ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff accept race',
+			100000, 100000, 0, 0, 'package_on_demand')`,
+		orderID, "transition-race-"+orderID[:12], customerID); err != nil {
+		t.Fatalf("insert fixture order: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO order_legs (order_id, leg_number, status, assigned_fee_idr)
+		VALUES ($1, 1, 'searching', 10000)`, orderID); err != nil {
+		t.Fatalf("insert fixture leg: %v", err)
+	}
+	defer func() {
+		_, _ = db.ExecContext(ctx, `DELETE FROM order_events WHERE order_id = $1`, orderID)
+		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
+		_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID)
+	}()
+
+	repo := NewPostgresRepository(db, db, nil)
+	type attempt struct {
+		courierID string
+		result    domain.OrderTransitionResult
+		err       error
+	}
+	attempts := make(chan attempt, len(couriers))
+	var wg sync.WaitGroup
+	for _, courierID := range couriers {
+		wg.Add(1)
+		go func(id string) {
+			defer wg.Done()
+			result, transitionErr := repo.TransitionOrder(ctx, domain.OrderTransitionRequest{
+				OrderID:             orderID,
+				ActorID:             id,
+				Actor:               domain.OrderActorCourier,
+				TargetStatus:        domain.StatusAccepted,
+				IdempotencyKey:      "courier-accept:" + orderID + ":" + id,
+				CourierID:           id,
+				ClearDispatchExpiry: true,
+			})
+			attempts <- attempt{courierID: id, result: result, err: transitionErr}
+		}(courierID)
+	}
+	wg.Wait()
+	close(attempts)
+
+	winner := ""
+	applied := 0
+	for a := range attempts {
+		if a.err != nil {
+			t.Fatalf("courier %s transition error: %v", a.courierID, a.err)
+		}
+		if a.result.Applied {
+			applied++
+			winner = a.courierID
+		}
+	}
+	if applied != 1 {
+		t.Fatalf("expected exactly one applied accept, got %d", applied)
+	}
+
+	var status string
+	var stateVersion int64
+	if err := db.QueryRowContext(ctx, `SELECT status, state_version FROM orders WHERE id = $1`, orderID).Scan(&status, &stateVersion); err != nil {
+		t.Fatalf("read accepted order: %v", err)
+	}
+	if status != string(domain.StatusAccepted) || stateVersion != 2 {
+		t.Fatalf("accept mismatch: status=%s state_version=%d", status, stateVersion)
+	}
+	var legStatus, legCourier string
+	if err := db.QueryRowContext(ctx, `SELECT status, courier_id::text FROM order_legs WHERE order_id = $1`, orderID).Scan(&legStatus, &legCourier); err != nil {
+		t.Fatalf("read accepted leg: %v", err)
+	}
+	if legStatus != string(domain.StatusAssigned) || legCourier != winner {
+		t.Fatalf("leg mismatch: status=%s courier=%s winner=%s", legStatus, legCourier, winner)
+	}
+	var eventCount int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM order_events WHERE order_id = $1`, orderID).Scan(&eventCount); err != nil {
+		t.Fatalf("count accept events: %v", err)
+	}
+	if eventCount != 1 {
+		t.Fatalf("expected one accept audit event, got %d", eventCount)
+	}
+
+	replay, err := repo.TransitionOrder(ctx, domain.OrderTransitionRequest{
+		OrderID:             orderID,
+		ActorID:             winner,
+		Actor:               domain.OrderActorCourier,
+		TargetStatus:        domain.StatusAccepted,
+		IdempotencyKey:      "courier-accept:" + orderID + ":" + winner,
+		CourierID:           winner,
+		ClearDispatchExpiry: true,
+	})
+	if err != nil {
+		t.Fatalf("winner replay: %v", err)
+	}
+	if !replay.Replayed {
+		t.Fatalf("winner retry must replay the committed transition, got %#v", replay)
+	}
+}
+
+// AUD-002: a batch accept is all-or-nothing. The second order in this batch is
+// terminal, so the whole transaction must roll back and leave the first order
+// untouched.
+func TestPostgresTransitionBatchRollsBackOnPartialFailure(t *testing.T) {
+	dsn := os.Getenv("TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL is not configured")
+	}
+	db, err := sql.Open("postgres", dsn)
+	if err != nil {
+		t.Fatalf("open postgres: %v", err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+
+	var customerID, courierID string
+	if err := db.QueryRowContext(ctx, `SELECT id::text FROM users ORDER BY id LIMIT 1`).Scan(&customerID); err != nil {
+		t.Fatalf("find fixture customer: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT id::text FROM users ORDER BY id OFFSET 1 LIMIT 1`).Scan(&courierID); err != nil {
+		t.Fatalf("find fixture courier: %v", err)
+	}
+
+	batchID := uuid.NewString()
+	firstID := uuid.NewString()
+	secondID := uuid.NewString()
+	insert := func(orderID, status string) {
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO orders
+				(id, order_number, customer_id, model, status, pickup_location, pickup_address,
+				 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
+				 service_category, batch_id)
+			VALUES ($1, $2, $3, 'p2p', $4,
+				ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup batch rollback',
+				ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff batch rollback',
+				100000, 100000, 0, 0, 'package_on_demand', $5)`,
+			orderID, "transition-batch-"+orderID[:12], customerID, status, batchID); err != nil {
+			t.Fatalf("insert fixture order %s: %v", orderID, err)
+		}
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO order_legs (order_id, leg_number, status, assigned_fee_idr)
+			VALUES ($1, 1, $2, 10000)`, orderID, status); err != nil {
+			t.Fatalf("insert fixture leg %s: %v", orderID, err)
+		}
+	}
+	insert(firstID, "searching")
+	insert(secondID, "cancelled")
+	defer func() {
+		_, _ = db.ExecContext(ctx, `DELETE FROM order_events WHERE order_id = ANY($1)`, pq.Array([]string{firstID, secondID}))
+		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = ANY($1)`, pq.Array([]string{firstID, secondID}))
+		_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = ANY($1)`, pq.Array([]string{firstID, secondID}))
+	}()
+
+	repo := NewPostgresRepository(db, db, nil)
+	_, err = repo.TransitionOrderBatch(ctx, []domain.OrderTransitionRequest{
+		{
+			OrderID:        firstID,
+			ActorID:        courierID,
+			Actor:          domain.OrderActorCourier,
+			TargetStatus:   domain.StatusAccepted,
+			IdempotencyKey: "courier-accept:" + firstID + ":" + courierID,
+			CourierID:      courierID,
+		},
+		{
+			OrderID:        secondID,
+			ActorID:        courierID,
+			Actor:          domain.OrderActorCourier,
+			TargetStatus:   domain.StatusAccepted,
+			IdempotencyKey: "courier-accept:" + secondID + ":" + courierID,
+			CourierID:      courierID,
+		},
+	})
+	if err == nil {
+		t.Fatal("batch with a terminal order must fail")
+	}
+
+	for _, id := range []string{firstID, secondID} {
+		var status string
+		var stateVersion int64
+		if err := db.QueryRowContext(ctx, `SELECT status, state_version FROM orders WHERE id = $1`, id).Scan(&status, &stateVersion); err != nil {
+			t.Fatalf("read order %s: %v", id, err)
+		}
+		if stateVersion != 1 {
+			t.Fatalf("order %s state_version changed to %d on a rolled back batch", id, stateVersion)
+		}
+		if id == firstID && status != "searching" {
+			t.Fatalf("first order must stay searching, got %s", status)
+		}
+		var courier sql.NullString
+		if err := db.QueryRowContext(ctx, `SELECT courier_id::text FROM order_legs WHERE order_id = $1`, id).Scan(&courier); err != nil {
+			t.Fatalf("read leg %s: %v", id, err)
+		}
+		if courier.Valid {
+			t.Fatalf("order %s leg must stay unassigned after rollback", id)
+		}
+	}
+	var eventCount int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM order_events WHERE order_id = ANY($1)`, pq.Array([]string{firstID, secondID})).Scan(&eventCount); err != nil {
+		t.Fatalf("count batch events: %v", err)
+	}
+	if eventCount != 0 {
+		t.Fatalf("rolled back batch wrote %d audit events", eventCount)
 	}
 }

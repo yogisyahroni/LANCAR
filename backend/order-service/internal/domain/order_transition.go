@@ -63,6 +63,9 @@ type OrderTransitionResult struct {
 // in-memory repositories used by unrelated unit tests remain source compatible.
 type OrderTransitionRepository interface {
 	TransitionOrder(ctx context.Context, request OrderTransitionRequest) (OrderTransitionResult, error)
+	// TransitionOrderBatch commits every request in one transaction so a
+	// multi-order batch is all-or-nothing.
+	TransitionOrderBatch(ctx context.Context, requests []OrderTransitionRequest) ([]OrderTransitionResult, error)
 }
 
 func (r OrderTransitionRequest) Normalized() OrderTransitionRequest {

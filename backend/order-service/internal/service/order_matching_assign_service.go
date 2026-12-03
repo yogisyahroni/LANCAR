@@ -2,12 +2,12 @@ package service
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log"
 	"strings"
 	"tembus/order-service/internal/domain"
+	"tembus/order-service/internal/middleware"
 	"time"
 )
 
@@ -20,6 +20,11 @@ func (s *orderServiceImpl) AcceptOrder(ctx context.Context, orderID string, cour
 	}
 	if order == nil {
 		return errors.New("order not found")
+	}
+	// AUD-002: a courier retrying an accept it already won gets an idempotent
+	// success instead of ErrOrderAlreadyAssigned.
+	if order.Status == domain.StatusAccepted && order.CourierID != nil && *order.CourierID == courierID {
+		return nil
 	}
 	if s.riskService != nil {
 		riskDecision, riskErr := s.evaluateRiskCheckpoint(ctx, domain.RiskOperationDispatchAccept, order, courierID, "dispatch-accept:"+order.ID+":"+courierID, []domain.RiskSignal{{
@@ -36,6 +41,11 @@ func (s *orderServiceImpl) AcceptOrder(ctx context.Context, orderID string, cour
 
 	// Only allow acceptance if searching (initial match) or failed_delivery (retry)
 	if order.Status != domain.StatusSearching && order.Status != domain.StatusFailedDelivery {
+		// AUD-002: a courier that lost the race reads the order already accepted
+		// by someone else; that is a conflict, not a generic bad request.
+		if order.Status == domain.StatusAccepted {
+			return domain.ErrOrderAlreadyAssigned
+		}
 		return fmt.Errorf("order cannot be accepted in current status: %s", order.Status)
 	}
 
@@ -49,65 +59,107 @@ func (s *orderServiceImpl) AcceptOrder(ctx context.Context, orderID string, cour
 		batchOrders = []*domain.Order{order}
 	}
 
-	assignedOrders := 0
-	// Assign courier to all orders in the batch. AssignCourier locks the row and
-	// updates only while it is still searching; this makes the first accept the
-	// sole winner when multiple courier requests arrive concurrently.
+	// AUD-002: one transition per order, all committed in a single database
+	// transaction. The first accept wins the row lock; the rest see the order
+	// already accepted and roll back to ErrOrderAlreadyAssigned.
+	ordersByID := make(map[string]*domain.Order, len(batchOrders))
+	requests := make([]domain.OrderTransitionRequest, 0, len(batchOrders))
 	for _, o := range batchOrders {
-		if o.Status == domain.StatusSearching || o.Status == domain.StatusFailedDelivery {
-			// 2. Assign Courier in DB
-			err = s.orderRepo.AssignCourier(ctx, o.ID, courierID)
-			if err != nil {
-				if errors.Is(err, sql.ErrNoRows) {
-					continue
-				}
-				log.Printf("failed to assign courier to order %s: %v", o.ID, err)
-				return fmt.Errorf("assign courier to order %s: %w", o.ID, err)
-			}
-			assignedOrders++
-
-			// 3. Update Status to Accepted
-			err = s.orderRepo.UpdateStatus(ctx, o.ID, domain.StatusAccepted)
-			if err != nil {
-				log.Printf("failed to update status for order %s: %v", o.ID, err)
+		if o.Status != domain.StatusSearching && o.Status != domain.StatusFailedDelivery {
+			// AUD-002: a batch accept is all-or-nothing. A member already taken
+			// by another courier must conflict, not be skipped and half-accepted.
+			if o.Status == domain.StatusAccepted && o.CourierID != nil && *o.CourierID == courierID {
 				continue
 			}
-
-			// 4. Record Event
-			event := domain.OrderEvent{
-				OrderID:   o.ID,
-				UserID:    o.CustomerID,
-				Status:    domain.StatusAccepted,
-				Message:   "Courier has accepted your order",
-				CreatedAt: time.Now(),
+			if o.Status == domain.StatusAccepted {
+				return domain.ErrOrderAlreadyAssigned
 			}
-			_ = s.eventRepo.SaveEvent(ctx, event)
-			_ = s.eventBus.Publish(ctx, "order.updates", event)
+			return fmt.Errorf("order cannot be accepted in current status: %s", o.Status)
+		}
+		ordersByID[o.ID] = o
+		requests = append(requests, domain.OrderTransitionRequest{
+			OrderID:             o.ID,
+			ActorID:             courierID,
+			Actor:               domain.OrderActorCourier,
+			TargetStatus:        domain.StatusAccepted,
+			IdempotencyKey:      "courier-accept:" + o.ID + ":" + courierID,
+			EventMessage:        "Courier has accepted your order",
+			CourierID:           courierID,
+			ClearDispatchExpiry: true,
+		})
+	}
+	if len(requests) == 0 {
+		return domain.ErrOrderAlreadyAssigned
+	}
 
-			// FB-124: notif customer bahwa driver sudah di-assign (hanya
-			// order food — parcel sudah dapat notif "order_accepted" di atas).
-			// Fire-and-forget — gagal kirim hanya di-log.
-			if o.MerchantID != nil && s.pushSvc != nil {
-				if errPush := s.pushSvc.NotifyCustomerDriverAssigned(ctx, o.ID, "Driver ditemukan — sedang menuju merchant"); errPush != nil {
-					log.Printf("[OrderService] FB-124 push driver_assigned gagal order %s: %v", o.ID, errPush)
-				}
-			}
+	transitionRepo, ok := s.orderRepo.(domain.OrderTransitionRepository)
+	if !ok {
+		return errors.New("order repository does not support atomic transitions")
+	}
+	results, err := transitionRepo.TransitionOrderBatch(ctx, requests)
+	if err != nil {
+		return fmt.Errorf("accept order transition: %w", err)
+	}
 
-			// 5. Notify Customer
-			_ = s.notificationSvc.Send(ctx, domain.NotificationRequest{
-				UserID:  o.CustomerID,
-				Title:   "Courier Found!",
-				Message: "A courier has accepted your order and is heading to the pickup location.",
-				Channel: domain.ChannelPush,
-				Data: map[string]string{
-					"order_id": o.ID,
-					"type":     "order_accepted",
-				},
-			})
+	accepted := make([]*domain.Order, 0, len(results))
+	for _, result := range results {
+		if !result.Applied || result.Replayed {
+			continue
+		}
+		if o := ordersByID[result.OrderID]; o != nil {
+			accepted = append(accepted, o)
 		}
 	}
-	if assignedOrders == 0 {
+	if len(accepted) == 0 {
+		// The batch was accepted concurrently. Only the courier holding the
+		// order may treat this as success.
+		latest, getErr := s.orderRepo.GetByID(ctx, orderID)
+		if getErr == nil && latest != nil && latest.CourierID != nil && *latest.CourierID == courierID {
+			return nil
+		}
 		return domain.ErrOrderAlreadyAssigned
+	}
+
+	// 2. Post-commit side effects. Their failure must not undo a committed
+	// accept, but must be visible with order and correlation ids.
+	correlationID := middleware.GetCorrelationID(ctx)
+	for _, o := range accepted {
+		event := domain.OrderEvent{
+			OrderID:   o.ID,
+			UserID:    o.CustomerID,
+			Status:    domain.StatusAccepted,
+			Message:   "Courier has accepted your order",
+			CreatedAt: time.Now(),
+		}
+		if errEvent := s.eventRepo.SaveEvent(ctx, event); errEvent != nil {
+			log.Printf("[OrderService] accept event save failed order_id=%s correlation_id=%s: %v", o.ID, correlationID, errEvent)
+		}
+		if errPublish := s.eventBus.Publish(ctx, "order.updates", event); errPublish != nil {
+			log.Printf("[OrderService] accept event publish failed order_id=%s correlation_id=%s: %v", o.ID, correlationID, errPublish)
+		}
+
+		// FB-124: notif customer bahwa driver sudah di-assign (hanya
+		// order food — parcel sudah dapat notif "order_accepted" di atas).
+		// Fire-and-forget — gagal kirim hanya di-log.
+		if o.MerchantID != nil && s.pushSvc != nil {
+			if errPush := s.pushSvc.NotifyCustomerDriverAssigned(ctx, o.ID, "Driver ditemukan — sedang menuju merchant"); errPush != nil {
+				log.Printf("[OrderService] FB-124 push driver_assigned gagal order_id=%s correlation_id=%s: %v", o.ID, correlationID, errPush)
+			}
+		}
+
+		// 3. Notify Customer
+		if errNotify := s.notificationSvc.Send(ctx, domain.NotificationRequest{
+			UserID:  o.CustomerID,
+			Title:   "Courier Found!",
+			Message: "A courier has accepted your order and is heading to the pickup location.",
+			Channel: domain.ChannelPush,
+			Data: map[string]string{
+				"order_id": o.ID,
+				"type":     "order_accepted",
+			},
+		}); errNotify != nil {
+			log.Printf("[OrderService] accept notification failed order_id=%s correlation_id=%s: %v", o.ID, correlationID, errNotify)
+		}
 	}
 
 	// FB-088: kalau batch ini adalah food batch → tandai courier di

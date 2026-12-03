@@ -74,7 +74,7 @@ var allowedOrderTransitions = map[OrderStatus]map[OrderStatus]bool{
 	StatusInboundDestination:  {StatusOutboundDestination: true, StatusFailedDelivery: true},
 	StatusOutboundDestination: {StatusDelivering: true, StatusFailedDelivery: true},
 	StatusDelivering:          {StatusDelivered: true, StatusFailedDelivery: true, StatusReturnToSender: true},
-	StatusFailedDelivery:      {StatusSearching: true, StatusAssigned: true, StatusReturnToSender: true, StatusCancelled: true},
+	StatusFailedDelivery:      {StatusSearching: true, StatusAssigned: true, StatusAccepted: true, StatusReturnToSender: true, StatusCancelled: true},
 	StatusReturnToSender:      {StatusCancelled: true},
 }
 
