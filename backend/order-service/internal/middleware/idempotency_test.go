@@ -72,7 +72,7 @@ func TestRequireIdempotencyKeyPersistsAndReplaysResponse(t *testing.T) {
 
 	insertPattern := `INSERT INTO api_idempotency_keys`
 	mock.ExpectQuery(insertPattern).
-		WithArgs("order.create", "user-1", "key-123456789", hashText, "1m0s").
+		WithArgs("order.create", "user-1", "key-replay-fixed", hashText, "1m0s").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("reservation-1"))
 	mock.ExpectExec(`UPDATE api_idempotency_keys`).
 		WithArgs("reservation-1", "completed", 201, sqlmock.AnyArg(), sqlmock.AnyArg()).
@@ -84,7 +84,7 @@ func TestRequireIdempotencyKeyPersistsAndReplaysResponse(t *testing.T) {
 		_, _ = w.Write([]byte(body))
 	})
 	firstReq := httptest.NewRequest(http.MethodPost, "/orders", strings.NewReader(body)).WithContext(ctx)
-	firstReq.Header.Set("X-Idempotency-Key", "key-123456789")
+	firstReq.Header.Set("X-Idempotency-Key", "key-replay-fixed")
 	firstRes := httptest.NewRecorder()
 	first(firstRes, firstReq)
 	if firstRes.Code != http.StatusCreated || firstRes.Body.String() != body {
@@ -94,7 +94,7 @@ func TestRequireIdempotencyKeyPersistsAndReplaysResponse(t *testing.T) {
 	mock.ExpectQuery(insertPattern).WillReturnError(sql.ErrNoRows)
 	mock.ExpectQuery(`UPDATE api_idempotency_keys`).WillReturnError(sql.ErrNoRows)
 	mock.ExpectQuery(`SELECT request_hash, state, status_code, response_body, locked_until`).
-		WithArgs("order.create", "user-1", "key-123456789").
+		WithArgs("order.create", "user-1", "key-replay-fixed").
 		WillReturnRows(sqlmock.NewRows([]string{"request_hash", "state", "status_code", "response_body", "locked_until"}).
 			AddRow(hashText, "completed", 201, []byte(body), time.Now().Add(time.Hour)))
 
@@ -102,7 +102,7 @@ func TestRequireIdempotencyKeyPersistsAndReplaysResponse(t *testing.T) {
 		t.Fatal("handler must not run for a completed retry")
 	})
 	secondReq := httptest.NewRequest(http.MethodPost, "/orders", strings.NewReader(body)).WithContext(ctx)
-	secondReq.Header.Set("X-Idempotency-Key", "key-123456789")
+	secondReq.Header.Set("X-Idempotency-Key", "key-replay-fixed")
 	secondRes := httptest.NewRecorder()
 	second(secondRes, secondReq)
 	if secondRes.Code != http.StatusCreated || secondRes.Body.String() != body {
@@ -113,14 +113,14 @@ func TestRequireIdempotencyKeyPersistsAndReplaysResponse(t *testing.T) {
 	mock.ExpectQuery(insertPattern).WillReturnError(sql.ErrNoRows)
 	mock.ExpectQuery(`UPDATE api_idempotency_keys`).WillReturnError(sql.ErrNoRows)
 	mock.ExpectQuery(`SELECT request_hash, state, status_code, response_body, locked_until`).
-		WithArgs("order.create", "user-1", "key-123456789").
+		WithArgs("order.create", "user-1", "key-replay-fixed").
 		WillReturnRows(sqlmock.NewRows([]string{"request_hash", "state", "status_code", "response_body", "locked_until"}).
 			AddRow(hashText, "completed", 201, []byte(body), time.Now().Add(time.Hour)))
 	conflict := RequireIdempotencyKey(sqlxDB, "order.create", func(http.ResponseWriter, *http.Request) {
 		t.Fatal("handler must not run for a different payload with the same key")
 	})
 	conflictReq := httptest.NewRequest(http.MethodPost, "/orders", strings.NewReader(conflictBody)).WithContext(ctx)
-	conflictReq.Header.Set("X-Idempotency-Key", "key-123456789")
+	conflictReq.Header.Set("X-Idempotency-Key", "key-replay-fixed")
 	conflictRes := httptest.NewRecorder()
 	conflict(conflictRes, conflictReq)
 	if conflictRes.Code != http.StatusConflict || !strings.Contains(conflictRes.Body.String(), "ERR_IDEMPOTENCY_CONFLICT") {
@@ -188,7 +188,7 @@ func TestRequireIdempotencyKeyMarksPanicFailedAndRepanics(t *testing.T) {
 	ctx := context.WithValue(context.Background(), UserIDKey, "user-1")
 
 	mock.ExpectQuery(`INSERT INTO api_idempotency_keys`).
-		WithArgs("order.create", "user-1", "key-panic-123456", sqlmock.AnyArg(), "1m0s").
+		WithArgs("order.create", "user-1", "key-panic-fixed", sqlmock.AnyArg(), "1m0s").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("reservation-panic"))
 	mock.ExpectExec(`UPDATE api_idempotency_keys`).
 		WithArgs("reservation-panic").
@@ -198,7 +198,7 @@ func TestRequireIdempotencyKeyMarksPanicFailedAndRepanics(t *testing.T) {
 		panic("handler exploded")
 	})
 	req := httptest.NewRequest(http.MethodPost, "/orders", strings.NewReader(body)).WithContext(ctx)
-	req.Header.Set("X-Idempotency-Key", "key-panic-123456")
+	req.Header.Set("X-Idempotency-Key", "key-panic-fixed")
 	res := httptest.NewRecorder()
 
 	func() {
