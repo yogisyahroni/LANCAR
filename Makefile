@@ -3,7 +3,7 @@
 # Shortcuts untuk task development sehari-hari
 # ============================================================
 
-.PHONY: help dev stop down reset migrate seed test lint logs ps shell-db
+.PHONY: help dev stop down reset migrate seed test lint check-line-budget logs ps shell-db
 
 ## ─────────────────────────────────────────────
 ## DEFAULT
@@ -107,7 +107,10 @@ test-coverage: ## Test dengan coverage report (auth-service)
 ## ─────────────────────────────────────────────
 ## LINTING & SECURITY
 ## ─────────────────────────────────────────────
-lint: ## Jalankan semua linter
+check-line-budget: ## Fail jika ada file .go order-service > 650 baris
+	@bash scripts/check-order-service-line-budget.sh
+
+lint: check-line-budget ## Jalankan semua linter
 	@echo "→ Go lint (auth-service)..."
 	cd backend/auth-service && go vet ./...
 	@echo "→ Go lint (routing-service)..."
