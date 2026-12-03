@@ -33,6 +33,11 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 # Stage 2: Final (minimal attack surface)
 FROM mirror.gcr.io/alpine:3.22
 
+# Security patch: upgrade all packages to get latest CVE fixes (same pattern as
+# auth-service; the trivy image gate fails on the stale busybox/openssl in the
+# base image otherwise)
+RUN apk upgrade --no-cache
+
 # Runtime deps: ca-certificates (HTTPS outbound), tzdata (timezones)
 RUN apk add --no-cache ca-certificates tzdata \
     && addgroup -S appuser && adduser -S -G appuser appuser
