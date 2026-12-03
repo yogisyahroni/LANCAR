@@ -59,6 +59,7 @@ type app struct {
 	trackingRepo                  *repository.PostgresTrackingRepo
 	sosRepo                       *repository.PostgresSosRepo
 	ridePricingRepo               *repository.PostgresRidePricingRepo
+	rideVehicleRepo               *repository.PostgresRideVehicleRepo
 	chatRepo                      repository.ChatRepository
 	datalakePub                   domain.GPSDatalakePublisher
 	notificationSvc               domain.NotificationService
@@ -119,6 +120,7 @@ type app struct {
 	experimentHandler             *handler.ExperimentHandler
 	reservationHandler            *handler.ReservationHandler
 	adminHandler                  *handler.AdminHandler
+	rideVehicleAdminHandler       *handler.RideVehicleAdminHandler
 	wsHandler                     *handler.WSHandler
 	paymentHandler                *handler.PaymentHandler
 	payoutHandler                 *handler.PayoutHandler

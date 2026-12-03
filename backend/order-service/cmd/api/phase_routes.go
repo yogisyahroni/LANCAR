@@ -463,6 +463,12 @@ func (a *app) phaseRoutes() {
 	})))
 	a.mux.HandleFunc("/api/v1/admin/pricing/simulate", middleware.BaseChain(middleware.AuthMiddleware(a.adminHandler.SimulatePrice)))
 
+	// RH-002: katalog kendaraan ride dan verifikasi kelas layanan tanpa deploy.
+	a.mux.HandleFunc("GET /api/v1/admin/ride/vehicle-catalog", middleware.BaseChain(middleware.AuthMiddleware(a.rideVehicleAdminHandler.ListCatalogModels)))
+	a.mux.HandleFunc("POST /api/v1/admin/ride/vehicle-catalog", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "ride.vehicle_catalog.create", a.rideVehicleAdminHandler.CreateCatalogModel))))
+	a.mux.HandleFunc("POST /api/v1/admin/ride/vehicles/{id}/service-class", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "ride.vehicle.class.override", a.rideVehicleAdminHandler.OverrideServiceClass))))
+	a.mux.HandleFunc("POST /api/v1/admin/ride/vehicles/{id}/verification", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "ride.vehicle.verification", a.rideVehicleAdminHandler.SetVerificationStatus))))
+
 	// Analytics Routes
 	a.mux.HandleFunc("/api/v1/admin/analytics/dashboard", middleware.BaseChain(middleware.AuthMiddleware(a.analyticsHandler.GetDashboardMetrics)))
 	a.mux.HandleFunc("/api/v1/admin/analytics/reports", middleware.BaseChain(middleware.AuthMiddleware(a.analyticsHandler.GetReport)))
