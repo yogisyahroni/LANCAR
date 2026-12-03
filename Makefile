@@ -159,7 +159,7 @@ build-routing: ## Build binary routing-service
 	cd backend/routing-service && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o routing-service ./main.go
 
 build-order: ## Build binary order-service
-	cd backend/order-service && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o order-service ./cmd/api/main.go
+	cd backend/order-service && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o order-service ./cmd/api
 
 build-docker: ## Build semua Docker images lokal
 	docker compose build

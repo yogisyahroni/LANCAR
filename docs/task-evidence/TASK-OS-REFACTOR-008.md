@@ -94,7 +94,12 @@ result: PASS - "OK: every hand-written order-service .go file is within 650 line
 
 command: bash scripts/check-order-service-line-budget.sh 100
 result: FAIL as designed - exit 1, lists files over the limit (negative control).
+
+command: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o $TEMP/order-service-ci ./cmd/api
+result: PASS (exit 0). This is the same shape the Dockerfile build step uses; building the single file main.go is no longer valid after the split.
 ```
+
+Catatan lanjutan: `backend/order-service/Dockerfile` dan target `build-order` di `Makefile` diubah dari `./cmd/api/main.go` menjadi `./cmd/api` karena `go build` dengan satu file tidak menyertakan file lain di package yang sama. Workflow staging/production sudah memakai `go build ./cmd/api`.
 
 Catatan: cmd/api/*.go sekarang dipelihara manual. File-file ini tidak boleh diregenerasi dari main.go lama. Closer dijalankan berurutan saat shutdown normal; panic di main melewati penutupan DB/redis/queue dan OS yang merebut kembali resource, sama seperti perilaku sebelumnya.
 

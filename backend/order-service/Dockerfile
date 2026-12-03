@@ -27,7 +27,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     -ldflags="-s -w -extldflags '-static'" \
     -trimpath \
     -o /bin/order-service \
-    ./cmd/api/main.go
+    ./cmd/api
 
 # Stage 2: Final
 FROM mirror.gcr.io/alpine:3.22
