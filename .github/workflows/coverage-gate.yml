@@ -30,6 +30,19 @@ jobs:
     name: Per-service coverage gate
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # auth-service rate-limit and abuse-protection tests skip without Redis, which
+    # silently lowers its measured coverage below the floor. The baseline was
+    # measured with Redis reachable, so the gate needs the same dependency.
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
 
