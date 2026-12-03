@@ -58,6 +58,7 @@ type app struct {
 	communicationRepo             *repository.CommunicationRepository
 	trackingRepo                  *repository.PostgresTrackingRepo
 	sosRepo                       *repository.PostgresSosRepo
+	ridePricingRepo               *repository.PostgresRidePricingRepo
 	chatRepo                      repository.ChatRepository
 	datalakePub                   domain.GPSDatalakePublisher
 	notificationSvc               domain.NotificationService
