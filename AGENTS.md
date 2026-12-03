@@ -1843,6 +1843,32 @@ Do NOT weaken tests, validators, security rules or acceptance criteria merely to
 
 ---
 
+## MANDATORY POST-PUSH VERIFICATION (CI + LOCAL DOCKER BUILD)
+
+These two checks are required after every push or commit that is meant to be delivered, including documentation-only commits and direct pushes to `staging`.
+
+### 1. Read the real CI state for that exact SHA
+
+1. Record the pushed SHA (`git rev-parse HEAD`) and confirm it matches the remote (`git rev-parse origin/<branch>`).
+2. List every workflow run for that SHA. `gh run list --commit <sha>` can return an empty list in this repository, so prefer:
+   `gh api "repos/<owner>/<repo>/actions/runs?head_sha=<sha>&per_page=50" --jq '.workflow_runs[] | [.name,.status,.conclusion] | @tsv'`
+3. Wait until every triggered run has a terminal conclusion (`completed`). Do not report green while a run is queued, pending or in progress.
+4. Read the failed job, not just the workflow: `gh run view <run-id> --json jobs --jq '.jobs[] | select(.conclusion=="failure") | [.databaseId,.name] | @tsv'`, then `gh api repos/<owner>/<repo>/actions/jobs/<job-id>/logs` and quote the actual error.
+5. A workflow skipped by a path filter is NOT green for that commit. Report it as "not triggered", and state whether the last run on the same branch for that workflow was green.
+6. Fix or explicitly report every red job with its exact name and log excerpt. Never describe a red or still-running run as success.
+
+### 2. Build the touched container image locally
+
+For every service whose Dockerfile, dependency manifest, or build inputs changed, run the real build before claiming done:
+
+- `order-service`: `docker build -f backend/order-service/Dockerfile backend -t tembus/order-service:local-check` (the build context is `backend/` because the Dockerfile copies `order-service/` and `pkg/*`).
+- `admin-service`: `docker build -f backend/admin-service/Dockerfile backend/admin-service -t tembus/admin-service:local-check`.
+- Other services: use the Dockerfile and context declared in `docker-compose.yml` or `docker-compose.prod.yml`.
+
+Paste the actual command and its exit status. A failed or skipped local build is a delivery gap, not a note.
+
+---
+
 ## MERGE TO STAGING
 
 A COMPLETE TASK-ID may be merged into `staging` when:
