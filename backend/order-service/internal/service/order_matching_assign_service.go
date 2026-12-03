@@ -1,0 +1,301 @@
+package service
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"log"
+	"strings"
+	"tembus/order-service/internal/domain"
+	"time"
+)
+
+// Auto-generated split of orderServiceImpl methods (god-file refactor).
+func (s *orderServiceImpl) AcceptOrder(ctx context.Context, orderID string, courierID string) error {
+	// 1. Check order status
+	order, err := s.orderRepo.GetByID(ctx, orderID)
+	if err != nil {
+		return err
+	}
+	if order == nil {
+		return errors.New("order not found")
+	}
+	if s.riskService != nil {
+		riskDecision, riskErr := s.evaluateRiskCheckpoint(ctx, domain.RiskOperationDispatchAccept, order, courierID, "dispatch-accept:"+order.ID+":"+courierID, []domain.RiskSignal{{
+			Category:   domain.RiskSignalHandoff,
+			Code:       "handoff.courier_candidate",
+			Score:      0,
+			Source:     "order-service.dispatch_accept",
+			ObservedAt: time.Now().UTC(),
+		}})
+		if err := riskCheckpointError(riskDecision, riskErr); err != nil {
+			return err
+		}
+	}
+
+	// Only allow acceptance if searching (initial match) or failed_delivery (retry)
+	if order.Status != domain.StatusSearching && order.Status != domain.StatusFailedDelivery {
+		return fmt.Errorf("order cannot be accepted in current status: %s", order.Status)
+	}
+
+	var batchOrders []*domain.Order
+	if order.BatchID != nil {
+		batchOrders, err = s.orderRepo.GetByBatchID(ctx, *order.BatchID)
+		if err != nil || len(batchOrders) == 0 {
+			batchOrders = []*domain.Order{order}
+		}
+	} else {
+		batchOrders = []*domain.Order{order}
+	}
+
+	assignedOrders := 0
+	// Assign courier to all orders in the batch. AssignCourier locks the row and
+	// updates only while it is still searching; this makes the first accept the
+	// sole winner when multiple courier requests arrive concurrently.
+	for _, o := range batchOrders {
+		if o.Status == domain.StatusSearching || o.Status == domain.StatusFailedDelivery {
+			// 2. Assign Courier in DB
+			err = s.orderRepo.AssignCourier(ctx, o.ID, courierID)
+			if err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					continue
+				}
+				log.Printf("failed to assign courier to order %s: %v", o.ID, err)
+				return fmt.Errorf("assign courier to order %s: %w", o.ID, err)
+			}
+			assignedOrders++
+
+			// 3. Update Status to Accepted
+			err = s.orderRepo.UpdateStatus(ctx, o.ID, domain.StatusAccepted)
+			if err != nil {
+				log.Printf("failed to update status for order %s: %v", o.ID, err)
+				continue
+			}
+
+			// 4. Record Event
+			event := domain.OrderEvent{
+				OrderID:   o.ID,
+				UserID:    o.CustomerID,
+				Status:    domain.StatusAccepted,
+				Message:   "Courier has accepted your order",
+				CreatedAt: time.Now(),
+			}
+			_ = s.eventRepo.SaveEvent(ctx, event)
+			_ = s.eventBus.Publish(ctx, "order.updates", event)
+
+			// FB-124: notif customer bahwa driver sudah di-assign (hanya
+			// order food — parcel sudah dapat notif "order_accepted" di atas).
+			// Fire-and-forget — gagal kirim hanya di-log.
+			if o.MerchantID != nil && s.pushSvc != nil {
+				if errPush := s.pushSvc.NotifyCustomerDriverAssigned(ctx, o.ID, "Driver ditemukan — sedang menuju merchant"); errPush != nil {
+					log.Printf("[OrderService] FB-124 push driver_assigned gagal order %s: %v", o.ID, errPush)
+				}
+			}
+
+			// 5. Notify Customer
+			_ = s.notificationSvc.Send(ctx, domain.NotificationRequest{
+				UserID:  o.CustomerID,
+				Title:   "Courier Found!",
+				Message: "A courier has accepted your order and is heading to the pickup location.",
+				Channel: domain.ChannelPush,
+				Data: map[string]string{
+					"order_id": o.ID,
+					"type":     "order_accepted",
+				},
+			})
+		}
+	}
+	if assignedOrders == 0 {
+		return domain.ErrOrderAlreadyAssigned
+	}
+
+	// FB-088: kalau batch ini adalah food batch → tandai courier di
+	// food_batches (forming → assigned). Tidak fatal kalau batch parcel biasa.
+	if order.BatchID != nil && s.foodRepo != nil {
+		if err := s.foodRepo.UpdateFoodBatchCourier(ctx, *order.BatchID, courierID); err != nil {
+			log.Printf("failed to update food batch courier %s: %v", *order.BatchID, err)
+		}
+	}
+
+	return nil
+}
+
+func (s *orderServiceImpl) FindAndAssignCourier(ctx context.Context, orderID string) error {
+	order, err := s.orderRepo.GetByID(ctx, orderID)
+	if err != nil {
+		return err
+	}
+
+	if order.Status != domain.StatusSearching {
+		return fmt.Errorf("order is not in searching status: %s", order.Status)
+	}
+
+	totalWeight := order.Weight
+	packageCount := 1
+	var batchOrders []*domain.Order
+
+	if order.BatchID != nil {
+		batchOrders, err = s.orderRepo.GetByBatchID(ctx, *order.BatchID)
+		if err == nil && len(batchOrders) > 0 {
+			packageCount = len(batchOrders)
+			totalWeight = 0
+			for _, o := range batchOrders {
+				totalWeight += o.Weight
+			}
+		}
+	} else {
+		batchOrders = []*domain.Order{order}
+	}
+
+	// Cascading radius and the maximum discovery window are both owned by the
+	// Admin-managed delivery service catalog. Do not silently fall back to a
+	// runtime timeout: customer-facing expiry must match the DB configuration.
+	if s.pricingRepo == nil {
+		return fmt.Errorf("provider search configuration repository is unavailable")
+	}
+	serviceCode := strings.TrimSpace(order.ServiceCode)
+	if serviceCode == "" {
+		serviceCode = strings.TrimSpace(order.ServiceSubType)
+	}
+	if serviceCode == "" {
+		serviceCode = strings.TrimSpace(order.Model)
+	}
+	serviceProduct, err := s.pricingRepo.GetDeliveryServiceByCode(ctx, serviceCode)
+	if err != nil {
+		return fmt.Errorf("load provider search configuration for %s: %w", serviceCode, err)
+	}
+	if serviceProduct == nil || len(serviceProduct.SearchRadiiKM) == 0 || serviceProduct.ProviderSearchTimeoutMinutes <= 0 {
+		return fmt.Errorf("provider search configuration is incomplete for %s", serviceCode)
+	}
+	radii := serviceProduct.SearchRadiiKM
+	searchStartedAt := order.CreatedAt
+	if searchStartedAt.IsZero() {
+		searchStartedAt = time.Now()
+	}
+	searchDeadline := searchStartedAt.Add(time.Duration(serviceProduct.ProviderSearchTimeoutMinutes) * time.Minute)
+
+	// S2-OS-02: Ganti time.Sleep(30s) blocking dengan polling loop
+	// (1 detik interval) + context cancellation. Ini mencegah goroutine
+	// stuck dan memberi customer progress visibility.
+	const (
+		batchOfferTimeout = 15 * time.Second // synced with ON_DEMAND_OFFER_TTL_SECONDS (15s)
+		pollInterval      = 1 * time.Second
+		batchSize         = 3
+	)
+
+	for _, radius := range radii {
+		// Check context cancellation before each radius attempt
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("matching cancelled: %w", ctx.Err())
+		default:
+		}
+		if !time.Now().Before(searchDeadline) {
+			break
+		}
+
+		courierIDs, err := s.redisRepo.FindNearbyCouriers(ctx, order.PickupLat, order.PickupLng, radius)
+		if err != nil || len(courierIDs) == 0 {
+			log.Printf("[Matching] No couriers in %.0fkm radius for order %s", radius, order.OrderNumber)
+			continue
+		}
+		courierIDs = s.filterEligibleDispatchCouriers(ctx, order, courierIDs, radius)
+		if len(courierIDs) == 0 {
+			log.Printf("[Matching] No capability/availability-eligible couriers in %.0fkm radius for order %s", radius, order.OrderNumber)
+			continue
+		}
+
+		log.Printf("[Matching] Found %d couriers in %.0fkm radius for order %s",
+			len(courierIDs), radius, order.OrderNumber)
+
+		// 1. Score and Sort Couriers
+		scoredCouriers := s.scoreCouriers(ctx, courierIDs, order, totalWeight, packageCount)
+
+		// 2. Batch Dispatch: Try top 3 couriers simultaneously
+		for i := 0; i < len(scoredCouriers); i += batchSize {
+			end := i + batchSize
+			if end > len(scoredCouriers) {
+				end = len(scoredCouriers)
+			}
+			batch := scoredCouriers[i:end]
+
+			// Set dispatch expiry for the batch
+			batchExpiry := time.Now().Add(batchOfferTimeout)
+			if searchDeadline.Before(batchExpiry) {
+				batchExpiry = searchDeadline
+			}
+			expiry := batchExpiry
+			for _, o := range batchOrders {
+				if err := s.orderRepo.SetDispatchExpiry(ctx, o.ID, expiry); err != nil {
+					log.Printf("Failed to set dispatch expiry for order %s: %v", o.ID, err)
+				}
+			}
+
+			// Notify all couriers in the batch
+			for _, sc := range batch {
+				s.notifyCourierOfNewOrder(ctx, sc.ID, order, packageCount, &sc.Decision)
+			}
+
+			// ── Polling wait instead of time.Sleep ─────────────────
+			// Poll every 1s for courier acceptance or timeout.
+			// Context cancellation lets the caller abort early.
+			remaining := time.Until(batchExpiry)
+			if remaining <= 0 {
+				continue
+			}
+			deadline := time.NewTimer(remaining)
+			ticker := time.NewTicker(pollInterval)
+			accepted := false
+
+		pollLoop:
+			for {
+				select {
+				case <-ctx.Done():
+					ticker.Stop()
+					return fmt.Errorf("matching cancelled: %w", ctx.Err())
+				case <-deadline.C:
+					if !deadline.Stop() {
+						select {
+						case <-deadline.C:
+						default:
+						}
+					}
+					ticker.Stop()
+					break pollLoop
+				case <-ticker.C:
+					updatedOrder, err := s.orderRepo.GetByID(ctx, orderID)
+					if err == nil && updatedOrder.Status != domain.StatusSearching {
+						// Order was accepted by someone!
+						accepted = true
+						ticker.Stop()
+						break pollLoop
+					}
+				}
+			}
+
+			if accepted {
+				return nil
+			}
+
+			// Batch expired — continue to next batch if available
+		}
+
+		// Small delay before next radius
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("matching cancelled: %w", ctx.Err())
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+
+	// If no courier found after all radii and batches
+	s.notifyCustomerNoCourier(ctx, order)
+
+	// Set order status to no_courier_found if all declined/expired
+	for _, o := range batchOrders {
+		_ = s.orderRepo.UpdateStatus(ctx, o.ID, domain.StatusNoCourierFound)
+	}
+
+	return errors.New("no couriers accepted the order within the search window")
+}
