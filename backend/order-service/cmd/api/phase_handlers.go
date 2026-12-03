@@ -1,0 +1,103 @@
+package main
+
+import (
+	"os"
+
+	"tembus/order-service/internal/domain"
+	"tembus/order-service/internal/handler"
+	"tembus/order-service/internal/repository"
+	"tembus/order-service/internal/service"
+
+	"github.com/jmoiron/sqlx"
+	_ "github.com/lib/pq"
+	_ "tembus/order-service/internal/handler/docs"
+)
+
+// phaseHandlers mirrors the matching span of the original straight-line main.
+func (a *app) phaseHandlers() {
+	// Handlers
+	a.orderHandler = handler.NewOrderHandler(a.pricingSvc, a.orderSvc, a.meetingPointSvc)
+	a.experimentHandler = handler.NewExperimentHandler(a.experimentSvc)
+	a.orderHandler.SetHandoffService(a.handoffSvc)
+	if foodQuoteSvc, ok := a.orderSvc.(domain.FoodQuoteService); ok {
+		a.orderHandler.SetFoodQuoteService(foodQuoteSvc)
+	}
+	a.orderHandler.SetFoodGroupService(a.foodGroupSvc)
+	a.orderHandler.SetFoodMembershipService(a.foodMembershipSvc)
+	a.orderHandler.SetFoodSponsoredService(a.foodSponsoredSvc)
+	a.orderHandler.SetFoodBundleService(a.foodBundleSvc)
+	a.reservationHandler = handler.NewReservationHandler(a.reservationSvc)
+	a.adminHandler = handler.NewAdminHandler(a.meetingPointSvc, a.pricingSvc)
+	a.wsHandler = handler.NewWSHandler(a.eb)
+	a.paymentHandler = handler.NewPaymentHandler(a.paymentSvc)
+	a.payoutHandler = handler.NewPayoutHandler(a.payoutSvc)
+	a.refundHandler = handler.NewRefundHandler(a.refundSvc)
+	a.slaHandler = handler.NewSLAHandler(a.slaSvc)
+	a.trackingHandler = handler.NewTrackingHandler(a.trackingSvc)
+	a.aggregatorFinanceHandler = handler.NewAggregatorFinanceHandler(a.aggregatorFinanceSvc, a.aggregatorFinanceRepo)
+	a.notificationHandler = handler.NewNotificationHandler(a.notificationSvc, a.pgRepo, a.notifRepo)
+	a.communicationHandler = handler.NewCommunicationHandler(a.communicationRepo, os.Getenv("INTERNAL_API_KEY"))
+	a.insuranceHandler = handler.NewInsuranceHandler(a.insuranceSvc)
+	a.relayHandler = handler.NewRelayHandler(a.relayScoreSvc)
+	a.analyticsHandler = handler.NewAnalyticsHandler(a.analyticsSvc)
+	a.paymentLinkHandler = handler.NewPaymentLinkHandler(a.paymentLinkSvc, a.configRepo)
+	a.carrierHandoffHandler = handler.NewCarrierHandoffHandler(a.carrierHandoffSvc)
+	// CORE-2026-006: Proof/PIN/QR/signature chain-of-custody handler.
+	// handoffSvc already wired above; reuse untuk proofHandler.
+	a.proofHandler = handler.NewHandoffHandler(a.handoffSvc)
+	a.chatHandler = handler.NewChatHandler(a.chatSvc)
+	a.sosHandler = handler.NewSosHandler(a.sosSvc)
+	a.resiHandler = handler.NewResiHandler(a.resiSvc)
+	a.productCatalogHandler = handler.NewProductCatalogHandler(a.productCatalogSvc)
+	a.deliveryWebhookHandler = handler.NewDeliveryWebhookHandler(a.merchantSettlementSvc, a.carrierEventSvc)
+	a.trackingPollTargetsHandler = handler.NewTrackingPollTargetsHandler(a.pgRepo)
+	a.taxHandler = handler.NewTaxHandler(a.taxSvc)
+	// FB-077: tips driver — semua service (parcel/tambal/towing/food)
+	a.tipRepo = repository.NewPostgresTipRepo(sqlx.NewDb(a.db, "postgres"), sqlx.NewDb(a.readDB, "postgres"))
+	a.tipSvc = service.NewTipService(a.tipRepo, a.pgRepo, a.refundGw)
+	a.tipHandler = handler.NewTipHandler(a.tipSvc)
+	// FB-083: refund tip otomatis saat order batal
+	a.orderSvc.SetTipService(a.tipSvc)
+	// FB-084: notif push customer saat merchant reject/timeout
+	a.orderSvc.SetPushService(a.pushSvc)
+	a.pushHandler = handler.NewPushHandler(a.pushSvc)
+
+	// FB-078: voucher redeem customer — validate/preview + apply di create order
+	a.voucherRepo = repository.NewPostgresVoucherRepo(sqlx.NewDb(a.db, "postgres"), sqlx.NewDb(a.readDB, "postgres"))
+	a.voucherSvc = service.NewVoucherService(a.voucherRepo)
+	a.voucherHandler = handler.NewVoucherHandler(a.voucherSvc)
+	a.orderSvc.SetVoucherService(a.voucherSvc)
+
+	// Tambal Ban & Towing Services
+	a.settlementRepo = repository.NewSettlementRepository(a.db)
+	a.roadsideSettlementSourceRepo = repository.NewRoadsideSettlementSourceRepository(a.db)
+	a.availabilityRepo = repository.NewAvailabilityRepository(a.db)
+	a.serviceReportRepo = repository.NewServiceReportRepository(a.db)
+	a.settlementSvc = service.NewSettlementService(a.settlementRepo)
+	a.roadsideSettlementSvc = service.NewRoadsideSettlementService(a.roadsideSettlementSourceRepo, a.settlementRepo)
+	a.roadsideSettlementSvc.(interface {
+		SetTaxPolicy(domain.RoadsideSettlementTaxPolicy)
+	}).SetTaxPolicy(service.NewRoadsideSettlementTaxPolicy(a.taxRepo, a.configRepo))
+	a.roadsideCollectionRepo = repository.NewRoadsideCollectionRepository(a.db)
+	a.roadsideCollectionSvc = service.NewRoadsideCollectionService(a.roadsideCollectionRepo, a.paymentGw, a.taxSvc, a.configRepo)
+	a.paymentSvc.SetRoadsideCollectionService(a.roadsideCollectionSvc)
+	a.availabilitySvc = service.NewAvailabilityService(a.availabilityRepo)
+	a.vehicleValidator = service.NewVehicleValidator(a.availabilityRepo)
+	a.serviceReportSvc = service.NewServiceReportService(a.serviceReportRepo)
+	a.serviceAdjustmentRepo = repository.NewServiceAdjustmentRepository(a.db)
+	a.serviceAdjustmentSvc = service.NewServiceAdjustmentService(a.serviceAdjustmentRepo)
+	a.serviceAdjustmentHandler = handler.NewServiceAdjustmentHandler(a.serviceAdjustmentSvc)
+	a.roadsideSettlementHandler = handler.NewRoadsideSettlementHandler(a.roadsideSettlementSvc)
+	a.roadsideCollectionHandler = handler.NewRoadsideCollectionHandler(a.roadsideCollectionSvc)
+	a.roadsideAftercareSvc = service.NewRoadsideAftercareService(repository.NewRoadsideAftercareRepository(a.db))
+	a.roadsideAftercareHandler = handler.NewRoadsideAftercareHandler(a.roadsideAftercareSvc)
+	a.roadsideCustomerReportHandler = handler.NewRoadsideCustomerReportHandler(a.serviceReportSvc, a.serviceAdjustmentSvc)
+	a.towingClaimRepo = repository.NewTowingDamageClaimRepository(a.db)
+	a.towingClaimSvc = service.NewTowingDamageClaimService(a.serviceReportSvc, a.towingClaimRepo)
+	a.orderSvc.SetServiceReportService(a.serviceReportSvc)
+	a.orderSvc.SetAvailabilityRepository(a.availabilityRepo)
+	a.tambalBanHandler = handler.NewTambalBanHandler(a.settlementSvc, a.availabilitySvc, a.vehicleValidator, a.serviceReportSvc)
+	a.towingHandler = handler.NewTowingHandler(a.serviceReportSvc)
+	a.towingClaimHandler = handler.NewTowingClaimHandler(a.towingClaimSvc)
+
+}

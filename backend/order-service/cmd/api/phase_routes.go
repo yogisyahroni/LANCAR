@@ -1,0 +1,483 @@
+package main
+
+import (
+	"log"
+	"net/http"
+	"os"
+	"strings"
+
+	"context"
+	"tembus/order-service/internal/domain"
+	"tembus/order-service/internal/handler"
+	"tembus/order-service/internal/middleware"
+	"tembus/order-service/internal/telemetry"
+	"time"
+
+	_ "github.com/lib/pq"
+	httpSwagger "github.com/swaggo/http-swagger"
+	_ "tembus/order-service/internal/handler/docs"
+)
+
+// phaseRoutes mirrors the matching span of the original straight-line main.
+func (a *app) phaseRoutes() {
+	// Routes
+	a.mux = http.NewServeMux()
+	a.transactionLoadShedder = middleware.NewTransactionLoadShedderFromEnv()
+
+	// Infrastructure Routes
+	a.mux.HandleFunc("/health", handler.HealthHandler)
+	a.mux.HandleFunc("/ready", handler.ReadinessHandlerFunc(a.db))
+	a.mux.Handle("/metrics", telemetry.Default().Handler())
+
+	// Swagger Documentation (Secure in Production)
+	a.mux.Handle("/swagger/", httpSwagger.WrapHandler)
+
+	// WebSocket Route
+	a.mux.HandleFunc("/ws", middleware.AuthMiddleware(a.wsHandler.ServeHTTP))
+
+	// Public Routes
+	a.mux.HandleFunc("/api/v1/pricing/estimate", middleware.LimitByIP(a.rdb)(middleware.BaseChain(
+		middleware.ValidateBody(domain.PricingEstimateRequest{})(a.orderHandler.Estimate),
+	)))
+	a.mux.HandleFunc("/api/resi/render/{awb}", middleware.LimitByIP(a.rdb)(middleware.BaseChain(a.resiHandler.RenderResi)))
+
+	// Protected Routes (Wrapped in Auth + Base Middleware)
+	a.mux.HandleFunc("/api/v1/orders", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			// Apply rate limit to order creation
+			middleware.RequireIdempotencyKey(a.writeDB, "order.create", middleware.LimitOrderCreation(a.rdb)(middleware.ValidateBody(domain.CreateOrderRequest{})(a.orderHandler.CreateOrder))).ServeHTTP(w, r)
+		} else if r.Method == http.MethodGet {
+			// Apply global IP rate limit to order listing to prevent enumeration
+			middleware.LimitByIP(a.rdb)(a.orderHandler.ListOrders).ServeHTTP(w, r)
+		} else {
+			middleware.WriteError(w, http.StatusMethodNotAllowed, "ERR_METHOD_NOT_ALLOWED", "Method not allowed", middleware.GetCorrelationID(r.Context()))
+		}
+	})))
+
+	// Food delivery (FOOD-BIKE-074): POST /api/v1/orders/food
+	a.mux.HandleFunc("/api/v1/orders/food/quote", middleware.BaseChain(middleware.AuthMiddleware(
+		middleware.LimitByIP(a.rdb)(middleware.ValidateBody(domain.CreateFoodOrderRequest{})(a.orderHandler.QuoteFoodOrder)),
+	)))
+	a.mux.HandleFunc("/api/v1/orders/food", middleware.BaseChain(middleware.AuthMiddleware(
+		middleware.RequireIdempotencyKey(a.writeDB, "food_order.create", middleware.LimitOrderCreation(a.rdb)(middleware.ValidateBody(domain.CreateFoodOrderRequest{})(a.orderHandler.CreateFoodOrder))),
+	)))
+
+	// GLOB-2026-008: server-authoritative experiment assignment and explicit
+	// exposure. Treatment exposure is durable in the transactional outbox.
+	a.mux.HandleFunc("/api/v1/experiments/{key}/assignment", middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.experimentHandler.Assign))))
+	a.mux.HandleFunc("/api/v1/experiments/{key}/exposure", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "experiment.exposure", middleware.LimitByIP(a.rdb)(a.experimentHandler.RecordExposure)))))
+
+	// Food delivery — browse merchant (FOOD-BIKE-055/056)
+	a.mux.HandleFunc("/api/v1/food/merchants", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.ListFoodMerchants)))
+	a.mux.HandleFunc("/api/v1/food/merchants/{id}", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.GetFoodMerchantDetail)))
+
+	// FOOD-2026-020: server-authoritative shared cart / optional split.
+	a.mux.HandleFunc("/api/v1/food/groups", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.CreateFoodGroup)))
+	a.mux.HandleFunc("/api/v1/food/groups/{group_id}", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.GetFoodGroup)))
+	a.mux.HandleFunc("/api/v1/food/groups/{group_id}/members", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.JoinFoodGroup)))
+	a.mux.HandleFunc("/api/v1/food/groups/{group_id}/members/me", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.LeaveFoodGroup)))
+	a.mux.HandleFunc("/api/v1/food/groups/{group_id}/cart", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.AddFoodGroupCartItem)))
+	a.mux.HandleFunc("/api/v1/food/groups/{group_id}/cart/{item_id}", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.RemoveFoodGroupCartItem)))
+	a.mux.HandleFunc("/api/v1/food/groups/{group_id}/close", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.CloseFoodGroup)))
+
+	// FOOD-2026-021: entitlement and free-delivery membership.
+	a.mux.HandleFunc("/api/v1/food/membership/plans", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.ListFoodMembershipPlans)))
+	a.mux.HandleFunc("/api/v1/food/membership", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			a.orderHandler.GetFoodMembership(w, r)
+			return
+		}
+		if r.Method == http.MethodPost {
+			a.orderHandler.SubscribeFoodMembership(w, r)
+			return
+		}
+		middleware.WriteError(w, http.StatusMethodNotAllowed, "ERR_METHOD_NOT_ALLOWED", "Method not allowed", middleware.GetCorrelationID(r.Context()))
+	})))
+	// Payment-service callback; handler enforces X-Internal-Api-Key and
+	// X-Idempotency-Key before changing the canonical Food entitlement.
+	a.mux.HandleFunc("/api/v1/internal/food/membership/", middleware.BaseChain(a.orderHandler.ApplyFoodMembershipPaymentEvent))
+	a.mux.HandleFunc("/api/v1/food/merchants/{merchant_id}/sponsored-event", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.RecordFoodSponsoredEvent)))
+
+	// FOOD-2026-024: bundle of independent per-merchant food orders.
+	a.mux.HandleFunc("/api/v1/food/bundles", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.CreateFoodBundle)))
+	a.mux.HandleFunc("/api/v1/food/bundles/{bundle_id}", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.GetFoodBundle)))
+	a.mux.HandleFunc("/api/v1/food/bundles/{bundle_id}/orders/{order_id}", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.AttachFoodBundleOrder)))
+	a.mux.HandleFunc("/api/v1/food/bundles/{bundle_id}/finalize", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.FinalizeFoodBundle)))
+
+	// FOOD-BIKE-070: Favorite Merchants (C3) — POST add, DELETE remove, GET list, GET check
+	a.mux.HandleFunc("/api/v1/food/favorites/{id}", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodPost:
+			a.orderHandler.AddFavoriteMerchant(w, r)
+		case http.MethodDelete:
+			a.orderHandler.RemoveFavoriteMerchant(w, r)
+		default:
+			middleware.WriteError(w, http.StatusMethodNotAllowed, "ERR_METHOD_NOT_ALLOWED", "Method not allowed", middleware.GetCorrelationID(r.Context()))
+		}
+	})))
+	a.mux.HandleFunc("/api/v1/food/favorites", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.ListFavoriteMerchants)))
+	a.mux.HandleFunc("/api/v1/food/favorites/check/{id}", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.CheckIsFavoriteMerchant)))
+
+	// PARITY-2026-009: reservasi meja dine-in. Slot, kapasitas, jendela
+	// pembatalan dan no-show ditegakkan domain.ReservationService.
+	a.mux.HandleFunc("GET /api/v1/dining/availability", middleware.BaseChain(middleware.AuthMiddleware(a.reservationHandler.Availability)))
+	a.mux.HandleFunc("POST /api/v1/dining/reservations", middleware.BaseChain(middleware.AuthMiddleware(a.reservationHandler.CreateReservation)))
+	a.mux.HandleFunc("GET /api/v1/dining/reservations", middleware.BaseChain(middleware.AuthMiddleware(a.reservationHandler.ListMyReservations)))
+	a.mux.HandleFunc("POST /api/v1/dining/reservations/{id}/cancel", middleware.BaseChain(middleware.AuthMiddleware(a.reservationHandler.CancelReservation)))
+	a.mux.HandleFunc("POST /api/v1/dining/reservations/{id}/order", middleware.BaseChain(middleware.AuthMiddleware(a.reservationHandler.CreateDineInOrder)))
+
+	// FOOD-2026-007: item unavailable + substitution flow
+	a.mux.HandleFunc("/api/v1/food/orders/{order_id}/item-unavailable", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "food.item_unavailable", a.orderHandler.ReportFoodItemUnavailable))))
+	a.mux.HandleFunc("/api/v1/food/orders/{order_id}/substitution", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "food.substitution.propose", a.orderHandler.ProposeFoodSubstitution))))
+	a.mux.HandleFunc("/api/v1/internal/food/orders/{order_id}/substitution", middleware.BaseChain(middleware.RequireIdempotencyKey(a.writeDB, "food.substitution.propose.internal", a.orderHandler.ProposeFoodSubstitutionInternal)))
+	a.mux.HandleFunc("/api/v1/food/orders/{order_id}/substitutions", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.GetPendingSubstitutionProposals)))
+	a.mux.HandleFunc("/api/v1/food/substitutions/{proposal_id}/decision", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "food.substitution.decision", a.orderHandler.DecideFoodSubstitution))))
+
+	a.mux.HandleFunc("/api/v1/orders/detail", middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.orderHandler.GetOrder))))
+	a.mux.HandleFunc("/api/v1/orders/reorder-info", middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.orderHandler.ReorderCheck))))
+	a.mux.HandleFunc("/api/v1/orders/bulk", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "order.bulk_create", middleware.LimitOrderCreation(a.rdb)(middleware.ValidateBody(domain.CreateBulkOrderRequest{})(a.orderHandler.CreateBulkOrder))))))
+	a.mux.HandleFunc("/api/v1/orders/poll", middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.orderHandler.PollOrderUpdates))))
+	a.mux.HandleFunc("/api/v1/orders/retry-matching", middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.orderHandler.RetryMatching))))
+	a.mux.HandleFunc("/api/v1/meeting-points/suggest", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.SuggestMeetingPoints)))
+
+	// Chat Endpoints
+	a.mux.HandleFunc("/api/v1/orders/{id}/chats", middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.chatHandler.HandleChats))))
+	a.mux.HandleFunc("/api/v1/orders/{id}/conversation", middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.chatHandler.HandleChats))))
+	a.mux.HandleFunc("/api/v1/orders/{id}/conversation/read", middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.chatHandler.HandleChats))))
+	a.mux.HandleFunc("/api/v1/orders/{id}/chats/report", middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.chatHandler.ReportChat))))
+
+	// FB-077: Tips driver — semua service (parcel/tambal/towing/food)
+	a.mux.HandleFunc("/api/v1/orders/{id}/tips", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "tip.create", middleware.LimitByIP(a.rdb)(a.tipHandler.CreateTip)))))
+	a.mux.HandleFunc("/api/v1/orders/{id}/tip", middleware.BaseChain(middleware.AuthMiddleware(a.tipHandler.GetTipByOrder)))
+	a.mux.HandleFunc("/api/v1/couriers/tips", middleware.BaseChain(middleware.AuthMiddleware(a.tipHandler.ListCourierTips)))
+	a.mux.HandleFunc("/api/v1/couriers/tips/summary", middleware.BaseChain(middleware.AuthMiddleware(a.tipHandler.GetCourierTipSummary)))
+	// FB-078: voucher validate (customer preview)
+	a.mux.HandleFunc("/api/v1/vouchers/validate", middleware.BaseChain(middleware.AuthMiddleware(a.voucherHandler.ValidateVoucher)))
+
+	// Courier Workflow Routes
+	a.mux.HandleFunc("/api/v1/couriers/orders/accept", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.AcceptOrder)))
+	a.mux.HandleFunc("/api/v1/orders/status", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.status.update", middleware.LimitByIP(a.rdb)(a.orderHandler.UpdateStatus)))))
+	a.mux.HandleFunc("/api/v1/orders/scan", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.proof.scan", a.orderHandler.ScanPackage))))
+	a.mux.HandleFunc("/api/v1/orders/handoff/tokens", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.handoff.issue", a.proofHandler.IssueProofToken))))
+	a.mux.HandleFunc("/api/v1/orders/handoff/tokens/consume", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.handoff.consume", a.proofHandler.VerifyProofToken))))
+	a.mux.HandleFunc("/api/v1/orders/scans", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.GetPackageScans)))
+	a.mux.HandleFunc("/api/v1/orders/bags", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.CreateConsolidationBag)))
+	a.mux.HandleFunc("/api/v1/orders/bags/open", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.OpenConsolidationBag)))
+	a.mux.HandleFunc("/api/v1/orders/bags/detail", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.GetConsolidationBag)))
+	a.mux.HandleFunc("/api/v1/orders/scan/auto-detect", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.AutoDetectScanType)))
+
+	// CORE-2026-006: Proof/PIN/QR/signature chain-of-custody.
+	a.mux.HandleFunc("/api/v1/orders/{id}/proof/token", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.proof.token", a.proofHandler.IssueProofToken))))
+	a.mux.HandleFunc("/api/v1/orders/{id}/proof/verify", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.proof.verify", a.proofHandler.VerifyProofToken))))
+	a.mux.HandleFunc("/api/v1/proofs/requirements", middleware.BaseChain(middleware.AuthMiddleware(a.proofHandler.GetProofRequirements)))
+	a.mux.HandleFunc("/api/v1/couriers/sos/trigger", middleware.BaseChain(middleware.AuthMiddleware(a.sosHandler.TriggerSOS)))
+	a.mux.HandleFunc("/api/v1/couriers/sos/accept", middleware.BaseChain(middleware.AuthMiddleware(a.sosHandler.AcceptSOS)))
+	a.mux.HandleFunc("/api/v1/couriers/sos/arrive", middleware.BaseChain(middleware.AuthMiddleware(a.sosHandler.ArriveAtSOS)))
+	a.mux.HandleFunc("/api/v1/couriers/sos/report", middleware.BaseChain(middleware.AuthMiddleware(a.sosHandler.SubmitHelperReport)))
+	a.mux.HandleFunc("/api/v1/couriers/sos/tamper", middleware.BaseChain(middleware.AuthMiddleware(a.sosHandler.ReportTamper)))
+	a.mux.HandleFunc("/api/v1/device-tokens", middleware.BaseChain(middleware.AuthMiddleware(a.deviceTokenHandler.Register)))
+	a.mux.HandleFunc("/api/v1/device-tokens/unregister", middleware.BaseChain(middleware.AuthMiddleware(a.deviceTokenHandler.Unregister)))
+
+	// Tambal Ban & Towing Routes
+	a.mux.HandleFunc("/api/v1/customer/nearby-couriers", middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.GetNearbyCouriers)))
+	// UI/UX tambal ban: home + detail teknisi + search (design Stitch → implementasi end-to-end)
+	a.mux.HandleFunc("/api/v1/customer/tambal-ban/home", middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.GetTambalBanHome)))
+	a.mux.HandleFunc("/api/v1/customer/couriers/", middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.GetCourierDetail)))
+	a.mux.HandleFunc("/api/v1/customer/tambal-ban/search", middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.SearchTambalBanCouriers)))
+	a.mux.HandleFunc("/api/v1/order/settlement", middleware.BaseChain(middleware.AuthMiddleware(a.roadsideSettlementHandler.Calculate)))
+	a.mux.HandleFunc("/api/v1/admin/roadside/settlements/finalize", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "roadside.settlement.finalize", a.roadsideSettlementHandler.Finalize))))
+	a.mux.HandleFunc("/api/v1/customer/roadside/adjustments/collect", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "roadside.adjustment.collect", a.roadsideCollectionHandler.Start))))
+	a.mux.HandleFunc("/api/v1/customer/roadside/final-report", middleware.BaseChain(middleware.AuthMiddleware(a.roadsideCustomerReportHandler.GetTambalBanFinalReport)))
+	a.mux.HandleFunc("/api/v1/customer/roadside/claims", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "roadside.claim.submit", a.roadsideAftercareHandler.SubmitClaim))))
+	a.mux.HandleFunc("/api/v1/customer/roadside/ratings", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "roadside.rating.submit", a.roadsideAftercareHandler.SubmitRating))))
+	a.mux.HandleFunc("/api/v1/courier/availability-state", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut {
+			a.tambalBanHandler.UpdateAvailabilityState(w, r)
+		} else if r.Method == http.MethodGet {
+			a.tambalBanHandler.GetAvailabilityState(w, r)
+		} else {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	})))
+
+	// FOOD-BIKE-029: driver set radius jangkauan food delivery (dropdown 1-20 km)
+	a.mux.HandleFunc("/api/v1/courier/radius", middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.UpdateRadius)))
+
+	a.mux.HandleFunc("/api/v1/customer/service-report/tambal-ban", middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.GetCustomerTambalBanReport)))
+	a.mux.HandleFunc("/api/v1/customer/service-report/towing", middleware.BaseChain(middleware.AuthMiddleware(a.roadsideCustomerReportHandler.GetTowingReport)))
+	a.mux.HandleFunc("/api/v1/courier/service-report/tambal-ban", middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.CreateTambalBanReport)))
+	// TIRE-2026-003: structured on-site adjustment. Proposal/decision are protected twice:
+	// shared HTTP idempotency plus domain-level idempotency persisted with the adjustment transaction.
+	a.mux.HandleFunc("/api/v1/courier/service-adjustments", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "service_adjustment.propose", a.serviceAdjustmentHandler.Propose))))
+	a.mux.HandleFunc("/api/v1/customer/service-adjustments", middleware.BaseChain(middleware.AuthMiddleware(a.serviceAdjustmentHandler.ListForOrder)))
+	a.mux.HandleFunc("/api/v1/customer/service-adjustments/decision", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "service_adjustment.decision", a.serviceAdjustmentHandler.Decide))))
+	a.mux.HandleFunc("/api/v1/courier/service-report/towing", middleware.BaseChain(middleware.AuthMiddleware(a.towingHandler.CreateTowingReport)))
+	a.mux.HandleFunc("/api/v1/courier/towing/damage-claims", middleware.BaseChain(middleware.AuthMiddleware(a.towingClaimHandler.SubmitClaim)))
+	a.mux.HandleFunc("/api/v1/admin/towing/damage-claims/{id}/decision", middleware.BaseChain(middleware.AuthMiddleware(a.towingClaimHandler.DecideClaim)))
+	a.mux.HandleFunc("/api/v1/admin/towing/damage-claims/{id}/reconcile", middleware.BaseChain(middleware.AuthMiddleware(a.towingClaimHandler.ReconcileCompensation)))
+
+	// Internal Orchestration Routes (Should be IP-whitelisted or internally routed)
+	a.mux.HandleFunc("/api/v1/internal/orders/matching", a.orderHandler.InternalStartMatching)
+	a.mux.HandleFunc("/api/v1/internal/orders/retry-matching", a.orderHandler.InternalRetryMatching)
+	// Merchant cancellation must cross the canonical order boundary so courier
+	// assignment, refund policy, inventory release, and audit stay atomic.
+	a.mux.HandleFunc("/api/v1/internal/orders/merchant-cancel", a.orderHandler.InternalMerchantCancel)
+	// PARITY-2026-009: merchant-service memanggil route dining internal ini
+	// dengan X-Internal-Api-Key; aturan bisnis tetap milik order-service.
+	a.mux.HandleFunc("GET /api/v1/internal/dining/tables", middleware.BaseChain(a.reservationHandler.InternalListTables))
+	a.mux.HandleFunc("POST /api/v1/internal/dining/tables", middleware.BaseChain(a.reservationHandler.InternalCreateTable))
+	a.mux.HandleFunc("PATCH /api/v1/internal/dining/tables/{id}", middleware.BaseChain(a.reservationHandler.InternalUpdateTable))
+	a.mux.HandleFunc("GET /api/v1/internal/dining/availability", middleware.BaseChain(a.reservationHandler.InternalAvailability))
+	a.mux.HandleFunc("GET /api/v1/internal/dining/reservations", middleware.BaseChain(a.reservationHandler.InternalListReservations))
+	a.mux.HandleFunc("POST /api/v1/internal/dining/reservations/{id}/no-show", middleware.BaseChain(a.reservationHandler.InternalMarkNoShow))
+
+	// Rating Endpoints
+	a.mux.HandleFunc("/api/v1/customer/orders/", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		// Manual routing for /api/v1/customer/orders/{id}/rating
+		if strings.HasSuffix(r.URL.Path, "/rating") && r.Method == http.MethodPost {
+			middleware.RequireIdempotencyKey(a.writeDB, "rating.courier.create", a.orderHandler.SubmitCourierRating).ServeHTTP(w, r)
+			return
+		}
+		// FOOD-BIKE-059/060: rating makanan merchant, terpisah dari driver
+		if strings.HasSuffix(r.URL.Path, "/merchant-rating") && r.Method == http.MethodPost {
+			middleware.RequireIdempotencyKey(a.writeDB, "rating.merchant.create", a.orderHandler.SubmitMerchantRating).ServeHTTP(w, r)
+			return
+		}
+		// If other /orders/ routes exist, handle them here...
+		http.Error(w, "Not found", http.StatusNotFound)
+	})))
+	a.mux.HandleFunc("/api/v1/customer/rating-reminders", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.GetRatingReminders)))
+
+	a.mux.HandleFunc("/api/v1/internal/refunds/process", func(w http.ResponseWriter, r *http.Request) {
+		if !middleware.RequireInternalAPIKey(r, os.Getenv("INTERNAL_API_KEY"), r.Header.Get("X-Internal-Api-Key"), "refund.process") {
+			return
+		}
+		a.refundHandler.CreateRefund(w, r)
+	})
+	a.mux.HandleFunc("/api/v1/internal/refunds/items", func(w http.ResponseWriter, r *http.Request) {
+		if !middleware.RequireInternalAPIKey(r, os.Getenv("INTERNAL_API_KEY"), r.Header.Get("X-Internal-Api-Key"), "refund.items") {
+			return
+		}
+		a.refundHandler.CreateItemRefund(w, r)
+	})
+	a.mux.HandleFunc("/api/v1/internal/refunds/reconcile", a.refundHandler.ReconcileRefund)
+	// FB-084: notif push customer saat merchant reject (dipanggil merchant-service)
+	a.mux.HandleFunc("/api/v1/internal/push/order-cancelled", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			a.pushHandler.NotifyCustomerOrderCancelled(w, r)
+		}
+	})
+	// FB-087: notif push customer saat merchant ubah item order (dipanggil merchant-service)
+	a.mux.HandleFunc("/api/v1/internal/push/order-updated", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			a.pushHandler.NotifyCustomerOrderUpdated(w, r)
+		}
+	})
+	// FB-124: notifikasi in-app + push saat merchant menerima order (dipanggil merchant-service)
+	a.mux.HandleFunc("/api/v1/internal/notifications/merchant-accepted", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			a.notificationHandler.NotifyCustomerMerchantAccepted(w, r)
+		}
+	})
+	// PART V: canonical semantic communication event and provider-neutral
+	// delivery receipts. Producers submit an event/template reference; this
+	// service owns idempotency and the notification inbox projection.
+	a.mux.HandleFunc("/api/v1/internal/communications/events", a.communicationHandler.CreateEvent)
+	a.mux.HandleFunc("/api/v1/internal/communications/deliveries/{id}/receipt", a.communicationHandler.Receipt)
+	a.mux.HandleFunc("/api/v1/internal/communications/deliveries/{id}/replay", a.communicationHandler.ReplayDelivery)
+	a.mux.HandleFunc("/api/v1/communications/preferences", middleware.BaseChain(middleware.AuthMiddleware(a.communicationHandler.Preference)))
+
+	// Tracking Routes
+	a.mux.HandleFunc("/api/v1/tracking/location", middleware.BaseChain(middleware.AuthMiddleware(a.trackingHandler.UpdateLocation)))
+	a.mux.HandleFunc("/api/v1/tracking/sync", middleware.BaseChain(middleware.AuthMiddleware(a.trackingHandler.SyncLocations)))
+	a.mux.HandleFunc("/api/v1/tracking", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			a.trackingHandler.GetTracking(w, r)
+		}
+	})))
+
+	// Notification Routes
+	a.mux.HandleFunc("/api/v1/notifications", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			a.notificationHandler.GetInbox(w, r)
+		}
+	})))
+	a.mux.HandleFunc("/api/v1/notifications/read", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPatch {
+			a.notificationHandler.MarkAsRead(w, r)
+		}
+	})))
+	a.mux.HandleFunc("/api/v1/notifications/preferences", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			a.notificationHandler.GetMerchantPreferences(w, r)
+			return
+		}
+		a.notificationHandler.UpdateMerchantPreferences(w, r)
+	})))
+	// Tax Routes
+	a.mux.HandleFunc("POST /api/v1/tax/efaktur/export", middleware.BaseChain(middleware.AuthMiddleware(middleware.RoleCheck(middleware.RoleAdmin, middleware.RoleFinance)(a.taxHandler.GenerateEFakturExport))))
+	a.mux.HandleFunc("GET /api/v1/tax/efaktur/download", middleware.BaseChain(middleware.AuthMiddleware(middleware.RoleCheck(middleware.RoleAdmin, middleware.RoleFinance)(a.taxHandler.DownloadEFaktur))))
+	a.mux.HandleFunc("PUT /api/v1/tax/efaktur/status", middleware.BaseChain(middleware.AuthMiddleware(middleware.RoleCheck(middleware.RoleAdmin, middleware.RoleFinance)(a.taxHandler.UpdateEFakturStatus))))
+
+	// Insurance & Relay Score Routes
+	a.mux.HandleFunc("/api/v1/insurance/enroll-bpjs", middleware.BaseChain(middleware.AuthMiddleware(a.insuranceHandler.EnrollBPJSTK))) // Insurance & Relay Score Routes
+	a.mux.HandleFunc("/api/v1/insurance/orders/", middleware.BaseChain(middleware.AuthMiddleware(a.insuranceHandler.HandleOrderClaim)))
+	a.mux.HandleFunc("GET /api/v1/admin/couriers/performance", middleware.BaseChain(middleware.AuthMiddleware(a.relayHandler.ListCourierPerformance)))
+	a.mux.HandleFunc("PUT /api/v1/admin/couriers/{id}/tier", middleware.BaseChain(middleware.AuthMiddleware(a.relayHandler.AdminOverrideTier)))
+	a.mux.HandleFunc("/api/v1/admin/relay-score/override", middleware.BaseChain(middleware.AuthMiddleware(a.relayHandler.AdminOverrideScore)))
+
+	// Courier Payout Routes
+	a.mux.HandleFunc("/api/v1/couriers/me/performance", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.GetCourierPerformance)))
+	// Note: We register both routes to support older clients, but the official one is earnings-ledger
+	a.mux.HandleFunc("/api/v1/couriers/me/earnings", middleware.BaseChain(middleware.AuthMiddleware(a.payoutHandler.GetCourierEarnings)))
+	a.mux.HandleFunc("/api/v1/courier/earnings-ledger", middleware.BaseChain(middleware.AuthMiddleware(a.payoutHandler.GetCourierEarnings)))
+
+	// Payment Routes
+	a.mux.HandleFunc("/api/v1/payments/create", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "payment.create", a.paymentHandler.CreatePayment))))
+	a.mux.HandleFunc("/api/v1/payments/", middleware.BaseChain(middleware.AuthMiddleware(a.paymentHandler.GetPaymentStatus))) // for GET /payments/:id
+
+	// Webhook Route (no auth, verify signature inside)
+	a.mux.HandleFunc("/api/v1/payments/webhook", middleware.BaseChain(a.paymentHandler.HandleWebhook))
+
+	a.mux.HandleFunc("/api/v1/payment-links", middleware.BaseChain(a.paymentLinkHandler.HandleRequest))
+	a.mux.HandleFunc("/api/v1/payment-links/", middleware.BaseChain(a.paymentLinkHandler.HandleRequest))
+	a.mux.HandleFunc("/api/v1/payment-links/webhook", middleware.BaseChain(a.paymentLinkHandler.HandleWebhook))
+	// Aggregator first-mile handoff: actor-authenticated proof and internal provider acceptance.
+	a.mux.HandleFunc("/api/v1/internal/aggregator/handoffs", middleware.BaseChain(middleware.AuthMiddleware(a.carrierHandoffHandler.RecordHandoff)))
+	a.mux.HandleFunc("/api/v1/internal/aggregator/handoffs/provider-acceptance", middleware.BaseChain(a.carrierHandoffHandler.ApplyCarrierAcceptance))
+
+	// Internal Delivery & Merchant Settlement Routes
+	a.mux.HandleFunc("/api/v1/internal/delivery/webhook", middleware.BaseChain(a.deliveryWebhookHandler.HandleDeliveryEvent))
+	a.mux.HandleFunc("/api/v1/internal/delivery/tracking-poll-targets", middleware.BaseChain(a.trackingPollTargetsHandler.Handle))
+	a.mux.HandleFunc("/api/v1/internal/merchant-settlements", middleware.BaseChain(a.deliveryWebhookHandler.HandleListSettlements))
+	// FB-080: chargeback settlement merchant per order (dipanggil admin-service saat dispute food resolved memihak customer)
+	a.mux.HandleFunc("/api/v1/internal/settlements/chargeback", middleware.BaseChain(a.deliveryWebhookHandler.HandleChargeback))
+	// Parity: food settlement dipicu admin-service setelah proof delivery sukses
+	// (jalur courier mobile) — idempotent, sama dengan ScanPackage Go.
+	a.mux.HandleFunc("/api/v1/internal/orders/food-settlement", middleware.BaseChain(a.deliveryWebhookHandler.HandleFoodSettlement))
+
+	// Aggregator Finance Routes (Invoices & Claims)
+	a.mux.HandleFunc("/api/v1/internal/aggregator-finance/invoices", middleware.BaseChain(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			a.aggregatorFinanceHandler.ImportInvoice(w, r)
+		} else if r.Method == http.MethodGet {
+			a.aggregatorFinanceHandler.ListInvoices(w, r)
+		}
+	}))
+	a.mux.HandleFunc("/api/v1/internal/aggregator-finance/invoices/reconcile/", middleware.BaseChain(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			a.aggregatorFinanceHandler.ReconcileInvoice(w, r)
+		}
+	}))
+	a.mux.HandleFunc("/api/v1/internal/aggregator-finance/invoices/approve/", middleware.BaseChain(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			a.aggregatorFinanceHandler.ApproveInvoice(w, r)
+		}
+	}))
+	a.mux.HandleFunc("/api/v1/internal/aggregator-finance/policies", middleware.BaseChain(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			a.aggregatorFinanceHandler.ListPolicies(w, r)
+		} else if r.Method == http.MethodPut || r.Method == http.MethodPost {
+			a.aggregatorFinanceHandler.UpdatePolicy(w, r)
+		}
+	}))
+	a.mux.HandleFunc("/api/v1/internal/aggregator-finance/claims", middleware.BaseChain(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			a.aggregatorFinanceHandler.SubmitClaim(w, r)
+		} else if r.Method == http.MethodGet {
+			a.aggregatorFinanceHandler.ListClaims(w, r)
+		}
+	}))
+	a.mux.HandleFunc("/api/v1/internal/aggregator-finance/claims/resolve/", middleware.BaseChain(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			a.aggregatorFinanceHandler.ResolveClaim(w, r)
+		}
+	}))
+
+	// Product Catalog Routes
+	a.mux.HandleFunc("/api/v1/products", middleware.BaseChain(a.productCatalogHandler.HandleProducts))
+	a.mux.HandleFunc("/api/v1/products/bulk", middleware.BaseChain(a.productCatalogHandler.HandleBulkUpload))
+	a.mux.HandleFunc("/api/v1/products/", middleware.BaseChain(func(w http.ResponseWriter, r *http.Request) {
+		id := strings.TrimPrefix(r.URL.Path, "/api/v1/products/")
+		if id == "" || id == "bulk" {
+			http.Error(w, "Not found", http.StatusNotFound)
+			return
+		}
+		a.productCatalogHandler.HandleProductByID(w, r, id)
+	}))
+
+	// Logistics Routes
+	a.mux.HandleFunc("/api/v1/logistics/tariff", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			a.paymentLinkHandler.CheckTariff(w, r)
+		} else {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
+	})))
+
+	// Admin Routes (Protected by Auth and Admin Role)
+	a.mux.HandleFunc("/api/v1/admin/payouts/trigger", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			a.payoutHandler.TriggerBatchPayout(w, r)
+		}
+	})))
+	a.mux.HandleFunc("/api/v1/admin/refunds/process", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			a.refundHandler.CreateRefund(w, r)
+		}
+	})))
+	a.mux.HandleFunc("/api/v1/admin/notifications/templates", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			a.notificationHandler.ManageTemplates(w, r)
+		}
+	})))
+	a.mux.HandleFunc("/api/v1/admin/communications/templates", middleware.BaseChain(middleware.AuthMiddleware(a.communicationHandler.Templates)))
+	a.mux.HandleFunc("/api/v1/admin/communications/templates/protected-draft", middleware.BaseChain(middleware.AuthMiddleware(a.communicationHandler.CreateProtectedDraft)))
+	a.mux.HandleFunc("/api/v1/admin/communications/templates/approve", middleware.BaseChain(middleware.AuthMiddleware(a.communicationHandler.ApproveTemplate)))
+	a.mux.HandleFunc("/api/v1/admin/communications/delivery-health", middleware.BaseChain(middleware.AuthMiddleware(a.communicationHandler.DeliveryHealth)))
+	a.mux.HandleFunc("/api/v1/admin/sla/dashboard", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			a.slaHandler.GetDashboard(w, r)
+		}
+	})))
+	a.mux.HandleFunc("/api/v1/admin/meeting-points", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			a.adminHandler.CreateMeetingPoint(w, r)
+		} else if r.Method == http.MethodGet {
+			a.adminHandler.GetMeetingPointAnalytics(w, r)
+		}
+	})))
+	a.mux.HandleFunc("/api/v1/admin/meeting-points/", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut {
+			a.adminHandler.UpdateMeetingPoint(w, r)
+		} else if r.Method == http.MethodDelete {
+			a.adminHandler.DeleteMeetingPoint(w, r)
+		}
+	})))
+	a.mux.HandleFunc("/api/v1/admin/pricing/config", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			a.adminHandler.GetPricingConfig(w, r)
+		} else if r.Method == http.MethodPut {
+			a.adminHandler.UpdatePricingConfig(w, r)
+		}
+	})))
+	a.mux.HandleFunc("/api/v1/admin/pricing/simulate", middleware.BaseChain(middleware.AuthMiddleware(a.adminHandler.SimulatePrice)))
+
+	// Analytics Routes
+	a.mux.HandleFunc("/api/v1/admin/analytics/dashboard", middleware.BaseChain(middleware.AuthMiddleware(a.analyticsHandler.GetDashboardMetrics)))
+	a.mux.HandleFunc("/api/v1/admin/analytics/reports", middleware.BaseChain(middleware.AuthMiddleware(a.analyticsHandler.GetReport)))
+	a.mux.HandleFunc("/api/v1/admin/analytics/refresh", middleware.BaseChain(middleware.AuthMiddleware(a.analyticsHandler.RefreshData)))
+
+	// Background job for SOS Timeout
+	go func() {
+		ticker := time.NewTicker(1 * time.Minute)
+		defer ticker.Stop()
+		ctx := context.Background()
+		for range ticker.C {
+			if err := a.sosSvc.CloseStaleIncidents(ctx); err != nil {
+				log.Printf("Error closing stale SOS incidents: %v", err)
+			}
+		}
+	}()
+
+}

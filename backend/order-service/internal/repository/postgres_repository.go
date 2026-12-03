@@ -11,6 +11,10 @@ type postgresRepo struct {
 	configRepo domain.ConfigRepository
 }
 
+// PostgresRepo is the exported name for the concrete repository so callers
+// outside this package (cmd/api bootstrap) can hold it in a struct field.
+type PostgresRepo = postgresRepo
+
 func NewPostgresRepository(db, readDB *sql.DB, configRepo domain.ConfigRepository) *postgresRepo {
 	return &postgresRepo{
 		db:         db,
