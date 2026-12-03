@@ -39,7 +39,7 @@ func TestRequireIdempotencyKeyFailsClosedWhenStoreUnavailable(t *testing.T) {
 
 	sqlxDB := sqlx.NewDb(db, "postgres")
 	mock.ExpectQuery(`INSERT INTO api_idempotency_keys`).
-		WithArgs("order.create", "ip:192.0.2.1:1234", "key-unavailable-1", sqlmock.AnyArg(), "168h0m0s").
+		WithArgs("order.create", "ip:192.0.2.1:1234", "key-unavailable-1", sqlmock.AnyArg(), "1m0s").
 		WillReturnError(errors.New("database unavailable"))
 
 	handler := RequireIdempotencyKey(sqlxDB, "order.create", func(http.ResponseWriter, *http.Request) {
@@ -72,7 +72,7 @@ func TestRequireIdempotencyKeyPersistsAndReplaysResponse(t *testing.T) {
 
 	insertPattern := `INSERT INTO api_idempotency_keys`
 	mock.ExpectQuery(insertPattern).
-		WithArgs("order.create", "user-1", "key-123456789", hashText, "168h0m0s").
+		WithArgs("order.create", "user-1", "key-123456789", hashText, "1m0s").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("reservation-1"))
 	mock.ExpectExec(`UPDATE api_idempotency_keys`).
 		WithArgs("reservation-1", "completed", 201, sqlmock.AnyArg(), sqlmock.AnyArg()).
@@ -92,6 +92,7 @@ func TestRequireIdempotencyKeyPersistsAndReplaysResponse(t *testing.T) {
 	}
 
 	mock.ExpectQuery(insertPattern).WillReturnError(sql.ErrNoRows)
+	mock.ExpectQuery(`UPDATE api_idempotency_keys`).WillReturnError(sql.ErrNoRows)
 	mock.ExpectQuery(`SELECT request_hash, state, status_code, response_body, locked_until`).
 		WithArgs("order.create", "user-1", "key-123456789").
 		WillReturnRows(sqlmock.NewRows([]string{"request_hash", "state", "status_code", "response_body", "locked_until"}).
@@ -110,6 +111,7 @@ func TestRequireIdempotencyKeyPersistsAndReplaysResponse(t *testing.T) {
 
 	conflictBody := `{"name":"different"}`
 	mock.ExpectQuery(insertPattern).WillReturnError(sql.ErrNoRows)
+	mock.ExpectQuery(`UPDATE api_idempotency_keys`).WillReturnError(sql.ErrNoRows)
 	mock.ExpectQuery(`SELECT request_hash, state, status_code, response_body, locked_until`).
 		WithArgs("order.create", "user-1", "key-123456789").
 		WillReturnRows(sqlmock.NewRows([]string{"request_hash", "state", "status_code", "response_body", "locked_until"}).
@@ -126,5 +128,100 @@ func TestRequireIdempotencyKeyPersistsAndReplaysResponse(t *testing.T) {
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRequireIdempotencyKeyReclaimsFailedReservation(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	sqlxDB := sqlx.NewDb(db, "sqlmock")
+
+	body := `{"name":"retry"}`
+	hash := sha256.Sum256([]byte(body))
+	hashText := hex.EncodeToString(hash[:])
+	ctx := context.WithValue(context.Background(), UserIDKey, "user-1")
+
+	mock.ExpectQuery(`INSERT INTO api_idempotency_keys`).
+		WithArgs("order.create", "user-1", "key-retry-failed", hashText, "1m0s").
+		WillReturnError(sql.ErrNoRows)
+	mock.ExpectQuery(`UPDATE api_idempotency_keys`).
+		WithArgs("order.create", "user-1", "key-retry-failed", hashText, "1m0s").
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("reservation-retry"))
+	mock.ExpectExec(`UPDATE api_idempotency_keys`).
+		WithArgs("reservation-retry", "completed", http.StatusCreated, sqlmock.AnyArg(), sqlmock.AnyArg()).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+
+	calls := 0
+	handler := RequireIdempotencyKey(sqlxDB, "order.create", func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(body))
+	})
+	req := httptest.NewRequest(http.MethodPost, "/orders", strings.NewReader(body)).WithContext(ctx)
+	req.Header.Set("X-Idempotency-Key", "key-retry-failed")
+	res := httptest.NewRecorder()
+	handler(res, req)
+
+	if calls != 1 {
+		t.Fatalf("handler calls = %d, want 1", calls)
+	}
+	if res.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want %d", res.Code, http.StatusCreated)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRequireIdempotencyKeyMarksPanicFailedAndRepanics(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	sqlxDB := sqlx.NewDb(db, "sqlmock")
+
+	body := `{"name":"panic"}`
+	ctx := context.WithValue(context.Background(), UserIDKey, "user-1")
+
+	mock.ExpectQuery(`INSERT INTO api_idempotency_keys`).
+		WithArgs("order.create", "user-1", "key-panic-123456", sqlmock.AnyArg(), "1m0s").
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("reservation-panic"))
+	mock.ExpectExec(`UPDATE api_idempotency_keys`).
+		WithArgs("reservation-panic").
+		WillReturnResult(sqlmock.NewResult(0, 1))
+
+	handler := RequireIdempotencyKey(sqlxDB, "order.create", func(http.ResponseWriter, *http.Request) {
+		panic("handler exploded")
+	})
+	req := httptest.NewRequest(http.MethodPost, "/orders", strings.NewReader(body)).WithContext(ctx)
+	req.Header.Set("X-Idempotency-Key", "key-panic-123456")
+	res := httptest.NewRecorder()
+
+	func() {
+		defer func() {
+			if recovered := recover(); recovered == nil {
+				t.Fatal("panic was not propagated")
+			}
+		}()
+		handler(res, req)
+	}()
+
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestIdempotencyPersistContextIgnoresRequestCancellation(t *testing.T) {
+	requestCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	persistCtx, done := idempotencyPersistContext(requestCtx)
+	defer done()
+	if err := persistCtx.Err(); err != nil {
+		t.Fatalf("persist context canceled with request: %v", err)
 	}
 }

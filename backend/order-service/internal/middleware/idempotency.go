@@ -9,14 +9,32 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/jmoiron/sqlx"
 )
 
-const idempotencyTTL = 7 * 24 * time.Hour
+// idempotencyPersistTimeout bounds the detached write that records the
+// handler result, so a client disconnect cannot leave the key in 'processing'.
+const idempotencyPersistTimeout = 5 * time.Second
+
+var idempotencyLockTTL = durationFromEnv("ORDER_SERVICE_IDEMPOTENCY_LOCK_TTL", time.Minute)
+
+func durationFromEnv(name string, fallback time.Duration) time.Duration {
+	raw := strings.TrimSpace(os.Getenv(name))
+	if raw == "" {
+		return fallback
+	}
+	parsed, err := time.ParseDuration(raw)
+	if err != nil || parsed <= 0 {
+		return fallback
+	}
+	return parsed
+}
 
 // RequireIdempotencyKey reserves one user intent before running a mutating
 // handler and persists its response for safe retries. The reservation is
@@ -74,7 +92,15 @@ func RequireIdempotencyKey(db *sqlx.DB, scope string, next http.HandlerFunc) htt
 		}
 
 		capture := newIdempotentResponseWriter(w)
-		next(capture, r)
+		func() {
+			defer func() {
+				if recovered := recover(); recovered != nil {
+					failIdempotencyReservation(r.Context(), db, reservationID, "handler panic")
+					panic(recovered)
+				}
+			}()
+			next(capture, r)
+		}()
 		persistIdempotencyResponse(r.Context(), db, reservationID, capture.statusCode, capture.body.Bytes())
 	}
 }
@@ -86,11 +112,32 @@ func reserveIdempotency(ctx context.Context, db *sqlx.DB, scope, actorKey, key, 
 		  (scope, actor_key, actor_type, idempotency_key, request_hash, locked_until)
 		VALUES ($1, $2, 'user', $3, $4, NOW() + $5::interval)
 		ON CONFLICT (scope, actor_key, idempotency_key) DO NOTHING
-		RETURNING id`, scope, actorKey, key, requestHash, idempotencyTTL.String()).Scan(&id)
+		RETURNING id`, scope, actorKey, key, requestHash, idempotencyLockTTL.String()).Scan(&id)
 	if err == nil {
 		return id, nil
 	}
-	return "", err
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	// The key exists: reclaim it only when the previous attempt is finished
+	// with a 5xx, or when its short-lived lock has expired. The payload hash
+	// must match so a reused key with a different body still gets a 409.
+	err = db.QueryRowContext(ctx, `
+		UPDATE api_idempotency_keys
+		SET state = 'processing',
+		    locked_until = NOW() + $5::interval,
+		    status_code = NULL,
+		    response_hash = NULL,
+		    response_body = NULL,
+		    updated_at = NOW()
+		WHERE scope = $1 AND actor_key = $2 AND idempotency_key = $3
+		  AND request_hash = $4
+		  AND (state = 'failed' OR (state = 'processing' AND locked_until < NOW()))
+		RETURNING id`, scope, actorKey, key, requestHash, idempotencyLockTTL.String()).Scan(&id)
+	if err != nil {
+		return "", err
+	}
+	return id, nil
 }
 
 func replayIdempotency(ctx context.Context, db *sqlx.DB, scope, actorKey, key, requestHash string, w http.ResponseWriter) (bool, error) {
@@ -110,15 +157,20 @@ func replayIdempotency(ctx context.Context, db *sqlx.DB, scope, actorKey, key, r
 		return false, sql.ErrNoRows
 	}
 	if state != "completed" || !statusCode.Valid || len(responseBody) == 0 {
-		if state == "processing" && lockedUntil.After(time.Now()) {
-			return false, sql.ErrNoRows
-		}
 		return false, sql.ErrNoRows
 	}
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Idempotency-Replayed", "true")
 	w.WriteHeader(int(statusCode.Int64))
 	_, err = w.Write(responseBody)
 	return true, err
+}
+
+// idempotencyPersistContext detaches the write from the request context so a
+// client disconnect after the handler ran cannot leave the key stuck in
+// 'processing' for the whole lock TTL.
+func idempotencyPersistContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), idempotencyPersistTimeout)
 }
 
 func persistIdempotencyResponse(ctx context.Context, db *sqlx.DB, reservationID string, statusCode int, body []byte) {
@@ -130,11 +182,26 @@ func persistIdempotencyResponse(ctx context.Context, db *sqlx.DB, reservationID 
 	if statusCode >= http.StatusInternalServerError {
 		state = "failed"
 	}
-	_, _ = db.ExecContext(ctx, `
+	persistCtx, cancel := idempotencyPersistContext(ctx)
+	defer cancel()
+	if _, err := db.ExecContext(persistCtx, `
 		UPDATE api_idempotency_keys
 		SET state = $2, status_code = $3, response_hash = $4,
 		    response_body = $5::jsonb, locked_until = NOW(), updated_at = NOW()
-		WHERE id = $1`, reservationID, state, statusCode, hashBytes(body), responseBody)
+		WHERE id = $1`, reservationID, state, statusCode, hashBytes(body), responseBody); err != nil {
+		log.Printf("idempotency: persist response for reservation %s failed: %v", reservationID, err)
+	}
+}
+
+func failIdempotencyReservation(ctx context.Context, db *sqlx.DB, reservationID, reason string) {
+	persistCtx, cancel := idempotencyPersistContext(ctx)
+	defer cancel()
+	if _, err := db.ExecContext(persistCtx, `
+		UPDATE api_idempotency_keys
+		SET state = 'failed', locked_until = NOW(), updated_at = NOW()
+		WHERE id = $1`, reservationID); err != nil {
+		log.Printf("idempotency: mark reservation %s failed (%s): %v", reservationID, reason, err)
+	}
 }
 
 func hashBytes(value []byte) string {
