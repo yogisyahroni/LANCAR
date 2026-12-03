@@ -1,4 +1,4 @@
-package service_test
+package service
 
 // ─── Withdraw Security Unit Tests ───────────────────────────────────────────
 //
@@ -20,8 +20,11 @@ import (
 	"errors"
 	"strconv"
 	"testing"
+	"unicode/utf8"
 
 	"tembus/payment-service/internal/domain"
+
+	"github.com/google/uuid"
 )
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
@@ -33,7 +36,7 @@ type mockWalletRepo struct {
 	updateBalanceFn func(id interface{}, amount int64, version int) error
 	createTxFn      func(tx *domain.WalletTransaction) error
 	updateStatusFn  func(refID string, status domain.TransactionStatus) error
-	isIdempotentFn  func(key string) (bool, error)
+	getWithdrawFn   func(key string) (*domain.WalletTransaction, error)
 }
 
 func (m *mockWalletRepo) GetByUserID(ctx context.Context, userID interface{}) (*domain.Wallet, error) {
@@ -66,11 +69,11 @@ func (m *mockWalletRepo) UpdateTransactionStatus(ctx context.Context, refID stri
 	}
 	return nil
 }
-func (m *mockWalletRepo) IsWithdrawIdempotent(ctx context.Context, key string) (bool, error) {
-	if m.isIdempotentFn != nil {
-		return m.isIdempotentFn(key)
+func (m *mockWalletRepo) GetWithdrawByIdempotencyKey(ctx context.Context, key string) (*domain.WalletTransaction, error) {
+	if m.getWithdrawFn != nil {
+		return m.getWithdrawFn(key)
 	}
-	return false, nil
+	return nil, nil
 }
 
 // ─── A. Amount Exploitation Tests ────────────────────────────────────────────
@@ -334,117 +337,123 @@ func TestWithdraw_AccountHolderValidation(t *testing.T) {
 
 // ─── C. Idempotency / Replay Attack Tests ─────────────────────────────────────
 
-func TestWithdraw_IdempotencyKeyValidation(t *testing.T) {
-	tests := []struct {
-		name   string
-		key    string
-		wantOK bool
-		attack string
-	}{
-		{
-			name:   "valid_uuidv4",
-			key:    "550e8400-e29b-41d4-a716-446655440000",
-			wantOK: true,
-		},
-		{
-			name:   "empty_key",
-			key:    "",
-			wantOK: false,
-			attack: "Empty idempotency key allows double-submit",
-		},
-		{
-			name:   "all_zeros_nil_uuid",
-			key:    "00000000-0000-0000-0000-000000000000",
-			wantOK: false,
-			attack: "Nil UUID could be used as default/bypass value",
-		},
-		{
-			name:   "non_uuid_string",
-			key:    "my-custom-key-123",
-			wantOK: false,
-			attack: "Non-UUID format could bypass parsing",
-		},
-		{
-			name:   "sql_injection_as_key",
-			key:    "'; DROP TABLE wallet_transactions; --",
-			wantOK: false,
-			attack: "SQL injection via idempotency key",
+// TestWithdraw_ReplayAttackPrevented memastikan transaksi WITHDRAWAL tersimpan
+// untuk key yang sama hanya dianggap replay bila payload-nya identik. Payload
+// berbeda harus jadi konflik supaya client tidak mengira penarikan kedua
+// sudah diproses. Validasi panjang key diuji di layer handler.
+func TestWithdraw_ReplayAttackPrevented(t *testing.T) {
+	userID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
+	req := domain.WithdrawRequest{
+		Amount:         50000,
+		AccountNumber:  "1234567890",
+		AccountHolder:  "Budi Santoso",
+		BankCode:       "BCA",
+		IdempotencyKey: "withdraw-550e8400-e29b-41d4-a716-446655440000",
+	}
+	stored := &domain.WalletTransaction{
+		Type:   domain.TypeWithdrawal,
+		Amount: 50000,
+		Metadata: map[string]any{
+			"requested_by":   userID.String(),
+			"account_number": "1234567890",
+			"account_holder": "Budi Santoso",
+			"bank_code":      "BCA",
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			isValid := tt.key != ""
-			// Cek apakah bisa di-parse sebagai UUID
-			// (Simulasi uuid.Parse + version check)
-			if isValid {
-				// Format: 8-4-4-4-12 hex chars separated by dashes
-				parts := splitOnDash(tt.key)
-				if len(parts) != 5 ||
-					len(parts[0]) != 8 ||
-					len(parts[1]) != 4 ||
-					len(parts[2]) != 4 ||
-					len(parts[3]) != 4 ||
-					len(parts[4]) != 12 {
-					isValid = false
-				}
-				// Check all chars are hex
-				if isValid {
-					for _, p := range parts {
-						for _, c := range p {
-							if !isHex(c) {
-								isValid = false
-								break
-							}
-						}
-					}
-				}
-				// Check nil UUID
-				if isValid && tt.key == "00000000-0000-0000-0000-000000000000" {
-					isValid = false
-				}
-			}
+	if !withdrawMatchesRequest(stored, userID, req) {
+		t.Fatal("replay identik harus dianggap cocok (sukses idempoten)")
+	}
 
-			if isValid != tt.wantOK {
-				if tt.attack != "" {
-					t.Errorf("SECURITY FAIL: Attack '%s' dengan key '%s' harus ditolak (wantOK=%v, got=%v)",
-						tt.attack, tt.key, tt.wantOK, isValid)
-				} else {
-					t.Errorf("Key '%s' result: wantOK=%v, got=%v", tt.key, tt.wantOK, isValid)
-				}
-			}
-		})
+	differentAmount := req
+	differentAmount.Amount = 60000
+	if withdrawMatchesRequest(stored, userID, differentAmount) {
+		t.Fatal("SECURITY FAIL: key sama dengan nominal berbeda harus dianggap konflik")
+	}
+
+	differentAccount := req
+	differentAccount.AccountNumber = "9876543210"
+	if withdrawMatchesRequest(stored, userID, differentAccount) {
+		t.Fatal("SECURITY FAIL: key sama dengan rekening berbeda harus dianggap konflik")
+	}
+
+	differentUser := uuid.MustParse("22222222-2222-4222-8222-222222222222")
+	if withdrawMatchesRequest(stored, differentUser, req) {
+		t.Fatal("SECURITY FAIL: key sama dengan user berbeda harus dianggap konflik")
 	}
 }
 
-// TestWithdraw_ReplayAttackPrevented memastikan idempotency check di service
-// mencegah double-debit ketika key yang sama dikirim dua kali.
-func TestWithdraw_ReplayAttackPrevented(t *testing.T) {
-	callCount := 0
-	mockRepo := &mockWalletRepo{
-		isIdempotentFn: func(key string) (bool, error) {
-			callCount++
-			if callCount > 1 {
-				// Permintaan ke-2 dan seterusnya: sudah diproses
-				return true, nil
-			}
-			return false, nil // Permintaan pertama: belum diproses
+// replayWalletRepo minimal: hanya method yang dipakai jalur replay yang diisi.
+// Method lain diwarisi dari interface nil supaya test gagal keras bila jalur
+// replay ternyata masih menyentuh dependency lain.
+type replayWalletRepo struct {
+	domain.WalletRepository
+	existing *domain.WalletTransaction
+	debited  bool
+}
+
+func (r *replayWalletRepo) GetWithdrawByIdempotencyKey(ctx context.Context, key string) (*domain.WalletTransaction, error) {
+	return r.existing, nil
+}
+
+func (r *replayWalletRepo) UpdateBalance(ctx context.Context, walletID uuid.UUID, amount int64, version int) error {
+	r.debited = true
+	return nil
+}
+
+// TestWithdraw_ReplayDoesNotDebitAgain membuktikan acceptance AUD-001 di level
+// service: dua request dengan key dan payload sama hanya menghasilkan satu
+// debit (replay early-return), sedangkan payload berbeda menjadi konflik.
+func TestWithdraw_ReplayDoesNotDebitAgain(t *testing.T) {
+	userID := uuid.MustParse("11111111-1111-4111-8111-111111111111")
+	req := domain.WithdrawRequest{
+		Amount:         50000,
+		AccountNumber:  "1234567890",
+		AccountHolder:  "Budi Santoso",
+		BankCode:       "BCA",
+		IdempotencyKey: "withdraw-550e8400-e29b-41d4-a716-446655440000",
+	}
+	repo := &replayWalletRepo{existing: &domain.WalletTransaction{
+		Amount: req.Amount,
+		Metadata: map[string]any{
+			"requested_by":   userID.String(),
+			"account_number": req.AccountNumber,
+			"account_holder": req.AccountHolder,
+			"bank_code":      req.BankCode,
 		},
+	}}
+	svc := NewWalletService(repo, nil, nil, nil, nil)
+
+	if err := svc.Withdraw(context.Background(), userID, "customer", req); err != nil {
+		t.Fatalf("replay identik harus sukses idempoten: %v", err)
+	}
+	if repo.debited {
+		t.Fatal("SECURITY FAIL: replay identik tidak boleh mendebit saldo dua kali")
 	}
 
-	ctx := context.Background()
-	idempotencyKey := "550e8400-e29b-41d4-a716-446655440000"
-
-	// Simulasi: permintaan pertama (baru)
-	alreadyProcessed1, _ := mockRepo.IsWithdrawIdempotent(ctx, idempotencyKey)
-	if alreadyProcessed1 {
-		t.Error("Permintaan pertama TIDAK seharusnya ditolak sebagai duplikat")
+	conflict := req
+	conflict.Amount = 75000
+	if err := svc.Withdraw(context.Background(), userID, "customer", conflict); !errors.Is(err, domain.ErrWithdrawIdempotencyConflict) {
+		t.Fatalf("key sama dengan nominal berbeda harus konflik, dapat: %v", err)
 	}
+	if repo.debited {
+		t.Fatal("SECURITY FAIL: konflik payload tidak boleh mendebit saldo")
+	}
+}
 
-	// Simulasi: permintaan kedua (replay attack)
-	alreadyProcessed2, _ := mockRepo.IsWithdrawIdempotent(ctx, idempotencyKey)
-	if !alreadyProcessed2 {
-		t.Error("SECURITY FAIL: Replay attack — permintaan duplikat HARUS ditolak")
+// TestWithdraw_ReferencePrefixIsRuneSafe memastikan reference ID tetap UTF-8
+// valid walau klien mengirim key multi-byte (sebelumnya pemotongan byte bisa
+// memecah karakter dan membuat insert Postgres gagal).
+func TestWithdraw_ReferencePrefixIsRuneSafe(t *testing.T) {
+	prefix := withdrawRefPrefix("🚕🚕🚕🚕🚕🚕🚕🚕🚕🚕")
+	if len([]rune(prefix)) != 8 {
+		t.Fatalf("prefix harus 8 rune, dapat %d", len([]rune(prefix)))
+	}
+	if !utf8.ValidString(prefix) {
+		t.Fatalf("prefix harus UTF-8 valid: %q", prefix)
+	}
+	if got := withdrawRefPrefix("withdraw-550e8400"); got != "withdraw" {
+		t.Fatalf("prefix key ASCII salah: %q", got)
 	}
 }
 
@@ -457,7 +466,7 @@ func TestWithdraw_ReversalOnDisbursementFailure(t *testing.T) {
 	currentBalance := int64(500000) // Rp 500.000 initial balance
 
 	mockRepo := &mockWalletRepo{
-		isIdempotentFn: func(key string) (bool, error) { return false, nil },
+		getWithdrawFn: func(key string) (*domain.WalletTransaction, error) { return nil, nil },
 		updateBalanceFn: func(id interface{}, amount int64, version int) error {
 			currentBalance += amount
 			balanceHistory = append(balanceHistory, currentBalance)
@@ -532,25 +541,4 @@ func TestWithdraw_RaceConditionProtection(t *testing.T) {
 	if updateCount != 1 {
 		t.Errorf("Hanya 1 update yang seharusnya berhasil, got: %d", updateCount)
 	}
-}
-
-// ─── Helper Functions for Tests ──────────────────────────────────────────────
-
-func splitOnDash(s string) []string {
-	var parts []string
-	current := ""
-	for _, c := range s {
-		if c == '-' {
-			parts = append(parts, current)
-			current = ""
-		} else {
-			current += string(c)
-		}
-	}
-	parts = append(parts, current)
-	return parts
-}
-
-func isHex(c rune) bool {
-	return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
 }

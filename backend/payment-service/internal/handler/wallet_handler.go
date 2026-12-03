@@ -5,8 +5,10 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"strings"
 	"tembus/payment-service/internal/domain"
 	"tembus/payment-service/internal/middleware"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 )
@@ -85,6 +87,10 @@ func (h *WalletHandler) safeError(w http.ResponseWriter, r *http.Request, err er
 		h.respondError(w, domain.ErrUATCreditNotWithdrawable.Error(), http.StatusForbidden)
 		return
 	}
+	if errors.Is(err, domain.ErrWithdrawIdempotencyConflict) {
+		h.respondError(w, domain.ErrWithdrawIdempotencyConflict.Error(), http.StatusConflict)
+		return
+	}
 	h.respondError(w, "Terjadi kesalahan. Silakan coba lagi.", http.StatusInternalServerError)
 }
 
@@ -109,16 +115,14 @@ func (h *WalletHandler) TopUp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	idempotencyKey := r.Header.Get("Idempotency-Key")
+	idempotencyKey := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
 	if idempotencyKey == "" {
-		idempotencyKey = r.Header.Get("X-Idempotency-Key")
+		idempotencyKey = strings.TrimSpace(r.Header.Get("X-Idempotency-Key"))
 	}
-	parsedIdempotencyKey, err := uuid.Parse(idempotencyKey)
-	if err != nil || parsedIdempotencyKey == uuid.Nil {
-		h.respondError(w, "Idempotency-Key wajib berupa UUID yang valid", http.StatusBadRequest)
+	if !isValidIdempotencyKey(idempotencyKey) {
+		h.respondError(w, "Idempotency-Key wajib diisi 12-160 karakter", http.StatusBadRequest)
 		return
 	}
-	idempotencyKey = parsedIdempotencyKey.String()
 
 	var req struct {
 		Amount int64 `json:"amount"`
@@ -534,22 +538,13 @@ func (h *WalletHandler) Withdraw(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// ─── SECURITY LAYER 5: Idempotency Key Validation ───────────────────────────
-	// Client WAJIB mengirimkan UUID v4 sebagai idempotency key.
-	// Format: xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx
+	// Client WAJIB mengirimkan idempotency key 12-160 karakter. Format UUID
+	// tetap diterima (36 karakter) sehingga klien lama tidak rusak, sementara
+	// prefixed key seperti "withdraw-<uuid>" dari web juga sah.
 	// Ini mencegah: double-submit, replay attack, network retry exploit.
-	if raw.IdempotencyKey == "" {
-		h.respondError(w, "idempotency_key wajib diisi untuk mencegah double-submit", http.StatusBadRequest)
-		return
-	}
-	idempotencyUUID, uuidErr := uuid.Parse(raw.IdempotencyKey)
-	if uuidErr != nil || idempotencyUUID == uuid.Nil {
-		h.respondError(w, "idempotency_key harus berupa UUID v4 yang valid", http.StatusBadRequest)
-		return
-	}
-	// Pastikan UUID version 4 (randomly generated) — bukan v1 (timestamp-based)
-	// UUID v4 bit 12-15 dari time_hi_and_version harus = 0100 (binary) = 4
-	if idempotencyUUID.Version() != 4 {
-		h.respondError(w, "idempotency_key harus berupa UUID versi 4", http.StatusBadRequest)
+	idempotencyKey := strings.TrimSpace(raw.IdempotencyKey)
+	if !isValidIdempotencyKey(idempotencyKey) {
+		h.respondError(w, "idempotency_key wajib diisi 12-160 karakter", http.StatusBadRequest)
 		return
 	}
 
@@ -559,7 +554,7 @@ func (h *WalletHandler) Withdraw(w http.ResponseWriter, r *http.Request) {
 		AccountNumber:  raw.AccountNumber,        // numerik murni
 		AccountHolder:  rawHolder,                // sudah di-trim dan divalidasi
 		BankCode:       toUpperCase(rawBankCode), // normalisasi ke huruf besar
-		IdempotencyKey: idempotencyUUID.String(), // canonical UUID string
+		IdempotencyKey: idempotencyKey,
 	}
 
 	// ─── DELEGATE KE SERVICE LAYER ───────────────────────────────────────────────
@@ -572,6 +567,14 @@ func (h *WalletHandler) Withdraw(w http.ResponseWriter, r *http.Request) {
 		"message": "Permintaan penarikan dana berhasil diterima",
 		"status":  "pending",
 	}, http.StatusAccepted)
+}
+
+// isValidIdempotencyKey memastikan key yang diteruskan klien punya panjang
+// yang cukup untuk unik namun tidak absurd panjangnya (pola sama dengan
+// middleware order-service: 12-160 karakter). Key juga wajib UTF-8 valid
+// karena disimpan di kolom teks Postgres dan dipakai sebagai bagian reference ID.
+func isValidIdempotencyKey(key string) bool {
+	return len(key) >= 12 && len(key) <= 160 && utf8.ValidString(key)
 }
 
 // trimAndNormalizeSpace menghapus leading/trailing whitespace dan
