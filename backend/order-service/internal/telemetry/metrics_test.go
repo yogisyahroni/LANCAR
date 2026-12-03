@@ -14,6 +14,9 @@ func TestMetricsRenderExposesCountersAndHitRatio(t *testing.T) {
 	metrics.RecordQuoteCacheMiss()
 	metrics.RecordQuoteCacheCoalesced()
 	metrics.RecordQuoteCacheWarm()
+	metrics.RecordDispatchAvailabilityError()
+	metrics.RecordDispatchAvailabilityMissingState()
+	metrics.RecordDispatchAvailabilityMissingState()
 
 	recorder := httptest.NewRecorder()
 	metrics.Handler().ServeHTTP(recorder, httptest.NewRequest("GET", "/metrics", nil))
@@ -28,6 +31,8 @@ func TestMetricsRenderExposesCountersAndHitRatio(t *testing.T) {
 		`tembus_order_quote_cache_coalesced_total 1`,
 		`tembus_order_quote_cache_warms_total 1`,
 		`tembus_order_quote_cache_hit_ratio 0.6667`,
+		`tembus_order_dispatch_availability_errors_total 1`,
+		`tembus_order_dispatch_availability_missing_state_total 2`,
 		`# TYPE tembus_order_quote_cache_hits_total counter`,
 	}
 	for _, line := range expected {

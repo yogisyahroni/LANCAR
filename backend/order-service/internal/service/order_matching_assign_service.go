@@ -346,7 +346,11 @@ func (s *orderServiceImpl) FindAndAssignCourier(ctx context.Context, orderID str
 
 	// Set order status to no_courier_found if all declined/expired
 	for _, o := range batchOrders {
-		_ = s.orderRepo.UpdateStatus(ctx, o.ID, domain.StatusNoCourierFound)
+		if err := s.orderRepo.UpdateStatus(ctx, o.ID, domain.StatusNoCourierFound); err != nil {
+			// The order stays in searching if this write fails; log so the
+			// stuck order is visible instead of silently swallowed.
+			log.Printf("[Matching] failed to mark order %s as no_courier_found (correlation_id=%s): %v", o.ID, middleware.GetCorrelationID(ctx), err)
+		}
 	}
 
 	return errors.New("no couriers accepted the order within the search window")

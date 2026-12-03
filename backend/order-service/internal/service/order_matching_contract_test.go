@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"testing"
 
 	"tembus/order-service/internal/domain"
@@ -95,14 +97,54 @@ func TestCourierAvailableForMatching_AllowsOnlyIdleOrSafeConditional(t *testing.
 		distanceKM:    1.2,
 		remainingMins: 20,
 	}}}
-	if !service.courierAvailableForMatching(ctx, "courier-1", -6.2, 106.8) {
+	if !service.courierAvailableForMatching(ctx, "order-1", "courier-1", -6.2, 106.8) {
 		t.Fatal("safe conditional courier should be eligible")
 	}
 
 	service.availabilityRepo = &matchingAvailabilityStub{
 		state: &domain.CourierAvailabilityState{CurrentState: domain.AvailabilityStateInTransit},
 	}
-	if service.courierAvailableForMatching(ctx, "courier-2", -6.2, 106.8) {
+	if service.courierAvailableForMatching(ctx, "order-1", "courier-2", -6.2, 106.8) {
 		t.Fatal("in-transit courier must not be eligible")
+	}
+}
+
+func TestCourierAvailableForMatching_FailsClosedOnRepositoryError(t *testing.T) {
+	service := &orderServiceImpl{orderServiceRepoDeps: orderServiceRepoDeps{availabilityRepo: &matchingAvailabilityStub{
+		stateLookupErr: errors.New("connection reset by peer"),
+	}}}
+	if service.courierAvailableForMatching(context.Background(), "order-1", "courier-1", -6.2, 106.8) {
+		t.Fatal("courier must be excluded when the availability state cannot be read")
+	}
+}
+
+func TestCourierAvailableForMatching_FailsClosedOnMissingStateRow(t *testing.T) {
+	service := &orderServiceImpl{orderServiceRepoDeps: orderServiceRepoDeps{availabilityRepo: &matchingAvailabilityStub{
+		stateLookupErr: sql.ErrNoRows,
+	}}}
+	if service.courierAvailableForMatching(context.Background(), "order-1", "courier-1", -6.2, 106.8) {
+		t.Fatal("courier without an availability state row must be excluded from dispatch")
+	}
+}
+
+func TestFilterEligibleDispatchCouriers_ExcludesCourierWithStateError(t *testing.T) {
+	order := &domain.Order{
+		ID:             "order-1",
+		ServiceSubType: "food_delivery",
+		PickupLat:      -6.2,
+		PickupLng:      106.8,
+	}
+	stub := &matchingAvailabilityStub{
+		capable:        []*domain.NearbyCourier{{CourierID: "healthy"}, {CourierID: "broken"}},
+		state:          &domain.CourierAvailabilityState{CurrentState: domain.AvailabilityStateIdle},
+		stateLookupErr: errors.New("database unavailable"),
+		stateByCourier: map[string]*domain.CourierAvailabilityState{
+			"healthy": {CurrentState: domain.AvailabilityStateIdle},
+		},
+	}
+	service := &orderServiceImpl{orderServiceRepoDeps: orderServiceRepoDeps{availabilityRepo: stub}}
+	got := service.filterEligibleDispatchCouriers(context.Background(), order, []string{"healthy", "broken"}, 3)
+	if len(got) != 1 || got[0] != "healthy" {
+		t.Fatalf("eligible couriers = %v, want [healthy]", got)
 	}
 }

@@ -2,12 +2,16 @@ package service
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"github.com/google/uuid"
 	"log"
 	"math"
 	"sort"
 	"strings"
 	"tembus/order-service/internal/domain"
+	"tembus/order-service/internal/middleware"
+	"tembus/order-service/internal/telemetry"
 	"time"
 )
 
@@ -63,19 +67,39 @@ func (s *orderServiceImpl) filterEligibleDispatchCouriers(ctx context.Context, o
 		if _, ok := capableSet[courierID]; !ok {
 			continue
 		}
-		if s.courierAvailableForMatching(ctx, courierID, order.PickupLat, order.PickupLng) {
+		if s.courierAvailableForMatching(ctx, order.ID, courierID, order.PickupLat, order.PickupLng) {
 			eligible = append(eligible, courierID)
 		}
 	}
 	return eligible
 }
 
-func (s *orderServiceImpl) courierAvailableForMatching(ctx context.Context, courierID string, pickupLat, pickupLng float64) bool {
+// courierAvailableForMatching is the dispatch gate. It is deliberately
+// fail-closed: an unreadable or absent availability state means there is no
+// proof the courier is free, so the courier is excluded instead of being
+// treated as idle.
+//
+// Documented policy for sql.ErrNoRows: no row means the courier never declared
+// presence through the availability service. Courier profiles that only carry
+// the legacy is_online flag can still pass FindCouriersByCapability, so this
+// gate is what stops them from receiving offers before presence is recorded.
+func (s *orderServiceImpl) courierAvailableForMatching(ctx context.Context, orderID, courierID string, pickupLat, pickupLng float64) bool {
 	state, err := s.availabilityRepo.GetAvailabilityState(ctx, courierID)
 	if err != nil {
-		// The availability service's established fail-safe treats a missing
-		// state row as idle; capability/online/radius still passed above.
-		return true
+		correlationID := middleware.GetCorrelationID(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			telemetry.Default().RecordDispatchAvailabilityMissingState()
+			log.Printf("[Matching] courier %s has no availability state; excluded from dispatch for order %s (correlation_id=%s)", courierID, orderID, correlationID)
+			return false
+		}
+		telemetry.Default().RecordDispatchAvailabilityError()
+		log.Printf("[Matching] availability lookup failed for courier %s; excluded from dispatch for order %s (correlation_id=%s): %v", courierID, orderID, correlationID, err)
+		return false
+	}
+	if state == nil {
+		telemetry.Default().RecordDispatchAvailabilityMissingState()
+		log.Printf("[Matching] courier %s returned an empty availability state; excluded from dispatch for order %s (correlation_id=%s)", courierID, orderID, middleware.GetCorrelationID(ctx))
+		return false
 	}
 	if state.PresenceState != "" && state.PresenceState != "online" {
 		return false

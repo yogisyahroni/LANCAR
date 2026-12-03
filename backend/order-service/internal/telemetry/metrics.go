@@ -22,6 +22,9 @@ type Metrics struct {
 	quoteCacheErrors    atomic.Int64
 	quoteCacheWarms     atomic.Int64
 
+	dispatchAvailabilityErrors       atomic.Int64
+	dispatchAvailabilityMissingState atomic.Int64
+
 	slaMu          sync.RWMutex
 	slaSamples     []SLASample
 	slaBreaches    map[string]int64
@@ -45,6 +48,14 @@ func (m *Metrics) RecordQuoteCacheMiss()      { m.quoteCacheMisses.Add(1) }
 func (m *Metrics) RecordQuoteCacheCoalesced() { m.quoteCacheCoalesced.Add(1) }
 func (m *Metrics) RecordQuoteCacheError()     { m.quoteCacheErrors.Add(1) }
 func (m *Metrics) RecordQuoteCacheWarm()      { m.quoteCacheWarms.Add(1) }
+
+// RecordDispatchAvailabilityError counts a courier excluded from dispatch
+// because the availability state read failed. Dispatch is fail-closed.
+func (m *Metrics) RecordDispatchAvailabilityError() { m.dispatchAvailabilityErrors.Add(1) }
+
+// RecordDispatchAvailabilityMissingState counts a courier excluded from
+// dispatch because it has no availability state row (never declared presence).
+func (m *Metrics) RecordDispatchAvailabilityMissingState() { m.dispatchAvailabilityMissingState.Add(1) }
 
 // RecordSLABreach counts a breach that was just persisted, labelled by zone.
 func (m *Metrics) RecordSLABreach(zoneID string) {
@@ -95,6 +106,8 @@ func (m *Metrics) render() string {
 	appendSeries("tembus_order_quote_cache_errors_total", "Quote cache read/write failures. Requests still succeed.", "counter", fmt.Sprint(m.quoteCacheErrors.Load()))
 	appendSeries("tembus_order_quote_cache_warms_total", "Quotes pre-computed by the corridor warmer.", "counter", fmt.Sprint(m.quoteCacheWarms.Load()))
 	appendSeries("tembus_order_quote_cache_hit_ratio", "Hits divided by hits plus misses since process start.", "gauge", fmt.Sprintf("%.4f", hitRatio))
+	appendSeries("tembus_order_dispatch_availability_errors_total", "Dispatch candidate exclusions caused by an availability state read failure (fail-closed).", "counter", fmt.Sprint(m.dispatchAvailabilityErrors.Load()))
+	appendSeries("tembus_order_dispatch_availability_missing_state_total", "Dispatch candidate exclusions because the courier has no availability state row (fail-closed).", "counter", fmt.Sprint(m.dispatchAvailabilityMissingState.Load()))
 
 	m.slaMu.RLock()
 	samples := append([]SLASample(nil), m.slaSamples...)
