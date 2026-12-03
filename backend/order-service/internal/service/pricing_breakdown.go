@@ -18,6 +18,36 @@ func pricingComponent(code string, kind domain.PricingComponentKind, amount int6
 	}
 }
 
+// loadPricingGuards reads the per-service subsidy cap and commission floor
+// from system_configs. Missing config means no guard, so verticals that have
+// not opted in keep their current behaviour.
+func loadPricingGuards(ctx context.Context, configRepo domain.ConfigRepository, serviceCode string) *domain.PricingGuards {
+	if configRepo == nil {
+		return nil
+	}
+	read := func(keys ...string) *int64 {
+		for _, key := range keys {
+			config, err := configRepo.GetConfig(ctx, key)
+			if err != nil || config == nil || len(config.Value) == 0 {
+				continue
+			}
+			var value int64
+			if json.Unmarshal(config.Value, &value) == nil && value >= 0 {
+				return &value
+			}
+		}
+		return nil
+	}
+	guards := &domain.PricingGuards{
+		MaxSubsidyIDR:         read("pricing_max_subsidy_per_order_idr_"+serviceCode, "pricing_max_subsidy_per_order_idr"),
+		MinCommissionFloorIDR: read("pricing_min_commission_floor_idr_"+serviceCode, "pricing_min_commission_floor_idr"),
+	}
+	if guards.MaxSubsidyIDR == nil && guards.MinCommissionFloorIDR == nil {
+		return nil
+	}
+	return guards
+}
+
 // buildPricingBreakdown creates the single financial contract used by parcel
 // and Food quotes. Labels are loaded from system_configs when present, while
 // the component codes and formulas remain stable across markets.
@@ -59,6 +89,7 @@ func buildPricingBreakdown(ctx context.Context, configRepo domain.ConfigReposito
 		ServiceCode:     serviceCode,
 		Components:      components,
 		ComponentLabels: labels,
+		Guards:          loadPricingGuards(ctx, configRepo, serviceCode),
 	}
 	calculated, err := breakdown.Recalculate()
 	if err != nil {

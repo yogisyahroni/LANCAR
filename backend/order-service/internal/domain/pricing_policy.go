@@ -28,11 +28,22 @@ type PricingComponent struct {
 	CustomerVisible bool                 `json:"customer_visible"`
 }
 
+// PricingGuards bound what a single quote may give away. A nil field means the
+// bound is not configured for the service and is not enforced, which keeps
+// existing verticals on their current behaviour. Guards are part of the quote
+// snapshot so a persisted quote is re-verified with the policy that produced
+// it.
+type PricingGuards struct {
+	MaxSubsidyIDR         *int64 `json:"max_subsidy_idr,omitempty"`
+	MinCommissionFloorIDR *int64 `json:"min_commission_floor_idr,omitempty"`
+}
+
 // PricingBreakdown is the cross-service financial contract for a quote. The
 // first three totals are calculated from Components; PlatformAmountIDR is the
 // residual after merchant and courier obligations, which makes all customer
 // money accounted for without hidden fees. It may be negative when the
-// platform funds a customer or merchant subsidy.
+// platform funds a customer or merchant subsidy, unless a commission floor is
+// configured for the service.
 type PricingBreakdown struct {
 	PolicyVersion   string             `json:"policy_version"`
 	Currency        string             `json:"currency"`
@@ -41,6 +52,7 @@ type PricingBreakdown struct {
 	TriggerContext  map[string]string  `json:"trigger_context,omitempty"`
 	Components      []PricingComponent `json:"components"`
 	ComponentLabels map[string]string  `json:"component_labels"`
+	Guards          *PricingGuards     `json:"guards,omitempty"`
 
 	CustomerChargesIDR     int64 `json:"customer_charges_idr"`
 	CustomerDiscountsIDR   int64 `json:"customer_discounts_idr"`
@@ -129,10 +141,36 @@ func (p PricingBreakdown) Recalculate() (PricingBreakdown, error) {
 	result.CustomerTotalIDR = result.CustomerChargesIDR - result.CustomerDiscountsIDR + result.CustomerAdjustmentsIDR
 	result.MerchantPayableIDR = result.MerchantGrossIDR - result.MerchantCommissionIDR - result.MerchantSubsidyIDR
 	result.PlatformAmountIDR = result.CustomerTotalIDR - result.MerchantPayableIDR - result.CourierEarningIDR
+	if result.MerchantCommissionIDR < 0 || result.CourierEarningIDR < 0 {
+		return PricingBreakdown{}, fmt.Errorf("pricing reconciliation produced a negative earning")
+	}
 	if result.CustomerTotalIDR < 0 || result.MerchantPayableIDR < 0 {
 		return PricingBreakdown{}, fmt.Errorf("pricing reconciliation produced a negative stakeholder amount")
 	}
+	if err := result.applyGuards(); err != nil {
+		return PricingBreakdown{}, err
+	}
 	return result, nil
+}
+
+// applyGuards rejects a quote whose total subsidy exceeds the configured cap or
+// whose platform residual falls below the configured commission floor.
+// Rejecting instead of trimming is deliberate: trimming would change a price
+// the customer already saw.
+func (p PricingBreakdown) applyGuards() error {
+	if p.Guards == nil {
+		return nil
+	}
+	if p.Guards.MaxSubsidyIDR != nil {
+		subsidy := p.CustomerDiscountsIDR + p.MerchantSubsidyIDR
+		if subsidy > *p.Guards.MaxSubsidyIDR {
+			return fmt.Errorf("pricing subsidy %d exceeds cap %d", subsidy, *p.Guards.MaxSubsidyIDR)
+		}
+	}
+	if p.Guards.MinCommissionFloorIDR != nil && p.PlatformAmountIDR < *p.Guards.MinCommissionFloorIDR {
+		return fmt.Errorf("pricing platform amount %d is below floor %d", p.PlatformAmountIDR, *p.Guards.MinCommissionFloorIDR)
+	}
+	return nil
 }
 
 // Validate checks that stored derived totals still match the immutable
