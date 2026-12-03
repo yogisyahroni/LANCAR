@@ -82,7 +82,13 @@ describe('GLOB-2026-010 support cases contract', () => {
     const controller = read('./controllers/supportCases.controller.ts');
     const orderRefundHandler = read('../../../backend/order-service/internal/handler/refund_handler.go');
     const orderRefundService = read('../../../backend/order-service/internal/service/refund_service.go');
-    const orderMain = read('../../../backend/order-service/cmd/api/main.go');
+    // The order-service bootstrap is split across cmd/api/*.go, so route
+    // registration is checked against the whole bootstrap package.
+    const orderMain = fs
+      .readdirSync(path.resolve(__dirname, '../../../backend/order-service/cmd/api'))
+      .filter((file) => file.endsWith('.go'))
+      .map((file) => read(`../../../backend/order-service/cmd/api/${file}`))
+      .join('\n');
     expect(controller).toContain("/api/v1/internal/refunds/reconcile");
     expect(controller).toContain('REFUND_NOT_RECONCILED');
     expect(orderRefundHandler).toContain('refund.reconcile');

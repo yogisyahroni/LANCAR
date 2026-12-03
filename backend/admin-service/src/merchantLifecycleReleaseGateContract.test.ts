@@ -18,7 +18,13 @@ describe('MERCH-2026-010 merchant lifecycle release gate contract', () => {
   const reportService = read('../../merchant-service/internal/service/report_service.go');
   const merchantOrders = read('../../merchant-service/internal/repository/postgres_merchant_order_repository.go');
   const menuRepository = read('../../merchant-service/internal/repository/postgres_menu_item_repository.go');
-  const foodRepository = read('../../order-service/internal/repository/food_repository.go');
+  // The order-service food repository is split across food_*.go files, so the
+  // contract is checked against the whole food repository concern.
+  const foodRepository = fs
+    .readdirSync(path.resolve(__dirname, '../../order-service/internal/repository'))
+    .filter((file) => /^food_.*\.go$/.test(file))
+    .map((file) => read(`../../order-service/internal/repository/${file}`))
+    .join('\n');
   const merchantEnforcementController = read('./controllers/merchantEnforcement.controller.ts');
   const routes = read('./routes/admin.routes.ts');
 
