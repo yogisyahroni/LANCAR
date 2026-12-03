@@ -321,17 +321,51 @@ func (s *walletService) Deposit(ctx context.Context, userID uuid.UUID, amount in
 	return nil
 }
 
+// withdrawMatchesRequest membandingkan transaksi WITHDRAWAL tersimpan dengan
+// permintaan baru yang memakai idempotency key sama. Replay identik = sukses
+// idempoten, payload berbeda = konflik.
+func withdrawMatchesRequest(tx *domain.WalletTransaction, userID uuid.UUID, req domain.WithdrawRequest) bool {
+	if tx.Amount != req.Amount {
+		return false
+	}
+	return withdrawMetadataString(tx.Metadata, "requested_by") == userID.String() &&
+		withdrawMetadataString(tx.Metadata, "account_number") == req.AccountNumber &&
+		withdrawMetadataString(tx.Metadata, "account_holder") == req.AccountHolder &&
+		withdrawMetadataString(tx.Metadata, "bank_code") == req.BankCode
+}
+
+func withdrawMetadataString(metadata map[string]any, key string) string {
+	value, _ := metadata[key].(string)
+	return value
+}
+
+// withdrawRefPrefix memotong idempotency key secara rune-safe. Pemotongan byte
+// bisa memecah karakter multi-byte dan membuat reference_id tidak valid UTF-8.
+func withdrawRefPrefix(key string) string {
+	runes := []rune(key)
+	if len(runes) > 8 {
+		runes = runes[:8]
+	}
+	return string(runes)
+}
+
 func (s *walletService) Withdraw(ctx context.Context, userID uuid.UUID, userRole string, req domain.WithdrawRequest) error {
 	// ─── SECURITY LAYER 1: Idempotency Check (Anti Replay / Double-Submit) ────────
-	// Cek terlebih dahulu apakah idempotency_key ini sudah pernah digunakan.
-	// Ini adalah pertahanan pertama terhadap serangan replay dan double-click.
-	alreadyProcessed, err := s.repo.IsWithdrawIdempotent(ctx, req.IdempotencyKey)
+	// Key yang sama boleh diputar ulang hanya bila payload-nya identik. Payload
+	// berbeda ditolak sebagai konflik, bukan diam-diam dianggap sukses, supaya
+	// client tidak mengira penarikan keduanya sudah diproses.
+	req.IdempotencyKey = strings.TrimSpace(req.IdempotencyKey)
+	if req.IdempotencyKey == "" {
+		return errors.New("withdraw idempotency key is required")
+	}
+	existing, err := s.repo.GetWithdrawByIdempotencyKey(ctx, req.IdempotencyKey)
 	if err != nil {
 		return fmt.Errorf("gagal memverifikasi idempotency: %w", err)
 	}
-	if alreadyProcessed {
-		// Idempotent success: permintaan ini sudah diproses sebelumnya.
-		// Kembalikan sukses tanpa memproses ulang untuk mencegah double-debit.
+	if existing != nil {
+		if !withdrawMatchesRequest(existing, userID, req) {
+			return domain.ErrWithdrawIdempotencyConflict
+		}
 		return nil
 	}
 
@@ -393,7 +427,7 @@ func (s *walletService) Withdraw(ctx context.Context, userID uuid.UUID, userRole
 		}
 
 		// ─── SECURITY LAYER 7: Buat Catatan Transaksi dengan Metadata Lengkap ────────
-		refID = fmt.Sprintf("WD-%s-%d", req.IdempotencyKey[:8], time.Now().UnixMilli())
+		refID = fmt.Sprintf("WD-%s-%d", withdrawRefPrefix(req.IdempotencyKey), time.Now().UnixMilli())
 		walletTx := &domain.WalletTransaction{
 			WalletID:    wallet.ID,
 			Type:        domain.TypeWithdrawal,

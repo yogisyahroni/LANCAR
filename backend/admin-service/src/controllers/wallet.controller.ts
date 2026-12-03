@@ -1,8 +1,30 @@
 import { Request, Response } from 'express';
 import { securityLog } from '../security/logRedaction';
-import crypto from 'crypto';
 
 const PAYMENT_SERVICE_URL = process.env.PAYMENT_SERVICE_URL || 'http://payment-service:8084';
+
+const IDEMPOTENCY_KEY_MIN_LENGTH = 12;
+const IDEMPOTENCY_KEY_MAX_LENGTH = 160;
+
+// resolveIdempotencyKey mengambil key dari body atau header tanpa pernah
+// membuatkannya sendiri. Key yang dibuat server mematikan proteksi
+// double-submit, jadi klien wajib mengirimkannya.
+const resolveIdempotencyKey = (req: Request): string | null => {
+  const raw = req.body?.idempotency_key ?? req.headers['x-idempotency-key'];
+  const key = typeof raw === 'string' ? raw.trim() : '';
+  if (key.length < IDEMPOTENCY_KEY_MIN_LENGTH || key.length > IDEMPOTENCY_KEY_MAX_LENGTH) {
+    return null;
+  }
+  return key;
+};
+
+const sendIdempotencyRequired = (res: Response) =>
+  res.status(400).json({
+    success: false,
+    data: null,
+    message: 'Idempotency key wajib dikirim (12-160 karakter).',
+    code: 'ERR_IDEMPOTENCY_REQUIRED'
+  });
 
 export const getWalletBalance = async (req: Request, res: Response) => {
   try {
@@ -69,9 +91,14 @@ export const createTopUp = async (req: Request, res: Response) => {
       return res.status(401).json({ error: 'Unauthorized' });
     }
 
-    const { amount, idempotency_key } = req.body;
+    const { amount } = req.body;
     if (!amount || amount <= 0) {
       return res.status(400).json({ error: 'Invalid amount' });
+    }
+
+    const idempotencyKey = resolveIdempotencyKey(req);
+    if (!idempotencyKey) {
+      return sendIdempotencyRequired(res);
     }
 
     const response = await fetch(`${PAYMENT_SERVICE_URL}/api/v1/wallet/topup`, {
@@ -79,7 +106,7 @@ export const createTopUp = async (req: Request, res: Response) => {
       headers: {
         'X-User-ID': user.id,
         'Content-Type': 'application/json',
-        'X-Idempotency-Key': idempotency_key || crypto.randomUUID()
+        'X-Idempotency-Key': idempotencyKey
       },
       body: JSON.stringify({ amount })
     });
@@ -99,14 +126,17 @@ export const requestWithdrawal = async (req: Request, res: Response) => {
       return res.status(401).json({ error: 'Unauthorized' });
     }
 
-    const { amount, bank_name, bank_code, account_number, account_holder, idempotency_key } = req.body;
+    const { amount, bank_name, bank_code, account_number, account_holder } = req.body;
     const finalBankCode = (bank_code || bank_name || '').toUpperCase().trim();
     
     if (!amount || amount <= 0 || !finalBankCode || !account_number || !account_holder) {
       return res.status(400).json({ error: 'Missing or invalid withdrawal details' });
     }
 
-    const finalIdempotencyKey = idempotency_key || req.headers['x-idempotency-key'] || crypto.randomUUID();
+    const finalIdempotencyKey = resolveIdempotencyKey(req);
+    if (!finalIdempotencyKey) {
+      return sendIdempotencyRequired(res);
+    }
 
     const response = await fetch(`${PAYMENT_SERVICE_URL}/api/v1/wallet/withdraw`, {
       method: 'POST',

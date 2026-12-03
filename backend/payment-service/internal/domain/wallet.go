@@ -108,9 +108,10 @@ type WalletRepository interface {
 	// Dipanggil setelah disbursement berhasil (COMPLETED) atau gagal (FAILED).
 	UpdateTransactionStatus(ctx context.Context, referenceID string, status TransactionStatus) error
 
-	// IsWithdrawIdempotent memeriksa apakah idempotency_key sudah pernah digunakan
-	// untuk mencegah double-submit dari client (replay attack).
-	IsWithdrawIdempotent(ctx context.Context, idempotencyKey string) (bool, error)
+	// GetWithdrawByIdempotencyKey mengembalikan transaksi WITHDRAWAL yang sudah
+	// tercatat untuk idempotency_key ini, atau (nil, nil) bila belum ada.
+	// Service memakai hasilnya untuk replay identik vs konflik payload.
+	GetWithdrawByIdempotencyKey(ctx context.Context, idempotencyKey string) (*WalletTransaction, error)
 
 	// Universal Idempotency & Reconciliation methods (PAY-001 & PAY-002)
 	RecordUniversalIdempotency(ctx context.Context, key string, opType string, reqHash string, respHash string, respPayload []byte) error

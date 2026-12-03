@@ -1,15 +1,22 @@
 package domain
 
+import "errors"
+
+// ErrWithdrawIdempotencyConflict dikembalikan saat idempotency key yang sama
+// dipakai ulang dengan payload penarikan yang berbeda. Permintaan seperti itu
+// tidak boleh dianggap sukses idempoten maupun diproses ulang.
+var ErrWithdrawIdempotencyConflict = errors.New("idempotency key penarikan sudah dipakai untuk permintaan yang berbeda")
+
 // WithdrawRequest adalah DTO tervalidasi yang merepresentasikan permintaan
 // penarikan dana dari sisi pengguna. Semua field sudah melalui validasi
 // input zero-trust di layer handler sebelum diteruskan ke service.
 //
 // Standar Keamanan:
-//  - Amount        : integer (rupiah penuh), bukan float — mencegah floating-point exploit
-//  - AccountNumber : hanya digit numerik, 10–18 karakter (standar BI)
-//  - AccountHolder : strip karakter berbahaya, max 100 karakter
-//  - BankCode      : hanya huruf besar A-Z, max 20 karakter
-//  - IdempotencyKey: wajib diisi, UUID v4 format — mencegah double-submit
+//   - Amount        : integer (rupiah penuh), bukan float, mencegah floating-point exploit
+//   - AccountNumber : hanya digit numerik, 10-18 karakter (standar BI)
+//   - AccountHolder : strip karakter berbahaya, max 100 karakter
+//   - BankCode      : hanya huruf besar A-Z, max 20 karakter
+//   - IdempotencyKey: wajib diisi 12-160 karakter, mencegah double-submit
 type WithdrawRequest struct {
 	// Amount adalah nominal penarikan dalam satuan rupiah penuh (integer).
 	// Minimum: 10_000, Maximum: 50_000_000 (batas per-transaksi sesuai policy).
@@ -27,8 +34,9 @@ type WithdrawRequest struct {
 	// Contoh: "BCA", "BNI", "MANDIRI", "BRI", "GOPAY", "OVO"
 	BankCode string `json:"bank_code"`
 
-	// IdempotencyKey adalah UUID v4 yang dihasilkan client untuk memastikan
-	// tidak ada double-submit. Server menolak request dengan key yang sama.
+	// IdempotencyKey dihasilkan client (12-160 karakter; UUID v4 tetap sah)
+	// untuk memastikan tidak ada double-submit. Key yang sama dengan payload
+	// berbeda ditolak sebagai konflik.
 	IdempotencyKey string `json:"idempotency_key"`
 }
 
@@ -47,7 +55,7 @@ const (
 	AccountNumberMaxLen = 18
 )
 
-// IsWithdrawIdempotent adalah method repository tambahan untuk
-// memeriksa apakah permintaan tarik dana ini sudah diproses sebelumnya
-// berdasarkan idempotency_key dari client.
+// GetWithdrawByIdempotencyKey adalah method repository tambahan untuk
+// mengambil transaksi WITHDRAWAL yang sudah tercatat untuk idempotency_key
+// dari client, supaya service bisa membedakan replay identik dari konflik.
 // Definisi implementasinya ada di WalletRepository.

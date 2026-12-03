@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -396,37 +397,54 @@ func (r *postgresWalletRepository) UpdateTransactionStatus(ctx context.Context, 
 	return nil
 }
 
-// IsWithdrawIdempotent memeriksa apakah idempotency_key sudah pernah dipakai
-// untuk permintaan WITHDRAWAL. Ini mencegah replay attack / double-submit.
-func (r *postgresWalletRepository) IsWithdrawIdempotent(ctx context.Context, idempotencyKey string) (bool, error) {
+// GetWithdrawByIdempotencyKey mencari transaksi WITHDRAWAL yang sudah tercatat
+// untuk idempotency_key ini. Mengembalikan (nil, nil) bila belum ada sehingga
+// service bisa membedakan "belum pernah" dari error database.
+func (r *postgresWalletRepository) GetWithdrawByIdempotencyKey(ctx context.Context, idempotencyKey string) (*domain.WalletTransaction, error) {
 	if idempotencyKey == "" {
-		return false, errors.New("IsWithdrawIdempotent: idempotencyKey wajib diisi")
+		return nil, errors.New("GetWithdrawByIdempotencyKey: idempotencyKey wajib diisi")
 	}
-	var exists bool
-	// Cek di customer wallet
-	query := `SELECT EXISTS(
-	    SELECT 1 FROM customer_wallet_transactions
-	    WHERE metadata->>'idempotency_key' = $1
-	    AND type = 'WITHDRAWAL'
-	)`
-	err := r.readDB.QueryRowContext(ctx, query, idempotencyKey).Scan(&exists)
+
+	var tx domain.WalletTransaction
+	// amount/fee bertipe NUMERIC di skema; cast ke bigint agar bisa di-scan
+	// ke int64 (nominal selalu minor unit utuh, tanpa pecahan). metadata JSONB
+	// di-scan sebagai byte lalu di-unmarshal karena map[string]any bukan Scanner.
+	scan := func(row *sql.Row) error {
+		var metadata []byte
+		if err := row.Scan(
+			&tx.ID, &tx.WalletID, &tx.Type, &tx.Amount, &tx.Fee, &tx.Status, &tx.ReferenceID, &metadata, &tx.CreatedAt, &tx.UpdatedAt,
+		); err != nil {
+			return err
+		}
+		if len(metadata) > 0 {
+			if err := json.Unmarshal(metadata, &tx.Metadata); err != nil {
+				return fmt.Errorf("decode metadata: %w", err)
+			}
+		}
+		return nil
+	}
+
+	query := `SELECT id, wallet_id, type, amount::bigint, fee::bigint, status, reference_id, metadata, created_at, updated_at
+	          FROM customer_wallet_transactions
+	          WHERE metadata->>'idempotency_key' = $1 AND type = 'WITHDRAWAL'
+	          ORDER BY created_at DESC LIMIT 1`
+	err := scan(r.queryRowContext(ctx, false, query, idempotencyKey))
+
+	if errors.Is(err, sql.ErrNoRows) {
+		query = `SELECT id, wallet_id, type, amount::bigint, fee::bigint, status, reference_id, metadata, created_at, updated_at
+		         FROM courier_wallet_transactions
+		         WHERE metadata->>'idempotency_key' = $1 AND type = 'WITHDRAWAL'
+		         ORDER BY created_at DESC LIMIT 1`
+		err = scan(r.queryRowContext(ctx, false, query, idempotencyKey))
+	}
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
 	if err != nil {
-		return false, fmt.Errorf("IsWithdrawIdempotent customer: %w", err)
+		return nil, fmt.Errorf("GetWithdrawByIdempotencyKey: %w", err)
 	}
-	if exists {
-		return true, nil
-	}
-	// Cek di courier wallet
-	query = `SELECT EXISTS(
-	    SELECT 1 FROM courier_wallet_transactions
-	    WHERE metadata->>'idempotency_key' = $1
-	    AND type = 'WITHDRAWAL'
-	)`
-	err = r.readDB.QueryRowContext(ctx, query, idempotencyKey).Scan(&exists)
-	if err != nil {
-		return false, fmt.Errorf("IsWithdrawIdempotent courier: %w", err)
-	}
-	return exists, nil
+	return &tx, nil
 }
 
 // Settings Repository
