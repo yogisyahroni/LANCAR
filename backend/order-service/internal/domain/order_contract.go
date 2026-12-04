@@ -14,6 +14,7 @@ const (
 	CanonicalAggregator      CanonicalServiceCategory = "aggregator"
 	CanonicalTowing          CanonicalServiceCategory = "towing"
 	CanonicalDineIn          CanonicalServiceCategory = "dine_in"
+	CanonicalRideHailing     CanonicalServiceCategory = "ride_hailing"
 )
 
 // VerticalFood and VerticalGrocery are the merchant catalog verticals that
@@ -117,6 +118,9 @@ func CanonicalServiceCategoryFor(o *Order) *CanonicalServiceCategory {
 	case string(CanonicalDineIn), "dine-in", "dinein":
 		category := CanonicalDineIn
 		return &category
+	case string(CanonicalRideHailing), "ride", "ride-hailing", "ridehailing":
+		category := CanonicalRideHailing
+		return &category
 	}
 
 	subtype := strings.ToLower(strings.TrimSpace(o.ServiceSubType))
@@ -126,6 +130,9 @@ func CanonicalServiceCategoryFor(o *Order) *CanonicalServiceCategory {
 		return &category
 	case subtype == string(CanonicalDineIn):
 		category := CanonicalDineIn
+		return &category
+	case strings.HasPrefix(subtype, "ride_hailing"):
+		category := CanonicalRideHailing
 		return &category
 	case strings.HasPrefix(subtype, "grocery"):
 		category := CanonicalGrocery

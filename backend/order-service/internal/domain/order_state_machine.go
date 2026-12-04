@@ -43,7 +43,8 @@ func (e *ConcurrentOrderTransitionError) Error() string {
 
 func IsTerminalOrderStatus(status OrderStatus) bool {
 	switch status {
-	case StatusDelivered, StatusCancelled:
+	case StatusDelivered, StatusCancelled, StatusCompleted,
+		StatusCancelledByCustomer, StatusCancelledByDriver, StatusCancelledNoDriver:
 		return true
 	default:
 		return false
@@ -95,6 +96,9 @@ var carrierTransitions = map[OrderStatus]bool{
 }
 
 func actorMayTransition(actor OrderActor, target OrderStatus, category CanonicalServiceCategory) bool {
+	if category == CanonicalRideHailing {
+		return rideActorMayTransition(actor, target)
+	}
 	switch actor {
 	case OrderActorPlatform, OrderActorAdmin:
 		return true
@@ -121,7 +125,7 @@ func ValidateOrderTransition(current, target OrderStatus, actor OrderActor, cate
 	if IsTerminalOrderStatus(current) {
 		return &InvalidOrderTransitionError{Current: current, Target: target, Actor: actor, Reason: "terminal state cannot move backward"}
 	}
-	if !allowedOrderTransitions[current][target] {
+	if !orderTransitionEdgeAllowed(current, target, category) {
 		return &InvalidOrderTransitionError{Current: current, Target: target, Actor: actor, Reason: "lifecycle edge is not allowed"}
 	}
 	if !actorMayTransition(actor, target, category) {

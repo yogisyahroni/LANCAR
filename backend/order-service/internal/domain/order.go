@@ -35,6 +35,15 @@ const (
 	StatusReturnToSender      OrderStatus = "return_to_sender"
 	StatusCancelled           OrderStatus = "cancelled"
 	StatusNoCourierFound      OrderStatus = "no_courier_found"
+
+	// Ride-hailing lifecycle. These states belong only to orders whose canonical
+	// service category is ride_hailing; package verticals never use them.
+	StatusDriverArrived       OrderStatus = "driver_arrived"
+	StatusOnTrip              OrderStatus = "on_trip"
+	StatusCompleted           OrderStatus = "completed"
+	StatusCancelledByCustomer OrderStatus = "cancelled_by_customer"
+	StatusCancelledByDriver   OrderStatus = "cancelled_by_driver"
+	StatusCancelledNoDriver   OrderStatus = "cancelled_no_driver"
 )
 
 type Order struct {

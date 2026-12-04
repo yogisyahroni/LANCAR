@@ -35,6 +35,9 @@ func matchingCapabilityCode(order *domain.Order) string {
 	if *category == domain.CanonicalPackageOnDemand {
 		return "on_demand"
 	}
+	if *category == domain.CanonicalRideHailing {
+		return "can_ride"
+	}
 	return ""
 }
 

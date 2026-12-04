@@ -48,6 +48,8 @@ func CanonicalServiceCategoryForModel(model string) string {
 	case "p2p", "two_legs", "three_legs", "hub_and_spoke", "model_p2p", "package_on_demand", "on_demand", "network",
 		"tembus_reg", "tembus_instant", "tembus_same_day", "tembus_hemat", "tembus_priority", "tembus_mobil", "tembus_yes":
 		return "package_on_demand"
+	case "ride_hailing", "ride", "ride-hailing", "can_ride":
+		return "ride_hailing"
 	default:
 		return "unknown"
 	}
@@ -60,7 +62,7 @@ func CanonicalServiceCategoryForModel(model string) string {
 func ResolveCanonicalServiceCategory(category, model string) CanonicalServiceCategory {
 	raw := strings.ToLower(strings.TrimSpace(category))
 	switch CanonicalServiceCategory(raw) {
-	case CanonicalPackageOnDemand, CanonicalFood, CanonicalTambalBan, CanonicalAggregator, CanonicalTowing:
+	case CanonicalPackageOnDemand, CanonicalFood, CanonicalTambalBan, CanonicalAggregator, CanonicalTowing, CanonicalRideHailing:
 		return CanonicalServiceCategory(raw)
 	}
 	if derived := CanonicalServiceCategoryForModel(model); derived != "unknown" {

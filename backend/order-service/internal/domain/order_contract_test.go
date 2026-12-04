@@ -99,12 +99,13 @@ func canonicalCategoryPtr(category CanonicalServiceCategory) *CanonicalServiceCa
 func TestCanonicalServiceCategoryForModelCoversLiveProductCodes(t *testing.T) {
 	allowed := map[string]bool{
 		"package_on_demand": true, "food": true, "tambal_ban": true,
-		"aggregator": true, "towing": true,
+		"aggregator": true, "towing": true, "ride_hailing": true,
 	}
 	liveCodes := []string{
 		"food_delivery", "tambal_ban_mobil", "tambal_ban_motor", "tembus_aggregator",
 		"tembus_hemat", "tembus_instant", "tembus_mobil", "tembus_priority",
 		"tembus_reg", "tembus_same_day", "tembus_yes", "towing_mobil", "towing_motor",
+		"can_ride",
 	}
 	for _, code := range liveCodes {
 		if got := CanonicalServiceCategoryForModel(code); !allowed[got] {
@@ -117,6 +118,7 @@ func TestCanonicalServiceCategoryForModelCoversLiveProductCodes(t *testing.T) {
 		"tambal_ban_motor":  "tambal_ban",
 		"towing_mobil":      "towing",
 		"tembus_aggregator": "aggregator",
+		"can_ride":          "ride_hailing",
 		"future_service":    "unknown",
 	}
 	for model, want := range tests {
@@ -136,6 +138,8 @@ func TestResolveCanonicalServiceCategoryPrefersCanonicalThenModel(t *testing.T) 
 		{"unknown", "tembus_instant", CanonicalPackageOnDemand},
 		{"", "tambal_ban_motor", CanonicalTambalBan},
 		{"", "towing_mobil", CanonicalTowing},
+		{"", "can_ride", CanonicalRideHailing},
+		{"ride_hailing", "can_ride", CanonicalRideHailing},
 		{"", "future_service", ""},
 		{"regular", "regular", ""},
 	}

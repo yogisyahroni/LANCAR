@@ -75,6 +75,10 @@ func (r *availabilityRepo) FindCouriersByCapability(
 	// Food delivery: wajib kendaraan 'sepeda' + dalam radius pribadi driver (radius_max_km)
 	// (inline check — hindari import cycle service→repository)
 	isFood := serviceSubType == "food_delivery"
+	// Ride pool is separate from the package/roadside pool in the MVP: the
+	// generic OR clause below would otherwise let a tambal_ban/towing courier
+	// without the can_ride capability receive ride offers.
+	isRide := serviceSubType == "can_ride"
 
 	// Haversine distance calculation in SQL
 	query := `
@@ -147,6 +151,10 @@ func (r *availabilityRepo) FindCouriersByCapability(
 		            sin(radians($1)) * sin(radians(cp.current_lat))
 		        )
 		    )`
+	}
+
+	if isRide {
+		query += ` AND 'can_ride' = ANY(cp.service_categories)`
 	}
 
 	query += `
