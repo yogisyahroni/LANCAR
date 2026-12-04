@@ -380,13 +380,14 @@ func TestAvailabilityMarksBookedSlotsAndSkipsInactiveTables(t *testing.T) {
 	repo := newFakeReservationRepo()
 	repo.tables["table-1"] = diningTable("table-1", "m-1", "b-1", 4, true)
 	repo.tables["table-off"] = diningTable("table-off", "m-1", "b-1", 4, false)
-	repo.booked[domain.BookedSlotKey("table-1", time.Date(2026, 12, 3, 18, 0, 0, 0, loc))] = true
+	day := time.Now().In(loc).AddDate(0, 0, 1)
+	repo.booked[domain.BookedSlotKey("table-1", time.Date(day.Year(), day.Month(), day.Day(), 18, 0, 0, 0, loc))] = true
 	svc, _ := newReservationTestService(t, repo, map[string]interface{}{
 		domain.DiningConfigKeyOpenHour:  10,
 		domain.DiningConfigKeyCloseHour: 22,
 	})
 
-	availability, err := svc.Availability(context.Background(), "m-1", "b-1", "2026-12-03")
+	availability, err := svc.Availability(context.Background(), "m-1", "b-1", day.Format("2006-01-02"))
 	if err != nil {
 		t.Fatalf("availability harus berhasil, dapat %v", err)
 	}
@@ -398,7 +399,7 @@ func TestAvailabilityMarksBookedSlotsAndSkipsInactiveTables(t *testing.T) {
 	}
 	seenBooked := false
 	for _, slot := range availability.Tables[0].Slots {
-		if slot.Start.Equal(time.Date(2026, 12, 3, 18, 0, 0, 0, loc)) {
+		if slot.Start.Equal(time.Date(day.Year(), day.Month(), day.Day(), 18, 0, 0, 0, loc)) {
 			seenBooked = true
 			if slot.Available {
 				t.Error("slot yang sudah dibooking harus Available=false")
