@@ -72,8 +72,9 @@
     "handlebars": "4.7.10",
     "ws": "8.23.0",
     "cross-spawn": "^7.1.0",
-    "engine.io": "6.6.12",
-    "websocket-driver": "0.8.2",
+    "engine.io": "6.6.13",
+    "websocket-driver": "0.8.3",
+    "minimatch": "^11.0.10",
     "form-data": "4.0.6",
     "protobufjs": ">=8.6.6",
     "@tootallnate/once": "3.0.1",
@@ -86,7 +87,7 @@
     "glob": "^14.0.6",
     "rimraf": "^6.1.4",
     "test-exclude": {
-      "minimatch": "^11.0.9"
+      "minimatch": "^11.0.10"
     },
     "@fastify/busboy": "3.2.2",
     "@opentelemetry/propagator-jaeger": ">=2.9.0"
