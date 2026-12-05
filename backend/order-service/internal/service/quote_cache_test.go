@@ -20,6 +20,7 @@ type cacheRedisRepo struct {
 	mu         sync.Mutex
 	generation int
 	entries    map[string]*domain.PricingEstimateResponse
+	estimates  map[string]*domain.PricingEstimateResponse
 	locks      map[string]bool
 }
 
@@ -27,8 +28,24 @@ func newCacheRedisRepo() *cacheRedisRepo {
 	return &cacheRedisRepo{
 		MockRedisRepo: &MockRedisRepo{Multiplier: 1.0},
 		entries:       make(map[string]*domain.PricingEstimateResponse),
+		estimates:     make(map[string]*domain.PricingEstimateResponse),
 		locks:         make(map[string]bool),
 	}
+}
+
+// SaveEstimate/GetEstimate keep the per-id entry a booking loads, so a test can
+// assert what a locked quote still says after the configuration changes.
+func (c *cacheRedisRepo) SaveEstimate(ctx context.Context, estimate *domain.PricingEstimateResponse) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.estimates[estimate.EstimateID] = estimate
+	return nil
+}
+
+func (c *cacheRedisRepo) GetEstimate(ctx context.Context, estimateID string) (*domain.PricingEstimateResponse, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.estimates[estimateID], nil
 }
 
 func (c *cacheRedisRepo) key(fingerprint string) string {
@@ -101,7 +118,7 @@ func newCacheTestService(redis *cacheRedisRepo, maps *countingMapsRepo) domain.P
 	}}
 	flags := &MockFlagReader{Flags: map[string]*featureflags.FeatureFlag{}}
 	config := &MockConfigRepo{Configs: map[string]interface{}{}}
-	return service.NewPricingService(pricing, maps, redis, flags, config)
+	return service.NewPricingService(pricing, maps, redis, flags, config, nil, nil)
 }
 
 func cacheTestRequest() *domain.PricingEstimateRequest {

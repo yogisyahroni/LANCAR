@@ -15,20 +15,24 @@ import (
 )
 
 type pricingServiceImpl struct {
-	pricingRepo domain.PricingRepository
-	mapsRepo    domain.MapsRepository
-	redisRepo   domain.RedisRepository
-	flagReader  featureflags.FlagReader
-	configRepo  domain.ConfigRepository
+	pricingRepo     domain.PricingRepository
+	mapsRepo        domain.MapsRepository
+	redisRepo       domain.RedisRepository
+	flagReader      featureflags.FlagReader
+	configRepo      domain.ConfigRepository
+	ridePricingRepo domain.RidePricingRepository
+	rideVehicleRepo domain.RideVehicleRepository
 }
 
-func NewPricingService(p domain.PricingRepository, m domain.MapsRepository, r domain.RedisRepository, f featureflags.FlagReader, cr domain.ConfigRepository) domain.PricingService {
+func NewPricingService(p domain.PricingRepository, m domain.MapsRepository, r domain.RedisRepository, f featureflags.FlagReader, cr domain.ConfigRepository, ridePricing domain.RidePricingRepository, rideVehicle domain.RideVehicleRepository) domain.PricingService {
 	return &pricingServiceImpl{
-		pricingRepo: p,
-		mapsRepo:    m,
-		redisRepo:   r,
-		flagReader:  f,
-		configRepo:  cr,
+		pricingRepo:     p,
+		mapsRepo:        m,
+		redisRepo:       r,
+		flagReader:      f,
+		configRepo:      cr,
+		ridePricingRepo: ridePricing,
+		rideVehicleRepo: rideVehicle,
 	}
 }
 
@@ -184,6 +188,17 @@ func (s *pricingServiceImpl) computeEstimate(ctx context.Context, req domain.Pri
 		requestedModel = req.Models[0]
 	} else {
 		requestedModel = "p2p" // Fallback to legacy default if none specified
+	}
+
+	// 2.5 Ride-hailing prices from its own versioned tariff table. The
+	// delivery product lookup below has no ride row and the parcel formula
+	// would charge the wrong money, so the branch returns a full quote.
+	if domain.CanonicalServiceCategoryForModel(requestedModel) == string(domain.CanonicalRideHailing) {
+		enabled, _ := s.flagReader.IsFeatureFlagEnabled(ctx, rideFeatureFlagKey, false)
+		if !enabled {
+			return nil, fmt.Errorf("ride_hailing is disabled")
+		}
+		return s.computeRideEstimate(ctx, req, requestedModel, distKM, durMin, originAddr, destAddr, currency, currencyMinorUnit)
 	}
 
 	// 3. Get Delivery Service Product

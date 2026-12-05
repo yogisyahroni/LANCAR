@@ -98,7 +98,7 @@ func (r *PostgresRideVehicleRepo) CurrentServiceClassRules(ctx context.Context) 
 	query := `
 		SELECT version, service_class, vehicle_type, powertrain,
 		       engine_cc_min, engine_cc_max, seat_count_min, seat_count_max,
-		       tier_hint, active, created_at
+		       tier_hint, position_pct, active, created_at
 		FROM ride_service_class_rules
 		WHERE version = (SELECT MAX(version) FROM ride_service_class_rules WHERE active)
 		  AND active
@@ -303,7 +303,7 @@ func rideServiceClassRulesTx(ctx context.Context, tx *sqlx.Tx) ([]domain.RideSer
 	query := `
 		SELECT version, service_class, vehicle_type, powertrain,
 		       engine_cc_min, engine_cc_max, seat_count_min, seat_count_max,
-		       tier_hint, active, created_at
+		       tier_hint, position_pct, active, created_at
 		FROM ride_service_class_rules
 		WHERE version = (SELECT MAX(version) FROM ride_service_class_rules WHERE active)
 		  AND active

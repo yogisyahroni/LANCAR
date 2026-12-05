@@ -13,6 +13,12 @@ import (
 type MockPricingRepo struct {
 	Config *domain.PricingConfig
 	Err    error
+	// Zone, when set, makes the mock satisfy pricingZoneResolver.
+	Zone string
+}
+
+func (m *MockPricingRepo) ResolveZoneCode(context.Context, float64, float64) (string, error) {
+	return m.Zone, m.Err
 }
 
 func (m *MockPricingRepo) GetActiveConfig(ctx context.Context, model string) (*domain.PricingConfig, error) {
@@ -230,7 +236,7 @@ func TestPricingService_Estimate_FlagAware(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			mockMaps := &MockMapsRepo{DistKM: tt.distanceKM, DurMin: 30}
 			mockConfig := &MockConfigRepo{Configs: map[string]interface{}{}}
-			svc := service.NewPricingService(mockPricing, mockMaps, mockRedis, mockFlags, mockConfig)
+			svc := service.NewPricingService(mockPricing, mockMaps, mockRedis, mockFlags, mockConfig, nil, nil)
 
 			req := &domain.PricingEstimateRequest{
 				PickupLat: -6.2, PickupLng: 106.8,
@@ -299,7 +305,7 @@ func TestPricingService_Estimate_TwoLegsOff(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			mockMaps := &MockMapsRepo{DistKM: tt.distanceKM, DurMin: 30}
 			mockConfig := &MockConfigRepo{Configs: map[string]interface{}{}}
-			svc := service.NewPricingService(mockPricing, mockMaps, mockRedis, mockFlags, mockConfig)
+			svc := service.NewPricingService(mockPricing, mockMaps, mockRedis, mockFlags, mockConfig, nil, nil)
 
 			req := &domain.PricingEstimateRequest{
 				PickupLat: -6.2, PickupLng: 106.8,
@@ -341,7 +347,7 @@ func TestPricingService_RoundingAndPromoAccounting(t *testing.T) {
 		},
 	}
 
-	svc := service.NewPricingService(mockPricing, mockMaps, mockRedis, mockFlags, mockConfig)
+	svc := service.NewPricingService(mockPricing, mockMaps, mockRedis, mockFlags, mockConfig, nil, nil)
 
 	req := &domain.PricingEstimateRequest{
 		PickupLat: -6.2, PickupLng: 106.8,
@@ -379,6 +385,8 @@ func TestPricingService_ProducesAuditableQuoteMetadata(t *testing.T) {
 		&MockRedisRepo{Multiplier: 1},
 		&MockFlagReader{Flags: map[string]*featureflags.FeatureFlag{}},
 		&MockConfigRepo{Configs: map[string]interface{}{}},
+		nil,
+		nil,
 	)
 	req := &domain.PricingEstimateRequest{
 		PickupLat: -6.2, PickupLng: 106.8, DropoffLat: -6.3, DropoffLng: 106.9,

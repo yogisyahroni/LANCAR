@@ -22,6 +22,9 @@ type PricingEstimateRequest struct {
 	Currency          string       `json:"currency,omitempty"`
 	CurrencyMinorUnit int          `json:"currency_minor_unit,omitempty"`
 	PackageFacts      PackageFacts `json:"package_facts,omitempty"`
+	// ServiceClass is only read for ride_hailing. Other verticals ignore it so
+	// their quote contract stays byte-identical.
+	ServiceClass string `json:"service_class,omitempty"`
 }
 
 type PackageFacts struct {
@@ -124,6 +127,10 @@ type PricingEstimateResponse struct {
 	FoodVoucherCode    string                 `json:"food_voucher_code,omitempty"`
 	FoodScheduledAt    *time.Time             `json:"food_scheduled_at,omitempty"`
 	FoodMembershipID   string                 `json:"food_membership_id,omitempty"`
+	// Ride quote provenance. Empty/zero for every other vertical.
+	ServiceClass             string `json:"service_class,omitempty"`
+	TariffBandID             string `json:"tariff_band_id,omitempty"`
+	RidePricingPolicyVersion int64  `json:"ride_pricing_policy_version,omitempty"`
 }
 
 func (q PricingEstimateResponse) QuoteIDOrEstimateID() string {

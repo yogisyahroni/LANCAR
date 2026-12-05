@@ -36,7 +36,7 @@ func (a *app) phaseServices() {
 	a.ledgerRepo = repository.NewPostgresLedgerRepository(a.db)
 	a.taxRepo = repository.NewPostgresTaxRepository(sqlx.NewDb(a.db, "postgres"), sqlx.NewDb(a.readDB, "postgres"))
 	a.taxSvc = service.NewTaxService(a.taxRepo, a.configRepo)
-	a.pricingSvc = service.NewPricingService(a.pgRepo, a.mapsRepo, a.redisRepo, a.flagReader, a.configRepo)
+	a.pricingSvc = service.NewPricingService(a.pgRepo, a.mapsRepo, a.redisRepo, a.flagReader, a.configRepo, a.ridePricingRepo, a.rideVehicleRepo)
 	a.meetingPointSvc = service.NewMeetingPointService(a.pgRepo, a.mapsRepo, a.redisRepo)
 
 	// PERF-2026-003: keep the busiest corridors warm. Off unless configured.

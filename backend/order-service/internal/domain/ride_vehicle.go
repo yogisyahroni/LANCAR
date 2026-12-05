@@ -112,6 +112,7 @@ type RideServiceClassRule struct {
 	SeatCountMin *int      `db:"seat_count_min" json:"seat_count_min,omitempty"`
 	SeatCountMax *int      `db:"seat_count_max" json:"seat_count_max,omitempty"`
 	TierHint     *string   `db:"tier_hint" json:"tier_hint,omitempty"`
+	PositionPct  int       `db:"position_pct" json:"position_pct"`
 	Active       bool      `db:"active" json:"active"`
 	CreatedAt    time.Time `db:"created_at" json:"created_at"`
 }
@@ -149,6 +150,9 @@ func (r RideServiceClassRule) Validate() error {
 	}
 	if r.SeatCountMin != nil && r.SeatCountMax != nil && *r.SeatCountMin > *r.SeatCountMax {
 		return fmt.Errorf("ride service class rule seat_count_min must not exceed seat_count_max")
+	}
+	if r.PositionPct < 0 || r.PositionPct > 100 {
+		return fmt.Errorf("ride service class rule position_pct %d must be between 0 and 100", r.PositionPct)
 	}
 	return nil
 }

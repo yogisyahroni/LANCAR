@@ -35,6 +35,11 @@ var (
 	// source) is used outside development. Fixture values exist so the system
 	// can be tested; they must never price a real ride.
 	ErrRideFixtureTariff = errors.New("ride tariff band is an unverified fixture and cannot be used outside development")
+
+	// ErrRideTariffUnavailable is returned when no tariff band covers the
+	// requested vehicle type and zone. Ride quotes fail closed: an unpriced
+	// ride must never fall back to a generic delivery formula.
+	ErrRideTariffUnavailable = errors.New("ride tariff band is not configured for this vehicle type and zone")
 )
 
 // RideTariffBand is one row of the regulated per-kilometre range for a vehicle

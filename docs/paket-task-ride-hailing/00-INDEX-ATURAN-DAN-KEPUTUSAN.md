@@ -1,0 +1,247 @@
+# INDEKS, ATURAN, DAN KEPUTUSAN: Paket Task Tembus Ride-Hailing dan Perbaikan Audit LANCAR
+
+**Repo:** `yogisyahroni/LANCAR` (branch dasar: `staging`)
+**Baseline:** audit statis pada commit `ae79849`. Temuan KYC, parity, mobile, dan celah ride-hailing diperiksa pada commit `8f0371c` (29 November 2026).
+**Sumber lengkap:** `TASK-MASTER-TEMBUS-RIDE-HAILING-2026.md`. Paket-paket ini diturunkan darinya supaya tiap agent hanya memegang satu fase. Bila ada selisih, dokumen master dianggap acuan, dan selisihnya dilaporkan.
+
+## Cara memakai
+
+1. Isi tabel keputusan terbuka (bagian 2) lebih dulu. Default tetap berlaku bila kolom dibiarkan kosong.
+2. Berikan **satu paket** per agent per waktu, bersama berkas ini dan `AGENTS.md`.
+3. Pakai prompt pembuka di bawah. Ganti `<NN>` dengan nomor paket.
+4. Setelah paket selesai, tinjau manual (terutama jalur finansial, dispatch, dan identitas), lalu centang statusnya di tabel peta paket.
+
+### Prompt pembuka untuk agent
+
+```
+Kerjakan PAKET <NN> dari repo LANCAR (branch dasar: staging).
+
+1. Baca 00-INDEX-ATURAN-DAN-KEPUTUSAN.md, berkas paket <NN>, dan AGENTS.md.
+2. Periksa prasyarat paket. Jika ada yang belum COMPLETE, laporkan BLOCKED dan kerjakan
+   hal lain yang tidak terblokir.
+3. Satu TASK-ID dalam satu waktu: READ, INSPECT, PLAN, IMPLEMENT, VERIFY, EVIDENCE.
+   Satu task = satu branch = satu PR.
+4. Verifikasi isi file dan path yang disebut di dokumen sebelum mengubah apa pun.
+   Dokumen ini berasal dari audit statis dan bisa meleset.
+5. Jangan menebak keputusan bisnis atau hukum: pakai default yang tertera, tandai
+   UNVERIFIED, dan catat sebagai pertanyaan terbuka.
+6. Tulis evidence di docs/task-evidence/<ID>.md dan laporkan sesuai format bagian 9.
+```
+
+## Peta paket
+
+| Paket | Berkas | Isi | Task | Blocker untuk | Status |
+|---|---|---|---|---|---|
+| 01 | `01-PERBAIKAN-AUDIT-INTI.md` | Perbaikan Audit Inti (Fase A dan B) | AUD-001, AUD-002, AUD-003, AUD-004, AUD-005, AUD-006 | Closed Beta. RH-003 dan seterusnya di paket 02 menunggu AUD-001 sampai AUD-003. | |
+| 02 | `02-FONDASI-RIDE-BACKEND.md` | Fondasi Ride Backend: konfigurasi, katalog, vertikal, tarif (Fase C dan D) | RH-001, RH-002, RH-003, RH-004, RH-013 | Closed Beta. Paket 03, 04, dan 05 bergantung pada paket ini. | |
+| 03 | `03-DISPATCH-DAN-LEDGER.md` | Dispatch, Snapshot Tawaran, dan Ledger (Fase E) | RH-005, RH-006 | Closed Beta. Paket 07 (tawaran driver) dan 09 (shadow mode) bergantung pada paket ini. | |
+| 04 | `04-SPEC-UX-API-DAN-ENDPOINT-MOBILE.md` | Spesifikasi UX, Kontrak API, dan Endpoint Mobile (Fase F) | RH-020, RH-021 | Closed Beta. Paket 06, 07, dan 08 menunggu persetujuan pemilik atas RH-020. | |
+| 05 | `05-IDENTITAS-KESELAMATAN-PANGGILAN.md` | Identitas Driver, Keselamatan Penumpang, Panggilan, Batas Jam (Fase G) | RH-010, RH-011, RH-012, RH-014 | Closed Beta. Paket 06 (RH-025), 07 (RH-026, RH-028), dan 08 (RH-030) bergantung pada paket ini. | |
+| 06 | `06-APLIKASI-CUSTOMER.md` | Aplikasi Customer Android (Fase H) | RH-022, RH-023, RH-024, RH-025 | Closed Beta. | |
+| 07 | `07-APLIKASI-DRIVER.md` | Aplikasi Driver Android (Fase I) | RH-026, RH-027, RH-028 | Closed Beta. | |
+| 08 | `08-ADMIN-DASHBOARD-DAN-RILIS.md` | Admin Dashboard dan Rilis (Fase J) | RH-030, RH-032 | Closed Beta. | |
+| 09 | `09-ANTIGAMING-ROLLOUT-QA-E2E.md` | Anti-gaming, Rollout, dan QA E2E (Fase K) | RH-007, RH-008, RH-033 | Closed Beta. | |
+| 10 | `10-TAMBAHAN-P1-OPERASIONAL.md` | Tambahan P1 dan Operasional (Fase L) | RH-015, RH-016, RH-017, RH-029, RH-034 | Penumpang eksternal dan Public Rollout. | |
+| 11 | `11-VERIFIKASI-AKHIR-DAN-PERAPIHAN.md` | Verifikasi Akhir dan Perapihan (Fase M dan N) | AUD-007, AUD-008, AUD-009, RH-009, RH-018, RH-031 | Public Rollout. | |
+
+Urutan dan ketergantungan:
+
+```
+Fase 0 (keputusan, bagian 2 indeks)
+   |
+   +--> 01 Perbaikan Audit Inti
+   |        |
+   |        +--> 02 Fondasi Ride Backend (RH-001, RH-002 boleh paralel dengan 01)
+   |                 |
+   |                 +--> 03 Dispatch dan Ledger
+   |                 |        |
+   |                 +--------+--> 04 Spesifikasi UX, API, Endpoint Mobile
+   |                 |                    |
+   |                 +--> 05 Identitas, Keselamatan, Panggilan, Batas Jam
+   |                                      |
+   |        04 + 05 + 03 -----------------+--> 06 Aplikasi Customer
+   |                                      +--> 07 Aplikasi Driver
+   |                                      +--> 08 Admin Dashboard dan Rilis
+   |        03 + 06 + 07 ----------------------> 09 Anti-gaming, Rollout, QA E2E
+   |        (Closed Beta setelah 01-09)
+   |
+   +--> 10 Tambahan P1 dan Operasional (penumpang eksternal / Public)
+   +--> 11 Verifikasi Akhir dan Perapihan (terakhir)
+```
+
+Catatan: Closed Beta hanya dengan driver terdaftar dan penumpang undangan/internal sampai RH-015 (paket 10) selesai.
+
+---
+
+## 0. ATURAN KERJA UNTUK AGENT (WAJIB)
+
+1. **Verifikasi dulu, baru ubah.** Path file berasal dari audit statis (baca kode dan grep, tanpa menjalankan test). Buka tiap file, konfirmasi isinya, baru kerjakan. Jika tidak cocok, catat di evidence dan sesuaikan. Hitungan grep hanya indikator, bukan bukti final.
+2. **Dilarang menulis "aman", "sudah sesuai", atau "berfungsi baik"** tanpa bukti: lokasi file/fungsi, test yang dijalankan, dan edge case yang diperiksa.
+3. **Status temuan verifikasi:** `PASS`, `FAIL`, `PARTIAL`, atau `NOT_FOUND`. Status penyelesaian task mengikuti `AGENTS.md` (aturan 14).
+4. **Satu task = satu branch = satu PR** ke `staging`. Nama branch: `fix/audit-<ID>-<slug>` untuk AUD-*, `feat/rh-<ID>-<slug>` untuk RH-*.
+5. **Ledger append-only.** Koreksi hanya lewat jurnal reversal. Jangan menonaktifkan trigger `trg_prevent_ledger_*` maupun `trg_check_journal_balance`.
+6. **Uang selalu `int64` minor unit (Rupiah utuh).** Persentase diterapkan lewat `domain.Money.MultiplyPercent` (`big.Rat`, round half up). Dilarang memakai `float64` untuk menghitung nominal. Jarak boleh `float64`, dibulatkan dengan aturan terdefinisi sebelum masuk rumus uang.
+7. **Zero trust ke klien.** Klien tidak boleh mengirim tarif, jarak, komisi, insentif, atau status. Semua dihitung di server.
+8. **Data pribadi minimal.** NIK mentah tidak boleh ada di kolom DB, log, respons API, atau backup. Pakai bentuk termask atau HMAC berkunci (lihat 2.14).
+9. **Tiap PR wajib menyertakan:** test baru yang gagal sebelum perubahan dan lolos sesudahnya, file evidence di `docs/task-evidence/<ID>.md` (ikuti format evidence yang sudah ada), dan centang di `task-enterprise-grade-hardening-2026.md` hanya bila acceptance criteria benar-benar terpenuhi.
+10. **Sebelum PR:** `go vet ./...`, `go test ./...` pada service yang disentuh, `npm test` bila menyentuh TypeScript, dan coverage gate CI yang sudah ada.
+11. **Jangan menebak keputusan bisnis atau hukum.** Semua nilai pada bagian 2 dijadikan konfigurasi berversi dengan default konservatif, ditandai `UNVERIFIED` bila belum dikonfirmasi, dan dicatat sebagai pertanyaan terbuka di evidence.
+12. **Fitur ride-hailing dikunci feature flag dan default MATI** di semua lingkungan. Vertikal lain (paket, makanan, tambal ban, towing, agregator) tidak boleh berubah perilakunya. Setiap task wajib punya test regresi untuk itu.
+13. **Jangan menduplikasi yang sudah ada.** Repo sudah punya SOS kurir, tabel safety, asuransi kargo, tip, chat, rating, KYC KTP (OPS-2026-004), dan batas surge. Perluas yang ada, jangan buat paralel.
+14. **Ikuti `AGENTS.md`** (kontrak eksekusi agent di root repo): satu TASK-ID dalam satu waktu, dengan alur READ, INSPECT, PLAN, IMPLEMENT, VERIFY, EVIDENCE. Status penyelesaian kanonis adalah `PARTIAL`, `BLOCKED`, atau `COMPLETE`. `PARTIAL` dan `BLOCKED` bukan kondisi berhenti: selesaikan semua yang bisa dikerjakan secara lokal dan dokumentasikan blocker yang benar-benar eksternal sesuai kontrak itu.
+15. **Evidence** memakai frontmatter yang sama dengan `docs/task-evidence/OPS-2026-004.md` (`task_id`, `status`, `tests`, `e2e`, `migration`, `observability`, `security_privacy`, `rollback_recovery`, `unproven_requirements`, `known_blockers`, `owner_action_required`, dan seterusnya).
+16. **Verifikasi perangkat:** bila emulator atau tooling Android tersedia, wajib dipakai (`AGENTS.md` bagian 17). Dilarang menulis "perlu perangkat" tanpa memeriksa tooling lebih dulu. Jalankan `make test` dan `make lint` bila berlaku, serta `graphify update .` setelah mengubah kode (`CLAUDE.md`).
+17. **UI dan copy:** muat skill antislop sesuai `CLAUDE.md`, ikuti `DESIGN.md`, `design-tokens/`, dan `ui/designsystem`. Tanyakan pemilik kapan antislop diterapkan (selama atau sesudah pekerjaan).
+18. **Arsitektur:** `CourierFlow.kt` tetap state machine kurir yang kanonis, dan kebenaran transaksi tetap server-authoritative. Perluas pola yang ada, jangan membuat arsitektur kedua.
+
+---
+
+## 2. KEPUTUSAN TERBUKA (ISI SEBELUM DIEKSEKUSI)
+
+Agent: bila kolom "Keputusan" kosong, pakai **Default** dan tandai `UNVERIFIED` di evidence.
+
+| # | Pertanyaan | Default sementara | Keputusan |
+|---|---|---|---|
+| 2.1 | Batas komisi platform untuk motor | `commission_rate_motor <= 8%` (validasi keras di config) | |
+| 2.2 | Komisi untuk mobil | Konfigurasi terpisah, **tanpa** asumsi 8%. Wajib dicek hukum | |
+| 2.3 | Apakah tarif resmi per km (batas bawah/atas) sudah **termasuk** biaya aplikasi atau belum | Flag `tariff_includes_app_fee=false`. Bila false, tarif customer = `net / (1 - commission_rate)` dibulatkan half up | |
+| 2.4 | Zona dan kota beta pertama | Zona II (Jabodetabek) sebagai fixture saja. Kota final belum ditentukan | |
+| 2.5 | Nilai tabel tarif resmi (lihat 3.3) | Nilai fixture bertanda `UNVERIFIED`, wajib diganti dari dokumen resmi Kemenhub terbaru sebelum Closed Beta | |
+| 2.6 | Sumber dana bonus jemput | `PROMO_BUDGET` dengan cap bulanan. `CUSTOMER_SURCHARGE` **tidak** diaktifkan | |
+| 2.7 | Komisi tak boleh di bawah floor: berlaku pada komisi yang diakui, atau pada komisi dikurangi biaya promo | Pada **komisi yang diakui** (promo adalah pos beban terpisah dengan cap anggaran) | |
+| 2.8 | Biaya asuransi/jaminan pengemudi per trip | Placeholder konfigurasi `driver_insurance_cost_idr = 0` + baris jurnal siap pakai. Nominal dan skema dikonfirmasi hukum | |
+| 2.9 | Nominal biaya batal dan waiting fee | Konfigurasi dengan default 0 sampai diputuskan. Aturan anti-penyalahgunaan (RH-017) tetap masuk lingkup. Tip sudah ada (`driver_tips`) | |
+| 2.10 | Fitur keselamatan penumpang (SOS, share trip, PIN) | **Masuk lingkup** sebagai P0: lihat RH-011 | |
+| 2.11 | Driver kelas atas boleh menerima order kelas bawah | `false` secara default. Konfigurasi opt-in per driver | |
+
+> Catatan hukum: cakupan Perpres 27/2026 (batas komisi) harus dikonfirmasi ke teks resmi dan konsultan hukum, termasuk apakah ia menyentuh layanan kurir/logistik yang sudah berjalan. Dokumen ini bukan nasihat hukum.
+
+---
+| 2.12 | Jalur verifikasi Dukcapil | Lewat Verihubs (sudah dipilih di repo). Akses langsung Dukcapil hanya setelah berstatus lembaga pengguna dan punya perjanjian kerja sama | |
+| 2.13 | Pencocokan wajah selfie ke foto KTP | **Wajib.** Default: face compare dari provider. Alternatif: face recognition Dukcapil. Harga dikonfirmasi ke vendor | |
+| 2.14 | Pseudonimisasi NIK untuk deteksi akun ganda | HMAC-SHA256 berkunci (kunci di secrets manager). NIK mentah tidak pernah disimpan. Wajib disetujui legal | |
+| 2.15 | Batas percobaan verifikasi identitas per driver | 3 percobaan, lalu review manual | |
+| 2.16 | Batas jam online/mengemudi dan jeda wajib | Konfigurasi dengan default konservatif bertanda `UNVERIFIED` (tidak ada angka regulasi yang diverifikasi) | |
+| 2.17 | Produk asuransi penumpang dan jaminan pengemudi | Placeholder konfigurasi, skema dan nominal dari legal dan penyedia asuransi | |
+| 2.18 | Rekaman audio perjalanan, preferensi gender, fitur aksesibilitas kendaraan | Tidak ada kode sebelum memo keputusan legal dan privasi disetujui | |
+| 2.19 | Sumber desain UX ride-hailing | Belum ada desain di repo. Agent menyusun spesifikasi alur dan state (RH-020) dan menunggu persetujuan pemilik sebelum membuat UI. Visual mengikuti `DESIGN.md` dan design system yang ada | |
+| 2.20 | Cakupan platform | Android customer, Android driver, dan admin dashboard. Web customer hanya memastikan tidak rusak (RH-031). Tidak ada klien iOS di repo ini, jadi di luar lingkup | |
+| 2.21 | Versi aplikasi minimum dan persentase rilis bertahap | Versi minimum diset setelah RH-032. Rilis bertahap mulai dari jalur internal testing, lalu persentase kecil | |
+| 2.22 | Tujuan perjalanan ditampilkan ke driver sebelum accept | Tampilkan jarak dan area saja, alamat lengkap setelah accept. Putuskan sesuai praktik dan kebijakan privasi | |
+
+---
+
+## 3. DEFINISI DOMAIN
+
+### 3.1 Kelas layanan (`service_class`)
+
+Kelas diturunkan dari **atribut kendaraan**, bukan daftar merek. Model contoh di bawah hanya ilustrasi untuk test dan seed katalog, bukan whitelist.
+
+| Kode | Kategori | Contoh kendaraan | Aturan atribut (konfigurasi) | Posisi tarif dalam rentang | Aktif di MVP |
+|---|---|---|---|---|---|
+| `RH_MOTOR_HEMAT` | Motor Hemat | Bebek/matic kecil: Honda Supra X 125, Revo, BeAT; Yamaha Jupiter Z, Mio | `vehicle_type=MOTOR`, `powertrain=ICE`, `engine_cc < 150` | 0% (batas bawah) | Ya |
+| `RH_MOTOR_NYAMAN` | Motor Nyaman | Matic besar: Honda PCX 160, Vario 160, ADV 160; Yamaha NMAX, Aerox | `MOTOR`, `ICE`, `engine_cc >= 150` | 100% (batas atas) | Ya |
+| `RH_MOTOR_EV` | Motor Listrik (Go Green) | Gesits, Polytron Fox-R, United E-Motor, Viar, Alva One, Honda EM1 e: | `MOTOR`, `powertrain=EV` | Dalam rentang, tidak di bawah batas bawah | Tidak |
+| `RH_CAR_HEMAT` | Mobil Hemat | LCGC: Toyota Agya, Daihatsu Ayla, Honda Brio Satya, Suzuki Karimun Wagon R | `CAR`, `ICE`, 4–5 kursi, `tier_hint=HEMAT` | Batas bawah rentang mobil | Tidak |
+| `RH_CAR_NYAMAN` | Mobil Nyaman | Avanza, Xenia, Veloz, Xpander, Ertiga, Rush, Raize | `CAR`, 6–7 kursi atau SUV kecil, `tier_hint=NYAMAN` | Tengah rentang | Tidak |
+| `RH_CAR_XL` | Mobil XL | Innova Reborn/Zenix, Stargazer | `CAR`, 7 kursi lega, `tier_hint=XL` | Atas rentang | Tidak |
+| `RH_CAR_EV` | Mobil Listrik | Wuling Air ev/Binguo, BYD Dolphin/Atto 3/M6, Hyundai Ioniq 5, VinFast VF 5 | `CAR`, `powertrain=EV` | Sesuai rentang mobil | Tidak |
+
+Kelas Premium (Alphard, Camry, dan sejenisnya) **tidak** termasuk dan ditunda sampai ada data permintaan.
+
+Contoh model berasal dari pengetahuan pasar sampai pertengahan 2026. Katalog harus bisa diperbarui admin tanpa deploy.
+
+### 3.2 Aturan penting tarif
+
+- **Motor:** harga terkunci dalam rentang sempit per zona. Diferensiasi antar kelas motor lewat **posisi tarif** dan **layanan**, bukan pengali besar.
+- **Mobil:** rentang lebar, diferensiasi harga lebih leluasa.
+- `per_km = min_per_km + (max_per_km - min_per_km) * position_pct` (hitung dengan `big.Rat`, bulatkan half up ke Rupiah).
+- Tarif minimal untuk 4 km pertama juga berupa rentang. Posisi yang sama dipakai untuk memilih nilainya.
+- Quote **ditolak** bila hasil akhir berada di luar rentang tabel tarif.
+
+### 3.3 Tabel tarif (`tariff_bands`), nilai fixture
+
+Semua nilai berikut **`UNVERIFIED`**. Berasal dari pemberitaan tentang KP 667/2022. Sumber lain menyebut Zona II Rp2.650–2.750/km, sehingga wajib diganti dari dokumen resmi Kemenhub terbaru (termasuk bila sudah ada revisi).
+
+| `vehicle_type` | Zona | `min_per_km` | `max_per_km` | Biaya minimal 4 km pertama |
+|---|---|---|---|---|
+| MOTOR | I (Sumatera, Bali, Jawa non-Jabodetabek) | 2000 | 2500 | 8000–10000 |
+| MOTOR | II (Jabodetabek) | 2550 | 2800 | 10200–11200 |
+| MOTOR | III (Kalimantan, Sulawesi, Nusa Tenggara, Maluku, Papua) | 2300 | 2750 | 9200–11000 |
+| CAR | (belum ada angka resmi tervalidasi) | | | wajib diisi dari dokumen resmi |
+
+Kolom wajib: `effective_from`, `effective_to`, `source_ref` (URL/nomor keputusan), `verified_by`, `verified_at`.
+
+---
+
+## 8. CATATAN KYC, DUKCAPIL, DAN CHECKLIST HUKUM
+
+### 8.1 Biaya verifikasi Dukcapil (untuk dasar keputusan 2.12 sampai 2.15)
+
+| Item | Fakta | Catatan |
+|---|---|---|
+| Verifikasi NIK | Rp1.000 per NIK (PP 10/2023) untuk lembaga pengguna berorientasi profit | Pengecualian: instansi pemerintah, BPJS, koperasi, usaha mikro dan kecil |
+| Verifikasi biometrik wajah | Rp3.000 per akses (dilaporkan September 2026; asosiasi telekomunikasi mengusulkan penurunan) | Angka bisa berubah, cek ulang saat kontrak |
+| Pembayaran | Di muka (voucher/kuota) untuk lembaga profit | |
+| Percobaan gagal | Satu sumber menyebut tarif dikenakan per percobaan akses | Karena itu ada batas percobaan dan cache di RH-010 |
+| Jalur di repo | Verihubs: OCR KTP, lalu pencocokan Dukcapil (dua panggilan) | Harga per verifikasi Verihubs **belum dikonfirmasi** (`docs/kyc/provider-evaluation.md`) |
+
+Implikasi:
+- Biaya kira-kira Rp1.000 untuk NIK ditambah Rp3.000 bila face recognition Dukcapil, belum termasuk markup vendor. Kecil dibanding risiko keselamatan, tetapi batasi percobaan dan jangan verifikasi ulang NIK yang sama.
+- Akses langsung Dukcapil membutuhkan status lembaga pengguna dan perjanjian kerja sama. Jalur melalui vendor lebih praktis untuk perusahaan baru.
+- Pengecualian usaha mikro/kecil melekat pada lembaga pengguna. Bila lewat vendor, vendorlah yang menjadi lembaga pengguna, sehingga pembebasan belum tentu diteruskan. Tanyakan ke Dukcapil dan vendor.
+- Tidak ditemukan aturan eksplisit yang mewajibkan platform ride-hailing memverifikasi ke Dukcapil. Verifikasi menjadi standar de facto karena keselamatan penumpang. Konfirmasi ke legal.
+
+### 8.2 Checklist hukum (untuk pemilik produk dan konsultan hukum, bukan agent)
+
+- [ ] Cakupan Perpres 27/2026: batas komisi motor 8%, dan apakah menyentuh layanan kurir/logistik yang sudah berjalan (sejumlah pemberitaan menyebut kurir-kargo dalam hubungan kemitraan ikut diatur).
+- [ ] Apakah batas 8% berlaku untuk mobil (pemberitaan menyebut fokusnya roda dua).
+- [ ] Tarif batas bawah/atas resmi terbaru per zona dan apakah sudah termasuk biaya aplikasi (2.3, 2.5).
+- [ ] Persyaratan izin, dokumen, dan kendaraan untuk motor dan terutama mobil penumpang.
+- [ ] Pendaftaran penyelenggara sistem elektronik dan kewajiban pelaporan data mitra ke regulator.
+- [ ] Kewajiban UU PDP untuk NIK dan biometrik: dasar pemrosesan, klausul consent, DPA vendor, retensi, notifikasi insiden.
+- [ ] Skema asuransi penumpang dan jaminan pengemudi (2.17).
+
+---
+
+## 9. LAPORAN AKHIR YANG DIMINTA DARI AGENT
+
+1. **Executive Verdict:** `READY FOR LIMITED BETA` atau `NEEDS FIXES BEFORE RELEASE`, dengan maksimal 5 risiko tersisa.
+2. **Tabel status task:** `ID | Status | PR | File & fungsi | Test yang ditambahkan | Catatan`, untuk seluruh AUD-001 sampai AUD-009 dan RH-001 sampai RH-034.
+3. **Daftar nilai `UNVERIFIED`** (tarif, komisi mobil, asuransi, batas jam, harga vendor, dokumen) yang masih memakai default.
+4. **Pertanyaan terbuka** (bagian 2) yang belum dijawab.
+5. **Go-Live Checklist** yang sudah dicentang berdasarkan bukti.
+
+## 10. GO-LIVE CHECKLIST
+
+**Sebelum Closed Beta (driver terdaftar, penumpang undangan/internal)**
+- [ ] Fase 0: keputusan terbuka (bagian 2) terisi atau default tercatat
+- [ ] AUD-001 sampai AUD-006 selesai dan teruji
+- [ ] RH-001 sampai RH-008 selesai dan teruji
+- [ ] RH-010 sampai RH-014 selesai dan teruji (identitas, keselamatan, panggilan, clamp surge, batas jam)
+- [ ] RH-020 sampai RH-028, RH-030, RH-032, dan RH-033 selesai (spesifikasi, API, aplikasi customer dan driver, admin, rilis, QA E2E)
+- [ ] Bukti emulator untuk alur customer dan driver, termasuk process death dan offline
+- [ ] Deklarasi toko (lokasi latar belakang, foreground service, full-screen intent, keamanan data) diajukan dan disetujui
+- [ ] Versi minimum aplikasi diset dan klien lama terbukti aman
+- [ ] Tabel tarif diisi dari dokumen resmi terbaru dan `verified_by` terisi
+- [ ] Kontrak dan harga vendor KYC dikonfirmasi, DPA ditandatangani, klausul consent terpasang
+- [ ] Cakupan Perpres 27/2026 dan syarat mobil dikonfirmasi legal
+- [ ] Load test RH-007 lolos, shadow mode RH-008 berjalan tanpa selisih
+- [ ] Hanya `RH_MOTOR_HEMAT` dan `RH_MOTOR_NYAMAN` aktif, dalam satu geofence
+- [ ] Semua test dan coverage gate CI hijau
+
+**Sebelum penumpang eksternal dan Public Rollout**
+- [ ] RH-015, RH-016, RH-017, RH-029, dan RH-034 selesai
+- [ ] AUD-007 dan AUD-008 selesai
+- [ ] AUD-009 dan RH-009 selesai tanpa `FAIL` terbuka
+- [ ] RH-018 memo keputusan disetujui, RH-031 selesai atau ditunda secara tertulis
+- [ ] Checklist hukum 8.2 selesai
+- [ ] Kelas tambahan (EV, mobil) diaktifkan satu per satu setelah metrik beta stabil
+- [ ] Review manual kode hasil agent pada jalur finansial, dispatch, dan identitas
+
+## 11. SUMBER
+
+- Perpres 27/2026 dan batas komisi 8%: https://www.jpnn.com/news/grab-indonesia-merespons-perpres-baru-soal-aturan-komisi-ojol-maksimal-8-persen , https://www.hukumonline.com/berita/a/aturan-potongan-komisi-8-persen-untuk-ojol--gojek-dan-grab-bakal-berlakukan-1-juli-2026-lt6a3b7b353ff0e/ , https://katadata.co.id/digital/startup/69f82d3c6f7b9/dampak-komisi-aplikator-jadi-8-ke-penghasilan-driver-ojol-dan-diskon-penumpang
+- Tarif ojol per zona (nilai fixture, `UNVERIFIED`): https://nu.or.id/nasional/tarif-ojol-resmi-naik-mulai-besok-ini-rincian-tarifnya-iKNll , https://katadata.co.id/amp/foto/6867c9b577ac0/foto-kemenhub-berencana-naikkan-tarif-ojol-hingga-15/
+- Tarif akses Dukcapil: https://katadata.co.id/amp/finansial/makro/642eb3d1c998b/akses-data-nik-kini-dikenakan-tarif-rp-1000-ini-kata-kemenkeu , https://teknologi.bisnis.com/read/20260929/101/2008067/atsi-usul-tarif-verifikasi-biometrik-turun-dari-rp3000-jadi-rp600 , https://teknologi.bisnis.com/read/20230401/101/1642826/akses-data-nik-dipungut-tarif-dukcapil-operator-seluler-sudah-mendapatkan-sosialisasi , https://teknologi.bisnis.com/read/20230412/101/1646351/akses-nik-kena-biaya-industri-telekomunikasi-bisa-boncos-rp240-miliar-per-tahun
+- Peringatan YLKI soal biaya penumpang: https://economy.okezone.com/read/2026/10/11/320/3247189/tarif-berpeluang-naik-usai-perpres-ojol-terbit-ylki-ingatkan-aplikator-jangan-bebani-penumpang
