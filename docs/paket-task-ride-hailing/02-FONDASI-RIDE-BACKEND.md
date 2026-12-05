@@ -23,12 +23,12 @@ Bila kolom "Keputusan" kosong, pakai default dan tandai `UNVERIFIED` di evidence
 
 | # | Pertanyaan | Default sementara | Keputusan |
 |---|---|---|---|
-| 2.1 | Batas komisi platform untuk motor | `commission_rate_motor <= 8%` (validasi keras di config) | |
-| 2.2 | Komisi untuk mobil | Konfigurasi terpisah, **tanpa** asumsi 8%. Wajib dicek hukum | |
-| 2.3 | Apakah tarif resmi per km (batas bawah/atas) sudah **termasuk** biaya aplikasi atau belum | Flag `tariff_includes_app_fee=false`. Bila false, tarif customer = `net / (1 - commission_rate)` dibulatkan half up | |
-| 2.4 | Zona dan kota beta pertama | Zona II (Jabodetabek) sebagai fixture saja. Kota final belum ditentukan | |
-| 2.5 | Nilai tabel tarif resmi (lihat 3.3) | Nilai fixture bertanda `UNVERIFIED`, wajib diganti dari dokumen resmi Kemenhub terbaru sebelum Closed Beta | |
-| 2.11 | Driver kelas atas boleh menerima order kelas bawah | `false` secara default. Konfigurasi opt-in per driver | |
+| 2.1 | Batas komisi platform untuk motor | `commission_rate_motor <= 8%` (validasi keras di config) | Default dipakai: divalidasi di domain dan `CHECK` database (RH-001). `UNVERIFIED` secara hukum |
+| 2.2 | Komisi untuk mobil | Konfigurasi terpisah, **tanpa** asumsi 8%. Wajib dicek hukum | Struktur terpisah disiapkan, nilainya belum ditetapkan. `UNVERIFIED` |
+| 2.3 | Apakah tarif resmi per km (batas bawah/atas) sudah **termasuk** biaya aplikasi atau belum | Flag `tariff_includes_app_fee=false`. Bila false, tarif customer = `net / (1 - commission_rate)` dibulatkan half up | Default dipakai dan diuji gross-up (RH-004). `UNVERIFIED` |
+| 2.4 | Zona dan kota beta pertama | Zona II (Jabodetabek) sebagai fixture saja. Kota final belum ditentukan | Fixture Zona II dipakai (RH-004). Kota final belum diputuskan |
+| 2.5 | Nilai tabel tarif resmi (lihat 3.3) | Nilai fixture bertanda `UNVERIFIED`, wajib diganti dari dokumen resmi Kemenhub terbaru sebelum Closed Beta | Fixture dipakai dan ditandai `is_fixture=true`, hanya boleh aktif di dev/test (RH-001, RH-004) |
+| 2.11 | Driver kelas atas boleh menerima order kelas bawah | `false` secara default. Konfigurasi opt-in per driver | Default `false`; override hanya lewat admin dengan alasan tercatat (RH-002). `UNVERIFIED` |
 
 ## Lampiran: definisi domain (salinan bagian 3)
 
@@ -89,10 +89,10 @@ Kolom wajib: `effective_from`, `effective_to`, `source_ref` (URL/nomor keputusan
   - `driver_insurance_cost_idr` (2.8)
 - **Aturan:** setiap perubahan konfigurasi menaikkan versi dan tidak mengubah order yang sedang berjalan (lihat RH-005 snapshot).
 - **Acceptance criteria:**
-  - [x] Migrasi naik dan turun bersih.
-  - [x] Menyimpan `commission_rate` motor di atas 8% ditolak.
-  - [x] Tarif tanpa `source_ref` atau `verified_by` tidak bisa dipakai di lingkungan non-dev (hanya fixture).
-  - [x] Test: tidak ada nilai negatif atau pecahan pada konfigurasi nominal.
+  - [x] Migrasi naik dan turun bersih. Bukti: `database/migrations/20261203000003_ride_tariff_and_pricing_config.sql` dijalankan Up, Down, Up ke PostgreSQL 17 lokal, ketiganya `EXIT=0` tanpa sisa objek (`docs/task-evidence/RH-001.md` baris 110-112).
+  - [x] Menyimpan `commission_rate` motor di atas 8% ditolak. Bukti: `TestRidePricingPolicyValidateRejectsMotorCommissionAboveCap` PASS, ditambah `CHECK (vehicle_type <> 'MOTOR' OR rate_bps <= 800)` di migrasi sehingga database ikut menolak.
+  - [x] Tarif tanpa `source_ref` atau `verified_by` tidak bisa dipakai di lingkungan non-dev (hanya fixture). Bukti: `TestRideTariffBandRequiresSourceAndVerifierUnlessFixture` dan `TestRideTariffBandFixtureOnlyUsableInDevelopment` PASS; di runtime `RidePricingEnvironmentAllowsFixture` mengembalikan `ErrRideFixtureTariff` di luar `development|dev|local|test`.
+  - [x] Test: tidak ada nilai negatif atau pecahan pada konfigurasi nominal. Bukti: `TestRidePricingPolicyValidateRejectsNegativeNominals` dan `TestRidePricingPolicyJSONRejectsFractionalNominal` PASS; semua kolom nominal `BIGINT`, tidak ada `float64` di jalur nominal.
 
 **Status: COMPLETE** (bukti: `docs/task-evidence/RH-001.md`, commit `30c74341`).
 
@@ -112,10 +112,10 @@ Kolom wajib: `effective_from`, `effective_to`, `source_ref` (URL/nomor keputusan
   - Dokumen minimal ditentukan legal. Placeholder: STNK, SIM yang sesuai jenis kendaraan, foto kendaraan, dan untuk mobil bukti uji berkala (nama dan syarat final dikonfirmasi legal).
   - Driver hanya melayani kelas hasil klasifikasinya. Opsi turun kelas mengikuti 2.11.
 - **Acceptance criteria:**
-  - [x] Test tabel: tiap kombinasi atribut menghasilkan tepat satu kelas.
-  - [x] Driver `verification_status != VERIFIED` tidak pernah masuk kandidat dispatch.
-  - [x] Admin dapat menambah model katalog tanpa deploy.
-  - [x] Perubahan kelas oleh admin tercatat di audit log (siapa, kapan, sebelum/sesudah).
+  - [x] Test tabel: tiap kombinasi atribut menghasilkan tepat satu kelas. Bukti: `TestClassifyVehiclePicksExactlyOneClassPerCatalogModel` (6 model katalog, hasil dibaca dari database), `TestClassifyVehicleRejectsAmbiguousRules`, `TestClassifyVehicleRejectsUnmatchedVehicle`, `TestClassifyVehicleIgnoresInactiveRules` PASS.
+  - [x] Driver `verification_status != VERIFIED` tidak pernah masuk kandidat dispatch. Bukti: `TestRideEligibleVehiclesFiltersApprovedVehicleAndProfile` PASS (query kandidat mensyaratkan `verification_status='approved'`); `TestNormalizeRideVerificationStatusMapsVerifiedToApproved` memetakan input `VERIFIED` ke nilai kanonis `approved`, jadi tidak ada lagi dua ejaan status.
+  - [x] Admin dapat menambah model katalog tanpa deploy. Bukti: endpoint `ride_vehicle_admin_handler.go` dengan `TestRideVehicleAdminCreateDefaultsActive`, `TestRideVehicleAdminCreateRejectsInvalidBody`, dan `TestRideVehicleAdminListCatalogModels` PASS; migrasi seed `catalog=6`, jadi data awal pun masuk lewat jalur data, bukan kode.
+  - [x] Perubahan kelas oleh admin tercatat di audit log (siapa, kapan, sebelum/sesudah). Bukti: `TestClassifyAndStoreDerivesServiceClassFromCatalog` dan `TestSetVerificationStatusStoresApprovedForVerified` memverifikasi `INSERT INTO audit_logs` di dalam transaksi yang sama; `TestOverrideServiceClassRequiresReason` memaksa alasan pada override manual sehingga payload before/after plus alasan lengkap.
 
 **Status: COMPLETE** (bukti: `docs/task-evidence/RH-002.md`, commit `02bb1622`).
 
@@ -136,9 +136,9 @@ Kolom wajib: `effective_from`, `effective_to`, `source_ref` (URL/nomor keputusan
   - Semua endpoint tulis memakai `RequireIdempotencyKey`.
   - Pool driver ride dan pool kurir paket tidak saling menawar order di MVP.
 - **Acceptance criteria:**
-  - [x] Test state machine: transisi ilegal ditolak, status terminal tidak bisa hidup kembali.
-  - [x] Test konkurensi: dua driver accept bersamaan, tepat satu menang. Cancel bersamaan dengan start trip menghasilkan status akhir konsisten.
-  - [x] Test regresi: seluruh test vertikal lain tetap lolos dan tidak ada perubahan tabel transisi mereka.
+  - [x] Test state machine: transisi ilegal ditolak, status terminal tidak bisa hidup kembali. Bukti: `TestValidateRideTransitionAllowsRideLifecycle` (jalur sah 7 status), `TestValidateRideTransitionRejectsPackageEdgesAndWrongActors` (edge paket dan aktor salah ditolak), `TestRideTerminalStatusesCannotMoveBackward` PASS.
+  - [x] Test konkurensi: dua driver accept bersamaan, tepat satu menang. Cancel bersamaan dengan start trip menghasilkan status akhir konsisten. Bukti: `TestPostgresRideTransitionConcurrentAcceptHasSingleWinner` dan `TestPostgresRideTransitionCancelVersusStartTrip` dijalankan ke PostgreSQL nyata dan PASS (bukan mock).
+  - [x] Test regresi: seluruh test vertikal lain tetap lolos dan tidak ada perubahan tabel transisi mereka. Bukti: `TestRideStateMachineDoesNotLeakIntoPackageVertical` PASS, ditambah `go test ./... -count=1` order-service hijau; migrasi `20261203000005` hanya menambah status ride, tabel transisi paket/makanan tidak diubah.
 
 **Status: COMPLETE** (bukti: `docs/task-evidence/RH-003.md`, commit `e9e3e93f`, perbaikan test `bab0cebc`, evidence `e08ae664`).
 
@@ -161,12 +161,12 @@ Kolom wajib: `effective_from`, `effective_to`, `source_ref` (URL/nomor keputusan
 - **Tidak ada** komponen jemput di tarif customer (2.6).
 - **Surge dan dynamic pricing wajib di-clamp** ke batas atas `tariff_bands`: lihat RH-013.
 - **Acceptance criteria:**
-  - [x] Test tabel dengan fixture 3.3: hasil sesuai rumus dan di dalam rentang.
-  - [x] Test: klien mengirim field harga/jarak diabaikan atau ditolak.
-  - [x] Test: ubah konfigurasi setelah booking, quote lama tidak berubah.
-  - [x] Test pembulatan: tidak ada `float64` pada jalur nominal.
+  - [x] Test tabel dengan fixture 3.3: hasil sesuai rumus dan di dalam rentang. Bukti: `TestRideEstimate_ZonaII10KM` (Hemat 25500, Nyaman 28000, keduanya di dalam band Zona II) dan `TestRideEstimate_ZoneResolverIsUsed` PASS.
+  - [x] Test: klien mengirim field harga/jarak diabaikan atau ditolak. Bukti: `TestRideEstimate_ClientFieldsDoNotChangePrice` PASS; jarak diambil dari routing-service, bukan payload klien.
+  - [x] Test: ubah konfigurasi setelah booking, quote lama tidak berubah. Bukti: `TestRideEstimate_IssuedQuoteIsImmutableAcrossConfigChange` (policy versi 3 ke 4, quote lama tetap) dan `TestRideEstimate_PolicyVersionIsReportedPerQuote` PASS.
+  - [x] Test pembulatan: tidak ada `float64` pada jalur nominal. Bukti: `TestRideEstimate_GrossUpWhenTariffExcludesAppFee` (round half up lewat `big.Rat`) dan `TestRideEstimate_RejectsBadInput` PASS; seluruh nominal `int64` minor unit.
 
-**Status: COMPLETE** (bukti: `docs/task-evidence/RH-004.md`).
+**Status: COMPLETE** (bukti: `docs/task-evidence/RH-004.md`, commit `2474dc8a`, migrasi `20261203000006` Up/Down/Up EXIT=0, `docker build` order-service EXIT=0).
 
 - `computeRideEstimate` di `internal/service/pricing_ride.go` dipanggil dari `computeEstimate` setelah gate kategori `ride_hailing` dan feature flag `ride_hailing` (default MATI), sebelum `GetDeliveryServiceByCode`.
 - `per_km` dan min-fare diinterpolasi dari rentang band memakai `position_pct` kelas dengan `big.Rat` round half up; `customer_fare = min_fare_first_4km + max(0, km-4) * per_km`.
@@ -189,11 +189,11 @@ Kolom wajib: `effective_from`, `effective_to`, `source_ref` (URL/nomor keputusan
   4. Validator admin menolak konfigurasi yang bisa menghasilkan tarif di luar rentang.
   5. `pricing_recommendations` tidak boleh merekomendasikan tarif di luar rentang.
 - **Acceptance criteria:**
-  - [x] Test tabel: pengali surge 1,0 sampai 2,5 pada tiap kelas aktif menghasilkan tarif di dalam rentang.
-  - [x] Test: konfigurasi admin yang melanggar rentang ditolak.
-  - [x] Test regresi: perilaku surge vertikal lain tidak berubah.
+  - [x] Test tabel: pengali surge 1,0 sampai 2,5 pada tiap kelas aktif menghasilkan tarif di dalam rentang. Bukti: `TestRideEstimate_SurgeScalesAndClampsToBand` (surge 1,0 / 1,1 / 2,5 pada band Zona II 10 km -> 25500 / 28000 / 28000, semuanya di dalam band) dan `TestDefaultDynamicPricingPolicyRideSurgeCeiling` PASS.
+  - [x] Test: konfigurasi admin yang melanggar rentang ditolak. Bukti: `economicPolicyControlPlane.test.ts` di admin-service, test `rejects a protected cap above the service-specific consumer boundary` (protected cap 1,51 ditolak) dan `caps ride-hailing surge at the consumer-protection ceiling` (`applied_multiplier <= 1,5`), keduanya PASS dalam 155 suite / 764 test.
+  - [x] Test regresi: perilaku surge vertikal lain tidak berubah. Bukti: `TestDefaultDynamicPricingPolicyRideSurgeCeiling` mengunci `tambal_ban`/`towing` 1,20, `food_delivery` 1,40, default 1,50/1,10; `TestValidateDynamicPricingQuoteRideUsesTriggerContextVersion` PASS; `go test ./... -count=1` order-service hijau.
 
-**Status: COMPLETE** (bukti: `docs/task-evidence/RH-013.md`).
+**Status: COMPLETE** (bukti: `docs/task-evidence/RH-013.md`, commit `58cb3a6c`, `docker build` order-service EXIT=0, CI SHA `58cb3a6c` hijau).
 
 - `defaultDynamicPricingPolicy` di `internal/service/dynamic_pricing.go` mendapat case eksplisit `ride_hailing` (ceiling 1,5, peak 1,10), sehingga ride tidak lagi bergantung pada default generik. `tambal_ban`/`towing` tetap 1,20, `food_delivery` tetap 1,40, dan default tetap 1,50/1,10.
 - `computeRideEstimate` di `internal/service/pricing_ride.go` memanggil `evaluateDynamicPricing` untuk `ride_hailing` sebelum tarif dibentuk, lalu `rideApplySurge` mengalikan `per_km`/min-fare dan meng-clamp hasilnya ke `band.MaxPerKMIDR`/`band.MinFareFirst4KMIDRMax`. Clamp terjadi setelah pengali, sehingga pengali 2,5 pun tidak bisa melewati batas band. Pemeriksaan pertahanan berlapis (hasil di dalam band) tetap berjalan.
@@ -241,13 +241,13 @@ Catatan jujur untuk DoD ketiga: di mesin Windows ini `make test` berhenti di lan
 
 ## Status PAKET 02
 
-| TASK-ID | Status | Evidence | Ringkasan bukti |
-|---|---|---|---|
-| RH-001 | COMPLETE | `docs/task-evidence/RH-001.md` | tabel tarif ber-versi + audit; 7 domain test + 5 sqlmock PASS; migrasi EXIT=0 |
-| RH-002 | COMPLETE | `docs/task-evidence/RH-002.md` | katalog kendaraan + kelas layanan; 9 domain + 8 repo + 5 handler PASS; migrasi EXIT=0 |
-| RH-003 | COMPLETE | `docs/task-evidence/RH-003.md` | kategori `ride_hailing`, 7 status, state machine, migrasi `20261203000005`; 4 domain + 2 konkurensi PASS |
-| RH-004 | COMPLETE | `docs/task-evidence/RH-004.md` | 8 test quote PASS (termasuk immutability policy), migrasi `20261203000006` Up/Down/Up EXIT=0 |
-| RH-013 | COMPLETE | `docs/task-evidence/RH-013.md` | surge 1,0/1,1/2,5 -> 25500/28000/28000 di dalam band; validator admin menolak > 1,5; regresi vertikal lain terkunci |
+| TASK-ID | Status | Evidence | Commit | Ringkasan bukti |
+|---|---|---|---|---|
+| RH-001 | COMPLETE | `docs/task-evidence/RH-001.md` | `30c74341` | tabel tarif ber-versi + audit; 7 domain test + 5 sqlmock PASS; migrasi Up/Down/Up EXIT=0 |
+| RH-002 | COMPLETE | `docs/task-evidence/RH-002.md` | `02bb1622` | katalog kendaraan + kelas layanan; 9 domain + 8 repo + 5 handler PASS; migrasi EXIT=0 |
+| RH-003 | COMPLETE | `docs/task-evidence/RH-003.md` | `e9e3e93f` (+ `bab0cebc`, evidence `e08ae664`) | kategori `ride_hailing`, 7 status, state machine, migrasi `20261203000005`; 4 domain + 2 konkurensi PASS |
+| RH-004 | COMPLETE | `docs/task-evidence/RH-004.md` | `2474dc8a` | 8 test quote PASS (termasuk immutability policy), migrasi `20261203000006` Up/Down/Up EXIT=0 |
+| RH-013 | COMPLETE | `docs/task-evidence/RH-013.md` | `58cb3a6c` | surge 1,0/1,1/2,5 -> 25500/28000/28000 di dalam band; validator admin menolak > 1,5; regresi vertikal lain terkunci |
 
 ### Nilai `UNVERIFIED` yang masih terbuka
 
