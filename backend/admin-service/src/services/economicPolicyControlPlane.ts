@@ -53,6 +53,7 @@ const asNonEmptyCode = (value: unknown, field: string, pattern: RegExp): string 
 };
 
 const protectedCapForService = (serviceCode: string): number => {
+  if (serviceCode === 'ride_hailing') return 1.5;
   if (serviceCode === 'food_delivery') return 1.4;
   if (serviceCode.startsWith('tambal_ban') || serviceCode.startsWith('towing')) return 1.2;
   return 1.5;

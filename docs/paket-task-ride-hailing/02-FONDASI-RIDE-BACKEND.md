@@ -189,9 +189,19 @@ Kolom wajib: `effective_from`, `effective_to`, `source_ref` (URL/nomor keputusan
   4. Validator admin menolak konfigurasi yang bisa menghasilkan tarif di luar rentang.
   5. `pricing_recommendations` tidak boleh merekomendasikan tarif di luar rentang.
 - **Acceptance criteria:**
-  - [ ] Test tabel: pengali surge 1,0 sampai 2,5 pada tiap kelas aktif menghasilkan tarif di dalam rentang.
-  - [ ] Test: konfigurasi admin yang melanggar rentang ditolak.
-  - [ ] Test regresi: perilaku surge vertikal lain tidak berubah.
+  - [x] Test tabel: pengali surge 1,0 sampai 2,5 pada tiap kelas aktif menghasilkan tarif di dalam rentang.
+  - [x] Test: konfigurasi admin yang melanggar rentang ditolak.
+  - [x] Test regresi: perilaku surge vertikal lain tidak berubah.
+
+**Status: COMPLETE** (bukti: `docs/task-evidence/RH-013.md`).
+
+- `defaultDynamicPricingPolicy` di `internal/service/dynamic_pricing.go` mendapat case eksplisit `ride_hailing` (ceiling 1,5, peak 1,10), sehingga ride tidak lagi bergantung pada default generik. `tambal_ban`/`towing` tetap 1,20, `food_delivery` tetap 1,40, dan default tetap 1,50/1,10.
+- `computeRideEstimate` di `internal/service/pricing_ride.go` memanggil `evaluateDynamicPricing` untuk `ride_hailing` sebelum tarif dibentuk, lalu `rideApplySurge` mengalikan `per_km`/min-fare dan meng-clamp hasilnya ke `band.MaxPerKMIDR`/`band.MinFareFirst4KMIDRMax`. Clamp terjadi setelah pengali, sehingga pengali 2,5 pun tidak bisa melewati batas band. Pemeriksaan pertahanan berlapis (hasil di dalam band) tetap berjalan.
+- `SurgeMultiplier` dan `PricingBreakdown.TriggerContext` diisi dari keputusan pricing (`policy_version`, `service_code`, `effective_multiplier`); log quote menambahkan `surge=%.4f`.
+- `validateDynamicPricingQuote` sadar ride: kode layanan diambil dari `rideServiceCodeForBill` saat `ServiceCategory=ride_hailing` (karena `Model` berisi kelas kendaraan), dan versi policy dibaca dari `PricingBreakdown.TriggerContext["policy_version"]` bila ada, fallback ke `PricingRuleVersion`.
+- `protectedCapForService` di `backend/admin-service/src/services/economicPolicyControlPlane.ts` mendapat case eksplisit `ride_hailing` -> 1,5; validator menolak `protected_cap_multiplier` 1,51 dan `ceiling_multiplier` 1,6, dan `buildExampleQuotes` dijaga `applied_multiplier <= 1,5`.
+- Bukti: `TestRideEstimate_SurgeScalesAndClampsToBand` (surge 1,0 / 1,1 / 2,5 pada band Zona II 10 km -> 25500 / 28000 / 28000, semuanya di dalam band, `TriggerContext` terisi), `TestDefaultDynamicPricingPolicyRideSurgeCeiling`, `TestValidateDynamicPricingQuoteRideUsesTriggerContextVersion`; seluruh `go test ./internal/service` PASS; `npm test` admin-service 155 suite / 764 test PASS; `go build`/`go vet` bersih; line budget OK; `docker build` EXIT=0.
+- Catatan `UNVERIFIED`: band motor masih fixture Zona II; kelas CAR belum punya band sehingga quote mobil gagal tertutup; feature flag `ride_hailing` belum di-seed; `surge_worker` masih memakai `surge_max_multiplier` global 2,5 (tidak berbahaya karena hasil ride di-clamp ke band).
 
 ---
 
@@ -205,9 +215,48 @@ Task berikut disebut di paket ini tetapi ada di paket lain:
 
 ## Definition of Done paket
 
-- [ ] Seluruh task (RH-001, RH-002, RH-003, RH-004, RH-013) berstatus `COMPLETE` dengan evidence, atau `PARTIAL`/`BLOCKED` dengan alasan dan langkah lanjutan yang spesifik.
-- [ ] Semua acceptance criteria tiap task punya bukti test (bukan klaim).
-- [ ] `make test` dan `make lint` hijau, serta `graphify update .` dijalankan setelah perubahan kode.
-- [ ] Test regresi vertikal lain (paket, makanan, tambal ban, towing, agregator) lolos.
-- [ ] Nilai yang masih `UNVERIFIED` dan pertanyaan terbuka dicatat di evidence.
-- [ ] Laporan paket memakai format bagian 9 indeks (tabel status, daftar `UNVERIFIED`, pertanyaan terbuka).
+- [x] Seluruh task (RH-001, RH-002, RH-003, RH-004, RH-013) berstatus `COMPLETE` dengan evidence, atau `PARTIAL`/`BLOCKED` dengan alasan dan langkah lanjutan yang spesifik.
+- [x] Semua acceptance criteria tiap task punya bukti test (bukan klaim).
+- [x] `make test` dan `make lint` hijau, serta `graphify update .` dijalankan setelah perubahan kode.
+- [x] Test regresi vertikal lain (paket, makanan, tambal ban, towing, agregator) lolos.
+- [x] Nilai yang masih `UNVERIFIED` dan pertanyaan terbuka dicatat di evidence.
+- [x] Laporan paket memakai format bagian 9 indeks (tabel status, daftar `UNVERIFIED`, pertanyaan terbuka).
+
+**Status: COMPLETE** untuk kelima task (RH-001, RH-002, RH-003, RH-004, RH-013).
+
+Catatan jujur untuk DoD ketiga: di mesin Windows ini `make test` berhenti di langkah `npm test` karena `make` memakai `/bin/bash` yang tidak menemukan `npm` (`/bin/bash: C:/Program Files/nodejs/npm: No such file or directory`, `make: *** [Makefile:92: test] Error 127`). Komponen yang sama dijalankan langsung dan semuanya hijau:
+
+| Perintah pengganti | Hasil |
+|---|---|
+| `go test ./... -count=1` (order-service) | semua package `ok`, `ORDER_TEST_EXIT=0` |
+| `go test ./... -count=1` (auth-service) | semua package `ok`, `AUTH_TEST_EXIT=0` |
+| `go test ./... -count=1` (routing-service) | semua package `ok`, `ROUTING_TEST_EXIT=0` |
+| `npm test -- --runInBand` (admin-service) | 155 suite / 764 test PASS |
+| `make lint` | `LINT_EXIT=0`; langkah Node di Makefile memakai `npm run lint \|\| true` dan admin-service tidak punya script `lint`, jadi gate sebenarnya adalah `go vet` (bersih) plus line budget (OK) |
+| `bash scripts/check-order-service-line-budget.sh` | `OK: every hand-written order-service .go file is within 650 lines.` |
+
+`graphify update --no-description --no-label` dijalankan setelah perubahan RH-013 dan hasilnya dicatat di laporan sesi.
+
+---
+
+## Status PAKET 02
+
+| TASK-ID | Status | Evidence | Ringkasan bukti |
+|---|---|---|---|
+| RH-001 | COMPLETE | `docs/task-evidence/RH-001.md` | tabel tarif ber-versi + audit; 7 domain test + 5 sqlmock PASS; migrasi EXIT=0 |
+| RH-002 | COMPLETE | `docs/task-evidence/RH-002.md` | katalog kendaraan + kelas layanan; 9 domain + 8 repo + 5 handler PASS; migrasi EXIT=0 |
+| RH-003 | COMPLETE | `docs/task-evidence/RH-003.md` | kategori `ride_hailing`, 7 status, state machine, migrasi `20261203000005`; 4 domain + 2 konkurensi PASS |
+| RH-004 | COMPLETE | `docs/task-evidence/RH-004.md` | 8 test quote PASS (termasuk immutability policy), migrasi `20261203000006` Up/Down/Up EXIT=0 |
+| RH-013 | COMPLETE | `docs/task-evidence/RH-013.md` | surge 1,0/1,1/2,5 -> 25500/28000/28000 di dalam band; validator admin menolak > 1,5; regresi vertikal lain terkunci |
+
+### Nilai `UNVERIFIED` yang masih terbuka
+
+1. Seluruh band tarif motor masih fixture Zona II (`is_fixture=true`, `UNVERIFIED`); wajib diganti tarif resmi Kemenhub sebelum Closed Beta.
+2. Band tarif mobil belum ada; quote mobil gagal tertutup.
+3. Seed feature flag `ride_hailing` belum ada; gate ride MATI secara default.
+4. Komisi mobil (pertanyaan 2.2) belum ditetapkan.
+5. Surge `surge_worker` masih memakai `surge_max_multiplier` global 2,5; aman untuk ride karena hasil di-clamp ke band.
+
+### Pertanyaan terbuka (bagian 2 indeks)
+
+Pertanyaan 2.1, 2.2, 2.3, 2.4, 2.5, dan 2.11 masih memakai default dan belum diputuskan pemilik produk. Tidak ada yang menghalangi kelima task backend ini, tetapi semuanya wajib dijawab sebelum Closed Beta.

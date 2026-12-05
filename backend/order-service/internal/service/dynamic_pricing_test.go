@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"tembus/order-service/internal/domain"
 	"testing"
 	"time"
@@ -143,5 +144,77 @@ func TestResolveDynamicPricingPolicyUsesConfiguredServiceAndMarketScope(t *testi
 	}
 	if policy.PolicyVersion != "market-v3" || policy.ServiceCode != "tambal_ban_motor" || policy.Market != "id-jakarta" || policy.CeilingMultiplier != 1.2 {
 		t.Fatalf("configured policy was not preserved: %+v", policy)
+	}
+}
+
+func TestDefaultDynamicPricingPolicyRideSurgeCeiling(t *testing.T) {
+	ride := defaultDynamicPricingPolicy(string(domain.CanonicalRideHailing), "default")
+	if ride.CeilingMultiplier != 1.5 || ride.ProtectedCapMultiplier != 1.5 || ride.PeakMultiplier != 1.10 {
+		t.Fatalf("ride default policy = ceiling %.2f cap %.2f peak %.2f, want 1.5/1.5/1.10",
+			ride.CeilingMultiplier, ride.ProtectedCapMultiplier, ride.PeakMultiplier)
+	}
+	if err := ride.Validate(); err != nil {
+		t.Fatalf("ride default policy is invalid: %v", err)
+	}
+	// Neighbouring verticals must keep their own, stricter bounds.
+	if food := defaultDynamicPricingPolicy("food_delivery", "default"); food.CeilingMultiplier != 1.40 {
+		t.Errorf("food ceiling = %.2f, want 1.40", food.CeilingMultiplier)
+	}
+	if roadside := defaultDynamicPricingPolicy("towing_motor", "default"); roadside.CeilingMultiplier != 1.20 {
+		t.Errorf("towing ceiling = %.2f, want 1.20", roadside.CeilingMultiplier)
+	}
+}
+
+func TestValidateDynamicPricingQuoteRideUsesTriggerContextVersion(t *testing.T) {
+	configured := dynamicPricingPolicy{
+		PolicyVersion:          "ride-surge-v1",
+		Market:                 "default",
+		ServiceCode:            string(domain.CanonicalRideHailing),
+		ZoneScope:              "active_zone",
+		Timezone:               "Asia/Jakarta",
+		FloorMultiplier:        1,
+		CeilingMultiplier:      1.5,
+		ProtectedCapMultiplier: 1.5,
+		PeakMultiplier:         1,
+		FairnessReviewed:       true,
+	}
+	payload, err := json.Marshal(configured)
+	if err != nil {
+		t.Fatal(err)
+	}
+	redis := dynamicPricingRedisStub{multiplier: 1.2}
+	config := dynamicPricingConfigStub{value: payload}
+	pricing := dynamicPricingPricingStub{}
+
+	// A ride quote records the vehicle class in Model and the tariff version in
+	// PricingRuleVersion, so only the dynamic policy version from the trigger
+	// context may be compared.
+	quote := &domain.PricingEstimateResponse{
+		QuoteID:            "quote-ride-1",
+		Model:              "RH_MOTOR_HEMAT",
+		ServiceCategory:    string(domain.CanonicalRideHailing),
+		Market:             "default",
+		PickupLat:          -6.2,
+		PickupLng:          106.8,
+		SurgeMultiplier:    1.2,
+		PricingRuleVersion: "ride-pricing-v3",
+		PricingBreakdown:   &domain.PricingBreakdown{TriggerContext: map[string]string{"policy_version": "ride-surge-v1"}},
+	}
+
+	if err := validateDynamicPricingQuote(context.Background(), redis, pricing, config, quote); err != nil {
+		t.Fatalf("ride quote should validate: %v", err)
+	}
+
+	changedMultiplier := *quote
+	changedMultiplier.SurgeMultiplier = 1.3
+	var requote *domain.RequoteRequiredError
+	if err := validateDynamicPricingQuote(context.Background(), redis, pricing, config, &changedMultiplier); !errors.As(err, &requote) {
+		t.Fatalf("changed surge should require a requote, got %v", err)
+	}
+
+	stalePolicy := *quote
+	stalePolicy.PricingBreakdown = &domain.PricingBreakdown{TriggerContext: map[string]string{"policy_version": "ride-surge-v0"}}
+	if err := validateDynamicPricingQuote(context.Background(), redis, pricing, config, &stalePolicy); !errors.As(err, &requote) {
+		t.Fatalf("stale policy should require a requote, got %v", err)
 	}
 }

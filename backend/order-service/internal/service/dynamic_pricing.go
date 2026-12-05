@@ -46,6 +46,11 @@ func defaultDynamicPricingPolicy(serviceCode, market string) dynamicPricingPolic
 	ceiling := 1.5
 	peak := 1.10
 	switch {
+	case serviceCode == string(domain.CanonicalRideHailing):
+		// Ride-hailing surge follows the consumer-protection ceiling. The case is
+		// explicit so a future default change cannot silently raise ride prices.
+		ceiling = 1.5
+		peak = 1.10
 	case strings.HasPrefix(serviceCode, "tambal_ban"), strings.HasPrefix(serviceCode, "towing"):
 		// Emergency/roadside pricing is intentionally protected below ordinary
 		// package experimentation to avoid exploiting urgent demand.
@@ -270,11 +275,25 @@ func validateDynamicPricingQuote(ctx context.Context, redisRepo domain.RedisRepo
 	if !dynamicPricingQuoteRequiresValidation(quote) {
 		return nil
 	}
-	policy, decision, err := evaluateDynamicPricing(ctx, redisRepo, pricingRepo, configRepo, quote.Model, quote.Market, quote.PickupLat, quote.PickupLng)
+	serviceCode := quote.Model
+	if quote.ServiceCategory == string(domain.CanonicalRideHailing) {
+		// A ride quote carries the vehicle model in Model, so the pricing service
+		// code has to come from the category instead.
+		serviceCode = rideServiceCodeForBill
+	}
+	policy, decision, err := evaluateDynamicPricing(ctx, redisRepo, pricingRepo, configRepo, serviceCode, quote.Market, quote.PickupLat, quote.PickupLng)
 	if err != nil {
 		return fmt.Errorf("validate dynamic pricing quote: %w", err)
 	}
-	if quote.PricingRuleVersion != policy.PolicyVersion || math.Abs(quote.SurgeMultiplier-decision.Multiplier) > 0.0001 {
+	// Ride quotes version their tariff separately, so the dynamic policy version
+	// is read from the trigger context when the quote recorded one.
+	quotePolicyVersion := quote.PricingRuleVersion
+	if quote.PricingBreakdown != nil {
+		if version := strings.TrimSpace(quote.PricingBreakdown.TriggerContext["policy_version"]); version != "" {
+			quotePolicyVersion = version
+		}
+	}
+	if quotePolicyVersion != policy.PolicyVersion || math.Abs(quote.SurgeMultiplier-decision.Multiplier) > 0.0001 {
 		return &domain.RequoteRequiredError{
 			QuoteID: quote.QuoteIDOrEstimateID(), CurrentTotal: quote.TotalPriceIDR,
 			Reason: "dynamic pricing policy atau multiplier berubah sejak quote dibuat",

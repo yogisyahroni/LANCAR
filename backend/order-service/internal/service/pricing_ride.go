@@ -91,11 +91,27 @@ func (s *pricingServiceImpl) computeRideEstimate(
 	}
 	commissionBPS := policy.CommissionRateBPS(rule.VehicleType)
 
+	// RH-013: surge is resolved before the fare is built so the band components
+	// are scaled instead of a surcharge being appended afterwards.
+	market := normalizePricingMarket(req.Market)
+	_, decision, err := evaluateDynamicPricing(ctx, s.redisRepo, s.pricingRepo, s.configRepo, rideServiceCodeForBill, market, req.PickupLat, req.PickupLng)
+	if err != nil {
+		return nil, fmt.Errorf("ride dynamic pricing: %w", err)
+	}
+
 	perKM, err := rideInterpolate(band.MinPerKMIDR, band.MaxPerKMIDR, rule.PositionPct)
 	if err != nil {
 		return nil, err
 	}
 	minFare, err := rideInterpolate(band.MinFareFirst4KMIDRMin, band.MinFareFirst4KMIDRMax, rule.PositionPct)
+	if err != nil {
+		return nil, err
+	}
+	perKM, err = rideApplySurge(perKM, band.MaxPerKMIDR, decision.Multiplier)
+	if err != nil {
+		return nil, err
+	}
+	minFare, err = rideApplySurge(minFare, band.MinFareFirst4KMIDRMax, decision.Multiplier)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +134,6 @@ func (s *pricingServiceImpl) computeRideEstimate(
 		return nil, err
 	}
 
-	market := normalizePricingMarket(req.Market)
 	policyVersionText := fmt.Sprintf("ride-pricing-v%d", policy.Version)
 	components := []domain.PricingComponent{
 		pricingComponent("ride_fare", domain.PricingComponentCustomerCharge, customerFare, true),
@@ -128,6 +143,7 @@ func (s *pricingServiceImpl) computeRideEstimate(
 	if err != nil {
 		return nil, fmt.Errorf("pricing reconciliation: %w", err)
 	}
+	breakdown.TriggerContext = decision.TriggerContext
 	platformAmount := breakdown.PlatformAmountIDR
 
 	quoteID := uuid.New().String()
@@ -161,6 +177,7 @@ func (s *pricingServiceImpl) computeRideEstimate(
 		CurrencyMinorUnit:        currencyMinorUnit,
 		ETASource:                "maps.traffic",
 		PricingRuleVersion:       policyVersionText,
+		SurgeMultiplier:          decision.Multiplier,
 		Market:                   breakdown.Market,
 		PricingBreakdown:         breakdown,
 		PriceComponents: map[string]int64{
@@ -174,13 +191,29 @@ func (s *pricingServiceImpl) computeRideEstimate(
 	}
 	resp.ApplyMoneyContract()
 	resp.SnapshotHash = domain.QuoteSnapshotHash(*resp)
-	log.Printf("[PricingQuote] quote_id=%s ride_class=%s vehicle=%s zone=%s band=%s policy=%d excess_km=%s customer_total=%d",
-		quoteID, serviceClass, rule.VehicleType, zoneCode, band.ID, policy.Version, excessKM.FloatString(3), customerFare)
+	log.Printf("[PricingQuote] quote_id=%s ride_class=%s vehicle=%s zone=%s band=%s policy=%d surge=%.4f excess_km=%s customer_total=%d",
+		quoteID, serviceClass, rule.VehicleType, zoneCode, band.ID, policy.Version, decision.Multiplier, excessKM.FloatString(3), customerFare)
 
 	if err := s.redisRepo.SaveEstimate(ctx, resp); err != nil {
 		return nil, fmt.Errorf("cache error: %w", err)
 	}
 	return resp, nil
+}
+
+// rideApplySurge scales one band component and clamps it to the band ceiling,
+// so a demand multiplier can never push the regulated rate above its maximum.
+func rideApplySurge(amount, ceiling int64, multiplier float64) (int64, error) {
+	if multiplier == 1 {
+		return amount, nil
+	}
+	surged, err := domain.LegacyIDR(amount).MultiplyFloatRate(multiplier)
+	if err != nil {
+		return 0, fmt.Errorf("apply ride surge: %w", err)
+	}
+	if surged.AmountMinor > ceiling {
+		return ceiling, nil
+	}
+	return surged.AmountMinor, nil
 }
 
 // rideFixtureAllowed reads the runtime environment the same way the rest of the

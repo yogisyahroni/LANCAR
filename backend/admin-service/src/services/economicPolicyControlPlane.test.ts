@@ -54,6 +54,38 @@ describe('economic policy control plane guardrails', () => {
     )).toThrow('peak_windows[0]');
   });
 
+  it('caps ride-hailing surge at the consumer-protection ceiling', () => {
+    const ridePayload = {
+      ...validPayload,
+      ceiling_multiplier: 1.5,
+      protected_cap_multiplier: 1.5,
+      peak_multiplier: 1.1,
+    };
+    const rideMetadata = { marketCode: 'id-jk', serviceCode: 'ride_hailing', policyVersion: 'ride-pricing-v1' };
+
+    expect(validateEconomicPolicyPayload(ridePayload, rideMetadata)).toEqual(
+      expect.objectContaining({ protected_cap_multiplier: 1.5 }),
+    );
+    expect(() => validateEconomicPolicyPayload(
+      { ...ridePayload, protected_cap_multiplier: 1.51 },
+      rideMetadata,
+    )).toThrow(EconomicPolicyValidationError);
+    expect(() => validateEconomicPolicyPayload(
+      { ...ridePayload, ceiling_multiplier: 1.6 },
+      rideMetadata,
+    )).toThrow(EconomicPolicyValidationError);
+
+    const quotes = buildExampleQuotes({
+      baseFareIdr: 10200,
+      includedDistanceKm: 4,
+      perKmIdr: 2800,
+      serviceMultiplier: 1,
+      source: 'pricing_configs',
+    }, ridePayload);
+    expect(quotes.length).toBeGreaterThan(0);
+    expect(quotes.every((quote) => Number(quote.applied_multiplier) <= 1.5)).toBe(true);
+  });
+
   it('simulates candidate quotes from the persisted service tariff basis', () => {
     const quotes = buildExampleQuotes({
       baseFareIdr: 5000,

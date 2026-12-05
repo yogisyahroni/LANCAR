@@ -2,7 +2,10 @@ package service_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"math"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -125,6 +128,12 @@ func newRidePricingService(distKM float64, pricing domain.RidePricingRepository,
 // newRidePricingServiceWithRedis lets a test supply the quote cache, so an
 // issued quote can be observed after the configuration changes underneath it.
 func newRidePricingServiceWithRedis(distKM float64, pricing domain.RidePricingRepository, vehicles domain.RideVehicleRepository, redis domain.RedisRepository, override ...domain.PricingRepository) domain.PricingService {
+	return newRidePricingServiceWith(distKM, pricing, vehicles, redis, &MockConfigRepo{Configs: map[string]interface{}{}}, override...)
+}
+
+// newRidePricingServiceWith lets a test inject the runtime config repository, so
+// the dynamic pricing policy is fixed instead of depending on wall-clock peaks.
+func newRidePricingServiceWith(distKM float64, pricing domain.RidePricingRepository, vehicles domain.RideVehicleRepository, redis domain.RedisRepository, configRepo domain.ConfigRepository, override ...domain.PricingRepository) domain.PricingService {
 	flags := &MockFlagReader{Flags: map[string]*featureflags.FeatureFlag{
 		"ride_hailing": {Key: "ride_hailing", IsEnabled: true},
 	}}
@@ -137,10 +146,28 @@ func newRidePricingServiceWithRedis(distKM float64, pricing domain.RidePricingRe
 		&MockMapsRepo{DistKM: distKM, DurMin: 25, OriginAddr: "Jl. A", DestAddr: "Jl. B"},
 		redis,
 		flags,
-		&MockConfigRepo{Configs: map[string]interface{}{}},
+		configRepo,
 		pricing,
 		vehicles,
 	)
+}
+
+// rideConfigRepo serves one runtime dynamic pricing policy and leaves every
+// other config lookup unset, which matches a fresh environment.
+type rideConfigRepo struct {
+	policy []byte
+}
+
+func (r *rideConfigRepo) GetConfig(_ context.Context, key string) (*domain.SystemConfig, error) {
+	if len(r.policy) > 0 && key == "dynamic_pricing_policy_default_ride_hailing" {
+		return &domain.SystemConfig{Key: key, Value: r.policy}, nil
+	}
+	return nil, nil
+}
+func (r *rideConfigRepo) GetFloatConfig(context.Context, string, float64) float64 { return 0 }
+func (r *rideConfigRepo) GetIntConfig(context.Context, string, int) int           { return 0 }
+func (r *rideConfigRepo) GetStringConfig(_ context.Context, _ string, fallback string) string {
+	return fallback
 }
 
 func rideRequest(serviceClass string) *domain.PricingEstimateRequest {
@@ -436,4 +463,90 @@ func itoa(value int64) string {
 		value /= 10
 	}
 	return string(digits)
+}
+
+// rideSurgePolicy fixes the runtime dynamic pricing policy for ride tests: no
+// peak windows, so the multiplier never depends on the hour the suite runs.
+func rideSurgePolicy(t *testing.T, ceiling float64) []byte {
+	t.Helper()
+	payload, err := json.Marshal(map[string]interface{}{
+		"policy_version":           "ride-surge-v1",
+		"market":                   "default",
+		"service_code":             "ride_hailing",
+		"zone_scope":               "active_zone",
+		"timezone":                 "Asia/Jakarta",
+		"floor_multiplier":         1,
+		"ceiling_multiplier":       ceiling,
+		"protected_cap_multiplier": ceiling,
+		"peak_multiplier":          1,
+		"peak_windows":             []interface{}{},
+		"fairness_reviewed":        true,
+	})
+	if err != nil {
+		t.Fatalf("marshal surge policy: %v", err)
+	}
+	return payload
+}
+
+// TestRideEstimate_SurgeScalesAndClampsToBand proves two separate guards: the
+// protected cap bounds the multiplier itself, and the regulated band bounds the
+// money even when the multiplier is high.
+func TestRideEstimate_SurgeScalesAndClampsToBand(t *testing.T) {
+	t.Setenv("ENVIRONMENT", "test")
+	payload := rideSurgePolicy(t, 1.5)
+
+	tests := []struct {
+		name         string
+		base         float64
+		wantSurge    float64
+		wantBase     int64
+		wantDistance int64
+		wantTotal    int64
+	}{
+		{"no surge", 1, 1, 10200, 15300, 25500},
+		{"moderate surge clamps to band maximum", 1.1, 1.1, 11200, 16800, 28000},
+		{"high surge stays under the protected cap", 2.5, 1.5, 11200, 16800, 28000},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			band := zonaIIBand(domain.RideVehicleMotor)
+			svc := newRidePricingServiceWith(
+				10,
+				&ridePricingStub{policy: ridePolicy(3, true), bands: map[string]*domain.RideTariffBand{domain.RideVehicleMotor: band}},
+				&rideVehicleStub{rules: rideRules()},
+				&MockRedisRepo{Multiplier: tt.base},
+				&rideConfigRepo{policy: payload},
+			)
+
+			resp, err := svc.EstimatePrice(context.Background(), rideRequest("RH_MOTOR_HEMAT"))
+			if err != nil {
+				t.Fatalf("quote failed: %v", err)
+			}
+			if math.Abs(resp.SurgeMultiplier-tt.wantSurge) > 0.0001 {
+				t.Errorf("surge = %.4f, want %.4f", resp.SurgeMultiplier, tt.wantSurge)
+			}
+			if resp.BasePriceIDR != tt.wantBase || resp.DistanceFeeIDR != tt.wantDistance || resp.TotalPriceIDR != tt.wantTotal {
+				t.Errorf("fare = base %d distance %d total %d, want %d/%d/%d",
+					resp.BasePriceIDR, resp.DistanceFeeIDR, resp.TotalPriceIDR, tt.wantBase, tt.wantDistance, tt.wantTotal)
+			}
+			if resp.BasePriceIDR > band.MinFareFirst4KMIDRMax {
+				t.Errorf("base %d exceeded band maximum %d", resp.BasePriceIDR, band.MinFareFirst4KMIDRMax)
+			}
+			if resp.DistanceFeeIDR > 6*band.MaxPerKMIDR {
+				t.Errorf("distance fee %d exceeded band maximum", resp.DistanceFeeIDR)
+			}
+			// The tariff version stays separate from the dynamic policy version.
+			if resp.PricingRuleVersion != "ride-pricing-v3" {
+				t.Errorf("pricing rule version = %q, want ride-pricing-v3", resp.PricingRuleVersion)
+			}
+			trigger := resp.PricingBreakdown.TriggerContext
+			if trigger["policy_version"] != "ride-surge-v1" || trigger["service_code"] != "ride_hailing" {
+				t.Errorf("trigger context lost policy scope: %+v", trigger)
+			}
+			if trigger["effective_multiplier"] != strconv.FormatFloat(tt.wantSurge, 'f', 4, 64) {
+				t.Errorf("trigger multiplier = %q, want %s", trigger["effective_multiplier"], strconv.FormatFloat(tt.wantSurge, 'f', 4, 64))
+			}
+		})
+	}
 }
