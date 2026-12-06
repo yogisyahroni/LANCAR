@@ -102,13 +102,13 @@ Agent: bila kolom "Keputusan" kosong, pakai **Default** dan tandai `UNVERIFIED` 
 
 | # | Pertanyaan | Default sementara | Keputusan |
 |---|---|---|---|
-| 2.1 | Batas komisi platform untuk motor | `commission_rate_motor <= 8%` (validasi keras di config) | |
+| 2.1 | Batas komisi platform untuk motor | `commission_rate_motor <= 8%` (validasi keras di config) | Angka **tidak dikunci** sekarang. Batas `<= 8%` tetap validasi keras di config, nilai berlaku dikelola admin sebagai konfigurasi ber-versi (`PublishPolicy` dengan actor dan alasan). Nilai final tetap `UNVERIFIED` sampai dasar hukum dikonfirmasi. Keputusan pemilik 2026-12-06. Endpoint admin HTTP dan UI untuk mengubah config ini belum ada (baru lapisan repository/service); masuk paket 08. |
 | 2.2 | Komisi untuk mobil | Konfigurasi terpisah, **tanpa** asumsi 8%. Wajib dicek hukum | |
 | 2.3 | Apakah tarif resmi per km (batas bawah/atas) sudah **termasuk** biaya aplikasi atau belum | Flag `tariff_includes_app_fee=false`. Bila false, tarif customer = `net / (1 - commission_rate)` dibulatkan half up | |
 | 2.4 | Zona dan kota beta pertama | Zona II (Jabodetabek) sebagai fixture saja. Kota final belum ditentukan | |
 | 2.5 | Nilai tabel tarif resmi (lihat 3.3) | Nilai fixture bertanda `UNVERIFIED`, wajib diganti dari dokumen resmi Kemenhub terbaru sebelum Closed Beta | |
-| 2.6 | Sumber dana bonus jemput | `PROMO_BUDGET` dengan cap bulanan. `CUSTOMER_SURCHARGE` **tidak** diaktifkan | |
-| 2.7 | Komisi tak boleh di bawah floor: berlaku pada komisi yang diakui, atau pada komisi dikurangi biaya promo | Pada **komisi yang diakui** (promo adalah pos beban terpisah dengan cap anggaran) | |
+| 2.6 | Sumber dana bonus jemput | `PROMO_BUDGET` dengan cap bulanan. `CUSTOMER_SURCHARGE` **tidak** diaktifkan | `PROMO_BUDGET` dengan cap bulanan yang diatur admin ber-versi (`SetPromoBudget`). `CUSTOMER_SURCHARGE` tidak diaktifkan. Tarif jemput tidak dikunci, tetap `UNVERIFIED`. Keputusan pemilik 2026-12-06. Pencatatan pemakaian `ride_promo_budgets.used_idr` dijadwalkan ke paket berikutnya. |
+| 2.7 | Komisi tak boleh di bawah floor: berlaku pada komisi yang diakui, atau pada komisi dikurangi biaya promo | Pada **komisi yang diakui** (promo adalah pos beban terpisah dengan cap anggaran) | Berlaku pada **komisi yang diakui**; promo tetap pos beban terpisah dengan cap anggaran. Keputusan pemilik 2026-12-06. |
 | 2.8 | Biaya asuransi/jaminan pengemudi per trip | Placeholder konfigurasi `driver_insurance_cost_idr = 0` + baris jurnal siap pakai. Nominal dan skema dikonfirmasi hukum | |
 | 2.9 | Nominal biaya batal dan waiting fee | Konfigurasi dengan default 0 sampai diputuskan. Aturan anti-penyalahgunaan (RH-017) tetap masuk lingkup. Tip sudah ada (`driver_tips`) | |
 | 2.10 | Fitur keselamatan penumpang (SOS, share trip, PIN) | **Masuk lingkup** sebagai P0: lihat RH-011 | |

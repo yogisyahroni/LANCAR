@@ -23,10 +23,10 @@ Bila kolom "Keputusan" kosong, pakai default dan tandai `UNVERIFIED` di evidence
 
 | # | Pertanyaan | Default sementara | Keputusan |
 |---|---|---|---|
-| 2.1 | Batas komisi platform untuk motor | `commission_rate_motor <= 8%` (validasi keras di config) | |
-| 2.6 | Sumber dana bonus jemput | `PROMO_BUDGET` dengan cap bulanan. `CUSTOMER_SURCHARGE` **tidak** diaktifkan | |
-| 2.7 | Komisi tak boleh di bawah floor: berlaku pada komisi yang diakui, atau pada komisi dikurangi biaya promo | Pada **komisi yang diakui** (promo adalah pos beban terpisah dengan cap anggaran) | |
-| 2.8 | Biaya asuransi/jaminan pengemudi per trip | Placeholder konfigurasi `driver_insurance_cost_idr = 0` + baris jurnal siap pakai. Nominal dan skema dikonfirmasi hukum | |
+| 2.1 | Batas komisi platform untuk motor | `commission_rate_motor <= 8%` (validasi keras di config) | Diputuskan pemilik 2026-12-06: angka tidak dikunci, dikelola admin sebagai konfigurasi ber-versi. Rincian di `00-INDEX-ATURAN-DAN-KEPUTUSAN.md` baris 2.1. |
+| 2.6 | Sumber dana bonus jemput | `PROMO_BUDGET` dengan cap bulanan. `CUSTOMER_SURCHARGE` **tidak** diaktifkan | Diputuskan pemilik 2026-12-06: `PROMO_BUDGET` bercap, cap diatur admin ber-versi; pemakaian `used_idr` dijadwalkan ke paket berikutnya. Rincian di `00-INDEX` baris 2.6. |
+| 2.7 | Komisi tak boleh di bawah floor: berlaku pada komisi yang diakui, atau pada komisi dikurangi biaya promo | Pada **komisi yang diakui** (promo adalah pos beban terpisah dengan cap anggaran) | Diputuskan pemilik 2026-12-06: berlaku pada komisi yang diakui. Rincian di `00-INDEX` baris 2.7. |
+| 2.8 | Biaya asuransi/jaminan pengemudi per trip | Placeholder konfigurasi `driver_insurance_cost_idr = 0` + baris jurnal siap pakai. Nominal dan skema dikonfirmasi hukum | Belum diputuskan. Default placeholder `0` tetap berlaku dan ditandai `UNVERIFIED`. |
 
 ## Lampiran: definisi domain (salinan bagian 3)
 
