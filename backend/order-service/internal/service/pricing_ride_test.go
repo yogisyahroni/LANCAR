@@ -125,10 +125,15 @@ func newRidePricingService(distKM float64, pricing domain.RidePricingRepository,
 	return newRidePricingServiceWithRedis(distKM, pricing, vehicles, &MockRedisRepo{Multiplier: 1}, override...)
 }
 
+// rideNeutralSurgePolicy keeps the peak multiplier at 1 with no peak windows.
+// Without it the fallback policy applies 17:00-20:00 peaks, so a fare test
+// would fail depending on the hour the suite runs.
+var rideNeutralSurgePolicy = []byte(`{"policy_version":"ride-surge-v1","market":"default","service_code":"ride_hailing","zone_scope":"active_zone","timezone":"Asia/Jakarta","floor_multiplier":1,"ceiling_multiplier":1.5,"protected_cap_multiplier":1.5,"peak_multiplier":1,"peak_windows":[],"fairness_reviewed":true}`)
+
 // newRidePricingServiceWithRedis lets a test supply the quote cache, so an
 // issued quote can be observed after the configuration changes underneath it.
 func newRidePricingServiceWithRedis(distKM float64, pricing domain.RidePricingRepository, vehicles domain.RideVehicleRepository, redis domain.RedisRepository, override ...domain.PricingRepository) domain.PricingService {
-	return newRidePricingServiceWith(distKM, pricing, vehicles, redis, &MockConfigRepo{Configs: map[string]interface{}{}}, override...)
+	return newRidePricingServiceWith(distKM, pricing, vehicles, redis, &rideConfigRepo{policy: rideNeutralSurgePolicy}, override...)
 }
 
 // newRidePricingServiceWith lets a test inject the runtime config repository, so
@@ -215,6 +220,9 @@ func TestRideEstimate_ZonaII10KM(t *testing.T) {
 			}
 			if resp.DistanceFeeIDR != tt.wantDistance {
 				t.Errorf("distance = %d, want %d", resp.DistanceFeeIDR, tt.wantDistance)
+			}
+			if resp.SurgeMultiplier != 1 {
+				t.Errorf("surge = %v, want 1 (fixed policy, never a peak window)", resp.SurgeMultiplier)
 			}
 			if got := resp.PriceComponents["courier_earning_idr"]; got != tt.wantEarning {
 				t.Errorf("courier earning = %d, want %d", got, tt.wantEarning)
