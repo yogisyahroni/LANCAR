@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { redis } from '../redis';
-import { buildRouteEtaSnapshot, evaluateLocationQuality, getTrackingFreshness, resolveTowingTrackingStage, resolveTrackingStage, TRACKING_STALE_AFTER_SECONDS } from './onDemandTracking';
+import { buildRouteEtaSnapshot, evaluateLocationQuality, getTrackingFreshness, resolveChainedTailMinutes, resolveTowingTrackingStage, resolveTrackingStage, TRACKING_STALE_AFTER_SECONDS } from './onDemandTracking';
 import { resetMapsProviderConfigCacheForTests } from './mapsProviderConfig';
 import {
   getActiveTomTomMapsServerCredential,
@@ -249,5 +249,22 @@ describe('on-demand tracking policy', () => {
     expect(fallback.provider).toContain('fallback_haversine');
     expect(fallback.eta_minutes).toEqual(expect.any(Number));
     expect(fallback.route_polyline).toBeNull();
+  });
+});
+
+describe('chained ride customer ETA', () => {
+  it('decays the frozen active-trip tail by the minutes since the offer', () => {
+    const offeredAt = new Date('2026-12-03T09:00:00Z');
+    const now = offeredAt.getTime() + 4 * 60 * 1000;
+
+    expect(resolveChainedTailMinutes(9, offeredAt, now)).toBe(5);
+    expect(resolveChainedTailMinutes(9, offeredAt, offeredAt.getTime())).toBe(9);
+    expect(resolveChainedTailMinutes(3, offeredAt, offeredAt.getTime() + 60 * 60 * 1000)).toBe(0);
+  });
+
+  it('returns zero when there is no chained offer or no usable timestamp', () => {
+    expect(resolveChainedTailMinutes(null, null, Date.now())).toBe(0);
+    expect(resolveChainedTailMinutes(0, new Date(), Date.now())).toBe(0);
+    expect(resolveChainedTailMinutes('7', 'not-a-date', Date.now())).toBe(7);
   });
 });

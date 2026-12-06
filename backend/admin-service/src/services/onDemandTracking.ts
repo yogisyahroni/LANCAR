@@ -231,6 +231,23 @@ export const buildRouteEtaSnapshot = async (from: TrackingPoint | null, to: Trac
   return buildMapsRouteEtaSnapshot(from, to, 'tracking');
 };
 
+// A chained ride offer commits the driver to finish an active trip first, so the
+// pickup ETA has to include whatever is left of that trip. The snapshot freezes
+// the tail at offer time; here it decays with the minutes since then.
+export const resolveChainedTailMinutes = (
+  remainingMinutes: unknown,
+  offeredAt: unknown,
+  nowMs: number = Date.now()
+): number => {
+  const total = Math.max(0, Math.trunc(toNumber(remainingMinutes, 0)));
+  if (total === 0) return 0;
+  const offered = offeredAt instanceof Date ? offeredAt : new Date(String(offeredAt ?? ''));
+  const offeredMs = offered.getTime();
+  if (!Number.isFinite(offeredMs)) return total;
+  const elapsedMinutes = Math.floor(Math.max(0, nowMs - offeredMs) / 60000);
+  return Math.max(0, total - elapsedMinutes);
+};
+
 export const buildOnDemandTrackingSnapshot = async (
   client: Queryable,
   input: { orderId: string; userId: string; role?: string | null }
@@ -257,7 +274,9 @@ export const buildOnDemandTrackingSnapshot = async (
             dsp.provider_search_timeout_minutes,
             o.package_details,
             ol.courier_id,
-            cp.id AS courier_profile_id
+            cp.id AS courier_profile_id,
+            chain.active_trip_remaining_minutes AS chain_active_trip_remaining_minutes,
+            chain.offered_at AS chain_offered_at
      FROM orders o
      LEFT JOIN delivery_service_products dsp ON dsp.code = COALESCE(
        NULLIF(o.service_code, ''),
@@ -266,6 +285,15 @@ export const buildOnDemandTrackingSnapshot = async (
      )
      LEFT JOIN order_legs ol ON ol.order_id = o.id AND ol.leg_number = 1
      LEFT JOIN courier_profiles cp ON cp.user_id = ol.courier_id
+     LEFT JOIN LATERAL (
+       SELECT d.active_trip_remaining_minutes, d.offered_at
+       FROM driver_offer_snapshots d
+       WHERE d.order_id = o.id
+         AND d.dispatch_mode = 'CHAINED'
+         AND d.status IN ('offered', 'finalized')
+       ORDER BY d.offered_at DESC
+       LIMIT 1
+     ) chain ON TRUE
      WHERE o.id = $1
        AND (o.customer_id = $2 OR ol.courier_id = $2 OR $3::text = ANY(ARRAY['admin', 'super_admin', 'ops']))
      LIMIT 1`,
@@ -346,6 +374,23 @@ export const buildOnDemandTrackingSnapshot = async (
     : null;
   const target = ['menuju_tujuan', 'perjalanan', 'unloading', 'selesai'].includes(stage) ? dropoffTarget : pickupTarget;
   const route = await buildRouteEtaSnapshot(location, target ? { latitude: target.latitude, longitude: target.longitude } : null);
+  // Fail-open: the chained tail only sharpens the ETA. If it cannot be read or
+  // is malformed the customer sees the plain pickup route ETA.
+  let eta = route.eta;
+  let etaMinutes = route.eta_minutes;
+  try {
+    const chainedTailMinutes = resolveChainedTailMinutes(
+      order.chain_active_trip_remaining_minutes,
+      order.chain_offered_at
+    );
+    if (chainedTailMinutes > 0 && etaMinutes != null) {
+      etaMinutes += chainedTailMinutes;
+      eta = `${etaMinutes} menit`;
+    }
+  } catch {
+    eta = route.eta;
+    etaMinutes = route.eta_minutes;
+  }
   const packageResult = await client.query(
     `SELECT id AS package_id,
             package_index,
@@ -396,8 +441,8 @@ export const buildOnDemandTrackingSnapshot = async (
     location,
     target,
     proof_summary: proofs,
-    eta: route.eta,
-    eta_minutes: route.eta_minutes,
+    eta,
+    eta_minutes: etaMinutes,
     route_polyline: route.route_polyline,
     route_provider: route.provider,
     order_route_snapshot: orderRouteSnapshot,

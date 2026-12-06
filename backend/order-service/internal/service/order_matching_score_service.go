@@ -70,7 +70,7 @@ func (s *orderServiceImpl) filterEligibleDispatchCouriers(ctx context.Context, o
 		if _, ok := capableSet[courierID]; !ok {
 			continue
 		}
-		if s.courierAvailableForMatching(ctx, order.ID, courierID, order.PickupLat, order.PickupLng) {
+		if s.courierAvailableForMatching(ctx, order, courierID, order.PickupLat, order.PickupLng) {
 			eligible = append(eligible, courierID)
 		}
 	}
@@ -86,7 +86,11 @@ func (s *orderServiceImpl) filterEligibleDispatchCouriers(ctx context.Context, o
 // presence through the availability service. Courier profiles that only carry
 // the legacy is_online flag can still pass FindCouriersByCapability, so this
 // gate is what stops them from receiving offers before presence is recorded.
-func (s *orderServiceImpl) courierAvailableForMatching(ctx context.Context, orderID, courierID string, pickupLat, pickupLng float64) bool {
+func (s *orderServiceImpl) courierAvailableForMatching(ctx context.Context, order *domain.Order, courierID string, pickupLat, pickupLng float64) bool {
+	orderID := ""
+	if order != nil {
+		orderID = order.ID
+	}
 	state, err := s.availabilityRepo.GetAvailabilityState(ctx, courierID)
 	if err != nil {
 		correlationID := middleware.GetCorrelationID(ctx)
@@ -119,6 +123,27 @@ func (s *orderServiceImpl) courierAvailableForMatching(ctx context.Context, orde
 	case domain.AvailabilityStateIdle:
 		return true
 	case domain.AvailabilityStateNavigatingToPickup:
+		// A ride driver finishing another trip is judged by the chained rules
+		// (route distance from the active drop-off, remaining time) instead of
+		// the parcel proximity heuristic. Without the ride service there is no
+		// proof the chain is allowed, so the driver is excluded.
+		if order != nil && order.ServiceCategory == domain.CanonicalRideHailing {
+			if s.rideDispatchSvc == nil {
+				log.Printf("[Matching] ride dispatch service is not wired; courier %s excluded for order %s (correlation_id=%s)", courierID, orderID, middleware.GetCorrelationID(ctx))
+				return false
+			}
+			driverUUID, parseErr := uuid.Parse(courierID)
+			if parseErr != nil {
+				log.Printf("[Matching] courier id %q is not a uuid; excluded from ride dispatch for order %s (correlation_id=%s)", courierID, orderID, middleware.GetCorrelationID(ctx))
+				return false
+			}
+			eligible, chainErr := s.rideDispatchSvc.ChainedOfferEligible(ctx, order, driverUUID)
+			if chainErr != nil {
+				log.Printf("[Matching] chained eligibility failed for courier %s; excluded from ride dispatch for order %s (correlation_id=%s): %v", courierID, orderID, middleware.GetCorrelationID(ctx), chainErr)
+				return false
+			}
+			return eligible
+		}
 		distanceKM, distanceErr := s.availabilityRepo.EstimateDistanceKM(ctx, state.Latitude, state.Longitude, pickupLat, pickupLng)
 		if distanceErr != nil || distanceKM > 2.0 {
 			return false

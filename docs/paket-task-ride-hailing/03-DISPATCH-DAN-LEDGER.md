@@ -95,12 +95,14 @@ Kolom wajib: `effective_from`, `effective_to`, `source_ref` (URL/nomor keputusan
   6. Jarak jemput **terkunci** di snapshot saat tawaran. Pergeseran posisi driver sesudahnya tidak mengubah angka. Validasi kewajaran koordinat dan loncatan lokasi memakai `tracking_anomaly.go`.
   7. Accept memakai jalur atomik hasil AUD-002 (`TransitionOrder`) dan idempotency key.
 - **Acceptance criteria:**
-  - [ ] Test tabel precedence: tiap kombinasi (chained eligible atau tidak × jarak di atas atau bawah threshold) menghasilkan tepat satu `dispatch_mode`.
-  - [ ] Test: order `CHAINED` tidak pernah mendapat insentif threshold.
-  - [ ] Test: posisi driver berubah setelah tawaran, snapshot tidak berubah.
-  - [ ] Test: `driver_net_payout` dan komisi tidak pernah negatif, komisi tidak pernah di bawah floor, subsidi tidak melebihi cap.
-  - [ ] Test: reservasi chained dilepas saat order aktif dibatalkan atau melewati TTL.
-  - [ ] Test: error baca status driver, driver tidak masuk kandidat (fail-closed).
+  - [x] Test tabel precedence: tiap kombinasi (chained eligible atau tidak × jarak di atas atau bawah threshold) menghasilkan tepat satu `dispatch_mode`.
+  - [x] Test: order `CHAINED` tidak pernah mendapat insentif threshold.
+  - [x] Test: posisi driver berubah setelah tawaran, snapshot tidak berubah.
+  - [x] Test: `driver_net_payout` dan komisi tidak pernah negatif, komisi tidak pernah di bawah floor, subsidi tidak melebihi cap.
+  - [x] Test: reservasi chained dilepas saat order aktif dibatalkan atau melewati TTL.
+  - [x] Test: error baca status driver, driver tidak masuk kandidat (fail-closed).
+
+  Bukti: `docs/task-evidence/RH-005.md`. Test `TestEvaluateDispatchModePrecedence` (tabel kombinasi, tepat satu mode), `TestComputePickupIncentiveChainedHasNoIncentive` (insentif chained nol), `TestBuildOfferSnapshot_LocksDistanceAtOfferTime` (posisi berubah, snapshot tetap), `TestRideOfferSnapshotValidateRejectsInconsistentPayout` + `TestComputePickupIncentiveRespectsSubsidyCap` + `TestComputePickupIncentiveExtremeInputsStayBounded` (tidak negatif, floor, cap), `TestReleaseChainedReservationsForDriverReleasesOtherOrders` + `TestExpireReservationsReportsAffectedRows` (reservasi dilepas), `TestCourierAvailableForMatching_RideChainedGateFailsClosed` + `TestCourierAvailableForMatching_FailsClosedOnRepositoryError` (fail-closed). ETA customer chained dibuktikan `npx jest src/services/onDemandTracking.test.ts` 9/9 lulus.
 
 **Contoh fixture insentif (bukan klaim hukum):** `F=30000`, `commission_rate=8%` → `C0=2400`. Floor 4% → `floor_amount=1200`. Jemput 3 km, threshold 1,5 km, tarif Rp1.000/km → `I0=1500`. `take_from_commission=min(1500, 2400-1200)=1200`, `remainder=300` (dari promo). `C=1200`. `driver_net_payout = 30000 - 1200 + 300 = 29100`.
 
@@ -120,10 +122,12 @@ Kolom wajib: `effective_from`, `effective_to`, `source_ref` (URL/nomor keputusan
   - Kredit pendapatan komisi: 1.200
   - Total debit = total kredit = 30.300
 - **Acceptance criteria:**
-  - [ ] Test: jurnal seimbang untuk semua mode (`STANDARD`, `CHAINED`, `THRESHOLD_PICKUP`) dan semua kelas aktif.
-  - [ ] Test: dua kali settle order yang sama menghasilkan satu jurnal dan satu mutasi saldo.
-  - [ ] Test: rekonsiliasi snapshot, jurnal, dan saldo wallet cocok.
-  - [ ] Test: tidak ada jalur yang menulis saldo tanpa ledger.
+  - [x] Test: jurnal seimbang untuk semua mode (`STANDARD`, `CHAINED`, `THRESHOLD_PICKUP`) dan semua kelas aktif.
+  - [x] Test: dua kali settle order yang sama menghasilkan satu jurnal dan satu mutasi saldo.
+  - [x] Test: rekonsiliasi snapshot, jurnal, dan saldo wallet cocok.
+  - [x] Test: tidak ada jalur yang menulis saldo tanpa ledger.
+
+  Bukti: `docs/task-evidence/RH-006.md`. Test integrasi PostgreSQL nyata `TestRideSettlementBooksBalancedJournalAndReplays` subtest `standard`, `threshold_pickup`, `chained`, `car_standard` (kelas CAR), `zero_payout`: `totalDebit == totalCredit == fare + promo`, replay mengembalikan jurnal yang sama tanpa kredit ganda, saldo wallet `before + payout == after`, `COUNT(*)` jurnal `settle:<order_id>` = 1. `TestRideSettlementRejectsMissingSnapshot` membuktikan order ride tanpa snapshot finalized ditolak dengan `ErrTransitionLedgerRequired` dan tidak membukukan jurnal. `rg -n --glob "*.go" "courier_wallets" internal/` menemukan hanya satu jalur tulis (`INSERT`/`UPDATE`) di `postgres_ride_settlement_repository.go`. Fixture RH-005 cocok persis: debit 30.000 + 300, kredit 29.100 + 1.200, total 30.300.
 
 ---
 
@@ -138,9 +142,15 @@ Task berikut disebut di paket ini tetapi ada di paket lain:
 
 ## Definition of Done paket
 
-- [ ] Seluruh task (RH-005, RH-006) berstatus `COMPLETE` dengan evidence, atau `PARTIAL`/`BLOCKED` dengan alasan dan langkah lanjutan yang spesifik.
-- [ ] Semua acceptance criteria tiap task punya bukti test (bukan klaim).
-- [ ] `make test` dan `make lint` hijau, serta `graphify update .` dijalankan setelah perubahan kode.
-- [ ] Test regresi vertikal lain (paket, makanan, tambal ban, towing, agregator) lolos.
-- [ ] Nilai yang masih `UNVERIFIED` dan pertanyaan terbuka dicatat di evidence.
-- [ ] Laporan paket memakai format bagian 9 indeks (tabel status, daftar `UNVERIFIED`, pertanyaan terbuka).
+- [x] Seluruh task (RH-005, RH-006) berstatus `COMPLETE` dengan evidence, atau `PARTIAL`/`BLOCKED` dengan alasan dan langkah lanjutan yang spesifik.
+  - Bukti: `docs/task-evidence/RH-005.md` dan `docs/task-evidence/RH-006.md`, keduanya `status: COMPLETE` dengan REALITY-2026-003 dan REALITY-2026-011 PASS.
+- [x] Semua acceptance criteria tiap task punya bukti test (bukan klaim).
+  - Bukti: 6 acceptance RH-005 dan 4 acceptance RH-006 dipetakan ke test yang benar-benar dijalankan, output mentah ada di kedua evidence.
+- [x] `make test` dan `make lint` hijau, serta `graphify update .` dijalankan setelah perubahan kode.
+  - Bukti: `make lint` LINT_EXIT=0 dan line budget BUDGET_EXIT=0. Target `make test` gagal di `Makefile:92` karena bash tidak menemukan `npm` di PATH Windows (bukan kegagalan test), jadi test dibuktikan langsung: `go test ./...` TEST_EXIT=0 untuk seluruh paket order-service, `npx tsc --noEmit` TSC_EXIT=0, `npx jest src/services/onDemandTracking.test.ts` 9/9 lulus, dan test integrasi PostgreSQL `TestRideSettlement*` PASS. `graphify update .` + export vault dijalankan setelah commit paket.
+- [x] Test regresi vertikal lain (paket, makanan, tambal ban, towing, agregator) lolos.
+  - Bukti: `ENVIRONMENT=test go test ./... -count=1` di order-service mencakup seluruh paket domain, service, handler, dan repository vertikal lain tanpa kegagalan. Cabang settlement ride hanya aktif untuk `category == ride_hailing` dan `TargetStatus == completed`.
+- [x] Nilai yang masih `UNVERIFIED` dan pertanyaan terbuka dicatat di evidence.
+  - Bukti: kedua evidence memuat `release_followups` dan bagian `Unproven / Remaining`: komisi 8%, floor 4%, tarif jemput Rp1.000/km, threshold 1,5 km, cap subsidi, promo `used_idr`, asuransi placeholder 0, dan feature flag ride yang masih mati.
+- [x] Laporan paket memakai format bagian 9 indeks (tabel status, daftar `UNVERIFIED`, pertanyaan terbuka).
+  - Bukti: laporan akhir PAKET 03 dijawab di sesi dengan tabel status RH-005/RH-006, daftar `UNVERIFIED`, dan pertanyaan terbuka.

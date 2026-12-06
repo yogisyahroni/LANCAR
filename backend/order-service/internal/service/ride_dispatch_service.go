@@ -1,0 +1,362 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"math"
+	"strings"
+	"time"
+
+	"tembus/order-service/internal/domain"
+
+	"github.com/google/uuid"
+)
+
+// rideDispatchServiceImpl prices one driver offer from the server-held order
+// snapshot and the versioned ride pricing configuration. Nothing about the
+// amount or the mode is read from the driver client.
+type rideDispatchServiceImpl struct {
+	repo         domain.RideDispatchRepository
+	pricing      domain.RidePricingRepository
+	vehicles     domain.RideVehicleRepository
+	availability domain.AvailabilityRepository
+	orderRepo    domain.OrderRepository
+	pricingRepo  domain.PricingRepository
+}
+
+// NewRideDispatchService wires the RH-005 offer snapshot service.
+func NewRideDispatchService(
+	repo domain.RideDispatchRepository,
+	pricing domain.RidePricingRepository,
+	vehicles domain.RideVehicleRepository,
+	availability domain.AvailabilityRepository,
+	orderRepo domain.OrderRepository,
+	pricingRepo domain.PricingRepository,
+) domain.RideDispatchService {
+	return &rideDispatchServiceImpl{
+		repo:         repo,
+		pricing:      pricing,
+		vehicles:     vehicles,
+		availability: availability,
+		orderRepo:    orderRepo,
+		pricingRepo:  pricingRepo,
+	}
+}
+
+// BuildOfferSnapshot prices one offer and persists it. The fare comes from the
+// order created against a server quote, the policy from the current version, and
+// the distance from the driver's live position or the tail of the active trip.
+func (s *rideDispatchServiceImpl) BuildOfferSnapshot(ctx context.Context, order *domain.Order, driverID uuid.UUID, offerSeq int) (*domain.RideOfferSnapshot, error) {
+	if s.repo == nil || s.pricing == nil || s.vehicles == nil || s.availability == nil || s.orderRepo == nil {
+		return nil, fmt.Errorf("ride dispatch dependencies are not wired")
+	}
+	if order == nil {
+		return nil, fmt.Errorf("%w: order is required", domain.ErrRideDispatchInvalidInput)
+	}
+	if order.ServiceCategory != domain.CanonicalRideHailing {
+		return nil, fmt.Errorf("%w: order %s is not a ride order", domain.ErrRideDispatchInvalidInput, order.ID)
+	}
+	if driverID == uuid.Nil {
+		return nil, fmt.Errorf("%w: driver_id is required", domain.ErrRideDispatchInvalidInput)
+	}
+	orderUUID, err := uuid.Parse(order.ID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: order id %q is not a uuid: %v", domain.ErrRideDispatchInvalidInput, order.ID, err)
+	}
+
+	serviceClass, snapshotBandID, err := rideServiceClassFromSnapshot(order)
+	if err != nil {
+		return nil, err
+	}
+	vehicleType, err := s.rideVehicleTypeForClass(ctx, serviceClass)
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now()
+	policy, err := s.pricing.CurrentPolicy(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("load ride pricing policy: %w", err)
+	}
+	if policy == nil {
+		return nil, fmt.Errorf("ride pricing policy is not configured")
+	}
+	if err := policy.Validate(); err != nil {
+		return nil, err
+	}
+
+	bandID, err := s.resolveTariffBand(ctx, order, vehicleType, snapshotBandID, now)
+	if err != nil {
+		return nil, err
+	}
+
+	fare := order.BasePriceIDR + order.DistanceFeeIDR
+	if fare <= 0 {
+		return nil, fmt.Errorf("%w: order %s has no ride fare", domain.ErrRideDispatchInvalidInput, order.ID)
+	}
+
+	decision, err := s.evaluateMode(ctx, order, driverID, policy)
+	if err != nil {
+		return nil, err
+	}
+
+	incentive, err := domain.ComputePickupIncentive(domain.PickupIncentiveInput{
+		Mode:                     decision.Mode,
+		FareIDR:                  fare,
+		CommissionRateBPS:        policy.CommissionRateBPS(vehicleType),
+		CommissionFloorRateBPS:   policy.CommissionFloorRateBPS,
+		CommissionFloorAmountIDR: policy.CommissionFloorAmountIDR,
+		MaxSubsidyPerOrderIDR:    policy.MaxSubsidyPerOrderIDR,
+		PickupDistanceM:          decision.DistanceM,
+		IncentiveThresholdM:      int64(policy.PickupThresholdM),
+		IncentiveRatePerKMIDR:    policy.PickupIncentiveRatePerKMIDR,
+		PromoBudgetAvailableIDR:  s.promoBudgetAvailable(ctx, now),
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	snapshot := domain.RideOfferSnapshot{
+		OrderID:                    orderUUID,
+		DriverID:                   driverID,
+		OfferSeq:                   offerSeq,
+		DispatchMode:               decision.Mode,
+		DistanceBasis:              decision.DistanceBasis,
+		PickupDistanceM:            decision.DistanceM,
+		FareIDR:                    fare,
+		CommissionRateBPS:          policy.CommissionRateBPS(vehicleType),
+		CommissionFloorIDR:         incentive.CommissionFloorIDR,
+		MaxSubsidyIDR:              policy.MaxSubsidyPerOrderIDR,
+		PickupIncentiveIDR:         incentive.IncentiveFromCommissionIDR + incentive.IncentiveFromPromoIDR,
+		IncentiveFromCommissionIDR: incentive.IncentiveFromCommissionIDR,
+		IncentiveFromPromoIDR:      incentive.IncentiveFromPromoIDR,
+		IncentiveUnfundedIDR:       incentive.IncentiveUnfundedIDR,
+		FundingSource:              incentive.FundingSource,
+		PlatformCommissionIDR:      incentive.CommissionIDR,
+		DriverNetPayoutIDR:         incentive.DriverNetPayoutIDR,
+		PricingPolicyVersion:       policy.Version,
+		TariffBandID:               bandID,
+		Status:                     domain.RideOfferStatusOffered,
+		OfferedAt:                  now,
+		CreatedAt:                  now,
+	}
+	if decision.Mode == domain.DispatchModeChained {
+		// A reservation with no positive TTL would expire immediately, so an
+		// unusable configured TTL falls back to a short, conservative hold.
+		ttl := policy.ChainReservationTTLSeconds
+		if ttl <= 0 {
+			ttl = 300
+		}
+		expires := now.Add(time.Duration(ttl) * time.Second)
+		snapshot.ReservationExpiresAt = &expires
+		snapshot.ActiveTripRemainingMinutes = decision.RemainingMinutes
+	}
+	if err := snapshot.Validate(); err != nil {
+		return nil, err
+	}
+	return s.repo.CreateOfferSnapshot(ctx, snapshot)
+}
+
+// FinalizeOfferSnapshot marks the winning driver's offer final.
+func (s *rideDispatchServiceImpl) FinalizeOfferSnapshot(ctx context.Context, orderID, driverID uuid.UUID) (*domain.RideOfferSnapshot, error) {
+	if s.repo == nil {
+		return nil, fmt.Errorf("ride dispatch dependencies are not wired")
+	}
+	return s.repo.FinalizeOfferSnapshot(ctx, orderID, driverID, time.Now())
+}
+
+// ReleaseChainedReservations frees the driver's other chained reservation so a
+// driver is never committed to two trips.
+func (s *rideDispatchServiceImpl) ReleaseChainedReservations(ctx context.Context, driverID, exceptOrderID uuid.UUID, reason string) (int64, error) {
+	if s.repo == nil {
+		return 0, fmt.Errorf("ride dispatch dependencies are not wired")
+	}
+	return s.repo.ReleaseChainedReservationsForDriver(ctx, driverID, exceptOrderID, reason, time.Now())
+}
+
+// ExpireReservations releases chained reservations whose TTL elapsed.
+func (s *rideDispatchServiceImpl) ExpireReservations(ctx context.Context, now time.Time) (int64, error) {
+	if s.repo == nil {
+		return 0, fmt.Errorf("ride dispatch dependencies are not wired")
+	}
+	return s.repo.ExpireReservations(ctx, now)
+}
+
+// ChainedOfferEligible reports whether a busy driver may chain this order. Any
+// read failure is returned so the caller can exclude the driver.
+func (s *rideDispatchServiceImpl) ChainedOfferEligible(ctx context.Context, order *domain.Order, driverID uuid.UUID) (bool, error) {
+	if s.pricing == nil || s.availability == nil || s.orderRepo == nil {
+		return false, fmt.Errorf("ride dispatch dependencies are not wired")
+	}
+	if order == nil || driverID == uuid.Nil {
+		return false, fmt.Errorf("%w: order and driver are required", domain.ErrRideDispatchInvalidInput)
+	}
+	policy, err := s.pricing.CurrentPolicy(ctx)
+	if err != nil {
+		return false, fmt.Errorf("load ride pricing policy: %w", err)
+	}
+	if policy == nil {
+		return false, fmt.Errorf("ride pricing policy is not configured")
+	}
+	decision, err := s.evaluateMode(ctx, order, driverID, policy)
+	if err != nil {
+		return false, err
+	}
+	return decision.Mode == domain.DispatchModeChained, nil
+}
+
+// rideServiceClassFromSnapshot reads the service class and tariff band the
+// customer was quoted with. A ride order without this provenance cannot be
+// priced safely, so it fails closed instead of guessing a class.
+func rideServiceClassFromSnapshot(order *domain.Order) (string, string, error) {
+	if strings.TrimSpace(order.PricingSnapshot) == "" {
+		return "", "", fmt.Errorf("%w: order %s has no pricing snapshot", domain.ErrRideDispatchInvalidInput, order.ID)
+	}
+	var estimate domain.PricingEstimateResponse
+	if err := json.Unmarshal([]byte(order.PricingSnapshot), &estimate); err != nil {
+		return "", "", fmt.Errorf("%w: order %s pricing snapshot is not valid json: %v", domain.ErrRideDispatchInvalidInput, order.ID, err)
+	}
+	serviceClass := strings.ToUpper(strings.TrimSpace(estimate.ServiceClass))
+	if serviceClass == "" {
+		return "", "", fmt.Errorf("%w: order %s pricing snapshot has no service_class", domain.ErrRideDispatchInvalidInput, order.ID)
+	}
+	return serviceClass, strings.TrimSpace(estimate.TariffBandID), nil
+}
+
+// rideVehicleTypeForClass maps the quoted service class to its vehicle type
+// through the active rule set, failing closed when the class is not configured.
+func (s *rideDispatchServiceImpl) rideVehicleTypeForClass(ctx context.Context, serviceClass string) (string, error) {
+	rules, err := s.vehicles.CurrentServiceClassRules(ctx)
+	if err != nil {
+		return "", fmt.Errorf("load ride service class rules: %w", err)
+	}
+	for i := range rules {
+		if strings.EqualFold(rules[i].ServiceClass, serviceClass) {
+			return rules[i].VehicleType, nil
+		}
+	}
+	return "", fmt.Errorf("ride service_class %q is not configured", serviceClass)
+}
+
+// resolveTariffBand prefers the band recorded in the order snapshot. It only
+// looks up the current band when the snapshot predates band provenance.
+func (s *rideDispatchServiceImpl) resolveTariffBand(ctx context.Context, order *domain.Order, vehicleType, snapshotBandID string, now time.Time) (*uuid.UUID, error) {
+	if snapshotBandID != "" {
+		id, err := uuid.Parse(snapshotBandID)
+		if err != nil {
+			return nil, fmt.Errorf("%w: order %s tariff_band_id %q is not a uuid", domain.ErrRideDispatchInvalidInput, order.ID, snapshotBandID)
+		}
+		return &id, nil
+	}
+	if s.pricingRepo == nil {
+		return nil, fmt.Errorf("ride dispatch pricing repository is not wired")
+	}
+	zoneCode, err := resolveQuoteZone(ctx, s.pricingRepo, order.PickupLat, order.PickupLng)
+	if err != nil {
+		return nil, err
+	}
+	band, err := s.pricing.TariffBand(ctx, vehicleType, zoneCode, now)
+	if err != nil {
+		return nil, fmt.Errorf("load ride tariff band: %w", err)
+	}
+	if band == nil {
+		return nil, domain.ErrRideTariffUnavailable
+	}
+	if err := band.Usable(rideFixtureAllowed()); err != nil {
+		return nil, err
+	}
+	id := band.ID
+	return &id, nil
+}
+
+// evaluateMode selects the dispatch mode for this driver. A chained offer needs
+// the tail of the driver's active ride; any failure to read it degrades to a
+// live-GPS decision instead of failing the whole offer.
+func (s *rideDispatchServiceImpl) evaluateMode(ctx context.Context, order *domain.Order, driverID uuid.UUID, policy *domain.RidePricingPolicy) (domain.DispatchModeDecision, error) {
+	state, err := s.availability.GetAvailabilityState(ctx, driverID.String())
+	if err != nil {
+		return domain.DispatchModeDecision{}, fmt.Errorf("load driver availability for %s: %w", driverID, err)
+	}
+	if state == nil {
+		return domain.DispatchModeDecision{}, fmt.Errorf("%w: driver %s has no availability state", domain.ErrRideDispatchInvalidInput, driverID)
+	}
+	driverKM, err := s.availability.EstimateDistanceKM(ctx, state.Latitude, state.Longitude, order.PickupLat, order.PickupLng)
+	if err != nil {
+		return domain.DispatchModeDecision{}, fmt.Errorf("estimate driver to pickup distance: %w", err)
+	}
+
+	input := domain.DispatchModeInput{
+		DriverToPickupM:          rideMetresFromKM(driverKM),
+		ChainMaxDropoffToPickupM: int64(policy.ChainMaxDropoffToPickupM),
+		ChainMaxRemainingMinutes: int64(policy.ChainMaxRemainingMinutes),
+		PickupThresholdM:         int64(policy.PickupThresholdM),
+	}
+	if dropoffLat, dropoffLng, remaining, ok := s.activeRideTail(ctx, order.ID, driverID.String()); ok {
+		tailKM, tailErr := s.availability.EstimateDistanceKM(ctx, dropoffLat, dropoffLng, order.PickupLat, order.PickupLng)
+		if tailErr == nil {
+			input.DriverHasActiveOrder = true
+			input.DropoffToPickupM = rideMetresFromKM(tailKM)
+			input.RemainingMinutes = int64(remaining)
+		}
+	}
+	return domain.EvaluateDispatchMode(input)
+}
+
+// activeRideTail returns the drop-off of the driver's active ride and the
+// remaining minutes. A non-ride active order, a lookup failure, or the same
+// order is treated as "no chainable trip".
+func (s *rideDispatchServiceImpl) activeRideTail(ctx context.Context, orderID, driverID string) (float64, float64, int, bool) {
+	activeID, err := s.orderRepo.GetActiveCourierOrder(ctx, driverID)
+	if err != nil {
+		log.Printf("[RideDispatch] active order lookup failed for driver %s: %v", driverID, err)
+		return 0, 0, 0, false
+	}
+	if activeID == "" || activeID == orderID {
+		return 0, 0, 0, false
+	}
+	active, err := s.orderRepo.GetByID(ctx, activeID)
+	if err != nil || active == nil {
+		log.Printf("[RideDispatch] active order %s unreadable for driver %s: %v", activeID, driverID, err)
+		return 0, 0, 0, false
+	}
+	if active.ServiceCategory != domain.CanonicalRideHailing {
+		return 0, 0, 0, false
+	}
+	remaining, err := s.availability.GetActiveOrderRemainingMinutes(ctx, driverID)
+	if err != nil {
+		log.Printf("[RideDispatch] remaining minutes lookup failed for driver %s: %v", driverID, err)
+		return 0, 0, 0, false
+	}
+	return active.DropoffLat, active.DropoffLng, remaining, true
+}
+
+// promoBudgetAvailable returns what is left of the month's promo budget. A read
+// failure spends nothing (returns 0) so an offer is never funded by an unknown
+// balance.
+func (s *rideDispatchServiceImpl) promoBudgetAvailable(ctx context.Context, now time.Time) int64 {
+	month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+	budget, err := s.pricing.PromoBudget(ctx, month)
+	if err != nil {
+		log.Printf("[RideDispatch] promo budget lookup failed: %v", err)
+		return 0
+	}
+	if budget == nil {
+		return 0
+	}
+	available := budget.BudgetIDR - budget.UsedIDR
+	if available < 0 {
+		return 0
+	}
+	return available
+}
+
+// rideMetresFromKM converts a road distance to whole metres. A negative estimate
+// becomes zero so the mode evaluation never sees invalid input.
+func rideMetresFromKM(km float64) int64 {
+	if km <= 0 {
+		return 0
+	}
+	return int64(math.Round(km * 1000))
+}

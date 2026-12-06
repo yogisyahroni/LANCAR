@@ -46,6 +46,7 @@ type orderServiceDomainDeps struct {
 	penaltySvc              domain.DriverPenaltyService
 	voucherSvc              domain.VoucherService
 	tipSvc                  domain.TipService // FB-083: refund tip saat order batal
+	rideDispatchSvc         domain.RideDispatchService
 }
 
 type orderServiceImpl struct {
@@ -179,6 +180,14 @@ func (s *orderServiceImpl) SetRiskService(rs domain.RiskService) {
 // Dipanggil dari wiring setelah service di-construct.
 func (s *orderServiceImpl) SetVoucherService(vs domain.VoucherService) {
 	s.voucherSvc = vs
+}
+
+// SetRideDispatchService — inject layanan snapshot tawaran ride (RH-005).
+// Dipanggil dari wiring setelah service di-construct.
+func (s *orderServiceImpl) SetRideDispatchService(svc domain.RideDispatchService) {
+	if svc != nil {
+		s.rideDispatchSvc = svc
+	}
 }
 
 // createAggregatorOrder membuat order untuk pengiriman 3PL (JNE/J&T).

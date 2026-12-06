@@ -160,6 +160,13 @@ func (s *orderServiceImpl) AcceptOrder(ctx context.Context, orderID string, cour
 		}); errNotify != nil {
 			log.Printf("[OrderService] accept notification failed order_id=%s correlation_id=%s: %v", o.ID, correlationID, errNotify)
 		}
+
+		// RH-005: the winner's offer snapshot becomes final and the driver's
+		// other chained reservation is released. Post-commit, so a failure here
+		// is logged rather than rolling back an accept that already happened.
+		if o.ServiceCategory == domain.CanonicalRideHailing && s.rideDispatchSvc != nil {
+			s.finalizeRideOffer(ctx, o, courierID, correlationID)
+		}
 	}
 
 	// FB-088: kalau batch ini adalah food batch → tandai courier di
@@ -236,6 +243,10 @@ func (s *orderServiceImpl) FindAndAssignCourier(ctx context.Context, orderID str
 		batchSize         = 3
 	)
 
+	// A ride driver may only hold one trip, so the offer sequence numbers every
+	// snapshot this dispatch attempt creates across batches and radii.
+	rideOfferSeq := 0
+
 	for _, radius := range radii {
 		// Check context cancellation before each radius attempt
 		select {
@@ -286,6 +297,10 @@ func (s *orderServiceImpl) FindAndAssignCourier(ctx context.Context, orderID str
 
 			// Notify all couriers in the batch
 			for _, sc := range batch {
+				if order.ServiceCategory == domain.CanonicalRideHailing && s.rideDispatchSvc != nil {
+					rideOfferSeq++
+					s.prepareRideOfferSnapshot(ctx, order, sc.ID, rideOfferSeq)
+				}
 				s.notifyCourierOfNewOrder(ctx, sc.ID, order, packageCount, &sc.Decision)
 			}
 

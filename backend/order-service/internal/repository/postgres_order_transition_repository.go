@@ -297,6 +297,13 @@ func (r *postgresRepo) transitionOrderTx(ctx context.Context, tx *sql.Tx, reques
 		}
 		result.LedgerJournalID = &journalID
 	}
+	if category == domain.CanonicalRideHailing && request.TargetStatus == domain.StatusCompleted {
+		journalID, err := insertRideSettlementLedger(ctx, tx, order, request)
+		if err != nil {
+			return domain.OrderTransitionResult{}, err
+		}
+		result.LedgerJournalID = &journalID
+	}
 
 	eventType := "order.transition"
 	if request.Actor == domain.OrderActorAdmin {

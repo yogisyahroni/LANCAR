@@ -144,4 +144,6 @@ type OrderServiceWiring interface {
 	// SetDriverIncentiveServices inject points + penalty service untuk
 	// anti-ghosting & tutup poin (FOOD-BIKE-068).
 	SetDriverIncentiveServices(pts DriverPointsService, pen DriverPenaltyService)
+	// SetRideDispatchService injects the ride offer snapshot service (RH-005).
+	SetRideDispatchService(svc RideDispatchService)
 }

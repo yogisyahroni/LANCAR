@@ -23,6 +23,7 @@ const (
 	RideMotorCommissionCapBPS = 800
 
 	rideCommissionRateMaxBPS = 10000
+	rideBasisPointsScale     = 10000
 )
 
 var (

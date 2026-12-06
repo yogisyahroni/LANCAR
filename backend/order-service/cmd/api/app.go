@@ -60,6 +60,8 @@ type app struct {
 	sosRepo                       *repository.PostgresSosRepo
 	ridePricingRepo               *repository.PostgresRidePricingRepo
 	rideVehicleRepo               *repository.PostgresRideVehicleRepo
+	rideDispatchRepo              *repository.PostgresRideDispatchRepo
+	rideDispatchSvc               domain.RideDispatchService
 	chatRepo                      repository.ChatRepository
 	datalakePub                   domain.GPSDatalakePublisher
 	notificationSvc               domain.NotificationService

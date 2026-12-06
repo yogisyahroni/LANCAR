@@ -1,0 +1,196 @@
+package repository
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"tembus/order-service/internal/domain"
+)
+
+// rideSettlementSnapshot is the subset of a finalized offer snapshot that the
+// settlement journal and the driver wallet need. The numbers are read, never
+// recomputed, so the app, the snapshot and the journal cannot drift apart.
+type rideSettlementSnapshot struct {
+	OrderID               string
+	DriverID              string
+	OfferSeq              int
+	DispatchMode          string
+	FareIDR               int64
+	CommissionIDR         int64
+	DriverNetPayoutIDR    int64
+	IncentiveFromPromoIDR int64
+}
+
+// insertRideSettlementLedger books one balanced journal per completed ride and
+// credits the driver wallet in the same transaction. The offer snapshot is the
+// source of every number: a completed ride without a finalized snapshot is
+// rejected instead of settling a fare nobody agreed to.
+func insertRideSettlementLedger(ctx context.Context, tx *sql.Tx, order lockedOrderTransition, request domain.OrderTransitionRequest) (uuid.UUID, error) {
+	var snapshot rideSettlementSnapshot
+	err := tx.QueryRowContext(ctx, `
+		SELECT order_id::text, driver_id::text, offer_seq, dispatch_mode,
+		       fare_amount_idr, platform_commission_amount_idr,
+		       driver_net_payout_idr, incentive_from_promo_idr
+		  FROM driver_offer_snapshots
+		 WHERE order_id = $1 AND status = 'finalized'
+		 ORDER BY offer_seq DESC
+		 LIMIT 1`, order.ID).Scan(
+		&snapshot.OrderID, &snapshot.DriverID, &snapshot.OfferSeq, &snapshot.DispatchMode,
+		&snapshot.FareIDR, &snapshot.CommissionIDR, &snapshot.DriverNetPayoutIDR,
+		&snapshot.IncentiveFromPromoIDR,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return uuid.Nil, fmt.Errorf("ride settlement requires a finalized offer snapshot for order %s: %w", order.ID, domain.ErrTransitionLedgerRequired)
+	}
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("load ride offer snapshot: %w", err)
+	}
+	if snapshot.FareIDR <= 0 {
+		return uuid.Nil, fmt.Errorf("ride settlement fare must be positive for order %s: %w", order.ID, domain.ErrTransitionLedgerRequired)
+	}
+	if snapshot.CommissionIDR < 0 || snapshot.DriverNetPayoutIDR < 0 ||
+		snapshot.IncentiveFromPromoIDR < 0 {
+		return uuid.Nil, fmt.Errorf("ride settlement snapshot has negative amounts for order %s: %w", order.ID, domain.ErrTransitionLedgerRequired)
+	}
+	// fare + promo = driver payout + commission. Enforced here as well as in the
+	// snapshot validator so a hand-edited row can never book an unbalanced journal.
+	if snapshot.FareIDR+snapshot.IncentiveFromPromoIDR != snapshot.DriverNetPayoutIDR+snapshot.CommissionIDR {
+		return uuid.Nil, fmt.Errorf("ride settlement snapshot does not balance for order %s: %w", order.ID, domain.ErrTransitionLedgerRequired)
+	}
+
+	currency := strings.ToUpper(strings.TrimSpace(order.Currency))
+	if currency == "" {
+		currency = "IDR"
+	}
+	currencyMinorUnit := order.CurrencyMinorUnit
+	if currency == "IDR" {
+		currencyMinorUnit = 0
+	}
+
+	// Zero-amount legs are dropped because ledger_entries rejects zero rows.
+	entries := make([]domain.LedgerEntry, 0, 4)
+	appendEntry := func(account string, debit, credit int64) {
+		if debit == 0 && credit == 0 {
+			return
+		}
+		entries = append(entries, domain.LedgerEntry{
+			AccountName:       account,
+			Currency:          currency,
+			CurrencyMinorUnit: currencyMinorUnit,
+			DebitMinor:        debit,
+			DebitIDR:          legacyLedgerAmount(currency, debit),
+			CreditMinor:       credit,
+			CreditIDR:         legacyLedgerAmount(currency, credit),
+		})
+	}
+	appendEntry("unearned_revenue", snapshot.FareIDR, 0)
+	appendEntry("pickup_incentive_expense", snapshot.IncentiveFromPromoIDR, 0)
+	appendEntry("courier_payable", 0, snapshot.DriverNetPayoutIDR)
+	appendEntry("platform_fee_revenue", 0, snapshot.CommissionIDR)
+	if err := domain.ValidateLedgerEntries(entries); err != nil {
+		return uuid.Nil, fmt.Errorf("validate ride settlement ledger: %w", err)
+	}
+
+	key := "settle:" + order.ID
+	var journalID uuid.UUID
+	err = tx.QueryRowContext(ctx, `SELECT id FROM ledger_journals WHERE idempotency_key = $1 FOR UPDATE`, key).Scan(&journalID)
+	switch {
+	case err == nil:
+		// Journal already booked. The wallet was credited in the same
+		// transaction that wrote it, so a replay must not credit again.
+		return journalID, nil
+	case !errors.Is(err, sql.ErrNoRows):
+		return uuid.Nil, fmt.Errorf("check ride settlement idempotency: %w", err)
+	}
+
+	metadata, _ := json.Marshal(map[string]any{
+		"order_id":                   order.ID,
+		"driver_id":                  snapshot.DriverID,
+		"offer_seq":                  snapshot.OfferSeq,
+		"dispatch_mode":              snapshot.DispatchMode,
+		"transition_idempotency_key": request.IdempotencyKey,
+		"fare_idr":                   snapshot.FareIDR,
+		"platform_commission_idr":    snapshot.CommissionIDR,
+		"driver_net_payout_idr":      snapshot.DriverNetPayoutIDR,
+		"promo_incentive_idr":        snapshot.IncentiveFromPromoIDR,
+	})
+	err = tx.QueryRowContext(ctx, `
+		INSERT INTO ledger_journals
+			(journal_type, reference_type, reference_id, idempotency_key, reason, metadata, created_by, actor_role, currency_code, currency_minor_unit)
+		VALUES ('ride_settled', 'order', $1, $2, $3, $4, $5, $6, $7, $8)
+		RETURNING id`, order.ID, key, "Ride fare settlement and driver payout accrual", metadata,
+		request.ActorID, string(request.Actor), currency, currencyMinorUnit).Scan(&journalID)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("write ride settlement journal: %w", err)
+	}
+	for _, entry := range entries {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO ledger_entries (journal_id, account_name, currency_code, currency_minor_unit, debit_minor, credit_minor, debit_idr, credit_idr)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, journalID, entry.AccountName, entry.Currency, entry.CurrencyMinorUnit, entry.DebitMinor, entry.CreditMinor, entry.DebitIDR, entry.CreditIDR); err != nil {
+			return uuid.Nil, fmt.Errorf("write ride settlement ledger entry: %w", err)
+		}
+	}
+
+	if snapshot.DriverNetPayoutIDR > 0 {
+		if err := creditRideDriverWallet(ctx, tx, snapshot, journalID, order.ID); err != nil {
+			return uuid.Nil, err
+		}
+	}
+	return journalID, nil
+}
+
+// creditRideDriverWallet moves the driver balance inside the settlement
+// transaction. The advisory lock serializes concurrent settlements for one
+// driver so a first-time wallet is created once, not twice.
+func creditRideDriverWallet(ctx context.Context, tx *sql.Tx, snapshot rideSettlementSnapshot, journalID uuid.UUID, orderID string) error {
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "ride-wallet:"+snapshot.DriverID); err != nil {
+		return fmt.Errorf("lock ride driver wallet: %w", err)
+	}
+
+	var walletID uuid.UUID
+	err := tx.QueryRowContext(ctx, `
+		SELECT id FROM courier_wallets
+		 WHERE courier_id = $1
+		 ORDER BY created_at ASC
+		 LIMIT 1
+		 FOR UPDATE`, snapshot.DriverID).Scan(&walletID)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = tx.QueryRowContext(ctx, `
+			INSERT INTO courier_wallets (courier_id) VALUES ($1)
+			RETURNING id`, snapshot.DriverID).Scan(&walletID)
+		if err != nil {
+			return fmt.Errorf("create ride driver wallet: %w", err)
+		}
+	} else if err != nil {
+		return fmt.Errorf("lock ride driver wallet row: %w", err)
+	}
+
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE courier_wallets
+		   SET balance = balance + $1, version = version + 1, updated_at = NOW()
+		 WHERE id = $2`, snapshot.DriverNetPayoutIDR, walletID); err != nil {
+		return fmt.Errorf("credit ride driver wallet: %w", err)
+	}
+
+	metadata, _ := json.Marshal(map[string]any{
+		"order_id":       orderID,
+		"offer_seq":      snapshot.OfferSeq,
+		"dispatch_mode":  snapshot.DispatchMode,
+		"journal_id":     journalID.String(),
+		"commission_idr": snapshot.CommissionIDR,
+		"promo_idr":      snapshot.IncentiveFromPromoIDR,
+	})
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO courier_wallet_transactions (wallet_id, type, amount, fee, status, reference_id, metadata)
+		VALUES ($1, 'ADJUSTMENT', $2, 0, 'COMPLETED', $3, $4)`,
+		walletID, snapshot.DriverNetPayoutIDR, "ride-settle:"+orderID, metadata); err != nil {
+		return fmt.Errorf("write ride driver wallet transaction: %w", err)
+	}
+	return nil
+}

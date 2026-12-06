@@ -6,6 +6,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"tembus/order-service/internal/domain"
 )
 
@@ -97,14 +99,14 @@ func TestCourierAvailableForMatching_AllowsOnlyIdleOrSafeConditional(t *testing.
 		distanceKM:    1.2,
 		remainingMins: 20,
 	}}}
-	if !service.courierAvailableForMatching(ctx, "order-1", "courier-1", -6.2, 106.8) {
+	if !service.courierAvailableForMatching(ctx, &domain.Order{ID: "order-1"}, "courier-1", -6.2, 106.8) {
 		t.Fatal("safe conditional courier should be eligible")
 	}
 
 	service.availabilityRepo = &matchingAvailabilityStub{
 		state: &domain.CourierAvailabilityState{CurrentState: domain.AvailabilityStateInTransit},
 	}
-	if service.courierAvailableForMatching(ctx, "order-1", "courier-2", -6.2, 106.8) {
+	if service.courierAvailableForMatching(ctx, &domain.Order{ID: "order-1"}, "courier-2", -6.2, 106.8) {
 		t.Fatal("in-transit courier must not be eligible")
 	}
 }
@@ -113,7 +115,7 @@ func TestCourierAvailableForMatching_FailsClosedOnRepositoryError(t *testing.T) 
 	service := &orderServiceImpl{orderServiceRepoDeps: orderServiceRepoDeps{availabilityRepo: &matchingAvailabilityStub{
 		stateLookupErr: errors.New("connection reset by peer"),
 	}}}
-	if service.courierAvailableForMatching(context.Background(), "order-1", "courier-1", -6.2, 106.8) {
+	if service.courierAvailableForMatching(context.Background(), &domain.Order{ID: "order-1"}, "courier-1", -6.2, 106.8) {
 		t.Fatal("courier must be excluded when the availability state cannot be read")
 	}
 }
@@ -122,7 +124,7 @@ func TestCourierAvailableForMatching_FailsClosedOnMissingStateRow(t *testing.T) 
 	service := &orderServiceImpl{orderServiceRepoDeps: orderServiceRepoDeps{availabilityRepo: &matchingAvailabilityStub{
 		stateLookupErr: sql.ErrNoRows,
 	}}}
-	if service.courierAvailableForMatching(context.Background(), "order-1", "courier-1", -6.2, 106.8) {
+	if service.courierAvailableForMatching(context.Background(), &domain.Order{ID: "order-1"}, "courier-1", -6.2, 106.8) {
 		t.Fatal("courier without an availability state row must be excluded from dispatch")
 	}
 }
@@ -147,4 +149,66 @@ func TestFilterEligibleDispatchCouriers_ExcludesCourierWithStateError(t *testing
 	if len(got) != 1 || got[0] != "healthy" {
 		t.Fatalf("eligible couriers = %v, want [healthy]", got)
 	}
+}
+
+type rideDispatchGateStub struct {
+	domain.RideDispatchService
+	eligible bool
+	err      error
+	calls    int
+}
+
+func (s *rideDispatchGateStub) ChainedOfferEligible(context.Context, *domain.Order, uuid.UUID) (bool, error) {
+	s.calls++
+	return s.eligible, s.err
+}
+
+// AC RH-005: the ride gate is fail-closed. A driver whose chained eligibility
+// cannot be proven never becomes a candidate.
+func TestCourierAvailableForMatching_RideChainedGateFailsClosed(t *testing.T) {
+	ctx := context.Background()
+	order := &domain.Order{ID: "order-ride", ServiceCategory: domain.CanonicalRideHailing}
+	busy := &domain.CourierAvailabilityState{CurrentState: domain.AvailabilityStateNavigatingToPickup}
+
+	newService := func(gate domain.RideDispatchService) *orderServiceImpl {
+		return &orderServiceImpl{
+			orderServiceRepoDeps:   orderServiceRepoDeps{availabilityRepo: &matchingAvailabilityStub{state: busy}},
+			orderServiceDomainDeps: orderServiceDomainDeps{rideDispatchSvc: gate},
+		}
+	}
+
+	t.Run("eligible chained driver passes", func(t *testing.T) {
+		if !newService(&rideDispatchGateStub{eligible: true}).courierAvailableForMatching(ctx, order, uuid.New().String(), -6.2, 106.8) {
+			t.Fatal("an eligible chained driver must be dispatchable")
+		}
+	})
+
+	t.Run("ineligible chained driver excluded", func(t *testing.T) {
+		if newService(&rideDispatchGateStub{eligible: false}).courierAvailableForMatching(ctx, order, uuid.New().String(), -6.2, 106.8) {
+			t.Fatal("an ineligible chained driver must be excluded")
+		}
+	})
+
+	t.Run("eligibility error excluded", func(t *testing.T) {
+		gate := &rideDispatchGateStub{eligible: true, err: errors.New("active trip unreadable")}
+		if newService(gate).courierAvailableForMatching(ctx, order, uuid.New().String(), -6.2, 106.8) {
+			t.Fatal("a driver must be excluded when chained eligibility cannot be read")
+		}
+	})
+
+	t.Run("unwired ride service excluded", func(t *testing.T) {
+		if newService(nil).courierAvailableForMatching(ctx, order, uuid.New().String(), -6.2, 106.8) {
+			t.Fatal("without the ride service there is no proof, so the driver must be excluded")
+		}
+	})
+
+	t.Run("non uuid driver excluded without lookup", func(t *testing.T) {
+		gate := &rideDispatchGateStub{eligible: true}
+		if newService(gate).courierAvailableForMatching(ctx, order, "courier-1", -6.2, 106.8) {
+			t.Fatal("a non-uuid driver id cannot be a ride driver")
+		}
+		if gate.calls != 0 {
+			t.Fatalf("eligibility lookup calls = %d, want 0", gate.calls)
+		}
+	})
 }
