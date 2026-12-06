@@ -215,7 +215,7 @@ When applicable:
 
 ## DevOps / CI
 
-- Use scoped implementation branches.
+- Push directly to `staging` with scoped commits, no feature branches and no pull requests.
 - Keep commits/task scope understandable.
 - Maintain reproducible builds.
 - Verify actual CI results.
@@ -1451,15 +1451,15 @@ Do not bypass dependency chains by falsely declaring tasks independent.
 
 ---
 
-# 44. GIT / BRANCH / PR DISCIPLINE
+# 44. GIT DISCIPLINE (DIRECT PUSH TO STAGING)
 
 For implementation code:
 
-- use feature branches when appropriate
+- commit and push directly to `staging`
+- do not use feature branches or pull requests
 - keep TASK-ID scope understandable
 - use scoped commits
-- prefer PR review before staging merge
-- include TASK-ID in commit/PR context
+- include TASK-ID in commit context
 - include evidence path
 - avoid unrelated rewrites
 - do not silently mark unrelated tasks complete
@@ -1662,51 +1662,40 @@ REAL IMPLEMENTATION
 
 The agent must actively seek VERIFIED COMPLETE while remaining truthful about everything that has not yet been proven.
 
-# 49. GIT PUSH / PR / STAGING DELIVERY CONTRACT
+# 49. GIT DELIVERY CONTRACT (DIRECT PUSH TO STAGING)
 
 Implementation work is not considered delivered merely because it exists in the local working tree or has been committed locally.
 
-For every TASK-ID or tightly coupled approved task batch, the default delivery flow is:
+For every TASK-ID or tightly coupled approved task batch, the delivery flow is:
 
 IMPLEMENT
 → VERIFY
 → UPDATE EVIDENCE
 → RUN VALIDATOR
 → COMMIT
-→ PUSH FEATURE BRANCH
-→ OPEN OR UPDATE PR TO STAGING
+→ PUSH DIRECTLY TO STAGING
 → WAIT FOR REQUIRED CI / EVIDENCE GATES
-→ FIX FAILURES
-→ MERGE TO STAGING WHEN ELIGIBLE
+→ FIX FAILURES ON STAGING
 → SYNC LATEST STAGING
 → CONTINUE NEXT TASK
 
-The default integration branch is:
+The integration branch is:
 
 `staging`
 
+Pull requests, feature branches and merge requests are NOT used in this repository. Do not open, update or stack PRs, and do not push a side branch and ask for review as a workaround.
+
 ---
 
-## FEATURE BRANCH FIRST
+## NO FEATURE BRANCH, NO PULL REQUEST
 
-For implementation work, DO NOT normally develop directly on `staging`.
+Work is committed and pushed directly to `staging`.
 
-Create or use a scoped feature branch.
+Each push contains one TASK-ID, or one tightly coupled batch whose shared implementation makes separation unsafe or unnecessarily duplicative.
 
-Recommended naming examples:
+Do not bundle unrelated roadmap work into the same push merely to reduce the number of commits.
 
-`feat/AGG-2026-010-provider-capabilities`
-
-`fix/CORE-2026-002-idempotency`
-
-`task/FOOD-2026-004-checkout`
-
-Keep branch scope limited to:
-
-- one TASK-ID; or
-- a tightly coupled batch whose shared implementation makes separation unsafe or unnecessarily duplicative.
-
-Do not combine unrelated roadmap work into the same PR merely to reduce the number of branches.
+Do not add work to an existing pull request. Do not create a pull request to carry review of a TASK-ID.
 
 ---
 
@@ -1743,16 +1732,16 @@ Do not commit:
 
 A local commit alone is NOT considered delivered work.
 
-After the commit is locally verified, push the feature branch to the authorized Git remote when network/GitHub access is available.
+After the commit is locally verified, push directly to `staging` on the authorized Git remote when network/GitHub access is available.
 
 Example lifecycle:
 
-`feature branch`
-→ `origin/feature branch`
+`local commit`
+→ `origin/staging`
 
-Do NOT claim the implementation has been delivered to the shared repository until the push actually succeeds.
+Do NOT claim the implementation has been delivered until the push actually succeeds and the remote ref matches the local SHA.
 
-Record the actual push result when relevant.
+Record the actual push result.
 
 If push fails:
 
@@ -1765,25 +1754,9 @@ A failed push does not make the implementation COMPLETE as a delivered repositor
 
 ---
 
-## DO NOT DIRECT-PUSH IMPLEMENTATION TO STAGING
+## DIRECT PUSH APPLIES TO EVERY CHANGE TYPE
 
-Default rule:
-
-DO NOT use direct implementation pushes such as:
-
-`git push origin staging`
-
-unless the repository owner explicitly instructs direct staging delivery for that specific change.
-
-Instead:
-
-1. push the feature branch;
-2. create/update a Pull Request;
-3. target:
-
-   `staging`
-
-This applies especially to:
+Direct push to `staging` is the rule for all work, including:
 
 - backend implementation;
 - Android implementation;
@@ -1794,43 +1767,22 @@ This applies especially to:
 - provider integrations;
 - security changes;
 - infrastructure;
-- high-risk refactors.
+- high-risk refactors;
+- documentation-only changes.
+
+The only exception is when the repository owner explicitly instructs otherwise for a specific change.
 
 ---
 
-## PR TARGET
+## CI AFTER PUSH
 
-The default PR base branch is:
+After pushing directly to `staging`:
 
-`staging`
-
-The PR must contain enough information to review the TASK-ID.
-
-Include:
-
-- TASK-ID;
-- implementation summary;
-- evidence path;
-- important files changed;
-- migration impact;
-- verification performed;
-- test results;
-- REALITY-2026-003 state;
-- REALITY-2026-011 state;
-- known blocker if any;
-- rollback/recovery impact when applicable.
-
----
-
-## CI BEFORE MERGE
-
-After pushing/opening the PR:
-
-1. inspect actual required CI status;
+1. inspect actual required CI status for that exact SHA;
 2. inspect Task Evidence Gate;
 3. inspect relevant build/test workflows;
 4. fix failures that are caused by the task;
-5. push fixes to the same feature branch;
+5. commit the fixes and push again to `staging`;
 6. wait for checks again.
 
 Do NOT claim:
@@ -1839,7 +1791,7 @@ Do NOT claim:
 
 without inspecting the actual result.
 
-Do NOT weaken tests, validators, security rules or acceptance criteria merely to make the PR green.
+Do NOT weaken tests, validators, security rules or acceptance criteria merely to make CI green.
 
 ---
 
@@ -1869,9 +1821,9 @@ Paste the actual command and its exit status. A failed or skipped local build is
 
 ---
 
-## MERGE TO STAGING
+## STAGING IS THE BASELINE
 
-A COMPLETE TASK-ID may be merged into `staging` when:
+A COMPLETE TASK-ID is delivered by pushing it to `staging` when:
 
 - required implementation is present;
 - evidence requirements are satisfied;
@@ -1879,16 +1831,15 @@ A COMPLETE TASK-ID may be merged into `staging` when:
 - REALITY-2026-011 = PASS;
 - evidence validator passes;
 - required CI passes;
-- PR has no unresolved blocking issue;
-- merge is authorized by repository policy.
+- no unresolved blocking issue for that TASK-ID.
 
-After merge:
+After the push:
 
-1. verify that the merge actually reached `staging`;
+1. verify that the push actually reached `staging`;
 2. obtain the resulting staging commit/ref;
 3. treat the latest remote `staging` as the new baseline.
 
-Do not continue future work from an obsolete pre-merge branch state.
+Do not continue future work from an obsolete local branch state.
 
 ---
 
@@ -1898,14 +1849,12 @@ Before starting the next TASK-ID:
 
 1. fetch the latest remote state;
 2. switch/update the local `staging`;
-3. verify that the previous merged work exists;
-4. create the next feature branch from the latest `staging`.
+3. verify that the previous pushed work exists on `origin/staging`.
 
 Conceptual flow:
 
 `origin/staging`
 → latest local staging
-→ new feature branch
 → next TASK-ID
 
 This prevents later TASK-IDs from being built on stale repository state.
@@ -1914,20 +1863,21 @@ This prevents later TASK-IDs from being built on stale repository state.
 
 ## BLOCKED TASK DELIVERY
 
-A BLOCKED task must NOT be merged into `staging` merely to make the roadmap appear active.
+A BLOCKED task must NOT be pushed to `staging` merely to make the roadmap appear active.
 
-If useful implementation already exists:
+If useful implementation already exists and the pushed state is safe and builds:
 
 - commit it;
-- push the feature branch;
+- push it to `staging` only when it does not break or mislead the integration branch;
 - preserve evidence;
-- optionally open/update a Draft PR when repository workflow supports it;
 - clearly mark the TASK-ID BLOCKED;
 - document owner action and unblock condition.
 
-Do not merge incomplete behavior that would make `staging` unsafe, misleading or internally inconsistent.
+Otherwise keep the work local until it is safe to push.
 
-If a safe independently valuable subset is intentionally mergeable, it must have its own proven scope and must not falsely mark the full TASK-ID COMPLETE.
+Do not push incomplete behavior that would make `staging` unsafe, misleading or internally inconsistent.
+
+If a safe independently valuable subset is intentionally pushed, it must have its own proven scope and must not falsely mark the full TASK-ID COMPLETE.
 
 ---
 
@@ -1935,7 +1885,7 @@ If a safe independently valuable subset is intentionally mergeable, it must have
 
 PARTIAL remains an execution state.
 
-Do not merge a PARTIAL TASK-ID merely because the current coding session is ending.
+Do not push a PARTIAL TASK-ID to `staging` merely because the current coding session is ending.
 
 If locally actionable work remains:
 
@@ -1943,9 +1893,8 @@ CONTINUE WORKING.
 
 If session/runtime limits force an interruption:
 
-- preserve work in a feature branch;
-- commit safely if appropriate;
-- push the feature branch when possible;
+- commit safely when the current state builds and does not break `staging`;
+- push to `staging` only when that condition holds;
 - keep the task PARTIAL;
 - do not mark checklist requirements proven without evidence;
 - resume the SAME TASK-ID later.
@@ -1954,15 +1903,9 @@ Session interruption does not convert PARTIAL into BLOCKED.
 
 ---
 
-## DOCUMENTATION-ONLY EXCEPTION
+## DOCUMENTATION-ONLY CHANGES
 
-Small documentation-only maintenance may be delivered directly to `staging` only when:
-
-- the repository owner explicitly requested direct staging modification; and
-- no implementation/runtime behavior is changed; and
-- concurrent work will not be overwritten.
-
-Otherwise use the same feature branch + PR workflow.
+Documentation-only changes follow the same rule: commit and push directly to `staging`, then run the mandatory post-push verification. There is no separate review step for documentation.
 
 ---
 
@@ -1976,11 +1919,7 @@ LOCAL COMMITTED
 !=
 REMOTE PUSHED
 !=
-PR OPENED
-!=
 CI VERIFIED
-!=
-MERGED TO STAGING
 !=
 TASK COMPLETE
 
@@ -1988,11 +1927,11 @@ The agent must report the real delivery state.
 
 Never describe local-only work as already available on `staging`.
 
-Never describe a pushed feature branch as merged.
+Never describe a local commit as pushed.
 
-Never describe an open PR as deployed.
+Never describe a push as CI verified before reading the result.
 
-Never describe a merge as successful before verifying the resulting remote state.
+Never describe a push as successful before verifying the resulting remote state.
 
 # ACCEPTANCE-SCOPE PROTECTION
 
