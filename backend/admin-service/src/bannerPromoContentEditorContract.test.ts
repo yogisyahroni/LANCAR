@@ -29,11 +29,11 @@ describe('ADMEXP-2026-006 banner and promo content editor contract', () => {
     const promo = read('admin-dashboard/src/pages/Promos.tsx');
     expect(promo).toMatch(/backend|authoritative|eligibility|discount/i);
 
-    const schema = read('backend/admin-service/src/services/experienceConfig.ts');
+    const schema = read('backend/admin-service/src/services/experienceConfigCore.ts');
     expect(schema).toContain("campaign_name: text(160).optional()");
     expect(schema).toContain("alt_label: text(160).optional()");
     expect(schema).toContain('rollout_percentage: z.coerce.number().int().min(0).max(100).default(100)');
-    expect(schema).toContain('const isIncludedInRollout');
+    expect(read('backend/admin-service/src/services/experienceAudience.ts')).toContain('const isIncludedInRollout');
     expect(schema).toContain('const retireExperienceManifest');
     expect(schema).toContain('validateAssetReferences');
 

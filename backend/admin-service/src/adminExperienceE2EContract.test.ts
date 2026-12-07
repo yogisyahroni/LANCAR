@@ -220,7 +220,7 @@ describe('ADMEXP-2026-019 Admin-to-App acceptance contract', () => {
   });
 
   it('rejects a stale two-admin draft update rather than losing the newer edit', () => {
-    expect(read('./services/experienceConfig.ts')).toContain("'EXPERIENCE_VERSION_CONFLICT'");
+    expect(read('./services/experienceConfigCore.ts')).toContain("'EXPERIENCE_VERSION_CONFLICT'");
     expect(read('./services/experienceConfig.test.ts')).toContain('rejects a stale draft update before writing over a newer revision');
   });
 
@@ -238,7 +238,7 @@ describe('ADMEXP-2026-019 Admin-to-App acceptance contract', () => {
     expect(current.surface).toBe(target.surface);
     expect(current.schema_version).toBe(target.schema_version);
     expect(target.kill_switch_active).toBe(false);
-    expect(read('./services/experienceConfig.ts')).toContain("'EXPERIENCE_ROLLBACK_TARGET_INCOMPATIBLE'");
+    expect(read('./services/experienceConfigCore.ts')).toContain("'EXPERIENCE_ROLLBACK_TARGET_INCOMPATIBLE'");
     expect(read('./services/experienceConfig.test.ts')).toContain('rolls back to a historical revision without editing its payload');
   });
 

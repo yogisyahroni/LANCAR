@@ -20,7 +20,7 @@ describe('ADMEXP-2026-007 campaign intro editor contract', () => {
     const preview = read('admin-dashboard/src/components/experience/ExperiencePreview.tsx');
     expect(preview).toContain('Post-native-splash campaign intro · not the OS launch splash');
 
-    const schema = read('backend/admin-service/src/services/experienceConfig.ts');
+    const schema = read('backend/admin-service/src/services/experienceConfigCore.ts');
     expect(schema).toContain('campaign_name: text(160).optional()');
     expect(schema).toContain('display_duration_seconds');
     expect(schema).toContain('max_duration_seconds');

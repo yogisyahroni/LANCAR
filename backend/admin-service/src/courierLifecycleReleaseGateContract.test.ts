@@ -6,7 +6,10 @@ describe('COURIER-2026-012 lifecycle release gate contract', () => {
     path.resolve(__dirname, '../../../database/migrations/20260908000010_courier_lifecycle_document_scope.sql'),
     'utf8',
   );
-  const onboarding = fs.readFileSync(path.resolve(__dirname, 'controllers/couriers.controller.ts'), 'utf8');
+  const onboarding = [
+    fs.readFileSync(path.resolve(__dirname, 'controllers/couriersOnboarding.controller.ts'), 'utf8'),
+    fs.readFileSync(path.resolve(__dirname, 'controllers/couriersCapabilities.controller.ts'), 'utf8'),
+  ].join('\n');
   const duty = fs.readFileSync(path.resolve(__dirname, 'controllers/courier/courierDuty.controller.ts'), 'utf8');
   const offer = fs.readFileSync(path.resolve(__dirname, 'controllers/courier/courierOffer.controller.ts'), 'utf8');
   const orders = fs.readFileSync(path.resolve(__dirname, 'controllers/courier/courierOrders.controller.ts'), 'utf8');
