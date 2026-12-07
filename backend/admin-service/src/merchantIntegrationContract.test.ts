@@ -26,7 +26,11 @@ describe('MERCH-2026-009 POS/KDS integration contract', () => {
 
   it('exposes the projection to Merchant and Admin surfaces without adding a second order source of truth', () => {
     const merchantMain = read('../../../backend/merchant-service/cmd/api/main.go');
-    const merchantHandler = read('../../../backend/merchant-service/internal/handler/merchant_handler.go');
+    const merchantHandler = [
+    read('../../../backend/merchant-service/internal/handler/merchant_handler.go'),
+    read('../../../backend/merchant-service/internal/handler/merchant_menu_handler.go'),
+    read('../../../backend/merchant-service/internal/handler/merchant_order_handler.go'),
+  ].join('\n');
     const adminController = read('./controllers/merchantIntegration.controller.ts');
     const adminRoutes = read('./routes/admin.routes.ts');
 

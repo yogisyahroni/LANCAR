@@ -36,6 +36,7 @@ publicRoutes.patch('/api/v1/mobile/orders/:id/conversation/read', requireMobileO
 publicRoutes.post('/api/v1/mobile/orders/:id/calls', requireMobileOrWebAuth, communicationCallRateLimiter, (req, res) => controllers.customerOrder.createOrderCall(req, res));
 publicRoutes.post('/api/v1/mobile/orders/:id/calls/:callId/join', requireMobileOrWebAuth, communicationCallRateLimiter, (req, res) => controllers.customerOrder.joinOrderCall(req, res));
 publicRoutes.post('/api/v1/mobile/orders/:id/calls/:callId/end', requireMobileOrWebAuth, communicationCallRateLimiter, (req, res) => controllers.customerOrder.endOrderCall(req, res));
+publicRoutes.post('/api/v1/mobile/orders/:id/calls/:callId/report', requireMobileOrWebAuth, communicationCallRateLimiter, (req, res) => controllers.customerOrder.reportOrderCall(req, res));
 publicRoutes.get('/api/v1/customer/profile', requireMobileOrWebAuth, (req, res) => controllers.customerOrder.getMobileCustomerProfile(req, res));
 publicRoutes.put('/api/v1/customer/profile', requireMobileOrWebAuth, (req, res) => controllers.customerOrder.updateMobileCustomerProfile(req, res));
 publicRoutes.post(

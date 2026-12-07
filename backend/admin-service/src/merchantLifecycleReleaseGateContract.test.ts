@@ -13,8 +13,16 @@ describe('MERCH-2026-010 merchant lifecycle release gate contract', () => {
   const adsMigration = read('../../../database/migrations/20260908000017_merchant_promo_ads_boundary.sql');
   const enforcementMigration = read('../../../database/migrations/20260908000018_merchant_enforcement_actions.sql');
 
-  const merchantService = read('../../merchant-service/internal/service/merchant_service.go');
-  const merchantHandler = read('../../merchant-service/internal/handler/merchant_handler.go');
+  const merchantService = [
+    read('../../merchant-service/internal/service/merchant_service.go'),
+    read('../../merchant-service/internal/service/merchant_menu_service.go'),
+    read('../../merchant-service/internal/service/merchant_order_service.go'),
+  ].join('\n');
+  const merchantHandler = [
+    read('../../merchant-service/internal/handler/merchant_handler.go'),
+    read('../../merchant-service/internal/handler/merchant_menu_handler.go'),
+    read('../../merchant-service/internal/handler/merchant_order_handler.go'),
+  ].join('\n');
   const reportService = read('../../merchant-service/internal/service/report_service.go');
   const merchantOrders = read('../../merchant-service/internal/repository/postgres_merchant_order_repository.go');
   const menuRepository = read('../../merchant-service/internal/repository/postgres_menu_item_repository.go');

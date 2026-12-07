@@ -14868,6 +14868,49 @@
         ]
       }
     },
+    "/api/v1/mobile/orders/{id}/calls/{callId}/report": {
+      "post": {
+        "operationId": "customerOrder_reportOrderCall",
+        "tags": [
+          "mobile"
+        ],
+        "security": [
+          {
+            "adminSession": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "customerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Unmodelled response. Status and body are decided by the controller; see x-source-controller."
+          }
+        },
+        "x-source-controller": "customerOrder.reportOrderCall",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "callId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/api/v1/mobile/orders/{id}/conversation": {
       "get": {
         "operationId": "customerOrder_getOrderChats_api_v1_mobile_orders_id_conversation",

@@ -7,6 +7,7 @@ import {
   joinOrderCallSession,
   listConversationChats,
   maskContactDetails,
+  reportOrderCallSession,
   sendConversationChat,
   sweepStaleCallSessions,
 } from './orderCommunication';
@@ -511,5 +512,78 @@ describe('orderCommunication', () => {
       { reason: 'ttl_expired' },
       1,
     );
+  });
+
+  // RH-012 (paket 05 ride-hailing): ride orders must never leak phone numbers
+  // through call-session payloads, and call abuse reporting must exist for
+  // both sides with metadata only.
+  it('RH-012: keeps a ride-hailing call session phone-free', async () => {
+    mockConversationBootstrap({
+      ...orderRow,
+      status: 'accepted',
+      service_category: 'ride_hailing',
+      service_sub_type: 'can_ride',
+      customer_phone_number: '+6281234567890',
+      courier_phone_number: '+6281234567891',
+    });
+    db.query
+      .mockResolvedValueOnce({
+        rows: [{
+          id: callId,
+          order_id: orderId,
+          conversation_id: conversationId,
+          caller_id: courierId,
+          target_id: customerId,
+          target_type: 'customer',
+          status: 'ringing',
+          expires_at: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+          ice_servers: null,
+        }],
+      })
+      .mockResolvedValueOnce({ rows: [] });
+
+    const result = await createOrderCallSession(
+      orderId,
+      { id: courierId, role: 'courier', full_name: 'Driver' },
+      'customer',
+    );
+    const serialized = JSON.stringify(result);
+    expect(serialized).not.toContain('+6281234567890');
+    expect(serialized).not.toContain('+6281234567891');
+    expect(result.call.target_type).toBe('customer');
+    expect(result.call.target_id).toBe(customerId);
+  });
+
+  it('RH-012: reports call abuse from either side with metadata only', async () => {
+    mockConversationBootstrap({ ...orderRow, status: 'accepted' });
+    db.query
+      .mockResolvedValueOnce({ rows: [{ id: callId }] });
+
+    const result = await reportOrderCallSession(
+      orderId,
+      callId,
+      { id: customerId, role: 'customer', full_name: 'Penumpang' },
+      'harassment',
+      'Driver minta kontak pribadi 081234567890',
+    );
+    expect(result).toEqual({ call_id: callId, reason: 'harassment' });
+    const insert = db.query.mock.calls.find(([query]: [string]) =>
+      query.includes('INSERT INTO order_call_reports'),
+    );
+    expect(insert).toBeTruthy();
+    // Detail must be contact-scrubbed before persisting.
+    expect(String(insert![1][4])).not.toContain('081234567890');
+  });
+
+  it('RH-012: rejects unknown report reasons and foreign call sessions', async () => {
+    mockConversationBootstrap({ ...orderRow, status: 'accepted' });
+    await expect(reportOrderCallSession(
+      orderId, callId, { id: customerId, role: 'customer', full_name: 'Penumpang' }, 'because',
+    )).rejects.toMatchObject({ statusCode: 400 });
+
+    db.query.mockResolvedValueOnce({ rows: [] });
+    await expect(reportOrderCallSession(
+      orderId, callId, { id: customerId, role: 'customer', full_name: 'Penumpang' }, 'safety',
+    )).rejects.toMatchObject({ statusCode: 404 });
   });
 });

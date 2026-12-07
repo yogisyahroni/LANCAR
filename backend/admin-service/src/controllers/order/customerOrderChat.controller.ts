@@ -23,6 +23,7 @@ import { enqueueOutboxEvent } from '../../services/eventOutbox';
 import {
   createOrderCallSession,
   endOrderCallSession,
+  reportOrderCallSession,
   errorStatusCode,
   joinOrderCallSession,
   listConversationChats,
@@ -262,4 +263,21 @@ export const endOrderCall = async (req: Request, res: Response): Promise<void> =
   }
 };
 
-
+export const reportOrderCall = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!req.user?.id) {
+      res.status(401).json({ success: false, error: 'Unauthorized' });
+      return;
+    }
+    const result = await reportOrderCallSession(
+      String(req.params.id || ''),
+      String(req.params.callId || ''),
+      req.user,
+      req.body?.reason,
+      req.body?.detail,
+    );
+    res.json({ success: true, data: result });
+  } catch (error: any) {
+    res.status(errorStatusCode(error)).json({ success: false, error: error.message });
+  }
+};

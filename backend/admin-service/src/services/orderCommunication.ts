@@ -1345,3 +1345,52 @@ export const errorStatusCode = (error: unknown, fallback = 500): number => {
   const statusCode = Number((error as any)?.statusCode || fallback);
   return Number.isInteger(statusCode) && statusCode >= 400 && statusCode < 600 ? statusCode : fallback;
 };
+
+// RH-012 item 5: abuse reporting for call sessions, from both sides. Only
+// metadata is stored (caller, target, reason category) — never audio, never
+// contact details. Participants only; other users get 403 via access check.
+const CALL_REPORT_REASONS = new Set(['harassment', 'impersonation', 'safety', 'spam', 'other']);
+
+export const reportOrderCallSession = async (
+  orderId: string,
+  callIdValue: unknown,
+  user: CommunicationUser,
+  reasonValue: unknown,
+  detailValue?: unknown,
+): Promise<{ call_id: string; reason: string }> => {
+  const access = await getConversationAccess(orderId, user);
+  const callId = normalizeUuid(callIdValue);
+  if (!callId) {
+    const error = new Error('Invalid call session');
+    (error as any).statusCode = 400;
+    throw error;
+  }
+  const reason = String(reasonValue || '').trim().toLowerCase();
+  if (!CALL_REPORT_REASONS.has(reason)) {
+    const error = new Error('Unknown call report reason');
+    (error as any).statusCode = 400;
+    throw error;
+  }
+  // Detail is free text but contact scrubbing still applies so a report
+  // cannot become a channel for leaking phone numbers.
+  const detail = maskContactDetails(sanitizeMessageBody(detailValue)).slice(0, 300);
+
+  const { rows } = await db.query(
+    `INSERT INTO order_call_reports (call_session_id, order_id, reporter_id, reporter_role, reason, detail)
+     SELECT c.id, c.order_id, $2, $3, $4, NULLIF($5, '')
+     FROM order_call_sessions c
+     WHERE c.id = $1 AND c.order_id = $6
+     RETURNING c.id AS call_session_id`,
+    [callId, user.id, access.memberType, reason, detail, orderId],
+  );
+  if (!rows?.length) {
+    const error = new Error('Call session not found for this order');
+    (error as any).statusCode = 404;
+    throw error;
+  }
+  void recordRealtimeMetric('communication_call_reported', {
+    caller_type: access.memberType,
+    reason,
+  });
+  return { call_id: callId, reason };
+};

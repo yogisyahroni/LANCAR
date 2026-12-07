@@ -498,6 +498,7 @@ export type ApiPath =
   | '/api/v1/mobile/orders/{id}/calls'
   | '/api/v1/mobile/orders/{id}/calls/{callId}/end'
   | '/api/v1/mobile/orders/{id}/calls/{callId}/join'
+  | '/api/v1/mobile/orders/{id}/calls/{callId}/report'
   | '/api/v1/mobile/orders/{id}/conversation'
   | '/api/v1/mobile/orders/{id}/conversation/read'
   | '/api/v1/orders/pod/upload'
@@ -1174,6 +1175,7 @@ export type ApiOperationId =
   | 'customerOrder_createOrderCall'
   | 'customerOrder_endOrderCall'
   | 'customerOrder_joinOrderCall'
+  | 'customerOrder_reportOrderCall'
   | 'customerOrder_getOrderChats_api_v1_mobile_orders_id_conversation'
   | 'customerOrder_markOrderChatRead'
   | 'uploadMobileCourierPod'
@@ -1769,6 +1771,7 @@ export type ApiPathMethods = {
   '/api/v1/mobile/orders/{id}/calls': 'post';
   '/api/v1/mobile/orders/{id}/calls/{callId}/end': 'post';
   '/api/v1/mobile/orders/{id}/calls/{callId}/join': 'post';
+  '/api/v1/mobile/orders/{id}/calls/{callId}/report': 'post';
   '/api/v1/mobile/orders/{id}/conversation': 'get';
   '/api/v1/mobile/orders/{id}/conversation/read': 'patch';
   '/api/v1/orders/pod/upload': 'post';
