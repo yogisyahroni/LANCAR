@@ -120,6 +120,9 @@ func validateProductionSecrets() {
 	requireProductionURL("REDIS_URL")
 	requireStrongSecret("JWT_SECRET", 32)
 	requireStrongSecret("OTP_HASH_PEPPER", 32)
+	// RH-010: NIK dedupe hash is HMAC-SHA256 keyed by this pepper. Without it
+	// the stored hash would be brute-forceable over the 16-digit NIK space.
+	requireStrongSecret("NIK_HASH_PEPPER", 32)
 
 	// SECURITY 2026 \u2014 Wajibkan TRUSTED_PROXY_IP di production:
 	// Tanpa ini, rate limiter menerima X-Forwarded-For yang di-forge penyerang
@@ -286,6 +289,23 @@ func main() {
 	deviceFpRepo := repository.NewDeviceFingerprintRepository(db)
 	emailSvc := service.NewEmailService()
 	svc := service.NewAuthService(repo, repo, repo, repo, repo, deviceFpRepo, livenessSvc, ktpSvc, storageSvc, emailSvc)
+
+	// RH-010: face match shares the KTP provider switch. Without Verihubs
+	// credentials it stays on the deterministic mock so local and staging
+	// flows work; production credentials are enforced by the KTP branch above.
+	var faceSvc service.FaceMatchService
+	if os.Getenv("KTP_DRIVER") == "verihubs" {
+		faceSvc = service.NewVerihubsFaceMatch(os.Getenv("VERIHUBS_APP_ID"), os.Getenv("VERIHUBS_API_KEY"))
+	} else {
+		faceSvc = service.NewFaceMatchService()
+	}
+	nikHashPepper := os.Getenv("NIK_HASH_PEPPER")
+	if nikHashPepper == "" && !isProductionRuntime() {
+		nikHashPepper = "dev-nik-hash-pepper-not-for-production"
+		log.Println("[auth-service] NIK_HASH_PEPPER is unset; using the development pepper")
+	}
+	svc.SetIdentityVerification(faceSvc, nikHashPepper)
+
 	authAbuseProtector := middleware.NewAuthAbuseProtector(rdb)
 	h := handler.NewAuthHandler(svc, authAbuseProtector)
 	s3PresignHandler := handler.NewS3PresignHandler(storageSvc)

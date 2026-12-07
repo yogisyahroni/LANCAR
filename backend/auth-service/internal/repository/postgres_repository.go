@@ -378,16 +378,87 @@ func (r *postgresRepo) CreateProfile(ctx context.Context, p *domain.CourierProfi
 }
 
 func (r *postgresRepo) GetProfileByUserID(ctx context.Context, userID string) (*domain.CourierProfile, error) {
-	query := `SELECT id, user_id, vehicle_type, vehicle_plate, current_zone_id, status, onboarding_status, verification_status, relay_score, is_verified, verified_at, created_at, updated_at
-			  FROM courier_profiles WHERE user_id = $1`
+	return scanCourierProfile(r.readDB.QueryRowContext(ctx, courierProfileSelect+` WHERE user_id = $1`, userID))
+}
+
+func (r *postgresRepo) GetProfileByIdentityHash(ctx context.Context, nikHash string) (*domain.CourierProfile, error) {
+	return scanCourierProfile(r.readDB.QueryRowContext(ctx, courierProfileSelect+` WHERE nik_hash = $1`, nikHash))
+}
+
+const courierProfileSelect = `SELECT id, user_id, vehicle_type, vehicle_plate, current_zone_id, status, onboarding_status, verification_status, relay_score, is_verified, verified_at, created_at, updated_at, nik_hash, identity_verification_attempts, identity_review_required, identity_verified_at, identity_verification_cache
+	FROM courier_profiles`
+
+func scanCourierProfile(row *sql.Row) (*domain.CourierProfile, error) {
 	p := &domain.CourierProfile{}
-	err := r.readDB.QueryRowContext(ctx, query, userID).Scan(
+	err := row.Scan(
 		&p.ID, &p.UserID, &p.VehicleType, &p.VehiclePlate, &p.CurrentZoneID, &p.Status, &p.OnboardingStatus, &p.VerificationStatus, &p.RelayScore, &p.IsVerified, &p.VerifiedAt, &p.CreatedAt, &p.UpdatedAt,
+		&p.NIKHash, &p.IdentityVerificationAttempts, &p.IdentityReviewRequired, &p.IdentityVerifiedAt, &p.IdentityVerificationCache,
 	)
 	if err != nil {
 		return nil, err
 	}
 	return p, nil
+}
+
+func (r *postgresRepo) IncrementIdentityAttempts(ctx context.Context, profileID string) (int, error) {
+	var attempts int
+	err := r.db.QueryRowContext(ctx, `UPDATE courier_profiles
+		SET identity_verification_attempts = identity_verification_attempts + 1, updated_at = NOW()
+		WHERE id = $1
+		RETURNING identity_verification_attempts`, profileID).Scan(&attempts)
+	return attempts, err
+}
+
+func (r *postgresRepo) SaveIdentityVerification(ctx context.Context, profileID, nikHash string, cache []byte) error {
+	if len(cache) == 0 {
+		cache = []byte("{}")
+	}
+	_, err := r.db.ExecContext(ctx, `UPDATE courier_profiles
+		SET nik_hash = NULLIF($2, ''), identity_verified_at = NOW(), identity_review_required = FALSE,
+		    identity_verification_cache = $3, updated_at = NOW()
+		WHERE id = $1`, profileID, nikHash, cache)
+	var pqErr *pq.Error
+	if errors.As(err, &pqErr) && pqErr.Code == "23505" {
+		return domain.ErrIdentityHashTaken
+	}
+	return err
+}
+
+func (r *postgresRepo) MarkIdentityReviewRequired(ctx context.Context, profileID string) error {
+	_, err := r.db.ExecContext(ctx, `UPDATE courier_profiles
+		SET identity_review_required = TRUE, updated_at = NOW()
+		WHERE id = $1`, profileID)
+	return err
+}
+
+func (r *postgresRepo) SaveFaceVerification(ctx context.Context, userID, status, provider string, score float64, failureReason string, metadata []byte) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if len(metadata) == 0 {
+		metadata = []byte("{}")
+	}
+	var scoreArg any
+	if score > 0 {
+		scoreArg = score
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO courier_face_verifications
+		(courier_id, verification_type, status, provider, liveness_score, failure_reason, metadata)
+		VALUES ($1, 'registration', $2, $3, $4, NULLIF($5, ''), $6)`,
+		userID, status, provider, scoreArg, failureReason, metadata); err != nil {
+		return err
+	}
+	if status == "verified" {
+		if _, err = tx.ExecContext(ctx, `UPDATE courier_profiles
+			SET face_enrolled = TRUE, face_verified_at = NOW(), face_liveness_score = $2, updated_at = NOW()
+			WHERE user_id = $1`, userID, scoreArg); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (r *postgresRepo) UpdateProfile(ctx context.Context, p *domain.CourierProfile) error {

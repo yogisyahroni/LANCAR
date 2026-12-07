@@ -55,7 +55,7 @@ type AuthHandler struct {
 		Complete2FALogin(ctx context.Context, userID, code, deviceID string, deviceInfo []byte) (*service.AuthResponse, error)
 		CreateAdminUser(ctx context.Context, actorID string, fullName, phoneNumber, role string) (*domain.User, error)
 		VerifyCourierLiveness(ctx context.Context, userID string, imageBase64 string) (bool, error)
-		VerifyCourierKTP(ctx context.Context, userID string, imageBase64 string) (*service.KTPVerificationResult, error)
+		VerifyCourierKTP(ctx context.Context, userID string, imageBase64 string, selfieBase64 string) (*service.KTPVerificationResult, error)
 		LogLocalSecurityEvent(ctx context.Context, userID string, actionType string, method string, orderID *string) error
 		UpdateBankProfile(ctx context.Context, userID, bankName, accountNumber, accountHolder string) error
 	}
@@ -997,7 +997,8 @@ func (h *AuthHandler) VerifyKTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		ImageBase64 string `json:"image_base64"`
+		ImageBase64  string `json:"image_base64"`
+		SelfieBase64 string `json:"selfie_base64"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
@@ -1008,10 +1009,22 @@ func (h *AuthHandler) VerifyKTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := h.svc.VerifyCourierKTP(r.Context(), userID, req.ImageBase64)
+	result, err := h.svc.VerifyCourierKTP(r.Context(), userID, req.ImageBase64, req.SelfieBase64)
 	if err == service.ErrKTPDocumentMissing {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 		_ = json.NewEncoder(w).Encode(map[string]string{"message": "Upload your KTP document before verifying it."})
+		return
+	}
+	if errors.Is(err, service.ErrKTPInsufficientQuota) {
+		middleware.WriteError(w, http.StatusServiceUnavailable, "ERR_PROVIDER_QUOTA", "Verification provider is temporarily unavailable. Try again later.", middleware.GetCorrelationID(r.Context()), middleware.GetRequestID(r.Context()), middleware.GetTraceID(r.Context()))
+		return
+	}
+	if errors.Is(err, service.ErrKTPImageQuality) {
+		middleware.WriteError(w, http.StatusUnprocessableEntity, "ERR_IMAGE_QUALITY", "The uploaded image is not clear enough. Retake and try again.", middleware.GetCorrelationID(r.Context()), middleware.GetRequestID(r.Context()), middleware.GetTraceID(r.Context()))
+		return
+	}
+	if errors.Is(err, domain.ErrIdentityHashTaken) {
+		middleware.WriteError(w, http.StatusConflict, "ERR_IDENTITY_DUPLICATE", "This identity is already registered to another account.", middleware.GetCorrelationID(r.Context()), middleware.GetRequestID(r.Context()), middleware.GetTraceID(r.Context()))
 		return
 	}
 	if err != nil {
@@ -1023,9 +1036,10 @@ func (h *AuthHandler) VerifyKTP(w http.ResponseWriter, r *http.Request) {
 	// date stay server-side.
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"verified": result.Verified,
-		"provider": result.Provider,
-		"reason":   result.Reason,
+		"verified":        result.Verified,
+		"provider":        result.Provider,
+		"reason":          result.Reason,
+		"review_required": result.ReviewRequired,
 	})
 }
 

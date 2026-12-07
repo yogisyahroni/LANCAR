@@ -1,6 +1,12 @@
 package domain
 
-import "time"
+import (
+	"errors"
+	"time"
+)
+
+// ErrIdentityHashTaken means another courier profile already claimed this NIK.
+var ErrIdentityHashTaken = errors.New("nik already registered to another courier")
 
 type CourierStatus string
 
@@ -25,6 +31,14 @@ type CourierProfile struct {
 	VerifiedAt         *time.Time    `json:"verified_at" db:"verified_at"`
 	CreatedAt          time.Time     `json:"created_at" db:"created_at"`
 	UpdatedAt          time.Time     `json:"updated_at" db:"updated_at"`
+
+	// Identity gate (RH-010). The raw NIK never leaves memory: only its HMAC is
+	// persisted, and the verdict cache holds vendor metadata without images.
+	NIKHash                      *string    `json:"-" db:"nik_hash"`
+	IdentityVerificationAttempts int        `json:"identity_verification_attempts" db:"identity_verification_attempts"`
+	IdentityReviewRequired       bool       `json:"identity_review_required" db:"identity_review_required"`
+	IdentityVerifiedAt           *time.Time `json:"identity_verified_at,omitempty" db:"identity_verified_at"`
+	IdentityVerificationCache    []byte     `json:"-" db:"identity_verification_cache"`
 }
 
 type CourierDocument struct {

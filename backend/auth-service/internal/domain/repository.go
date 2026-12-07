@@ -50,6 +50,13 @@ type CourierRepository interface {
 	SetZone(ctx context.Context, id string, zoneID string) error
 	UpdateLivenessStatus(ctx context.Context, id string, status bool) error
 	LogLocalSecurityEvent(ctx context.Context, log *CourierLocalSecurityLog) error
+
+	// Identity verification (RH-010).
+	GetProfileByIdentityHash(ctx context.Context, nikHash string) (*CourierProfile, error)
+	IncrementIdentityAttempts(ctx context.Context, profileID string) (int, error)
+	SaveIdentityVerification(ctx context.Context, profileID, nikHash string, cache []byte) error
+	MarkIdentityReviewRequired(ctx context.Context, profileID string) error
+	SaveFaceVerification(ctx context.Context, userID, status, provider string, score float64, failureReason string, metadata []byte) error
 }
 
 type ConfigRepository interface {

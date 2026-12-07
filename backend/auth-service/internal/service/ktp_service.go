@@ -21,6 +21,14 @@ import (
 // there is no verified record to attach the provider outcome to.
 var ErrKTPDocumentMissing = errors.New("ktp document must be uploaded before verification")
 
+// Provider failures are classified so the handler can answer 503 (quota) or
+// 422 (image quality) instead of a generic 500. The provider message is never
+// echoed because it can contain submitted identity data.
+var (
+	ErrKTPInsufficientQuota = errors.New("ktp provider quota exhausted")
+	ErrKTPImageQuality      = errors.New("ktp image rejected by provider quality check")
+)
+
 // KTPVerificationResult carries the provider verdict. NIK, Name and BirthDate
 // stay in memory only: they are used for masked audit logging and never
 // persisted or returned to the client.
@@ -31,6 +39,9 @@ type KTPVerificationResult struct {
 	NIK       string `json:"-"`
 	Name      string `json:"-"`
 	BirthDate string `json:"-"`
+	// ReviewRequired means the attempt budget is spent and an admin must
+	// decide manually. No vendor call is made for that attempt.
+	ReviewRequired bool `json:"review_required,omitempty"`
 }
 
 type KTPVerificationService interface {
@@ -149,6 +160,10 @@ func (s *VerihubsKTP) VerifyKTP(ctx context.Context, imageBase64 string) (*KTPVe
 	if err := s.postJSON(ctx, s.extractURL, verihubsKTPExtractRequest{Image: imageBase64, ValidateQuality: true}, &extracted); err != nil {
 		return nil, err
 	}
+	// Verihubs answers some quality rejections with HTTP 200 plus an error_code.
+	if err := ktpProviderError(extracted.ErrorCode); err != nil {
+		return nil, err
+	}
 	if extracted.Data.NIK == "" || extracted.Data.FullName == "" || extracted.Data.DateOfBirth == "" {
 		return &KTPVerificationResult{Provider: "verihubs", Reason: "ktp_not_extracted"}, nil
 	}
@@ -161,6 +176,9 @@ func (s *VerihubsKTP) VerifyKTP(ctx context.Context, imageBase64 string) (*KTPVe
 		ReferenceID: uuid.NewString(),
 	}
 	if err := s.postJSON(ctx, s.verifyURL, payload, &matched); err != nil {
+		return nil, err
+	}
+	if err := ktpProviderError(matched.ErrorCode); err != nil {
 		return nil, err
 	}
 
@@ -204,6 +222,9 @@ func (s *VerihubsKTP) postJSON(ctx context.Context, url string, payload, out any
 			ErrorCode string `json:"error_code"`
 		}
 		_ = json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&providerErr)
+		if classified := ktpProviderError(providerErr.ErrorCode); classified != nil {
+			return classified
+		}
 		if providerErr.ErrorCode != "" {
 			return fmt.Errorf("verihubs KTP API status %d: %s", resp.StatusCode, providerErr.ErrorCode)
 		}
@@ -211,6 +232,21 @@ func (s *VerihubsKTP) postJSON(ctx context.Context, url string, payload, out any
 	}
 
 	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// ktpProviderError maps documented Verihubs error codes to the sentinels the
+// handler understands. Unknown codes return nil so the caller keeps its own
+// generic error path.
+func ktpProviderError(code string) error {
+	switch strings.ToUpper(strings.TrimSpace(code)) {
+	case "":
+		return nil
+	case "INSUFFICIENT_QUOTA":
+		return fmt.Errorf("%w: %s", ErrKTPInsufficientQuota, code)
+	case "KTP_NOT_DETECTED", "INVALID_PAYLOAD_IMAGE_FORMAT", "FAIL_ON_1", "FAIL_ON_2", "FAIL_ON_3", "LOW_QUALITY":
+		return fmt.Errorf("%w: %s", ErrKTPImageQuality, code)
+	}
+	return nil
 }
 
 func envOrDefault(key, fallback string) string {

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -128,6 +129,42 @@ func TestVerihubsKTPReportsProviderErrorCode(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "KTP_NOT_DETECTED") {
 		t.Errorf("error = %v, want provider error code", err)
+	}
+}
+
+// Verihubs answers quota exhaustion and some quality rejections with HTTP 200
+// plus an error_code, so the body must be inspected even on a success status.
+func TestVerihubsKTPClassifiesQuotaExhaustionOnHTTP200(t *testing.T) {
+	svc := newTestVerihubsKTP(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"error_code":"INSUFFICIENT_QUOTA","message":"quota exhausted"}`))
+	}))
+
+	_, err := svc.VerifyKTP(context.Background(), "base64-image")
+	if !errors.Is(err, ErrKTPInsufficientQuota) {
+		t.Fatalf("error = %v, want ErrKTPInsufficientQuota", err)
+	}
+}
+
+func TestVerihubsKTPClassifiesQualityRejectionOnHTTP200(t *testing.T) {
+	svc := newTestVerihubsKTP(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"error_code":"FAIL_ON_1","message":"image quality too low"}`))
+	}))
+
+	_, err := svc.VerifyKTP(context.Background(), "base64-image")
+	if !errors.Is(err, ErrKTPImageQuality) {
+		t.Fatalf("error = %v, want ErrKTPImageQuality", err)
+	}
+}
+
+func TestVerihubsKTPClassifiesQuotaExhaustionOnHTTPError(t *testing.T) {
+	svc := newTestVerihubsKTP(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusPaymentRequired)
+		_, _ = w.Write([]byte(`{"error_code":"INSUFFICIENT_QUOTA"}`))
+	}))
+
+	_, err := svc.VerifyKTP(context.Background(), "base64-image")
+	if !errors.Is(err, ErrKTPInsufficientQuota) {
+		t.Fatalf("error = %v, want ErrKTPInsufficientQuota", err)
 	}
 }
 
