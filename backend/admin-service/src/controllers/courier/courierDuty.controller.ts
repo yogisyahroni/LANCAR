@@ -18,6 +18,13 @@ import { buildMapsRouteEtaSnapshot } from '../../services/mapsProviderConfig';
 
 import { isFeatureFlagEnabled } from '../../services/featureFlags';
 import { saveSecureUploadBuffer } from '../../security/uploadSecurity';
+import {
+  resolveDriverHourLimits,
+  evaluateDriverHourLimit,
+  decideDutyToggle,
+  openDriverOnlineSession,
+  closeDriverOnlineSession,
+} from '../../services/driverHourLimits';
 
 import {
   AuthProtectionError,
@@ -202,6 +209,20 @@ export const updateMobileCourierDuty = async (req: Request, res: Response) => {
         return;
       }
 
+      // RH-014: hour-limit gate before going online. The SQL function
+      // driver_hour_limit_state is the single source of policy truth.
+      const hourState = await evaluateDriverHourLimit(courier.id, resolveDriverHourLimits());
+      const hourDecision = decideDutyToggle(hourState);
+      if (!hourDecision.allow) {
+        res.status(409).json({
+          success: false,
+          data: { status: 'offline', hour_limit_state: hourDecision.state },
+          message: hourDecision.message,
+          code: hourDecision.code,
+        });
+        return;
+      }
+
       await db.query(
         `UPDATE courier_profiles
          SET is_online = TRUE,
@@ -212,6 +233,20 @@ export const updateMobileCourierDuty = async (req: Request, res: Response) => {
          WHERE id = $4`,
         [longitude, latitude, zone.id, courier.id]
       );
+
+      // RH-014: open the online session (closes any stale open one first).
+      await openDriverOnlineSession(courier.id);
+
+      if (hourDecision.warn) {
+        // RH-014.3: graduated enforcement — warn the driver before force-offline.
+        await createNotification({
+          user_id: courier.id,
+          title: 'Peringatan batas jam mengemudi',
+          body: 'Anda mendekati batas jam mengemudi berurutan. Segera ambil jeda.',
+          type: 'driver_hour_warning',
+          metadata: { kind: 'driver_hour_warning' },
+        });
+      }
     } else {
       await db.query(
         `UPDATE courier_profiles
@@ -220,6 +255,8 @@ export const updateMobileCourierDuty = async (req: Request, res: Response) => {
          WHERE id = $1`,
         [courier.id]
       );
+      // RH-014: close the online session for accurate hour accounting.
+      await closeDriverOnlineSession(courier.id, 'manual_offline');
     }
 
     const presenceReason = typeof req.body?.presence_reason === 'string'

@@ -6,12 +6,52 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"os"
+	"strconv"
+	"strings"
 	"tembus/order-service/internal/domain"
 	"time"
 )
 
+// hourLimitDispatchPredicate is the ride-dispatch exclusion for hour limits.
+// 'ok', 'warning', and 'active_trip_protected' stay matchable (an in-flight
+// trip is protected, RH-014.4); 'forced_offline' and 'break_required' never
+// receive offers. Pinned as a named constant so tests can lock the allow-list.
+const hourLimitDispatchPredicate = " AND driver_hour_limit_state(cp.id, $6::int, $7::int, $8::numeric) IN ('ok', 'warning', 'active_trip_protected')"
+
 type availabilityRepo struct {
 	db *sql.DB
+}
+
+// driverHourLimitConfig holds the RH-014 thresholds read from env with the
+// same conservative UNVERIFIED defaults as admin-service (decision 2.16).
+// The SQL function driver_hour_limit_state is the single policy source; these
+// values are passed as arguments on every call.
+type driverHourLimitConfig struct {
+	maxContinuousMinutes  int
+	mandatoryBreakMinutes int
+	warnRatio             string
+}
+
+func loadDriverHourLimitConfig() driverHourLimitConfig {
+	readInt := func(key string, fallback int) int {
+		v := strings.TrimSpace(os.Getenv(key))
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			return fallback
+		}
+		return n
+	}
+	ratio := strings.TrimSpace(os.Getenv("DRIVER_HOUR_WARN_RATIO"))
+	f, err := strconv.ParseFloat(ratio, 64)
+	if err != nil || f <= 0 || f > 1 {
+		ratio = "0.8"
+	}
+	return driverHourLimitConfig{
+		maxContinuousMinutes:  readInt("DRIVER_MAX_CONTINUOUS_MINUTES", 240),
+		mandatoryBreakMinutes: readInt("DRIVER_MANDATORY_BREAK_MINUTES", 30),
+		warnRatio:             ratio,
+	}
 }
 
 func NewAvailabilityRepository(db *sql.DB) domain.AvailabilityRepository {
@@ -154,7 +194,15 @@ func (r *availabilityRepo) FindCouriersByCapability(
 	}
 
 	if isRide {
-		query += ` AND 'can_ride' = ANY(cp.service_categories)`
+		// Ride dispatch requires the full identity gate (KTP, face, SIM, STNK,
+		// approved vehicle). Non-ride verticals are untouched.
+		query += ` AND 'can_ride' = ANY(cp.service_categories) AND courier_identity_ready_for_ride(cp.id)`
+		// RH-014: exclude drivers past the hour limit or still inside the
+		// mandatory break. The policy lives in driver_hour_limit_state; dispatch
+		// must not select drivers the duty gate already forced offline.
+		hourCfg := loadDriverHourLimitConfig()
+		query += hourLimitDispatchPredicate
+		args = append(args, hourCfg.maxContinuousMinutes, hourCfg.mandatoryBreakMinutes, hourCfg.warnRatio)
 	}
 
 	query += `
