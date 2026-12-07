@@ -2,22 +2,22 @@
   "$comment": "Single source of truth for per-service coverage floors (DX-2026-003). Floors are pinned to the measured baseline of the environment that enforces it (CI) minus a small drift margin, so the gate is enforced for real instead of declaring a floor the codebase has never met. Raise a floor only after a green run proves the higher number. Go metrics are statement coverage (go test -coverprofile); Node metrics are line coverage (istanbul coverage-summary.json).",
   "version": 1,
   "updatedAt": "2026-12-03",
-  "measuredAt": "2026-11-27",
+  "measuredAt": "2026-12-07",
   "ratchet": "Floors may only move up. Lowering a floor requires an evidence entry in docs/task-evidence/DX-2026-003.md.",
   "services": {
     "backend/ads-service": {
       "ecosystem": "go",
       "profile": "backend/ads-service/coverage.out",
       "metric": "statement",
-      "baseline": 14.1,
-      "minimum": 14.0
+      "baseline": 15.1,
+      "minimum": 15.0
     },
     "backend/auth-service": {
       "ecosystem": "go",
       "profile": "backend/auth-service/coverage.out",
       "metric": "statement",
-      "baseline": 12.4,
-      "minimum": 12.3
+      "baseline": 16.3,
+      "minimum": 16.2
     },
     "backend/datalake-worker": {
       "ecosystem": "go",
