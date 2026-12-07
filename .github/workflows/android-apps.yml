@@ -85,45 +85,89 @@ jobs:
               - 'scripts/mobile/**'
               - '.github/workflows/android-apps.yml'
 
+  # matrix context is NOT available in job-level `if` (GitHub evaluates
+  # jobs.<job_id>.if before the matrix expands — actions/runner#1985), so the
+  # affected-apps decision is made here and emitted as a dynamic matrix.
+  prepare-build-matrix:
+    name: Prepare build matrix
+    needs: [mobile-performance-policy, detect-changes]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.set.outputs.matrix }}
+      has_builds: ${{ steps.set.outputs.has_builds }}
+    steps:
+      - name: Select affected apps
+        id: set
+        shell: python
+        env:
+          EVENT: ${{ github.event_name }}
+          COURIER_CHANGED: ${{ needs.detect-changes.outputs.courier }}
+          CUSTOMER_CHANGED: ${{ needs.detect-changes.outputs.customer }}
+          MERCHANT_CHANGED: ${{ needs.detect-changes.outputs.merchant }}
+          SHARED_CHANGED: ${{ needs.detect-changes.outputs.shared }}
+        run: |
+          import json, os
+          entries = {
+              "courier": {
+                  "app_name": "Courier-App",
+                  "app_slug": "courier",
+                  "asset_prefix": "tembus-courier",
+                  "working_dir": "android-app",
+                  "needs_firebase": "true",
+                  "needs_maps": "true",
+                  "signing_required": "true",
+              },
+              "customer": {
+                  "app_name": "Customer-App",
+                  "app_slug": "customer",
+                  "asset_prefix": "tembus-customer",
+                  "working_dir": "android-app-customer",
+                  "needs_firebase": "true",
+                  "needs_maps": "true",
+                  "signing_required": "true",
+              },
+              "merchant": {
+                  "app_name": "Merchant-App",
+                  "app_slug": "merchant",
+                  "asset_prefix": "tembus-merchant",
+                  "working_dir": "android-app-merchant",
+                  "needs_firebase": "false",
+                  "needs_maps": "false",
+                  "signing_required": "true",
+              },
+          }
+          order = ("courier", "customer", "merchant")
+          event = os.environ["EVENT"]
+          shared = os.environ["SHARED_CHANGED"] == "true"
+          if event == "workflow_dispatch" or shared:
+              # Manual promotion and shared-surface changes always rebuild all
+              # three apps so artifacts can never drift apart.
+              selected = list(order)
+          else:
+              selected = [
+                  app for app in order
+                  if os.environ[app.upper() + "_CHANGED"] == "true"
+              ]
+          matrix = {"include": [entries[app] for app in selected]}
+          print("selected apps:", selected or "none")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write("matrix=" + json.dumps(matrix, separators=(",", ":")) + "\n")
+              out.write("has_builds=" + ("true" if selected else "false") + "\n")
+
   build-android:
     name: Build ${{ matrix.app_name }}
-    needs: [mobile-performance-policy, detect-changes]
+    needs: [prepare-build-matrix]
+    if: needs.prepare-build-matrix.outputs.has_builds == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     strategy:
       fail-fast: false
-      matrix:
+      matrix: ${{ fromJSON(needs.prepare-build-matrix.outputs.matrix) }}
 
-        include:
-          - app_name: "Courier-App"
-            app_slug: "courier"
-            asset_prefix: "tembus-courier"
-            working_dir: "android-app"
-            needs_firebase: "true"
-            needs_maps: "true"
-            signing_required: "true"
-          - app_name: "Customer-App"
-            app_slug: "customer"
-            asset_prefix: "tembus-customer"
-            working_dir: "android-app-customer"
-            needs_firebase: "true"
-            needs_maps: "true"
-            signing_required: "true"
-          - app_name: "Merchant-App"
-            app_slug: "merchant"
-            asset_prefix: "tembus-merchant"
-            working_dir: "android-app-merchant"
-            needs_firebase: "false"
-            needs_maps: "false"
-            signing_required: "true"
-
-    # Build only affected apps; manual promotion runs always build all three.
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      needs.detect-changes.outputs[matrix.app_slug] == 'true' ||
-      needs.detect-changes.outputs.shared == 'true'
-
+    # steps below unchanged
     steps:
       - uses: actions/checkout@v4
 
