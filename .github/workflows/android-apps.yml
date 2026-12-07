@@ -54,14 +54,44 @@ jobs:
       - name: Run fail-closed percentile gate contract
         run: python scripts/mobile/test_performance_gate.py
 
+  # Industry-standard monorepo pattern: detect which apps are affected by the
+  # pushed paths and rebuild only those. Shared infrastructure (mobile scripts,
+  # this workflow) rebuilds every app so app artifacts can never drift apart.
+  # Artifact consistency is anchored by the same commit SHA and versionCode
+  # (github.run_number) stamped into every build, not by rebuilding everything.
+  detect-changes:
+    name: Detect affected apps
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      courier: ${{ steps.filter.outputs.courier }}
+      customer: ${{ steps.filter.outputs.customer }}
+      merchant: ${{ steps.filter.outputs.merchant }}
+      shared: ${{ steps.filter.outputs.shared }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            courier:
+              - 'android-app/**'
+            customer:
+              - 'android-app-customer/**'
+            merchant:
+              - 'android-app-merchant/**'
+            shared:
+              - 'scripts/mobile/**'
+              - '.github/workflows/android-apps.yml'
+
   build-android:
     name: Build ${{ matrix.app_name }}
-    needs: mobile-performance-policy
+    needs: [mobile-performance-policy, detect-changes]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     strategy:
-      max-parallel: 1
       fail-fast: false
       matrix:
 
@@ -88,7 +118,12 @@ jobs:
             needs_maps: "false"
             signing_required: "true"
 
-    
+    # Build only affected apps; manual promotion runs always build all three.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      needs.detect-changes.outputs[matrix.app_slug] == 'true' ||
+      needs.detect-changes.outputs.shared == 'true'
+
     steps:
       - uses: actions/checkout@v4
 
@@ -450,23 +485,15 @@ jobs:
       - name: Validate Android release hardening
         run: python scripts/mobile/validate_android_release_hardening.py
 
-      # 1. Quality Gate: Linting (fail-fast — do not ignore lint errors)
-      - name: Run Lint
-        run: ./gradlew lintDebug
-        working-directory: ./${{ matrix.working_dir }}
-
-      # 2. Automated Testing
-      - name: Run Unit Tests
-        run: ./gradlew testDebugUnitTest
-        working-directory: ./${{ matrix.working_dir }}
-
-      # 3. Build Artifacts with Auto-Versioning
-      - name: Build Debug APK
+      # Quality gate + debug artifact in a single Gradle pass. Industry
+      # standard: no `clean` and build cache stays enabled — determinism comes
+      # from the pinned toolchain (JDK 17, Gradle wrapper, lockfiles), not from
+      # wiping outputs. Release signing keeps its own separate invocation.
+      - name: Quality gate and debug build (lint + unit tests + assembleDebug)
         run: |
-          ./gradlew clean assembleDebug \
+          ./gradlew lintDebug testDebugUnitTest assembleDebug \
             --stacktrace \
             --warning-mode all \
-            --no-build-cache \
             -PversionCode=${{ github.run_number }} \
             -PversionName="1.0.${{ github.run_number }}-staging"
         working-directory: ./${{ matrix.working_dir }}
