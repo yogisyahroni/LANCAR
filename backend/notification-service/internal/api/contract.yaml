@@ -1,0 +1,159 @@
+openapi: 3.0.3
+info:
+  title: TEMBUS Notification Service (pilot)
+  version: 0.1.0
+  description: >-
+    Contract-first surface for the notification extraction pilot
+    (RISK-REM-R2, docs/RISK_REMEDIATION_PLAN_2026-12-07.md).
+    This service owns notification persistence and delivery fan-out.
+    During the dual-write phase admin-service keeps its existing endpoints;
+    this service receives the same notification intents and the outputs are
+    compared before any traffic cutover.
+servers:
+  - url: http://notification-service:8110
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Liveness probe
+      responses:
+        "200":
+          description: Service is up
+  /ready:
+    get:
+      operationId: getReady
+      summary: Readiness probe (DB reachable)
+      responses:
+        "200":
+          description: Service is ready
+        "503":
+          description: Dependencies unavailable
+  /internal/v1/notifications:
+    post:
+      operationId: enqueueNotification
+      summary: Enqueue one notification intent (internal, idempotent)
+      security:
+        - internalApiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EnqueueNotificationRequest"
+      responses:
+        "201":
+          description: Accepted (idempotent — same idempotency key replays the first result)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnqueueNotificationResult"
+        "400":
+          description: Invalid request
+        "401":
+          description: Missing/invalid internal API key
+  /v1/notifications:
+    get:
+      operationId: listNotifications
+      summary: List notifications for a user (internal reader)
+      security:
+        - internalApiKey: []
+      parameters:
+        - in: query
+          name: user_id
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 64 }
+        - in: query
+          name: limit
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Notification list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationList"
+  /v1/notifications/{notification_id}/read:
+    post:
+      operationId: markNotificationRead
+      summary: Mark one notification read (idempotent)
+      security:
+        - internalApiKey: []
+      parameters:
+        - in: path
+          name: notification_id
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        "200":
+          description: Marked read (or already read)
+        "404":
+          description: Unknown notification
+components:
+  securitySchemes:
+    internalApiKey:
+      type: apiKey
+      in: header
+      name: X-Internal-API-Key
+  schemas:
+    EnqueueNotificationRequest:
+      type: object
+      required: [idempotency_key, user_id, channel, purpose, title]
+      properties:
+        idempotency_key:
+          type: string
+          minLength: 8
+          maxLength: 128
+        user_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+        channel:
+          type: string
+          enum: [push, in_app, whatsapp]
+        purpose:
+          type: string
+          enum: [order, offer, payout, promo, system]
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        body:
+          type: string
+          maxLength: 1000
+        correlation_id:
+          type: string
+          maxLength: 64
+        deep_link:
+          type: string
+          maxLength: 512
+    EnqueueNotificationResult:
+      type: object
+      required: [notification_id, status]
+      properties:
+        notification_id:
+          type: string
+        status:
+          type: string
+          enum: [accepted, duplicate]
+    Notification:
+      type: object
+      required: [id, user_id, channel, purpose, title, status, created_at]
+      properties:
+        id: { type: string }
+        user_id: { type: string }
+        channel: { type: string }
+        purpose: { type: string }
+        title: { type: string }
+        body: { type: string }
+        status: { type: string, enum: [pending, sent, read, failed] }
+        read_at: { type: string, nullable: true }
+        created_at: { type: string }
+    NotificationList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Notification"

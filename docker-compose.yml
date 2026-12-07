@@ -1158,6 +1158,38 @@ services:
       retries: 3
       start_period: 10s
 
+  # ---------------------------------------------------------------------
+  # NOTIFICATION SERVICE (pilot - RISK-REM-R2)
+  # Phase 1 skeleton: contract-first, opt-in via profile so it never starts
+  # with `docker compose up` until the dual-write phase begins.
+  # ---------------------------------------------------------------------
+  notification-service:
+    build:
+      context: ./backend/notification-service
+      dockerfile: Dockerfile
+    container_name: tembus-notification-service
+    restart: unless-stopped
+    profiles:
+      - notification-pilot
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DATABASE_URL: "postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-1234}@db:5432/${POSTGRES_DB:-tembus}?sslmode=disable"
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?INTERNAL_API_KEY must be supplied by the deployment secret manager}
+      NOTIFICATION_PORT: "8110"
+    ports:
+      - "${NOTIFICATION_HOST_PORT:-127.0.0.1:8110}:8110"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - tembus-net
+    healthcheck:
+      test: ["CMD", "/notification-service", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
   # ─────────────────────────────────────────────
   # MESSAGE BROKER — RabbitMQ 3.13 Alpine
   # Management UI: http://localhost:15672 (dev only, loopback-bound)
