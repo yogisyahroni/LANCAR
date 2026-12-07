@@ -1,4 +1,45 @@
 import { getActiveTraceContext, shutdownTracing } from './tracing';
+import {
+  requestLogContext,
+  logProxyForward,
+  logProxyError,
+  canWriteProxyError,
+  markSelfRejected,
+  consumeSelfRejected,
+  initProxyLogging,
+} from './proxyLogging';
+import { normalizePhoneString, deepNormalizePhone, prepareProxyRequest, proxyWithResilience } from './proxyPipeline';
+import {
+  authBreaker,
+  orderBreaker,
+  adminBreaker,
+  paymentBreaker,
+  merchantBreaker,
+  adsBreaker,
+  searchBreaker,
+  routingBreaker,
+  developerPlatformBreaker,
+  customerMobileBreaker,
+  mlBreaker,
+  supportAiBreaker,
+  authBulkhead,
+  orderBulkhead,
+  adminBulkhead,
+  paymentBulkhead,
+  merchantBulkhead,
+  adsBulkhead,
+  searchBulkhead,
+  routingBulkhead,
+  developerPlatformBulkhead,
+  customerMobileBulkhead,
+  mlBulkhead,
+  supportAiBulkhead,
+  customerMobileInFlight,
+  recordBreakerOutcome,
+  recordBreakerFailure,
+  upstreamUnavailableBody,
+  isOrderAdminProxyPath,
+} from './serviceResilience';
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -97,6 +138,8 @@ const logger = pino({
 });
 
 // --- ENTERPRISE OBSERVABILITY (Prometheus) ---
+initProxyLogging(logger);
+
 const register = new Registry();
 collectDefaultMetrics({ register });
 
@@ -146,103 +189,6 @@ app.use((req, res, next) => {
 app.use(createInternalApiKeyGate());
 
 // --- ENTERPRISE RESILIENCE (Circuit Breakers) ---
-const breakerOptions = {
-  timeout: 5000, // If service takes longer than 5s, trigger failure
-  errorThresholdPercentage: 50, // If 50% of requests fail, open the circuit
-  // Without a volume threshold a single 5xx opens the circuit, which turns one
-  // upstream blip into a 30s outage. Match the intent already used by
-  // customerProxyBreakerOptions below.
-  volumeThreshold: 10,
-  resetTimeout: 30000, // After 30s, try again (half-open)
-};
-
-// Stricter profile for high-traffic mobile surfaces: trip once >=10 requests
-// have been seen in a 30s rolling window AND >=50% failed; half-open probe
-// after 15s.
-const customerProxyBreakerOptions = {
-  ...breakerOptions,
-  timeout: 10000,
-  volumeThreshold: 10,
-  rollingCountTimeout: 30000,
-  resetTimeout: 15000,
-};
-
-const upstreamUnavailableBody = (message: string) => ({
-  status: 'error',
-  error: {
-    code: 'UPSTREAM_UNAVAILABLE',
-    message,
-  },
-});
-
-const createServiceBreaker = (serviceName: string, extraOptions: Record<string, unknown> = {}) => {
-  const breaker = new CircuitBreaker(async (failure?: Error | null) => {
-    // Proxying is callback-based, so the breaker action is a health signal.
-    // A failure signal must reject the action; the previous always-resolved
-    // stub recorded every proxy error as a success and could never trip.
-    if (failure) throw failure;
-    return true;
-  }, { ...breakerOptions, ...extraOptions, name: serviceName });
-
-  breaker.fallback(() =>
-    upstreamUnavailableBody(`Service ${serviceName} is currently unavailable (Circuit Breaker Open)`),
-  );
-
-  return breaker;
-};
-
-const authBreaker = createServiceBreaker('auth-service');
-const orderBreaker = createServiceBreaker('order-service');
-const adminBreaker = createServiceBreaker('admin-service');
-const paymentBreaker = createServiceBreaker('payment-service');
-const merchantBreaker = createServiceBreaker('merchant-service'); // FOOD-BIKE-019
-const adsBreaker = createServiceBreaker('ads-service');
-const searchBreaker = createServiceBreaker('search-service');
-const routingBreaker = createServiceBreaker('routing-service');
-const developerPlatformBreaker = createServiceBreaker('developer-platform-service');
-const customerMobileBreaker = createServiceBreaker('customer-mobile', customerProxyBreakerOptions);
-const mlBreaker = createServiceBreaker('ml-service');
-const supportAiBreaker = createServiceBreaker('support-ai-service');
-
-const authBulkhead = new Bulkhead(resolveBulkheadLimit('auth-service'));
-const orderBulkhead = new Bulkhead(resolveBulkheadLimit('order-service'));
-const adminBulkhead = new Bulkhead(resolveBulkheadLimit('admin-service'));
-const paymentBulkhead = new Bulkhead(resolveBulkheadLimit('payment-service'));
-const merchantBulkhead = new Bulkhead(resolveBulkheadLimit('merchant-service'));
-const adsBulkhead = new Bulkhead(resolveBulkheadLimit('ads-service'));
-const searchBulkhead = new Bulkhead(resolveBulkheadLimit('search-service'));
-const routingBulkhead = new Bulkhead(resolveBulkheadLimit('routing-service'));
-const developerPlatformBulkhead = new Bulkhead(resolveBulkheadLimit('developer-platform-service'));
-const customerMobileBulkhead = new Bulkhead(resolveBulkheadLimit('customer-mobile'));
-const mlBulkhead = new Bulkhead(resolveBulkheadLimit('ml-service'));
-const supportAiBulkhead = new Bulkhead(resolveBulkheadLimit('support-ai-service'));
-const customerMobileInFlight = new WeakSet<object>();
-
-// The breaker needs both outcomes. Recording only failures pins the rolling
-// error rate at 100% once volumeThreshold failures land, so the circuit opens
-// and stays cycling open/half-open under healthy traffic.
-const recordBreakerOutcome = (breaker: any, statusCode?: number) => {
-  const healthy = typeof statusCode === 'number' && statusCode < 500;
-  const failure = healthy ? null : new Error(statusCode ? `upstream ${statusCode}` : 'upstream proxy failure');
-  void breaker.fire(failure).catch(() => undefined);
-};
-
-const recordBreakerFailure = (breaker: any, message = 'upstream proxy failure') => {
-  void breaker.fire(new Error(message)).catch(() => undefined);
-};
-
-const isOrderAdminProxyPath = (path: string) =>
-  path.startsWith('/api/v1/admin/couriers/performance') ||
-  (path.startsWith('/api/v1/admin/couriers/') && path.endsWith('/tier')) ||
-  path.startsWith('/api/v1/admin/relay-score/override') ||
-  path.startsWith('/api/v1/admin/payouts/trigger') ||
-  path.startsWith('/api/v1/admin/refunds/process') ||
-  path === '/api/v1/admin/sla/dashboard' ||
-  path.startsWith('/api/v1/admin/meeting-points') ||
-  path.startsWith('/api/v1/admin/pricing/config') ||
-  path.startsWith('/api/v1/admin/pricing/simulate') ||
-  path.startsWith('/api/v1/admin/communications') ||
-  path.startsWith('/api/v1/admin/search');
 
 const directProxyPolicies: DirectProxyPolicy[] = [
   // These proxy blocks already signal breaker failures in their own callbacks;
@@ -394,15 +340,6 @@ const directProxyPolicies: DirectProxyPolicy[] = [
   },
 ];
 
-const requestLogContext = (req: Request) => {
-  const activeTrace = getActiveTraceContext();
-  return {
-    correlation_id: req.headers['x-correlation-id'],
-    request_id: req.headers['x-request-id'],
-    trace_id: activeTrace?.traceId || traceIdFromTraceparent(req.headers.traceparent),
-    span_id: activeTrace?.spanId || spanIdFromTraceparent(req.headers.traceparent),
-  };
-};
 
 
 
@@ -504,45 +441,6 @@ const authLimiter = rateLimit({
   ...rateLimitStoreOptions('auth', 15 * 60 * 1000),
 });
 
-const logProxyForward = (proxy: string, req: Request, target: string) => {
-  logger.logger.debug({
-    ...requestLogContext(req),
-    event: 'proxy_forward',
-    proxy,
-    method: req.method,
-    path: req.path || req.url?.split('?')[0],
-    upstream_configured: Boolean(target),
-  }, 'Gateway proxy forwarding');
-};
-
-const logProxyError = (proxy: string, target: string, err: Error, req?: Request) => {
-  logger.logger.error({
-    ...(req ? requestLogContext(req) : {}),
-    event: 'proxy_error',
-    proxy,
-    upstream_configured: Boolean(target),
-    error_name: err.name,
-    error_message: err.message,
-  }, 'Gateway proxy error');
-};
-
-// http-proxy emits `error` after the response may already be streaming; writing
-// then throws ERR_HTTP_HEADERS_SENT synchronously and kills the process.
-const canWriteProxyError = (res: any): boolean =>
-  Boolean(res) && typeof res.status === 'function' && !res.headersSent && !res.writableEnded;
-
-// A proxy rejection destroys the upstream request, which makes http-proxy emit
-// `error: socket hang up`. Feeding that self-inflicted error back into the
-// breaker kept errorRate pegged at 100% and re-opened the circuit on every
-// half-open probe, so one upstream 5xx outage never recovered while traffic
-// continued. Rejections are a local decision, not an upstream failure.
-const selfRejectedRequests = new WeakSet<object>();
-const markSelfRejected = (req: object) => { selfRejectedRequests.add(req); };
-const consumeSelfRejected = (req: object): boolean => {
-  if (!selfRejectedRequests.has(req)) return false;
-  selfRejectedRequests.delete(req);
-  return true;
-};
 
 // Keep the production-safe default finite while allowing an explicitly
 // provisioned staging/load-test window to use the approved traffic profile.
@@ -700,117 +598,6 @@ logger.logger.info({
   search_service_configured: Boolean(SEARCH_SERVICE_URL),
   support_ai_service_configured: Boolean(SUPPORT_AI_SERVICE_URL),
 }, 'Gateway upstream services configured');
-
-const phoneRegex = /^(08|628|\+628)[0-9]{8,11}$/;
-function normalizePhoneString(phone: string): string {
-  const p = phone.replace(/[^\d+]/g, '');
-  if (p.startsWith('08')) return '+628' + p.substring(2);
-  if (p.startsWith('628')) return '+' + p;
-  if (p.startsWith('+628')) return p;
-  return p;
-}
-
-function deepNormalizePhone(obj: any) {
-  if (Array.isArray(obj)) {
-    obj.forEach(deepNormalizePhone);
-  } else if (obj !== null && typeof obj === 'object') {
-    for (const key of Object.keys(obj)) {
-      if (typeof obj[key] === 'string' && (key.includes('phone') || phoneRegex.test(obj[key]))) {
-        if (phoneRegex.test(obj[key])) {
-          obj[key] = normalizePhoneString(obj[key]);
-        }
-      } else {
-        deepNormalizePhone(obj[key]);
-      }
-    }
-  }
-}
-
-const prepareProxyRequest = (proxyReq: any, req: Request) => {
-  if (req.body) {
-    deepNormalizePhone(req.body);
-  }
-  // The Ads service must never trust a client-provided context-resolution
-  // marker.  Authentication and route policy have already run in the
-  // gateway at this point, so the gateway is the only component allowed to
-  // assert that the request passed through the server-side context boundary.
-  // This also keeps direct/mobile clients from selecting a sponsored item by
-  // adding the header themselves.
-  proxyReq.removeHeader('X-Ads-Context-Resolved');
-  applyInternalGatewayAuth(proxyReq, req);
-  applyProxyObservabilityHeaders(proxyReq, req);
-  fixRequestBody(proxyReq, req);
-};
-
-// Helper for proxying with body fix and circuit breaker integration
-const proxyWithResilience = (
-  target: string,
-  breaker: any,
-  bulkhead: Bulkhead,
-  pathFilter?: (pathname: string) => boolean,
-) => {
-  // A proxy can emit both `error` and `close`/`finish` for one request. Keep
-  // ownership of the acquired slot per request so an upstream failure cannot
-  // release another request's slot while concurrent traffic is in flight.
-  const acquiredRequests = new WeakSet<object>();
-  const releaseForRequest = (req: object) => {
-    if (!acquiredRequests.has(req)) return;
-    acquiredRequests.delete(req);
-    bulkhead.release();
-  };
-  return createProxyMiddleware({
-    target,
-    changeOrigin: true,
-    ...(pathFilter ? { pathFilter } : {}),
-    on: {
-      proxyReq: (proxyReq: any, req: any, res: any) => {
-        if (!breaker.opened) {
-          if (!bulkhead.tryAcquire()) {
-            markSelfRejected(req);
-            res.status(503).json({
-              status: 'error',
-              code: 'ERR_BULKHEAD_FULL',
-              message: `Service at ${target} is at capacity. Please retry shortly.`,
-            });
-            proxyReq.destroy();
-            return;
-          }
-          acquiredRequests.add(req);
-          // Transform 'phone' to 'phone_number' if present in the body
-          if (req.body && req.body.phone && !req.body.phone_number) {
-            req.body.phone_number = req.body.phone;
-          }
-          prepareProxyRequest(proxyReq, req);
-        } else {
-          markSelfRejected(req);
-          res.status(503).json({
-            status: 'error',
-            code: 'ERR_CIRCUIT_OPEN',
-            message: `Service at ${target} is struggling. Circuit breaker is OPEN.`,
-          });
-          proxyReq.destroy();
-        }
-      },
-      proxyRes: (proxyRes: any, req: any, res: any) => {
-        releaseForRequest(req);
-        recordBreakerOutcome(breaker, proxyRes.statusCode);
-      },
-      error: (err: Error, req: any, res: any) => {
-        releaseForRequest(req);
-        if (consumeSelfRejected(req)) return;
-        void breaker.fire(err).catch(() => undefined);
-        logProxyError('resilient_proxy', target, err, req as Request);
-        if (res && typeof res.status === 'function' && !res.headersSent && !res.writableEnded) {
-          res.status(502).json({
-            status: 'error',
-            code: 'ERR_BAD_GATEWAY',
-            message: 'Service is currently unavailable',
-          });
-        }
-      }
-    }
-  });
-};
 
 app.use(createDirectProxyResilienceMiddleware(directProxyPolicies, recordBreakerOutcome));
 
