@@ -4,10 +4,10 @@
 -- Plaintext tidak boleh disimpan: PIN disimpan terenkripsi AES-256-GCM dengan
 -- kunci dari RIDE_BOARDING_PIN_ENC_KEY; hanya diekspos ke pemilik order pada
 -- status driver_arrived. Hash gate di boarding_pin_hash tidak berubah.
---goose Up
+-- +goose Up
 ALTER TABLE orders
   ADD COLUMN IF NOT EXISTS boarding_pin_encrypted BYTEA;
 
---goose Down
+-- +goose Down
 ALTER TABLE orders
   DROP COLUMN IF EXISTS boarding_pin_encrypted;

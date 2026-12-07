@@ -55,4 +55,9 @@
     <string name="food_cart_empty">Your cart is empty</string>
     <string name="food_cart_total">Total</string>
     <string name="food_checkout">Checkout</string>
+
+    <!-- Home-screen order status widget (parity with values/strings.xml) -->
+    <string name="widget_order_status_title">Active order</string>
+    <string name="widget_order_status_empty_body">No active order</string>
+    <string name="widget_order_status_description">Status and ETA of your active order</string>
 </resources>

@@ -4,7 +4,11 @@ import process from 'node:process'
 
 const root = process.cwd()
 const registryPath = path.join(root, 'docs/design/component-registry-2026.json')
-const contractPath = path.join(root, 'backend/admin-service/src/services/experienceConfig.ts')
+// The RISK-REM-R1a split moved the experience contract blocks into
+// experienceConfigCore.ts (the barrel experienceConfig.ts re-exports them for
+// runtime imports). The validator reads the canonical owner file directly so
+// every contract assertion is unchanged.
+const contractPath = path.join(root, 'backend/admin-service/src/services/experienceConfigCore.ts')
 const knownSurfaces = new Set(['customer_android', 'customer_web', 'merchant_android', 'courier_android'])
 const supportedSurfaces = new Set([...knownSurfaces, 'admin_dashboard'])
 const lifecycleStatuses = new Set(['experimental', 'stable', 'deprecated'])
