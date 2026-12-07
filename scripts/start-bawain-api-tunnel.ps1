@@ -5,6 +5,7 @@ $userCloudflaredDir = Join-Path $env:USERPROFILE ".cloudflared"
 $config = Join-Path $userCloudflaredDir "config.yml"
 $log = Join-Path $userCloudflaredDir "bawain-api-runtime.log"
 $metrics = "127.0.0.1:20241"
+$maxAttempts = 3
 
 if (-not (Test-Path -LiteralPath $config -PathType Leaf)) {
     throw "Cloudflared config tidak ditemukan: $config"
@@ -48,16 +49,22 @@ try {
         # HTTP/2 keeps tunnel traffic on TCP and avoids QUIC/UDP idle timeouts
         # commonly caused by home routers or ISP NAT.
         "--protocol", "http2",
-        # Do not depend on the router/ISP DNS resolver for Cloudflare edge
-        # discovery. Both resolvers are public and the tunnel will retry.
-        "--dns-resolver-addrs", "1.1.1.1:53",
-        "--dns-resolver-addrs", "8.8.8.8:53",
         "bawain-api"
     )
 
-    Write-Host "Menjalankan bawain-api dengan HTTP/2, edge IPv4/IPv6 otomatis, dan resolver DNS 1.1.1.1 / 8.8.8.8..."
-    & $cloudflared @arguments
-    $exitCode = $LASTEXITCODE
+    for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+        Write-Host "Menjalankan bawain-api (percobaan $attempt/$maxAttempts) dengan HTTP/2 dan resolver DNS Windows..."
+        & $cloudflared @arguments
+        $exitCode = $LASTEXITCODE
+
+        if ($exitCode -eq 0 -or $attempt -eq $maxAttempts) {
+            break
+        }
+
+        $delaySeconds = 5 * $attempt
+        Write-Warning "cloudflared berhenti dengan exit code $exitCode. Mencoba ulang dalam $delaySeconds detik untuk mengatasi kegagalan discovery sementara..."
+        Start-Sleep -Seconds $delaySeconds
+    }
 }
 finally {
     if ($mutexOwned) {

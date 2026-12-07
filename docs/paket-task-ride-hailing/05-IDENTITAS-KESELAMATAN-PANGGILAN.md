@@ -117,6 +117,33 @@ Task berikut disebut di paket ini tetapi ada di paket lain:
 
 ---
 
+## Status paket (bagian 9 indeks) — 2026-12-07 (update kedua)
+
+| Task | Status | Evidence | Catatan |
+| --- | --- | --- | --- |
+| RH-010 | COMPLETE (server-side) | `docs/task-evidence/RH-010.md` | Face match + dedupe NIK HMAC + attempt limit + cache + gerbang `can_ride` terverifikasi; endpoint face-compare Verihubs UNVERIFIED; item legal tetap terbuka; migration `20261207000001` masih untracked milik WIP owner |
+| RH-011 | COMPLETE (server-side + klien) | `docs/task-evidence/RH-011.md` | SOS/share/kontak darurat/safety-center + **PIN naik** (gate + attempt lock + **recovery terenkripsi** tampil ulang di driver_arrived) + **alert otomatis** + **auto-expire share** + **guard IDOR** + komponen klien (`RideSafetyUiPolicy` + kartu PIN/banner di TrackingScreen). Layar penuh RH-024 tetap paket 06 |
+| RH-012 | PARTIAL — server-side complete; uji perangkat dilewatkan dulu (keputusan pemilik 2026-12-07) | `docs/task-evidence/RH-012.md` | **Ride-scope test bebas nomor** + **abuse report kedua sisi** selesai; bukti TURN jaringan seluler dilacak di `docs/DEVICE_TEST_BACKLOG.md` (1.1–1.4) agar tidak terlupakan |
+| RH-014 | COMPLETE (server-side) | `docs/task-evidence/RH-014.md` | Sesi online + fungsi SQL satu sumber kebijakan + duty gate + dispatch exclusion + warning bertahap + override admin ter-audit + proteksi trip aktif; 16 unit test + 7 skenario SQL nyata; ambang UNVERIFIED (2.16) |
+
+### UNVERIFIED
+
+- Endpoint/URL face-compare Verihubs + harga (2.13) — fail-closed sampai kontrak vendor.
+- Angka regulasi batas jam (2.16) — default 240/30/0.8 konservatif, bukan angka hukum.
+- Klausul biometrik/Dukcapil di `mitra_agreement`, DPA vendor, retensi gambar KTP, consent per percobaan (2.14/2.13 legal).
+
+### Pertanyaan terbuka
+
+- Definisi batas jam: waktu online kontinu (dipilih) vs waktu trip aktif — butuh konfirmasi pemilik.
+- Mekanisme dual-write event untuk fase 2+ (terkait pilot notification, bukan paket ini).
+
+### Acceptance criteria yang masih terbuka
+
+- RH-012: bukti panggilan lewat TURN di jaringan seluler — **dilewatkan dulu atas keputusan pemilik**; dilacak permanen di `docs/DEVICE_TEST_BACKLOG.md` beserta seluruh uji perangkat lain (PIN di perangkat, Maestro SOS/share, alert deviasi di layar, FCM, TalkBack).
+- Layar Android (paket 06/07) dan keputusan legal — ditangani terpisah (legal: `docs/legal/`, standar industri global).
+
+---
+
 ## Definition of Done paket
 
 - [ ] Seluruh task (RH-010, RH-011, RH-012, RH-014) berstatus `COMPLETE` dengan evidence, atau `PARTIAL`/`BLOCKED` dengan alasan dan langkah lanjutan yang spesifik.
