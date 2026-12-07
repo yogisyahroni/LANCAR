@@ -8,6 +8,16 @@
  */
 export type { ApiPath, ApiOperationId, ApiPathMethods } from './generated';
 
+/**
+ * Ride-hailing contract, generated from `docs/ride-hailing/openapi.yaml` with
+ * `npx openapi-typescript@7 docs/ride-hailing/openapi.yaml -o packages/api-contracts/src/ride-hailing.ts`.
+ */
+export type {
+  paths as RideHailingPaths,
+  components as RideHailingComponents,
+  operations as RideHailingOperations,
+} from './ride-hailing';
+
 import type { ApiPath } from './generated';
 
 /**

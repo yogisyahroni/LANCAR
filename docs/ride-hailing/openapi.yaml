@@ -1,0 +1,2341 @@
+openapi: 3.0.3
+info:
+  title: Bawain Ride Hailing API
+  version: 1.0.0
+  description: |
+    Kontrak HTTP untuk vertikal ride-hailing (motor dan mobil).
+
+    Ride-hailing memakai route order generik yang sudah ada di order-service
+    (`/orders`, `/orders/detail`, `/orders/status`, `/couriers/orders/accept`)
+    dan route pendukung yang dipakai bersama vertikal lain. Kontrak ini hanya
+    mendokumentasikan subset yang dipakai layar ride pada `docs/ride-hailing/ux-spec.md`.
+
+    Prinsip kontrak:
+    - Server adalah sumber kebenaran untuk tarif, jarak, komisi, insentif, dan status.
+    - Klien tidak boleh mengirim nominal final yang dipercaya apa adanya.
+    - Semua nominal uang memakai integer minor unit (`*_minor`) atau IDR (`*_idr`), bukan float.
+    - Setiap endpoint tulis mewajibkan header `Idempotency-Key` kecuali disebut lain.
+    - Status order ride hanya berubah lewat `POST /orders/status` dan mesin status server.
+
+    Vertikal ride berada di belakang feature flag dan default mati. Kontrak ini tidak
+    mengubah perilaku vertikal lain. Nilai yang belum diputuskan pemilik ditandai
+    `UNVERIFIED` pada dokumentasi paket, bukan pada skema ini.
+  contact:
+    name: Bawain Engineering
+servers:
+  - url: https://api.bawain.my.id/api/v1
+    description: Production
+  - url: https://staging-api.bawain.my.id/api/v1
+    description: Staging
+tags:
+  - name: Pricing
+    description: Estimasi tarif ride sebelum order dibuat.
+  - name: Orders
+    description: Order ride dan transisi status.
+  - name: Courier
+    description: Aksi kurir (accept, status, earnings, trip share).
+  - name: Tips
+    description: Tip customer ke driver.
+  - name: Proof
+    description: Verifikasi serah terima (OTP, QR, PIN, tanda tangan).
+  - name: SOS
+    description: Insiden keselamatan driver.
+  - name: Chat
+    description: Komunikasi dalam order dengan masking.
+  - name: Rating
+    description: Rating customer ke driver.
+  - name: AdminRide
+    description: Katalog kendaraan dan verifikasi kelas layanan.
+  - name: Realtime
+    description: Kanal WebSocket event order.
+security:
+  - BearerAuth: []
+paths:
+  /pricing/estimate:
+    post:
+      tags: [Pricing]
+      summary: Estimasi tarif ride
+      description: |
+        Endpoint publik (tanpa auth) dengan rate limit per IP. Untuk ride-hailing,
+        `service_class` dibaca dari request. Vertikal lain mengabaikan field ini
+        sehingga kontraknya tidak berubah. Server mengembalikan snapshot tarif yang
+        harus dipakai saat membuat order lewat `estimate_id` dan hash snapshot.
+      security: []
+      operationId: estimateRidePrice
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PricingEstimateRequest'
+      responses:
+        '200':
+          description: Estimasi berhasil dihitung server.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/PricingEstimateResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /orders:
+    post:
+      tags: [Orders]
+      summary: Buat order ride
+      description: |
+        Membuat order dari `estimate_id` hasil `/pricing/estimate`. Server memvalidasi
+        ulang tarif dan snapshot; nominal dari klien tidak dipercaya. Status awal ride
+        adalah `searching` setelah pembayaran/pengesahan sesuai alur order.
+      operationId: createRideOrder
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+      responses:
+        '201':
+          description: Order ride dibuat.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    get:
+      tags: [Orders]
+      summary: Daftar order milik pengguna
+      description: Mengembalikan order aktif dan riwayat untuk customer atau kurir yang login.
+      operationId: listOrders
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - name: status
+          in: query
+          required: false
+          description: Filter status order, misalnya `searching`, `on_trip`, `completed`.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Daftar order.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [orders]
+                        properties:
+                          orders:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /orders/detail:
+    get:
+      tags: [Orders]
+      summary: Detail satu order
+      description: |
+        Detail order berdasarkan query `id`. Dipakai layar status perjalanan,
+        detail trip, dan riwayat. Kurir hanya boleh membaca order yang terkait dirinya.
+      operationId: getOrderDetail
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 80
+      responses:
+        '200':
+          description: Detail order.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /orders/status:
+    post:
+      tags: [Orders]
+      summary: Ubah status order
+      description: |
+        Satu-satunya jalur transisi status order. Server menegakkan mesin status per peran:
+        - Customer hanya boleh `cancelled_by_customer`.
+        - Driver boleh `accepted`, `driver_arrived`, `on_trip`, `completed`, `cancelled_by_driver`.
+
+        Transisi ride yang sah:
+        - `searching` ke `accepted`, `cancelled_by_customer`, `cancelled_no_driver`
+        - `accepted` ke `driver_arrived`, `cancelled_by_customer`, `cancelled_by_driver`
+        - `driver_arrived` ke `on_trip`, `cancelled_by_customer`, `cancelled_by_driver`
+        - `on_trip` ke `completed`
+
+        Pembatalan memakai endpoint ini, bukan endpoint khusus.
+      operationId: updateOrderStatus
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateStatusRequest'
+      responses:
+        '200':
+          description: Status diperbarui.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /couriers/orders/accept:
+    post:
+      tags: [Courier]
+      summary: Terima order ride
+      description: |
+        Kurir menerima tawaran order. Identitas kurir diambil dari token, bukan dari body.
+        Idempotency scope `courier.order.accept`. Server memvalidasi bahwa tawaran masih
+        aktif dan belum diambil kurir lain.
+      operationId: acceptRideOrder
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationID'
+        - name: id
+          in: query
+          required: true
+          description: ID order yang diterima.
+          schema:
+            type: string
+            maxLength: 80
+      responses:
+        '200':
+          description: Order diterima.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, order_id]
+                properties:
+                  status:
+                    type: string
+                    example: accepted
+                  order_id:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /orders/{id}/tips:
+    post:
+      tags: [Tips]
+      summary: Beri tip untuk driver
+      description: |
+        Satu tip per order. Dana 100 persen diteruskan ke kurir lewat payment-service.
+        Idempotency scope `tip.create`.
+      operationId: createTip
+      parameters:
+        - $ref: '#/components/parameters/OrderID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTipRequest'
+      responses:
+        '201':
+          description: Tip diterima.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [tip, message, amount_idr]
+                        properties:
+                          tip:
+                            $ref: '#/components/schemas/DriverTip'
+                          message:
+                            type: string
+                          amount_idr:
+                            type: integer
+                            format: int64
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /orders/{id}/tip:
+    get:
+      tags: [Tips]
+      summary: Lihat tip satu order
+      operationId: getOrderTip
+      parameters:
+        - $ref: '#/components/parameters/OrderID'
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        '200':
+          description: Status tip order.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/DriverTip'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /couriers/tips:
+    get:
+      tags: [Tips]
+      summary: Daftar tip kurir
+      operationId: listCourierTips
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Daftar tip.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [tips]
+                        properties:
+                          tips:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/DriverTip'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /couriers/tips/summary:
+    get:
+      tags: [Tips]
+      summary: Ringkasan tip kurir
+      operationId: getCourierTipSummary
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        '200':
+          description: Ringkasan tip.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/TipSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /orders/{id}/proof/token:
+    post:
+      tags: [Proof]
+      summary: Terbitkan token bukti serah terima
+      description: |
+        Menerbitkan token OTP, QR, PIN, atau tanda tangan untuk satu tahap serah terima.
+        Idempotency scope `courier.proof.token`.
+      operationId: issueProofToken
+      parameters:
+        - $ref: '#/components/parameters/OrderID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueProofTokenRequest'
+      responses:
+        '201':
+          description: Token diterbitkan.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ProofVerificationToken'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /orders/{id}/proof/verify:
+    post:
+      tags: [Proof]
+      summary: Verifikasi token bukti serah terima
+      description: Idempotency scope `courier.proof.verify`.
+      operationId: verifyProofToken
+      parameters:
+        - $ref: '#/components/parameters/OrderID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyProofTokenRequest'
+      responses:
+        '200':
+          description: Hasil verifikasi.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ProofVerificationResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /orders/handoff/tokens:
+    post:
+      tags: [Proof]
+      summary: Terbitkan token serah terima generik
+      description: Idempotency scope `courier.handoff.issue`.
+      operationId: issueHandoffToken
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueProofTokenRequest'
+      responses:
+        '201':
+          description: Token diterbitkan.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ProofVerificationToken'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /orders/handoff/tokens/consume:
+    post:
+      tags: [Proof]
+      summary: Konsumsi token serah terima generik
+      description: Idempotency scope `courier.handoff.consume`.
+      operationId: consumeHandoffToken
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyProofTokenRequest'
+      responses:
+        '200':
+          description: Hasil konsumsi token.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ProofVerificationResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /couriers/sos/trigger:
+    post:
+      tags: [SOS]
+      summary: Picu insiden SOS
+      description: |
+        Driver memicu SOS. Saat ini route SOS belum memakai `RequireIdempotencyKey`
+        di `phase_routes.go`. Kontrak mencatat kondisi nyata; penambahan idempotency
+        dicatat sebagai celah untuk RH-021, bukan diubah diam-diam di kontrak.
+      operationId: triggerSOS
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SosLocationRequest'
+      responses:
+        '201':
+          description: Insiden dibuat.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/SosIncident'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /couriers/sos/accept:
+    post:
+      tags: [SOS]
+      summary: Terima permintaan bantuan SOS
+      operationId: acceptSOS
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SosIncidentRef'
+      responses:
+        '200':
+          description: Insiden diterima.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/SosIncident'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /couriers/sos/arrive:
+    post:
+      tags: [SOS]
+      summary: Tandai tiba di lokasi SOS
+      operationId: arriveSOS
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SosIncidentRef'
+      responses:
+        '200':
+          description: Kedatangan dicatat.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/SosIncident'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /couriers/sos/report:
+    post:
+      tags: [SOS]
+      summary: Kirim laporan hasil SOS
+      operationId: submitSOSReport
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SosReportRequest'
+      responses:
+        '200':
+          description: Laporan diterima.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/SosIncident'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /couriers/sos/tamper:
+    post:
+      tags: [SOS]
+      summary: Laporkan manipulasi insiden SOS
+      operationId: reportSOSTamper
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SosIncidentRef'
+      responses:
+        '200':
+          description: Laporan manipulasi dicatat.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/SosIncident'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /couriers/me/earnings:
+    get:
+      tags: [Courier]
+      summary: Ringkasan pendapatan kurir
+      operationId: getCourierEarnings
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - name: period
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [today, this_week, this_month]
+            default: this_month
+      responses:
+        '200':
+          description: Ringkasan pendapatan.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/EarningsSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /courier/earnings-ledger:
+    get:
+      tags: [Courier]
+      summary: Ledger pendapatan kurir
+      description: Alias resmi dari `/couriers/me/earnings` untuk data ledger.
+      operationId: getCourierEarningsLedger
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - name: period
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [today, this_week, this_month]
+            default: this_month
+      responses:
+        '200':
+          description: Ledger pendapatan.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/EarningsSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /customer/orders/{id}/rating:
+    post:
+      tags: [Rating]
+      summary: Beri rating driver
+      description: |
+        Rating 1 sampai 5 untuk driver setelah perjalanan selesai. Idempotency scope
+        `rating.courier.create`. Server memvalidasi status order `completed` dan rating
+        belum pernah diberikan.
+      operationId: submitCourierRating
+      parameters:
+        - $ref: '#/components/parameters/OrderID'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitRatingRequest'
+      responses:
+        '200':
+          description: Rating tersimpan.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          order_id:
+                            type: string
+                          rating:
+                            type: number
+                            format: double
+                          message:
+                            type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /courier/trip-share:
+    post:
+      tags: [Courier]
+      summary: Buat tautan bagikan perjalanan
+      description: |
+        Dibuat oleh admin-service. Hanya untuk order `p2p` atau `on_demand` yang aktif.
+        Token berlaku 6 jam.
+      operationId: createTripShare
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [order_id]
+              properties:
+                order_id:
+                  type: string
+      responses:
+        '200':
+          description: Tautan dibuat.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, expires_at]
+                properties:
+                  url:
+                    type: string
+                    format: uri
+                  expires_at:
+                    type: string
+                    format: date-time
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /orders/{id}/chats:
+    post:
+      tags: [Chat]
+      summary: Kirim pesan chat order
+      description: |
+        Komunikasi ride memakai masking. `chatMode` = `masked`, `callMode` =
+        `masked_call_preferred`. Nomor asli tidak pernah dikirim ke klien.
+      operationId: sendOrderChat
+      parameters:
+        - $ref: '#/components/parameters/OrderID'
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendChatRequest'
+      responses:
+        '201':
+          description: Pesan terkirim.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ChatMessage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    get:
+      tags: [Chat]
+      summary: Ambil pesan chat order
+      operationId: listOrderChats
+      parameters:
+        - $ref: '#/components/parameters/OrderID'
+        - $ref: '#/components/parameters/CorrelationID'
+        - name: lastMessageId
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Daftar pesan.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [messages]
+                        properties:
+                          messages:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/ChatMessage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /orders/{id}/conversation:
+    get:
+      tags: [Chat]
+      summary: Ambil ringkasan percakapan order
+      operationId: getOrderConversation
+      parameters:
+        - $ref: '#/components/parameters/OrderID'
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        '200':
+          description: Ringkasan percakapan.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          messages:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/ChatMessage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /orders/{id}/conversation/read:
+    post:
+      tags: [Chat]
+      summary: Tandai percakapan sudah dibaca
+      operationId: markConversationRead
+      parameters:
+        - $ref: '#/components/parameters/OrderID'
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                lastMessageId:
+                  type: string
+      responses:
+        '200':
+          description: Status baca tersimpan.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /orders/{id}/chats/report:
+    post:
+      tags: [Chat]
+      summary: Laporkan pesan chat
+      operationId: reportChatMessage
+      parameters:
+        - $ref: '#/components/parameters/OrderID'
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message_id, reason]
+              properties:
+                message_id:
+                  type: string
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Laporan diterima.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /admin/ride/vehicle-catalog:
+    get:
+      tags: [AdminRide]
+      summary: Daftar katalog kendaraan ride
+      operationId: listRideVehicleCatalog
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        '200':
+          description: Daftar model katalog.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [models]
+                        properties:
+                          models:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/RideCatalogModel'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [AdminRide]
+      summary: Tambah model katalog kendaraan
+      description: Idempotency scope `ride.vehicle_catalog.create`.
+      operationId: createRideVehicleCatalogModel
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RideCatalogModelInput'
+      responses:
+        '201':
+          description: Model dibuat.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/RideCatalogModel'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /admin/ride/vehicles/{id}/service-class:
+    post:
+      tags: [AdminRide]
+      summary: Timpa kelas layanan kendaraan
+      description: Idempotency scope `ride.vehicle.class.override`.
+      operationId: overrideRideServiceClass
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID kendaraan kurir.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RideServiceClassOverrideRequest'
+      responses:
+        '200':
+          description: Kelas layanan diperbarui.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/RideVehicleClassification'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/ride/vehicles/{id}/verification:
+    post:
+      tags: [AdminRide]
+      summary: Tetapkan status verifikasi kendaraan
+      description: Idempotency scope `ride.vehicle.verification`.
+      operationId: setRideVehicleVerification
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID kendaraan kurir.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RideVehicleVerificationRequest'
+      responses:
+        '200':
+          description: Status verifikasi diperbarui.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/RideVehicleClassification'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /ws:
+    get:
+      tags: [Realtime]
+      summary: Kanal WebSocket event order
+      description: |
+        Klien membuka koneksi WebSocket dengan token. Setiap pesan event memakai
+        skema berversi: `event_id` (UUID), `event_version` (string numerik),
+        `event_type`, `created_at` (RFC3339Nano), dan payload order. Klien wajib
+        mengabaikan event dengan `event_version` yang sudah pernah diproses untuk
+        order yang sama.
+      operationId: connectOrderRealtime
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+        - name: token
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '101':
+          description: Protokol ditingkatkan ke WebSocket.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Kunci idempotensi unik per operasi tulis.
+      schema:
+        type: string
+        minLength: 12
+        maxLength: 160
+    CorrelationID:
+      name: X-Correlation-ID
+      in: header
+      required: false
+      description: ID korelasi opsional. Server membuat sendiri bila kosong dan selalu mengembalikannya.
+      schema:
+        type: string
+        maxLength: 128
+    OrderID:
+      name: id
+      in: path
+      required: true
+      description: ID order.
+      schema:
+        type: string
+        maxLength: 80
+  headers:
+    CorrelationID:
+      description: ID korelasi permintaan.
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: Permintaan tidak valid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Token tidak ada atau tidak valid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Peran tidak berhak atas aksi ini.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Sumber daya tidak ditemukan.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Konflik status atau idempotensi.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    RateLimited:
+      description: Melebihi batas laju.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalError:
+      description: Kesalahan server.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    SuccessEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        data:
+          type: object
+    ErrorResponse:
+      type: object
+      required: [success, code, message]
+      properties:
+        success:
+          type: boolean
+          enum: [false]
+        code:
+          type: string
+          description: Kode error kanonik, misalnya `ERR_UNAUTHORIZED` atau `ERR_TIP`.
+        message:
+          type: string
+        correlation_id:
+          type: string
+        recoverable:
+          type: boolean
+
+    PricingEstimateRequest:
+      type: object
+      required:
+        - pickup_lat
+        - pickup_lng
+        - dropoff_lat
+        - dropoff_lng
+        - length
+        - width
+        - height
+        - weight
+        - models
+      properties:
+        pickup_lat:
+          type: number
+          format: double
+        pickup_lng:
+          type: number
+          format: double
+        dropoff_lat:
+          type: number
+          format: double
+        dropoff_lng:
+          type: number
+          format: double
+        length:
+          type: number
+          format: double
+        width:
+          type: number
+          format: double
+        height:
+          type: number
+          format: double
+        weight:
+          type: number
+          format: double
+        models:
+          type: array
+          items:
+            type: string
+        is_arcore:
+          type: boolean
+        is_volumetric:
+          type: boolean
+        promo_code:
+          type: string
+        market:
+          type: string
+        currency:
+          type: string
+        currency_minor_unit:
+          type: integer
+        package_facts:
+          type: object
+          additionalProperties: true
+        service_class:
+          type: string
+          description: |
+            Kelas layanan ride, misalnya `RH_MOTOR_BIASA` atau `RH_MOTOR_HEMAT`.
+            Hanya dibaca untuk `ride_hailing`. Nilai valid ditentukan aturan katalog
+            kendaraan yang aktif di server. Nilai contoh bersifat `UNVERIFIED` sampai
+            keputusan pemilik dicatat.
+
+    PricingEstimateResponse:
+      type: object
+      required:
+        - estimate_id
+        - service_category
+        - currency
+        - currency_minor_unit
+        - pricing_rule_version
+        - total_price_idr
+        - total_price_minor
+        - expires_at
+      properties:
+        estimate_id:
+          type: string
+        quote_id:
+          type: string
+        input_fingerprint:
+          type: string
+        snapshot_hash:
+          type: string
+        service_category:
+          type: string
+        currency:
+          type: string
+        currency_minor_unit:
+          type: integer
+        eta_source:
+          type: string
+        eta_minutes:
+          type: integer
+        pickup_travel_minutes:
+          type: integer
+        pricing_rule_version:
+          type: string
+        price_components:
+          type: object
+          additionalProperties: true
+        price_components_minor:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        base_price_minor:
+          type: integer
+          format: int64
+        distance_fee_minor:
+          type: integer
+          format: int64
+        discount_minor:
+          type: integer
+          format: int64
+        platform_fee_minor:
+          type: integer
+          format: int64
+        promo_subsidy_minor:
+          type: integer
+          format: int64
+        pickup_address:
+          type: string
+        dropoff_address:
+          type: string
+        distance_km:
+          type: number
+          format: double
+        duration_min:
+          type: number
+          format: double
+        distance_fee_idr:
+          type: integer
+          format: int64
+        base_price_idr:
+          type: integer
+          format: int64
+        surge_fee_idr:
+          type: integer
+          format: int64
+        surge_multiplier:
+          type: number
+          format: double
+        insurance_fee_idr:
+          type: integer
+          format: int64
+        discount_idr:
+          type: integer
+          format: int64
+        promo_subsidy_idr:
+          type: integer
+          format: int64
+        promo_code:
+          type: string
+        mdr_estimate_idr:
+          type: integer
+          format: int64
+        tax_idr:
+          type: integer
+          format: int64
+        platform_fee_idr:
+          type: integer
+          format: int64
+        platform_fee_pct:
+          type: number
+          format: double
+        total_price_idr:
+          type: integer
+          format: int64
+        total_price_minor:
+          type: integer
+          format: int64
+        expires_at:
+          type: string
+          format: date-time
+        pickup_lat:
+          type: number
+          format: double
+        pickup_lng:
+          type: number
+          format: double
+        dropoff_lat:
+          type: number
+          format: double
+        dropoff_lng:
+          type: number
+          format: double
+        model:
+          type: string
+        service_class:
+          type: string
+        tariff_band_id:
+          type: string
+        ride_pricing_policy_version:
+          type: string
+
+    CreateOrderRequest:
+      type: object
+      required: [estimate_id, item_description]
+      properties:
+        estimate_id:
+          type: string
+          description: ID estimasi dari `/pricing/estimate`.
+        quote_input_fingerprint:
+          type: string
+        quote_snapshot_hash:
+          type: string
+        item_description:
+          type: string
+          minLength: 5
+        category:
+          type: string
+        item_image_url:
+          type: string
+        is_scheduled:
+          type: boolean
+        pickup_address:
+          type: string
+        pickup_city:
+          type: string
+        pickup_zip_code:
+          type: string
+        pickup_lat:
+          type: number
+          format: double
+        pickup_lng:
+          type: number
+          format: double
+        dropoff_address:
+          type: string
+        dropoff_city:
+          type: string
+        dropoff_zip_code:
+          type: string
+        dropoff_lat:
+          type: number
+          format: double
+        dropoff_lng:
+          type: number
+          format: double
+        receiver_name:
+          type: string
+        receiver_phone:
+          type: string
+        voucher_code:
+          type: string
+        market_code:
+          type: string
+
+    Order:
+      type: object
+      required:
+        - id
+        - status
+        - service_category
+        - total_price_idr
+        - total_price_minor
+        - currency
+        - currency_minor_unit
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+        customer_id:
+          type: string
+        courier_id:
+          type: string
+        status:
+          type: string
+          description: |
+            Status order. Untuk ride nilai yang relevan: `searching`, `accepted`,
+            `driver_arrived`, `on_trip`, `completed`, `cancelled_by_customer`,
+            `cancelled_by_driver`, `cancelled_no_driver`.
+        service_category:
+          type: string
+          example: ride_hailing
+        service_sub_type:
+          type: string
+        service_class:
+          type: string
+        pickup_address:
+          type: string
+        pickup_city:
+          type: string
+        pickup_lat:
+          type: number
+          format: double
+        pickup_lng:
+          type: number
+          format: double
+        dropoff_address:
+          type: string
+        dropoff_city:
+          type: string
+        dropoff_lat:
+          type: number
+          format: double
+        dropoff_lng:
+          type: number
+          format: double
+        distance_km:
+          type: number
+          format: double
+        duration_min:
+          type: number
+          format: double
+        currency:
+          type: string
+        currency_minor_unit:
+          type: integer
+        base_price_minor:
+          type: integer
+          format: int64
+        distance_fee_minor:
+          type: integer
+          format: int64
+        discount_minor:
+          type: integer
+          format: int64
+        platform_fee_minor:
+          type: integer
+          format: int64
+        promo_subsidy_minor:
+          type: integer
+          format: int64
+        total_price_minor:
+          type: integer
+          format: int64
+        base_price_idr:
+          type: integer
+          format: int64
+        distance_fee_idr:
+          type: integer
+          format: int64
+        surge_fee_idr:
+          type: integer
+          format: int64
+        discount_idr:
+          type: integer
+          format: int64
+        platform_fee_idr:
+          type: integer
+          format: int64
+        promo_subsidy_idr:
+          type: integer
+          format: int64
+        total_price_idr:
+          type: integer
+          format: int64
+        promo_code:
+          type: string
+        quote_id:
+          type: string
+        state_version:
+          type: integer
+          format: int64
+        courier:
+          $ref: '#/components/schemas/CourierInfo'
+        courier_rating:
+          type: number
+          format: double
+          minimum: 1
+          maximum: 5
+        rating_comment:
+          type: string
+        cancellation_reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CourierInfo:
+      type: object
+      required: [id, full_name]
+      properties:
+        id:
+          type: string
+        full_name:
+          type: string
+        profile_photo_url:
+          type: string
+        initial:
+          type: string
+        vehicle_type:
+          type: string
+        vehicle_plate:
+          type: string
+        avg_partner_rating:
+          type: number
+          format: double
+
+    UpdateStatusRequest:
+      type: object
+      required: [id, status]
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          description: |
+            Status tujuan. Ride: `accepted`, `driver_arrived`, `on_trip`, `completed`,
+            `cancelled_by_customer`, `cancelled_by_driver`.
+        length:
+          type: number
+          format: double
+        width:
+          type: number
+          format: double
+        height:
+          type: number
+          format: double
+        weight:
+          type: number
+          format: double
+        notes:
+          type: string
+
+    CreateTipRequest:
+      type: object
+      required: [amount_idr]
+      properties:
+        amount_idr:
+          type: integer
+          format: int64
+          minimum: 1
+
+    DriverTip:
+      type: object
+      required: [id, order_id, customer_id, courier_id, amount_idr, status, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        order_id:
+          type: string
+        customer_id:
+          type: string
+        courier_id:
+          type: string
+        amount_idr:
+          type: integer
+          format: int64
+        service_sub_type:
+          type: string
+        status:
+          type: string
+        payment_ref:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    TipSummary:
+      type: object
+      required: [total_tips, total_amount_idr, today_amount_idr, today_tips]
+      properties:
+        total_tips:
+          type: integer
+        total_amount_idr:
+          type: integer
+          format: int64
+        today_amount_idr:
+          type: integer
+          format: int64
+        today_tips:
+          type: integer
+
+    IssueProofTokenRequest:
+      type: object
+      required: [order_id, stage, token_format]
+      properties:
+        order_id:
+          type: string
+        stage:
+          type: string
+          enum: [pickup, picked_up, delivering, delivered, failed_delivery]
+        token_format:
+          type: string
+          enum: [numeric_6, alphanumeric, qr]
+        expires_at:
+          type: string
+          format: date-time
+        max_attempts:
+          type: integer
+          minimum: 1
+
+    VerifyProofTokenRequest:
+      type: object
+      required: [token_id, actor_id, actor_role]
+      properties:
+        token_id:
+          type: string
+        actor_id:
+          type: string
+        actor_role:
+          type: string
+        proof_value:
+          type: string
+        photo_url:
+          type: string
+          format: uri
+        signature:
+          type: string
+
+    ProofVerificationToken:
+      type: object
+      required:
+        - id
+        - order_id
+        - actor_id
+        - actor_role
+        - stage
+        - service_category
+        - token_format
+        - expires_at
+        - attempts
+        - max_attempts
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+        order_id:
+          type: string
+        actor_id:
+          type: string
+        actor_role:
+          type: string
+        stage:
+          type: string
+          enum: [pickup, picked_up, delivering, delivered, failed_delivery]
+        service_category:
+          type: string
+        token_format:
+          type: string
+          enum: [numeric_6, alphanumeric, qr]
+        expires_at:
+          type: string
+          format: date-time
+        attempts:
+          type: integer
+        max_attempts:
+          type: integer
+        used_at:
+          type: string
+          format: date-time
+        used_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    ProofVerificationResult:
+      type: object
+      required: [token_id, order_id, consumed, stage, service_category]
+      properties:
+        token_id:
+          type: string
+        order_id:
+          type: string
+        consumed:
+          type: boolean
+        stage:
+          type: string
+        service_category:
+          type: string
+
+    SosLocationRequest:
+      type: object
+      required: [latitude, longitude]
+      properties:
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+
+    SosIncidentRef:
+      type: object
+      required: [incident_id]
+      properties:
+        incident_id:
+          type: string
+
+    SosReportRequest:
+      type: object
+      required: [incident_id, verdict]
+      properties:
+        incident_id:
+          type: string
+        verdict:
+          type: string
+          enum: [REAL, PRANK]
+        photo_url:
+          type: string
+          format: uri
+
+    SosHelper:
+      type: object
+      required: [incident_id, helper_courier_id, status, created_at, updated_at]
+      properties:
+        incident_id:
+          type: string
+        helper_courier_id:
+          type: string
+        status:
+          type: string
+          enum: [ACCEPTED, ARRIVED, ABANDONED]
+        verdict:
+          type: string
+          enum: [PRANK, REAL]
+        photo_url:
+          type: string
+        reported_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    SosIncident:
+      type: object
+      required:
+        - id
+        - victim_courier_id
+        - latitude
+        - longitude
+        - status
+        - is_tampered
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+        victim_courier_id:
+          type: string
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+        status:
+          type: string
+          enum:
+            - broadcasted
+            - accepted
+            - resolved_real
+            - resolved_fake
+            - abandoned
+            - disputed
+        resolution_photo_url:
+          type: string
+        resolved_at:
+          type: string
+          format: date-time
+        is_tampered:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        helpers:
+          type: array
+          items:
+            $ref: '#/components/schemas/SosHelper'
+
+    EarningsSummary:
+      type: object
+      additionalProperties: true
+      description: |
+        Ringkasan pendapatan kurir. Bentuk pasti berasal dari payout-service.
+        Field nominal memakai integer IDR atau minor unit, tidak memakai float.
+
+    SubmitRatingRequest:
+      type: object
+      required: [rating]
+      properties:
+        rating:
+          type: number
+          format: double
+          minimum: 1
+          maximum: 5
+        comment:
+          type: string
+
+    SendChatRequest:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+        attachment_url:
+          type: string
+          format: uri
+        attachment_type:
+          type: string
+
+    ChatMessage:
+      type: object
+      required: [id, order_id, sender_id, sender_role, message, message_type, created_at]
+      properties:
+        id:
+          type: string
+        order_id:
+          type: string
+        sender_id:
+          type: string
+        sender_name:
+          type: string
+        sender_role:
+          type: string
+        message:
+          type: string
+        message_type:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    RideCatalogModel:
+      type: object
+      required: [id, brand, model, vehicle_type, powertrain, active, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        brand:
+          type: string
+        model:
+          type: string
+        vehicle_type:
+          type: string
+        body_type:
+          type: string
+        engine_cc:
+          type: integer
+        powertrain:
+          type: string
+        seat_count:
+          type: integer
+        tier_hint:
+          type: string
+        active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    RideCatalogModelInput:
+      type: object
+      required: [brand, model, vehicle_type, powertrain]
+      properties:
+        brand:
+          type: string
+        model:
+          type: string
+        vehicle_type:
+          type: string
+        body_type:
+          type: string
+        engine_cc:
+          type: integer
+        powertrain:
+          type: string
+        seat_count:
+          type: integer
+        tier_hint:
+          type: string
+        active:
+          type: boolean
+
+    RideVehicleClassification:
+      type: object
+      required:
+        - courier_vehicle_id
+        - courier_profile_id
+        - service_class
+        - service_class_source
+        - verification_status
+      properties:
+        courier_vehicle_id:
+          type: string
+        courier_profile_id:
+          type: string
+        catalog_id:
+          type: string
+        service_class:
+          type: string
+        service_class_source:
+          type: string
+          enum: [DERIVED, ADMIN_OVERRIDE]
+        verification_status:
+          type: string
+          enum: [pending, approved, rejected, suspended]
+        verified_by:
+          type: string
+        verified_at:
+          type: string
+          format: date-time
+
+    RideServiceClassOverrideRequest:
+      type: object
+      required: [service_class]
+      properties:
+        service_class:
+          type: string
+        reason:
+          type: string
+
+    RideVehicleVerificationRequest:
+      type: object
+      required: [verification_status]
+      properties:
+        verification_status:
+          type: string
+          enum: [pending, approved, rejected, suspended, verified]
+          description: Nilai `verified` diterima sebagai alias `approved`.
+        notes:
+          type: string
+
+    RideOfferSnapshot:
+      type: object
+      description: |
+        Snapshot tawaran ride yang immutable. Dikirim pada event realtime dan
+        dipakai untuk audit keputusan dispatch. Semua nominal integer.
+      required:
+        - id
+        - order_id
+        - driver_id
+        - offer_seq
+        - dispatch_mode
+        - distance_basis
+        - fare_amount_idr
+        - status
+        - offered_at
+        - created_at
+      properties:
+        id:
+          type: string
+        order_id:
+          type: string
+        driver_id:
+          type: string
+        offer_seq:
+          type: integer
+        dispatch_mode:
+          type: string
+        distance_basis:
+          type: string
+        pickup_distance_m:
+          type: integer
+          format: int64
+        fare_amount_idr:
+          type: integer
+          format: int64
+        commission_rate_bps:
+          type: integer
+        commission_floor_amount_idr:
+          type: integer
+          format: int64
+        max_subsidy_per_order_idr:
+          type: integer
+          format: int64
+        pickup_incentive_amount_idr:
+          type: integer
+          format: int64
+        incentive_from_commission_idr:
+          type: integer
+          format: int64
+        incentive_from_promo_idr:
+          type: integer
+          format: int64
+        incentive_unfunded_idr:
+          type: integer
+          format: int64
+        funding_source:
+          type: string
+          enum: [NONE, COMMISSION, PROMO_BUDGET, MIXED]
+        platform_commission_amount_idr:
+          type: integer
+          format: int64
+        driver_net_payout_idr:
+          type: integer
+          format: int64
+        pricing_policy_version:
+          type: string
+        tariff_band_id:
+          type: string
+        status:
+          type: string
+          enum: [offered, finalized, released, expired]
+        reservation_expires_at:
+          type: string
+          format: date-time
+        release_reason:
+          type: string
+        offered_at:
+          type: string
+          format: date-time
+        finalized_at:
+          type: string
+          format: date-time
+        released_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        active_trip_remaining_minutes:
+          type: integer
+
+    RealtimeEvent:
+      type: object
+      description: |
+        Amplop event realtime. `event_version` adalah string numerik yang naik
+        monoton per order. Klien menyimpan versi terakhir per order dan membuang
+        event yang versinya tidak lebih baru.
+      required: [event_id, event_version, event_type, created_at]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        event_version:
+          type: string
+          description: String numerik, misalnya `1765000000000000000`.
+        event_type:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        order_id:
+          type: string
+        user_id:
+          type: string
+        order:
+          $ref: '#/components/schemas/Order'
+        ride_offer:
+          $ref: '#/components/schemas/RideOfferSnapshot'

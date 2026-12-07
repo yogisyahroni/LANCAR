@@ -59,8 +59,8 @@ Dokumen sebelumnya hampir seluruhnya backend. Bagian ini menutup sisi aplikasi d
   3. **Skema event realtime** (tawaran, status order, lokasi driver, reservasi chained) beserta versioning agar kompatibel dengan `RealtimeEventVersionStore`.
   4. Pemilik menyetujui dokumen ini sebelum RH-022 sampai RH-028 dimulai.
 - **Acceptance criteria:**
-  - [ ] Setiap layar dan state punya baris di spesifikasi, tanpa layar yang hanya ada di kode.
-  - [ ] Kontrak lolos linter OpenAPI dan tipe TypeScript dihasilkan tanpa kesalahan.
+  - [x] Setiap layar dan state punya baris di spesifikasi, tanpa layar yang hanya ada di kode.
+  - [x] Kontrak lolos linter OpenAPI dan tipe TypeScript dihasilkan tanpa kesalahan.
   - [ ] Persetujuan pemilik tercatat di evidence (siapa dan kapan).
 
 ### RH-021: Endpoint mobile ride-hailing, routing gateway, dan realtime (P0)
