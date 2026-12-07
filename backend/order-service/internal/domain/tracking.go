@@ -113,7 +113,22 @@ type TrackingResponse struct {
 	DerivedLocation *DerivedGPSLocation `json:"derived_location,omitempty"`
 	ETA             string              `json:"eta,omitempty"`
 	RoutePolyline   string              `json:"route_polyline,omitempty"`
+	// RH-011: recent passenger-safety alerts for ride orders (empty for
+	// non-ride orders and when nothing fired recently).
+	SafetyAlerts []RideSafetyAlertRecord `json:"safety_alerts,omitempty"`
 }
+
+type RideSafetyAlertRecord struct {
+	Kind      RideSafetyAlertKind `json:"kind"`
+	DetailKM  float64             `json:"detail_km,omitempty"`
+	DetailMin int                 `json:"detail_min,omitempty"`
+	Reason    string              `json:"reason,omitempty"`
+	CreatedAt time.Time           `json:"created_at"`
+}
+
+// RideSafetyAlertRecord is one persisted ride-safety alert as surfaced to the
+// customer tracking surface (no courier PII beyond what tracking already
+// exposes; the raw reason text is capped upstream).
 
 // GeofenceCheckResult contains the result of a PostGIS geofence spatial query.
 type GeofenceCheckResult struct {
@@ -129,6 +144,14 @@ type TrackingRepository interface {
 	GetIdleCouriers(ctx context.Context, thresholdMinutes int) ([]uuid.UUID, error)
 	SetCourierOffline(ctx context.Context, courierID uuid.UUID) error
 	GetActiveCourierForOrder(ctx context.Context, orderID uuid.UUID) (*uuid.UUID, error)
+
+	// RH-011: ride passenger-safety monitoring.
+	GetRideOrderRoute(ctx context.Context, orderID uuid.UUID) (pickupLat, pickupLng, dropoffLat, dropoffLng float64, status string, err error)
+	GetRecentRideTrace(ctx context.Context, courierID uuid.UUID, since time.Time) ([]RideSafetyFix, error)
+	GetLastRideSafetyAlertTimes(ctx context.Context, orderID uuid.UUID) (map[RideSafetyAlertKind]time.Time, error)
+	SaveRideSafetyAlert(ctx context.Context, orderID uuid.UUID, courierID *uuid.UUID, verdict RideSafetyVerdict) error
+	// RH-011: recent alerts surfaced to the ride customer through tracking.
+	GetRecentRideSafetyAlerts(ctx context.Context, orderID uuid.UUID, since time.Time, limit int) ([]RideSafetyAlertRecord, error)
 
 	// CheckGeofence performs a PostGIS ST_Contains spatial query to verify if the courier
 	// is inside their assigned zone polygon. Returns IsInsideZone=true (safe default)

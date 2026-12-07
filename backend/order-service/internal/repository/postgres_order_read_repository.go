@@ -41,7 +41,8 @@ func (r *postgresRepo) GetByID(ctx context.Context, id string) (*domain.Order, e
 				COALESCE(o.discount_minor, 0), COALESCE(o.insurance_premium_minor, 0),
 				COALESCE(o.platform_fee_minor, 0), COALESCE(o.promo_subsidy_minor, 0),
 				COALESCE(o.total_price_minor, 0), COALESCE(o.dpp_minor, 0), COALESCE(o.ppn_minor, 0),
-				COALESCE(o.tax_rule_version, ''), COALESCE(o.tax_jurisdiction, '')
+				COALESCE(o.tax_rule_version, ''), COALESCE(o.tax_jurisdiction, ''),
+				COALESCE(o.boarding_pin_encrypted, NULL)
 				FROM orders o
 				LEFT JOIN merchants m ON m.id = o.merchant_id
 				WHERE o.id = $1`
@@ -75,6 +76,7 @@ func (r *postgresRepo) GetByID(ctx context.Context, id string) (*domain.Order, e
 		&o.VolumetricSurchargeMinor, &o.DynamicPriceMinor, &o.DiscountMinor, &o.InsurancePremiumMinor,
 		&o.PlatformFeeMinor, &o.PromoSubsidyMinor, &o.TotalPriceMinor, &o.DPPMinor, &o.PPNMinor,
 		&o.TaxRuleVersion, &o.TaxJurisdiction,
+		&o.BoardingPINEncrypted,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -135,6 +137,7 @@ func (r *postgresRepo) GetByOrderNumber(ctx context.Context, orderNumber string)
 		&o.VolumetricSurchargeMinor, &o.DynamicPriceMinor, &o.DiscountMinor, &o.InsurancePremiumMinor,
 		&o.PlatformFeeMinor, &o.PromoSubsidyMinor, &o.TotalPriceMinor, &o.DPPMinor, &o.PPNMinor,
 		&o.TaxRuleVersion, &o.TaxJurisdiction,
+		&o.BoardingPINEncrypted,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {

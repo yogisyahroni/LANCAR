@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"strconv"
 	"strings"
 	"tembus/order-service/internal/domain"
 	"time"
@@ -33,6 +35,10 @@ type lockedOrderTransition struct {
 	DynamicPriceIDR   int64
 	TotalPriceIDR     int64
 	BatchID           sql.NullString
+	// RH-011 boarding PIN state for ride orders.
+	BoardingPINHash        sql.NullString
+	BoardingPINAttempts    int
+	BoardingPINLockedUntil sql.NullTime
 }
 
 func legacyLedgerAmount(currency string, amount int64) int64 {
@@ -122,7 +128,8 @@ func (r *postgresRepo) transitionOrderTx(ctx context.Context, tx *sql.Tx, reques
 		       COALESCE(dynamic_price_minor, 0), COALESCE(total_price_minor, 0),
 		       COALESCE(base_price_idr, 0),
 		       COALESCE(volumetric_surcharge_idr, 0), COALESCE(dynamic_price_idr, 0),
-		       COALESCE(total_price_idr, 0), batch_id::text
+		       COALESCE(total_price_idr, 0), batch_id::text,
+		       COALESCE(boarding_pin_hash, ''), COALESCE(boarding_pin_attempts, 0), boarding_pin_locked_until
 		  FROM orders
 		 WHERE id = $1
 		 FOR UPDATE`, request.OrderID).Scan(
@@ -132,6 +139,7 @@ func (r *postgresRepo) transitionOrderTx(ctx context.Context, tx *sql.Tx, reques
 		&order.BasePriceMinor, &order.VolumetricMinor, &order.DynamicPriceMinor, &order.TotalPriceMinor,
 		&order.BasePriceIDR, &order.VolumetricIDR,
 		&order.DynamicPriceIDR, &order.TotalPriceIDR, &order.BatchID,
+		&order.BoardingPINHash, &order.BoardingPINAttempts, &order.BoardingPINLockedUntil,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.OrderTransitionResult{}, domain.ErrNotFound
@@ -190,6 +198,39 @@ func (r *postgresRepo) transitionOrderTx(ctx context.Context, tx *sql.Tx, reques
 	if request.TargetStatus == domain.StatusDelivered {
 		if err := validateDeliveredProof(ctx, tx, order.ID, request); err != nil {
 			return domain.OrderTransitionResult{}, err
+		}
+	}
+
+	// RH-011: PIN naik gate — the courier driver_arrived -> on_trip edge for
+	// ride orders is only passable with the customer's boarding PIN. Verified
+	// inside the same transaction; the plaintext is never persisted or logged.
+	// On a PIN failure the attempt bookkeeping must survive: the transaction is
+	// committed (counters/signal only — the status never changed) before the
+	// gate error is returned, otherwise the deferred rollback would erase the
+	// evidence of repeated wrong PINs.
+	if category == domain.CanonicalRideHailing &&
+		request.TargetStatus == domain.StatusOnTrip &&
+		request.Actor == domain.OrderActorCourier {
+		if err := r.verifyBoardingPINForTransition(ctx, tx, order, request); err != nil {
+			if isBoardingPINGateError(err) {
+				if commitErr := tx.Commit(); commitErr == nil {
+					return domain.OrderTransitionResult{}, err
+				}
+				return domain.OrderTransitionResult{}, err
+			}
+			return domain.OrderTransitionResult{}, err
+		}
+	}
+
+	// RH-011: share-trip tokens are read-only windows into a live trip; they
+	// must die the moment the trip completes (or is cancelled), not at their
+	// original TTL.
+	if category == domain.CanonicalRideHailing &&
+		(request.TargetStatus == domain.StatusCompleted || request.TargetStatus == domain.StatusCancelledByDriver || request.TargetStatus == domain.StatusCancelledByCustomer) {
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE safety_share_tokens SET expires_at = LEAST(expires_at, NOW())
+			 WHERE order_id = $1 AND revoked_at IS NULL`, order.ID); err != nil {
+			return domain.OrderTransitionResult{}, fmt.Errorf("expire safety share tokens: %w", err)
 		}
 	}
 	if request.Proof != nil {
@@ -501,4 +542,94 @@ func insertDeliveryLedger(ctx context.Context, tx *sql.Tx, order lockedOrderTran
 		return uuid.Nil, fmt.Errorf("check delivery ledger idempotency: %w", err)
 	}
 	return journalID, nil
+}
+
+// verifyBoardingPINForTransition enforces the RH-011 boarding PIN gate on the
+// driver_arrived -> on_trip edge. It must run inside the transition
+// transaction so attempts, locking, and the state advance stay atomic.
+// The plaintext PIN is never logged; only its HMAC hash is compared.
+func (r *postgresRepo) verifyBoardingPINForTransition(ctx context.Context, tx *sql.Tx, order lockedOrderTransition, request domain.OrderTransitionRequest) error {
+	if order.BoardingPINHash.String == "" {
+		// A ride order without a PIN can never pass this edge: fail closed
+		// instead of silently downgrading the safety gate.
+		return domain.ErrBoardingPINRequired
+	}
+	if request.BoardingPIN == "" {
+		return domain.ErrBoardingPINRequired
+	}
+	if order.BoardingPINLockedUntil.Valid && time.Now().UTC().Before(order.BoardingPINLockedUntil.Time) {
+		return domain.ErrBoardingPINLocked
+	}
+
+	match, err := domain.VerifyBoardingPIN(request.BoardingPIN, order.BoardingPINHash.String)
+	if err != nil {
+		// Pepper misconfiguration must fail closed, never open the gate.
+		return fmt.Errorf("boarding pin verify: %w", err)
+	}
+	if match {
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE orders SET boarding_pin_attempts = 0, boarding_pin_locked_until = NULL WHERE id = $1`,
+			order.ID); err != nil {
+			return fmt.Errorf("reset boarding pin attempts: %w", err)
+		}
+		_, _ = tx.ExecContext(ctx,
+			`INSERT INTO ride_boarding_pin_events (order_id, courier_id, event, attempts) VALUES ($1, NULLIF($2, '')::uuid, 'pin_verified', 0)`,
+			order.ID, request.ActorID)
+		return nil
+	}
+
+	// Wrong PIN: apply the pure attempt policy, persist the new state, and
+	// record the antifraud signal exactly on the lock transition.
+	policy := domain.EvaluateBoardingPINAttempt(order.BoardingPINAttempts, nullableTimePtr(order.BoardingPINLockedUntil), time.Now().UTC(), rideBoardingPINMaxAttempts())
+	if !policy.Allowed {
+		if policy.ShouldLock && policy.LockedUntil != nil {
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE orders SET boarding_pin_attempts = $2, boarding_pin_locked_until = $3 WHERE id = $1`,
+				order.ID, policy.NewAttempts, *policy.LockedUntil); err != nil {
+				return fmt.Errorf("lock boarding pin: %w", err)
+			}
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO ride_boarding_pin_events (order_id, courier_id, event, attempts) VALUES ($1, NULLIF($2, '')::uuid, 'pin_locked', $3)`,
+				order.ID, request.ActorID, policy.NewAttempts); err != nil {
+				return fmt.Errorf("record boarding pin lock signal: %w", err)
+			}
+			return domain.ErrBoardingPINLocked
+		}
+		return domain.ErrBoardingPINInvalid
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE orders SET boarding_pin_attempts = $2 WHERE id = $1`,
+		order.ID, policy.NewAttempts); err != nil {
+		return fmt.Errorf("record boarding pin attempt: %w", err)
+	}
+	return domain.ErrBoardingPINInvalid
+}
+
+// rideBoardingPINMaxAttempts reads the configured attempt limit with the
+// conservative UNVERIFIED default (keputusan 2.15: 3 percobaan).
+func rideBoardingPINMaxAttempts() int {
+	if raw := strings.TrimSpace(os.Getenv("RIDE_BOARDING_PIN_MAX_ATTEMPTS")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			return n
+		}
+	}
+	return domain.DefaultBoardingPINMaxAttempts
+}
+
+func nullableTimePtr(nt sql.NullTime) *time.Time {
+	if !nt.Valid {
+		return nil
+	}
+	t := nt.Time
+	return &t
+}
+
+// isBoardingPINGateError reports whether the error is a boarding-PIN gate
+// outcome (as opposed to an infrastructure failure): gate outcomes leave the
+// order status untouched, so the transaction carrying attempt counters may be
+// committed before the error propagates.
+func isBoardingPINGateError(err error) bool {
+	return err != nil && (err.Error() == domain.ErrBoardingPINRequired.Error() ||
+		err.Error() == domain.ErrBoardingPINInvalid.Error() ||
+		err.Error() == domain.ErrBoardingPINLocked.Error())
 }

@@ -8,25 +8,33 @@ import (
 	"github.com/google/uuid"
 
 	"tembus/order-service/internal/domain"
+
+	"os"
+	"strings"
 )
 
 type TrackingServiceImpl struct {
-	repo        domain.TrackingRepository
-	orderRepo   domain.OrderRepository
-	eventRepo   domain.OrderEventRepository
-	eventBus    domain.EventBus
-	datalakePub domain.GPSDatalakePublisher
-	antiFake    domain.AntiFakeGPSService
+	repo              domain.TrackingRepository
+	orderRepo         domain.OrderRepository
+	eventRepo         domain.OrderEventRepository
+	eventBus          domain.EventBus
+	datalakePub       domain.GPSDatalakePublisher
+	antiFake          domain.AntiFakeGPSService
+	rideSafetyEnabled bool
 }
 
 func NewTrackingService(repo domain.TrackingRepository, orderRepo domain.OrderRepository, eventRepo domain.OrderEventRepository, eventBus domain.EventBus, datalakePub domain.GPSDatalakePublisher, antiFake domain.AntiFakeGPSService) domain.TrackingService {
+	// RH-011: the ride safety monitor is on by default and can be disabled
+	// with RIDE_SAFETY_MONITOR=off for incident rollback.
+	rideSafetyEnabled := strings.ToLower(strings.TrimSpace(os.Getenv("RIDE_SAFETY_MONITOR"))) != "off"
 	return &TrackingServiceImpl{
-		repo:        repo,
-		orderRepo:   orderRepo,
-		eventRepo:   eventRepo,
-		eventBus:    eventBus,
-		datalakePub: datalakePub,
-		antiFake:    antiFake,
+		repo:              repo,
+		orderRepo:         orderRepo,
+		eventRepo:         eventRepo,
+		eventBus:          eventBus,
+		datalakePub:       datalakePub,
+		antiFake:          antiFake,
+		rideSafetyEnabled: rideSafetyEnabled,
 	}
 }
 
@@ -134,6 +142,20 @@ func (s *TrackingServiceImpl) UpdateLocation(ctx context.Context, req domain.Cou
 		}()
 	}
 
+	// RH-011: passenger-safety monitoring for ride trips. Evaluated
+	// asynchronously so the hot location path never waits on it; a nil
+	// order id means the courier is not on a trip and there is nothing to
+	// monitor.
+	if req.OrderID != nil && s.rideSafetyEnabled {
+		orderID := *req.OrderID
+		courierID := req.CourierID
+		lastFix := req.Location
+		go func() {
+			bgCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			s.evaluateRideSafety(bgCtx, orderID, courierID, lastFix)
+		}()
+	}
 	return nil
 }
 
@@ -252,10 +274,21 @@ func (s *TrackingServiceImpl) GetTrackingByOrder(ctx context.Context, orderID uu
 		return nil, fmt.Errorf("latest location is invalid: %w", err)
 	}
 
+	// RH-011: surface recent passenger-safety alerts (last hour) so the ride
+	// customer app can show the deviation/no-movement banner even when the
+	// socket event was missed. Empty slice for orders without alerts.
+	safetyAlerts, alertErr := s.repo.GetRecentRideSafetyAlerts(ctx, orderID, time.Now().Add(-time.Hour), 5)
+	if alertErr != nil {
+		// Alerts are additive surface area: a read failure must not break
+		// tracking.
+		safetyAlerts = nil
+	}
+
 	return &domain.TrackingResponse{
 		CourierID:       *courierID,
 		Location:        *loc,
 		DerivedLocation: &derived,
+		SafetyAlerts:    safetyAlerts,
 	}, nil
 }
 
@@ -345,4 +378,44 @@ func (s *TrackingServiceImpl) GetPublicTracking(ctx context.Context, resi string
 	}
 
 	return resp, nil
+}
+
+// evaluateRideSafety runs the pure RH-011 evaluator against the recent GPS
+// trace of an on_trip ride order and persists/debounces any fired alert.
+func (s *TrackingServiceImpl) evaluateRideSafety(ctx context.Context, orderID, courierID uuid.UUID, lastFix domain.GPSLocation) {
+	pickupLat, pickupLng, dropoffLat, dropoffLng, status, err := s.repo.GetRideOrderRoute(ctx, orderID)
+	if err != nil || status != "on_trip" {
+		return // non-ride or not on a trip: nothing to monitor
+	}
+	trace, err := s.repo.GetRecentRideTrace(ctx, courierID, lastFix.Timestamp.Add(-30*time.Minute))
+	if err != nil || len(trace) == 0 {
+		return
+	}
+	// Ensure the freshest fix is part of the trace.
+	trace = append(trace, domain.RideSafetyFix{Latitude: lastFix.Latitude, Longitude: lastFix.Longitude, At: lastFix.Timestamp})
+	lastAlertAt, err := s.repo.GetLastRideSafetyAlertTimes(ctx, orderID)
+	if err != nil {
+		lastAlertAt = nil
+	}
+	verdict, err := domain.EvaluateRideSafetyTrace(
+		orderID.String(),
+		domain.RideSafetyFix{Latitude: pickupLat, Longitude: pickupLng},
+		domain.RideSafetyFix{Latitude: dropoffLat, Longitude: dropoffLng},
+		trace, time.Now().UTC(), domain.DefaultRideSafetyThresholds(), lastAlertAt,
+	)
+	if err != nil || verdict.Alert == "" {
+		return
+	}
+	if err := s.repo.SaveRideSafetyAlert(ctx, orderID, &courierID, verdict); err != nil {
+		fmt.Printf("[TrackingService] WARN: failed to persist ride safety alert: %v\n", err)
+		return
+	}
+	_ = s.eventBus.Publish(ctx, fmt.Sprintf("safety:ride:%s", orderID.String()), map[string]interface{}{
+		"order_id":   orderID.String(),
+		"courier_id": courierID.String(),
+		"alert_kind": string(verdict.Alert),
+		"detail_km":  verdict.DetailKM,
+		"detail_min": verdict.DetailMin,
+		"reason":     verdict.FireReason,
+	})
 }

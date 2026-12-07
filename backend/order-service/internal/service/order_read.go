@@ -209,6 +209,17 @@ func (s *orderServiceImpl) UpdateStatusWithActor(ctx context.Context, orderID st
 // being committed while its merchant-fee/refund policy is lost in a second
 // asynchronous call.
 func (s *orderServiceImpl) UpdateStatusWithActorAndPolicy(ctx context.Context, orderID string, status domain.OrderStatus, actorID string, actor domain.OrderActor, reason, idempotencyKey, chargeCancellationFeeTo, rejectReason string) error {
+	return s.updateStatusWithActorAndOptions(ctx, orderID, status, actorID, actor, reason, idempotencyKey, chargeCancellationFeeTo, rejectReason, "")
+}
+
+// UpdateStatusWithActorAndBoardingPIN carries the RH-011 boarding PIN on the
+// driver_arrived -> on_trip edge for ride orders. The gate itself lives in
+// TransitionOrder so every path into the state machine is covered.
+func (s *orderServiceImpl) UpdateStatusWithActorAndBoardingPIN(ctx context.Context, orderID string, status domain.OrderStatus, actorID string, actor domain.OrderActor, reason, idempotencyKey, boardingPIN string) error {
+	return s.updateStatusWithActorAndOptions(ctx, orderID, status, actorID, actor, reason, idempotencyKey, "", "", boardingPIN)
+}
+
+func (s *orderServiceImpl) updateStatusWithActorAndOptions(ctx context.Context, orderID string, status domain.OrderStatus, actorID string, actor domain.OrderActor, reason, idempotencyKey, chargeCancellationFeeTo, rejectReason, boardingPIN string) error {
 	if _, ok := s.orderRepo.(domain.OrderTransitionRepository); !ok {
 		return s.UpdateStatus(ctx, orderID, status)
 	}
@@ -221,6 +232,7 @@ func (s *orderServiceImpl) UpdateStatusWithActorAndPolicy(ctx context.Context, o
 		IdempotencyKey:          idempotencyKey,
 		ChargeCancellationFeeTo: chargeCancellationFeeTo,
 		RejectReason:            rejectReason,
+		BoardingPIN:             boardingPIN,
 	})
 }
 

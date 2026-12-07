@@ -28,6 +28,11 @@ type OrderTransitionRequest struct {
 	Reason         string
 	IdempotencyKey string
 	EventMessage   string
+	// BoardingPIN carries the customer's 4-digit pickup PIN for ride-hailing.
+	// It is required only for the courier driver_arrived -> on_trip edge and
+	// is verified inside TransitionOrder; the plaintext is never logged or
+	// persisted (only its HMAC hash is compared).
+	BoardingPIN string
 	// ChargeCancellationFeeTo is evaluated by the refund policy after a
 	// merchant-caused cancellation. It is intentionally part of the
 	// canonical transition request so the lifecycle decision and its financial
@@ -74,6 +79,7 @@ func (r OrderTransitionRequest) Normalized() OrderTransitionRequest {
 	r.Reason = strings.TrimSpace(r.Reason)
 	r.IdempotencyKey = strings.TrimSpace(r.IdempotencyKey)
 	r.EventMessage = strings.TrimSpace(r.EventMessage)
+	r.BoardingPIN = strings.TrimSpace(r.BoardingPIN)
 	r.ChargeCancellationFeeTo = strings.ToLower(strings.TrimSpace(r.ChargeCancellationFeeTo))
 	r.RejectReason = strings.TrimSpace(r.RejectReason)
 	r.ProofReference = strings.TrimSpace(r.ProofReference)

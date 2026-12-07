@@ -90,55 +90,63 @@ type Order struct {
 	// FB-123: order food terjadwal — scheduled_at kapan order mulai diproses
 	// merchant (aktivasi → pending_merchant). NULL = pesan langsung.
 	// IsScheduled = turunan dari scheduled_at (computed saat scan).
-	ScheduledAt            *time.Time   `json:"scheduled_at,omitempty"`
-	IsScheduled            bool         `json:"is_scheduled"`
-	BasePriceIDR           int64        `json:"base_price_idr"`
-	VolumetricWeightKG     float64      `json:"volumetric_weight_kg"`
-	VolumetricSurchargeIDR int64        `json:"volumetric_surcharge_idr"`
-	DynamicPriceIDR        int64        `json:"dynamic_price_idr"`
-	SurgeFeeIDR            int64        `json:"surge_fee_idr"`
-	DiscountIDR            int64        `json:"discount_idr"`
-	PromoCode              string       `json:"promo_code,omitempty"`
-	PromoSponsor           string       `json:"promo_sponsor,omitempty"`
-	SurgeMultiplier        float64      `json:"surge_multiplier"`
-	WeatherMultiplier      float64      `json:"weather_multiplier"`
-	TrafficMultiplier      float64      `json:"traffic_multiplier"`
-	PricingSnapshot        string       `json:"pricing_snapshot,omitempty"`
-	TotalPriceIDR          int64        `json:"total_price_idr"`
-	TaxRuleCode            string       `json:"tax_rule_code,omitempty"`
-	TaxRuleVersion         string       `json:"tax_rule_version,omitempty" db:"tax_rule_version"`
-	TaxJurisdiction        string       `json:"tax_jurisdiction,omitempty" db:"tax_jurisdiction"`
-	PPNRateEffectivePct    float64      `json:"ppn_rate_effective_pct,omitempty"`
-	PPNRateStatutoryPct    float64      `json:"ppn_rate_statutory_pct,omitempty"`
-	DPPIDR                 int64        `json:"dpp_idr,omitempty"`
-	PPNIDR                 int64        `json:"ppn_idr,omitempty"`
-	TaxInvoiceRequired     bool         `json:"tax_invoice_required,omitempty"`
-	TaxInvoiceStatus       string       `json:"tax_invoice_status,omitempty"`
-	PlatformFeeIDR         int64        `json:"platform_fee_idr"`
-	PlatformFeePct         float64      `json:"platform_fee_pct"`
-	PromoSubsidyIDR        int64        `json:"promo_subsidy_idr"`
-	MembershipSubsidyIDR   int64        `json:"membership_subsidy_idr,omitempty" db:"-"`
-	HandoverToken          string       `json:"handover_token"`
-	QRCodeURL              string       `json:"qr_code_url,omitempty"`
-	CancellationReason     string       `json:"cancellation_reason,omitempty"`
-	DispatchExpiry         *time.Time   `json:"dispatch_expiry,omitempty"`
-	BatchID                *string      `json:"batch_id,omitempty"`
-	SequenceNo             *int         `json:"sequence_no,omitempty"`
-	CourierID              *string      `json:"courier_id,omitempty"` // Added for S2-OS-01
-	LogisticsProvider      string       `json:"logistics_provider,omitempty"`
-	LogisticsServiceType   string       `json:"logistics_service_type,omitempty"`
-	LogisticsTariffIDR     int64        `json:"logistics_tariff_idr,omitempty"`
-	LogisticsNetCostIDR    int64        `json:"logistics_net_cost_idr,omitempty"`
-	AWB                    string       `json:"awb_number,omitempty"`
-	TrackingURL            string       `json:"tracking_url,omitempty"`
-	ReceiverName           string       `json:"receiver_name,omitempty"`
-	ReceiverPhone          string       `json:"receiver_phone,omitempty"`
-	RoutingCode            string       `json:"routing_code,omitempty"`
-	Courier                *CourierInfo `json:"courier,omitempty"`                 // Added for Courier Profile
-	CourierRating          *float64     `json:"courier_rating,omitempty"`          // Rating 1-5 diberikan customer setelah delivered
-	RatingComment          *string      `json:"rating_comment,omitempty"`          // Komentar opsional
-	RatingReminderCount    int          `json:"rating_reminder_count,omitempty"`   // Sudah berapa kali diingatkan
-	LastRatingReminderAt   *time.Time   `json:"last_rating_reminder_at,omitempty"` // Kapan terakhir diingatkan
+	ScheduledAt            *time.Time `json:"scheduled_at,omitempty"`
+	IsScheduled            bool       `json:"is_scheduled"`
+	BasePriceIDR           int64      `json:"base_price_idr"`
+	VolumetricWeightKG     float64    `json:"volumetric_weight_kg"`
+	VolumetricSurchargeIDR int64      `json:"volumetric_surcharge_idr"`
+	DynamicPriceIDR        int64      `json:"dynamic_price_idr"`
+	SurgeFeeIDR            int64      `json:"surge_fee_idr"`
+	DiscountIDR            int64      `json:"discount_idr"`
+	PromoCode              string     `json:"promo_code,omitempty"`
+	PromoSponsor           string     `json:"promo_sponsor,omitempty"`
+	SurgeMultiplier        float64    `json:"surge_multiplier"`
+	WeatherMultiplier      float64    `json:"weather_multiplier"`
+	TrafficMultiplier      float64    `json:"traffic_multiplier"`
+	PricingSnapshot        string     `json:"pricing_snapshot,omitempty"`
+	TotalPriceIDR          int64      `json:"total_price_idr"`
+	TaxRuleCode            string     `json:"tax_rule_code,omitempty"`
+	TaxRuleVersion         string     `json:"tax_rule_version,omitempty" db:"tax_rule_version"`
+	TaxJurisdiction        string     `json:"tax_jurisdiction,omitempty" db:"tax_jurisdiction"`
+	PPNRateEffectivePct    float64    `json:"ppn_rate_effective_pct,omitempty"`
+	PPNRateStatutoryPct    float64    `json:"ppn_rate_statutory_pct,omitempty"`
+	DPPIDR                 int64      `json:"dpp_idr,omitempty"`
+	PPNIDR                 int64      `json:"ppn_idr,omitempty"`
+	TaxInvoiceRequired     bool       `json:"tax_invoice_required,omitempty"`
+	TaxInvoiceStatus       string     `json:"tax_invoice_status,omitempty"`
+	PlatformFeeIDR         int64      `json:"platform_fee_idr"`
+	PlatformFeePct         float64    `json:"platform_fee_pct"`
+	PromoSubsidyIDR        int64      `json:"promo_subsidy_idr"`
+	MembershipSubsidyIDR   int64      `json:"membership_subsidy_idr,omitempty" db:"-"`
+	HandoverToken          string     `json:"handover_token"`
+	// RH-011 boarding PIN: plaintext only populated at booking create time
+	// (returned to the customer once) or on the customer detail path at
+	// driver_arrived (decrypted from BoardingPINEncrypted by the handler
+	// through ResolveBoardingPINExposure); only the HMAC hash is persisted for
+	// the gate.
+	BoardingPIN          string       `json:"boarding_pin,omitempty"`
+	BoardingPINHash      string       `json:"-"`
+	BoardingPINEncrypted []byte       `json:"-"`
+	QRCodeURL            string       `json:"qr_code_url,omitempty"`
+	CancellationReason   string       `json:"cancellation_reason,omitempty"`
+	DispatchExpiry       *time.Time   `json:"dispatch_expiry,omitempty"`
+	BatchID              *string      `json:"batch_id,omitempty"`
+	SequenceNo           *int         `json:"sequence_no,omitempty"`
+	CourierID            *string      `json:"courier_id,omitempty"` // Added for S2-OS-01
+	LogisticsProvider    string       `json:"logistics_provider,omitempty"`
+	LogisticsServiceType string       `json:"logistics_service_type,omitempty"`
+	LogisticsTariffIDR   int64        `json:"logistics_tariff_idr,omitempty"`
+	LogisticsNetCostIDR  int64        `json:"logistics_net_cost_idr,omitempty"`
+	AWB                  string       `json:"awb_number,omitempty"`
+	TrackingURL          string       `json:"tracking_url,omitempty"`
+	ReceiverName         string       `json:"receiver_name,omitempty"`
+	ReceiverPhone        string       `json:"receiver_phone,omitempty"`
+	RoutingCode          string       `json:"routing_code,omitempty"`
+	Courier              *CourierInfo `json:"courier,omitempty"`                 // Added for Courier Profile
+	CourierRating        *float64     `json:"courier_rating,omitempty"`          // Rating 1-5 diberikan customer setelah delivered
+	RatingComment        *string      `json:"rating_comment,omitempty"`          // Komentar opsional
+	RatingReminderCount  int          `json:"rating_reminder_count,omitempty"`   // Sudah berapa kali diingatkan
+	LastRatingReminderAt *time.Time   `json:"last_rating_reminder_at,omitempty"` // Kapan terakhir diingatkan
 	// Food delivery (FOOD-BIKE-006): service_sub_type + merchant fields
 	ServiceSubType  string                   `json:"service_sub_type,omitempty" db:"service_sub_type"`
 	ServiceCode     string                   `json:"service_code,omitempty" db:"service_code"`

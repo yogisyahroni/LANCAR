@@ -27,8 +27,8 @@ func TestQuoteCache_RoundTripAndGenerationInvalidation(t *testing.T) {
 	ctx := context.Background()
 	repo, server := newMiniredisRepo(t)
 	estimate := &domain.PricingEstimateResponse{
-		EstimateID: "est-1",
-		QuoteID:    "est-1",
+		EstimateID:    "est-1",
+		QuoteID:       "est-1",
 		TotalPriceIDR: 25000,
 	}
 

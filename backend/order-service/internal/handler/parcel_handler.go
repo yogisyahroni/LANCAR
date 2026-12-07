@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 	"tembus/order-service/internal/domain"
 	"tembus/order-service/internal/middleware"
 	"tembus/order-service/pkg/utils"
@@ -170,6 +171,22 @@ func (h *OrderHandler) GetOrder(w http.ResponseWriter, r *http.Request) {
 		middleware.WriteError(w, http.StatusForbidden, "ERR_FORBIDDEN", "Akses ditolak", correlationID)
 		return
 	}
+
+	// RH-011 boarding PIN recovery: expose the plaintext PIN only to the ride
+	// customer at driver_arrived, decrypted from the stored AES-256-GCM copy.
+	// Couriers and admins never receive it; other statuses never receive it.
+	if domain.ResolveBoardingPINExposure(order, userID, len(order.BoardingPINEncrypted) > 0) {
+		if keyRaw := os.Getenv(domain.BoardingPINKeyEnv); keyRaw != "" {
+			if key, keyErr := domain.LoadBoardingPINKey(keyRaw); keyErr == nil {
+				if plain, decErr := domain.DecryptBoardingPIN(order.BoardingPINEncrypted, key); decErr == nil {
+					order.BoardingPIN = plain
+				}
+			}
+		}
+	}
+	// Never leak the sealed copy or the hash in any response.
+	order.BoardingPINEncrypted = nil
+	order.BoardingPINHash = ""
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(order)
@@ -498,7 +515,16 @@ func (h *OrderHandler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 		actor = domain.OrderActorMerchant
 	}
 	var err error
-	if actorUpdater, ok := h.orderSvc.(interface {
+	if req.BoardingPIN != "" {
+		// RH-011: PIN-aware path so the boarding PIN reaches TransitionOrder.
+		if pinUpdater, ok := h.orderSvc.(interface {
+			UpdateStatusWithActorAndBoardingPIN(context.Context, string, domain.OrderStatus, string, domain.OrderActor, string, string, string) error
+		}); ok {
+			err = pinUpdater.UpdateStatusWithActorAndBoardingPIN(r.Context(), orderID, status, userID, actor, req.Notes, middleware.GetIdempotencyKey(r.Context()), req.BoardingPIN)
+		} else {
+			err = h.orderSvc.UpdateStatus(r.Context(), orderID, status)
+		}
+	} else if actorUpdater, ok := h.orderSvc.(interface {
 		UpdateStatusWithActor(context.Context, string, domain.OrderStatus, string, domain.OrderActor, string, string) error
 	}); ok {
 		err = actorUpdater.UpdateStatusWithActor(r.Context(), orderID, status, userID, actor, req.Notes, middleware.GetIdempotencyKey(r.Context()))

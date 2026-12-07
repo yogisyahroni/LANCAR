@@ -5,6 +5,7 @@ import type { PoolClient } from 'pg';
 import { db } from '../../db';
 
 import { createNotification } from '../../notifications';
+import { RIDE_BOARDING_PIN_KEY_ENV, decryptBoardingPIN, shouldExposeBoardingPIN } from '../../services/rideBoardingPin';
 import { createSnapTransaction, getMidtransClientKey, getMidtransSnapJsUrl } from '../../midtrans';
 
 import { isExpiredOrFailedTransaction, isSuccessfulTransaction } from '../../midtrans';
@@ -398,6 +399,7 @@ export const getMobileCustomerOrderTrackingDetail = async (req: Request, res: Re
              COALESCE(m.nama_toko, '') AS merchant_name,
              u.full_name as courier_name, cp.vehicle_type as courier_vehicle, cp.vehicle_plate as courier_plate,
              cp.avg_partner_rating as courier_rating, NULL::text as courier_phone,
+             o.boarding_pin_encrypted,
              u.photo_url AS courier_photo_url
       FROM orders o
       LEFT JOIN merchants m ON m.id = o.merchant_id
@@ -561,6 +563,39 @@ export const getMobileCustomerOrderTrackingDetail = async (req: Request, res: Re
       towing_report: towingReports[0] || null,
     };
 
+    // RH-011 boarding PIN recovery: only the ride customer at driver_arrived
+    // may see the PIN, decrypted from the AES-256-GCM copy. The sealed bytes
+    // are always stripped from the payload regardless of the outcome.
+    const sealedBuffer: Buffer | null = rows[0].boarding_pin_encrypted
+      ? Buffer.from(rows[0].boarding_pin_encrypted)
+      : null;
+    const exposePIN = shouldExposeBoardingPIN({
+      serviceCategory: rows[0].service_category,
+      status: rows[0].status,
+      customerId: customer_id,
+      requesterId: customer_id,
+      hasEncryptedPIN: Boolean(sealedBuffer),
+    });
+    order.boarding_pin = exposePIN && sealedBuffer
+      ? decryptBoardingPIN(sealedBuffer, process.env[RIDE_BOARDING_PIN_KEY_ENV])
+      : null;
+    delete order.boarding_pin_encrypted;
+
+    // RH-011: recent passenger-safety alerts (last hour) so the app can show
+    // the deviation/no-movement banner even when a socket event was missed.
+    const { rows: safetyAlerts } = await db.query(
+      `SELECT alert_kind AS kind,
+              COALESCE(detail_km, 0) AS detail_km,
+              COALESCE(detail_min, 0) AS detail_min,
+              LEFT(COALESCE(reason, ''), 120) AS reason,
+              created_at
+       FROM ride_safety_alerts
+       WHERE order_id = $1 AND created_at >= NOW() - INTERVAL '1 hour'
+       ORDER BY created_at DESC
+       LIMIT 5`,
+      [id],
+    );
+
     res.json({
       success: true,
       data: {
@@ -570,6 +605,7 @@ export const getMobileCustomerOrderTrackingDetail = async (req: Request, res: Re
         packages,
         proofs,
         tracking,
+        safety_alerts: safetyAlerts,
       },
     });
   } catch (error: any) {

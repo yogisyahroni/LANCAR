@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"tembus/order-service/internal/domain"
 )
@@ -101,6 +102,39 @@ func (r *postgresRepo) insertOrder(ctx context.Context, q execer, o *domain.Orde
 	)
 	if err != nil {
 		return err
+	}
+
+	// RH-011: PIN naik — ride orders get a 4-digit boarding PIN at booking.
+	// Only the HMAC hash is stored for the gate; the plaintext is returned to
+	// the customer exactly once through the create response (o.BoardingPIN).
+	// When RIDE_BOARDING_PIN_ENC_KEY is configured, an AES-256-GCM copy is also
+	// stored so the customer can see the PIN again at driver_arrived after a
+	// process death. Without the key nothing encrypted is written (fail-closed,
+	// never worse than before).
+	if o.ServiceCategory == domain.CanonicalRideHailing {
+		pin, err := domain.GenerateBoardingPIN()
+		if err != nil {
+			return fmt.Errorf("generate boarding pin: %w", err)
+		}
+		hash, err := domain.HashBoardingPIN(pin)
+		if err != nil {
+			return fmt.Errorf("hash boarding pin: %w", err)
+		}
+		if _, err := q.ExecContext(ctx,
+			`UPDATE orders SET boarding_pin_hash = $2 WHERE id = $1`, o.ID, hash); err != nil {
+			return fmt.Errorf("persist boarding pin: %w", err)
+		}
+		if keyRaw := os.Getenv(domain.BoardingPINKeyEnv); keyRaw != "" {
+			if key, keyErr := domain.LoadBoardingPINKey(keyRaw); keyErr == nil {
+				if sealed, sealErr := domain.EncryptBoardingPIN(pin, key); sealErr == nil {
+					if _, updErr := q.ExecContext(ctx,
+						`UPDATE orders SET boarding_pin_encrypted = $2 WHERE id = $1`, o.ID, sealed); updErr != nil {
+						return fmt.Errorf("persist encrypted boarding pin: %w", updErr)
+					}
+				}
+			}
+		}
+		o.BoardingPIN = pin
 	}
 	if o.BranchID != nil && strings.TrimSpace(*o.BranchID) != "" {
 		if _, err := q.ExecContext(ctx, `UPDATE orders SET branch_id = $1 WHERE id = $2`, *o.BranchID, o.ID); err != nil {

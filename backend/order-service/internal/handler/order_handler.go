@@ -281,6 +281,9 @@ type UpdateStatusRequest struct {
 	Height  *float64 `json:"height,omitempty"`
 	Weight  *float64 `json:"weight,omitempty"`
 	Notes   string   `json:"notes,omitempty"`
+	// RH-011: boarding PIN for the ride driver_arrived -> on_trip edge.
+	// Verified inside TransitionOrder; never logged.
+	BoardingPIN string `json:"boarding_pin,omitempty"`
 }
 
 // courierOnlyStatuses lists the statuses that ONLY couriers (and admins) may set.
