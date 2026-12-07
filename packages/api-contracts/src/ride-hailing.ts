@@ -607,6 +607,178 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/customer/orders/{orderId}/safety-center": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pusat keselamatan customer untuk order aktif
+         * @description Hanya tersedia untuk order yang masih aktif. Order berstatus terminal
+         *     ditolak dengan `ERR_ORDER_NOT_FOUND`. Koordinat insiden tidak dikirim ke
+         *     peran customer; hanya peran `ops_security` dan `super_admin` yang menerima
+         *     `latitude` dan `longitude`.
+         */
+        get: operations["getCustomerSafetyCenter"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customer/safety/emergency-contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Daftar kontak darurat customer */
+        get: operations["listCustomerEmergencyContacts"];
+        put?: never;
+        /**
+         * Tambah kontak darurat customer
+         * @description Idempotency scope `customer.safety_emergency_contact.create`. Nilai kontak
+         *     disimpan terenkripsi dan hanya dikembalikan dalam bentuk `contact_hint`
+         *     yang dimask.
+         */
+        post: operations["createCustomerEmergencyContact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customer/safety/emergency-contacts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cabut kontak darurat customer
+         * @description Idempotency scope `customer.safety_emergency_contact.revoke`.
+         */
+        delete: operations["revokeCustomerEmergencyContact"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customer/orders/{orderId}/safety-incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Laporkan insiden keselamatan customer
+         * @description Idempotency scope `customer.safety_incident.create`. `severity` default
+         *     `HIGH`. `latitude` dan `longitude` harus dikirim berpasangan. Insiden
+         *     dicatat tanpa mengubah status order.
+         */
+        post: operations["createCustomerSafetyIncident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customer/orders/{orderId}/sos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Picu SOS customer
+         * @description Idempotency scope `customer.sos.trigger`. Membuat insiden `CRITICAL`
+         *     berkategori `EMERGENCY_SOS`. Respons tidak pernah mengklaim bahwa pihak
+         *     eksternal sudah merespons: `provider_response_claimed` selalu `false`.
+         */
+        post: operations["triggerCustomerSOS"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customer/orders/{orderId}/safety-share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Buat tautan berbagi perjalanan
+         * @description Idempotency scope `customer.safety_share.create`. Tautan hanya membaca
+         *     dan berlaku 6 jam. Token asli hanya dikembalikan sekali pada respons ini.
+         */
+        post: operations["createCustomerSafetyShare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customer/safety-share/{tokenId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cabut tautan berbagi perjalanan
+         * @description Idempotency scope `customer.safety_share.revoke`.
+         */
+        delete: operations["revokeCustomerSafetyShare"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/safety/share/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lihat perjalanan lewat tautan berbagi publik
+         * @description Endpoint publik tanpa auth dengan rate limit per IP. Token tidak valid,
+         *     kedaluwarsa, atau dicabut menghasilkan `ERR_NOT_FOUND`.
+         */
+        get: operations["getPublicSafetyShare"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1137,6 +1309,142 @@ export interface components {
             user_id?: string;
             order?: components["schemas"]["Order"];
             ride_offer?: components["schemas"]["RideOfferSnapshot"];
+        };
+        /**
+         * @description Bentuk persis respons `getCustomerSafetyCenter`. Hanya tersedia untuk
+         *     order aktif milik customer yang meminta.
+         */
+        CustomerSafetyCenter: {
+            active_order_reachable: boolean;
+            order: components["schemas"]["SafetyCenterOrder"];
+            policy: components["schemas"]["SafetyCenterPolicy"];
+            incidents: components["schemas"]["SafetyIncident"][];
+        };
+        SafetyCenterOrder: {
+            /** Format: uuid */
+            id: string;
+            service_code: string | null;
+            status: string;
+            market_code: string;
+        };
+        /**
+         * @description Nama field mengikuti `SafetyCenterPolicy` di
+         *     `backend/admin-service/src/services/safetyIncidentPolicy.ts` (camelCase).
+         */
+        SafetyCenterPolicy: {
+            activeOrderReachable: boolean;
+            actions: ("share_service" | "emergency_contact" | "report_safety" | "contact_safety" | "sos")[];
+            sos: {
+                configured: boolean;
+                /** @enum {string} */
+                status: "available" | "fallback";
+                consequence: string;
+            };
+            share: {
+                minimumData: string[];
+                ttlMinutes: number;
+                revocable: boolean;
+                /** @enum {boolean} */
+                mutation: false;
+            };
+        };
+        /**
+         * @description `latitude` dan `longitude` hanya ada pada respons untuk peran
+         *     `ops_security` dan `super_admin`. Untuk customer, kedua field tidak
+         *     dikirim sama sekali.
+         */
+        SafetyIncident: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            order_id: string;
+            service_code?: string | null;
+            market_code?: string;
+            category: string;
+            /** @enum {string} */
+            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+            state: string;
+            /** @enum {string} */
+            escalation_state: "NOT_ESCALATED" | "PENDING_PROVIDER" | "FALLBACK_INSTRUCTIONS";
+            /** Format: date-time */
+            sla_due_at: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Hanya untuk peran ops_security dan super_admin. */
+            latitude?: number;
+            /** @description Hanya untuk peran ops_security dan super_admin. */
+            longitude?: number;
+        };
+        /**
+         * @description Nilai kontak asli tidak pernah dikembalikan. Hanya `contact_hint` yang
+         *     sudah dimask yang tersedia.
+         */
+        EmergencyContact: {
+            /** Format: uuid */
+            id: string;
+            display_name: string;
+            /** @enum {string} */
+            channel: "PHONE" | "EMAIL";
+            /** @description Contoh `abc***xy` untuk PHONE, `ab***@domain` untuk EMAIL. */
+            contact_hint: string;
+            is_active: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        CreateEmergencyContactRequest: {
+            display_name: string;
+            /** @enum {string} */
+            channel: "PHONE" | "EMAIL";
+            /**
+             * @description PHONE harus cocok dengan `^\+?[0-9 ()-]{7,24}$`, EMAIL harus
+             *     berbentuk email valid. Nilai ini disimpan terenkripsi.
+             */
+            value: string;
+        };
+        EmergencyContactRevoke: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {boolean} */
+            revoked: true;
+        };
+        CreateSafetyIncidentRequest: {
+            category: string;
+            /**
+             * @default HIGH
+             * @enum {string}
+             */
+            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+            message?: string;
+            latitude?: number;
+            longitude?: number;
+        };
+        SafetyShareCreated: {
+            /** Format: uuid */
+            token_id: string;
+            /** Format: uri */
+            url: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** @enum {boolean} */
+            can_mutate: false;
+        };
+        SafetyShareRevoked: {
+            /** @enum {boolean} */
+            revoked: true;
+        };
+        PublicSafetyShare: {
+            /** Format: uuid */
+            order_id: string;
+            status: string;
+            service_code: string | null;
+            /** Format: date-time */
+            last_updated_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** @enum {boolean} */
+            can_mutate: false;
         };
     };
     responses: {
@@ -2337,6 +2645,318 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    getCustomerSafetyCenter: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ID korelasi opsional. Server membuat sendiri bila kosong dan selalu mengembalikannya. */
+                "X-Correlation-ID"?: components["parameters"]["CorrelationID"];
+            };
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pusat keselamatan order. */
+            200: {
+                headers: {
+                    "X-Correlation-ID": components["headers"]["CorrelationID"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["CustomerSafetyCenter"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listCustomerEmergencyContacts: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ID korelasi opsional. Server membuat sendiri bila kosong dan selalu mengembalikannya. */
+                "X-Correlation-ID"?: components["parameters"]["CorrelationID"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kontak darurat aktif. */
+            200: {
+                headers: {
+                    "X-Correlation-ID": components["headers"]["CorrelationID"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["EmergencyContact"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createCustomerEmergencyContact: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Kunci idempotensi unik per operasi tulis. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description ID korelasi opsional. Server membuat sendiri bila kosong dan selalu mengembalikannya. */
+                "X-Correlation-ID"?: components["parameters"]["CorrelationID"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEmergencyContactRequest"];
+            };
+        };
+        responses: {
+            /** @description Kontak darurat dibuat. */
+            201: {
+                headers: {
+                    "X-Correlation-ID": components["headers"]["CorrelationID"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["EmergencyContact"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Penyimpanan kontak darurat sedang tidak tersedia. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    revokeCustomerEmergencyContact: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Kunci idempotensi unik per operasi tulis. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description ID korelasi opsional. Server membuat sendiri bila kosong dan selalu mengembalikannya. */
+                "X-Correlation-ID"?: components["parameters"]["CorrelationID"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kontak darurat dicabut. */
+            200: {
+                headers: {
+                    "X-Correlation-ID": components["headers"]["CorrelationID"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["EmergencyContactRevoke"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createCustomerSafetyIncident: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Kunci idempotensi unik per operasi tulis. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description ID korelasi opsional. Server membuat sendiri bila kosong dan selalu mengembalikannya. */
+                "X-Correlation-ID"?: components["parameters"]["CorrelationID"];
+            };
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSafetyIncidentRequest"];
+            };
+        };
+        responses: {
+            /** @description Insiden dicatat. */
+            201: {
+                headers: {
+                    "X-Correlation-ID": components["headers"]["CorrelationID"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["SafetyIncident"];
+                        /** @enum {string} */
+                        escalation: "recorded";
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    triggerCustomerSOS: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Kunci idempotensi unik per operasi tulis. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description ID korelasi opsional. Server membuat sendiri bila kosong dan selalu mengembalikannya. */
+                "X-Correlation-ID"?: components["parameters"]["CorrelationID"];
+            };
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Insiden SOS dibuat. */
+            201: {
+                headers: {
+                    "X-Correlation-ID": components["headers"]["CorrelationID"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["SafetyIncident"];
+                        /** @enum {string} */
+                        escalation: "pending_provider" | "fallback_instructions";
+                        /** @enum {boolean} */
+                        provider_response_claimed: false;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createCustomerSafetyShare: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Kunci idempotensi unik per operasi tulis. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description ID korelasi opsional. Server membuat sendiri bila kosong dan selalu mengembalikannya. */
+                "X-Correlation-ID"?: components["parameters"]["CorrelationID"];
+            };
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tautan berbagi dibuat. */
+            201: {
+                headers: {
+                    "X-Correlation-ID": components["headers"]["CorrelationID"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SafetyShareCreated"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    revokeCustomerSafetyShare: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Kunci idempotensi unik per operasi tulis. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description ID korelasi opsional. Server membuat sendiri bila kosong dan selalu mengembalikannya. */
+                "X-Correlation-ID"?: components["parameters"]["CorrelationID"];
+            };
+            path: {
+                tokenId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tautan berbagi dicabut. */
+            200: {
+                headers: {
+                    "X-Correlation-ID": components["headers"]["CorrelationID"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["SafetyShareRevoked"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getPublicSafetyShare: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ID korelasi opsional. Server membuat sendiri bila kosong dan selalu mengembalikannya. */
+                "X-Correlation-ID"?: components["parameters"]["CorrelationID"];
+            };
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ringkasan perjalanan yang dibagikan. */
+            200: {
+                headers: {
+                    "X-Correlation-ID": components["headers"]["CorrelationID"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["PublicSafetyShare"];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
         };
     };
 }

@@ -2,11 +2,14 @@
 
 Dokumen ini adalah sumber kebenaran alur dan state ride-hailing untuk RH-021 sampai RH-028. Setiap layar dan state yang akan diimplementasikan wajib punya baris di sini. Tidak boleh ada layar yang hanya muncul di kode.
 
-Status: menunggu persetujuan pemilik (AC RH-020 poin 3). Keputusan 2.19 sampai 2.22 masih `UNVERIFIED` dan dicatat di bagian 12.
+Status: revisi 2026-12-07 mengikuti arahan pemilik (alur standar global Gojek/Grab, parameter tarif dan insentif dinamis via admin, biaya asuransi driver dinamis via admin, SOS customer dengan kontak darurat WhatsApp). Menunggu persetujuan pemilik untuk AC RH-020 poin 3. Keputusan 2.20 sampai 2.22 masih `UNVERIFIED` dan dicatat di bagian 12.
 
 ## 1. Lingkup dan prinsip
 
 - Platform: Android customer (`android-app-customer/`), Android driver (`android-app/`), admin dashboard (`admin-dashboard/`). iOS di luar lingkup (2.20). Customer web hanya dipastikan tidak rusak (RH-031).
+- Alur mengikuti pola standar global ride-hailing (Gojek/Grab): pilih tujuan, pilih layanan dan lihat tarif, konfirmasi dan bayar, cari driver, driver ditemukan dengan PIN dan detail kendaraan, jemput, perjalanan, selesai, rating dan tip. Urutan layar customer C1 sampai C11 adalah urutan alur ini.
+- Semua parameter ekonomi (tarif, komisi, floor, tarif jemput, insentif, biaya asuransi driver) adalah konfigurasi admin yang dinamis. Tidak ada nominal yang di-hardcode di klien atau di kontrak.
+- SOS tersedia untuk customer dan driver. Customer juga dapat menyimpan kontak darurat yang bisa dihubungi lewat WhatsApp saat SOS.
 - Visual memakai token `DESIGN.md`: dark forest green sebagai fondasi, orange hanya untuk aksi dan status berprioritas, kartu putih, map sebagai bagian alur, bottom sheet untuk informasi kontekstual.
 - Server adalah otoritas tunggal untuk tarif, jarak, komisi, insentif, dan status. Klien tidak menghitung nominal dan tidak mengarang status.
 - Semua nominal dalam integer minor unit (Rupiah tanpa desimal). Klien hanya memformat tampilan.
@@ -44,7 +47,7 @@ Kolom "Kosong/Memuat/Gagal" wajib diisi untuk setiap layar.
 | C5 | Mencari driver | Menunggu tawaran diterima | Status order `searching`, jumlah driver di sekitar bila tersedia | Batalkan pencarian | Kosong: tidak berlaku (state ini selalu punya isi). Memuat: animasi pencarian + `Mencari driver terdekat` / `Looking for a nearby driver`. Gagal: pindah ke C13 | `Mencari driver` / `Finding a driver` | Animasi menghormati reduce motion, status diumumkan sekali lewat live region, tombol batal tetap terlihat |
 | C6 | Driver ditemukan, cek kendaraan dan PIN | Memastikan penumpang naik ke kendaraan yang benar | `accepted`: nama driver, foto, plat, model, warna, PIN perjalanan | Lihat detail kendaraan, hubungi driver, bagikan perjalanan | Kosong: tidak berlaku. Memuat: skeleton kartu driver. Gagal: `Data driver gagal dimuat` / `Driver details failed to load`, tombol muat ulang | `Driver menuju lokasi` / `Driver on the way` | Foto driver punya `contentDescription` (nama), plat dibacakan per karakter, PIN ditampilkan besar dengan kontras tinggi |
 | C7 | Menunggu driver tiba | Melacak posisi driver dan ETA | Posisi driver (realtime), ETA, status `accepted` | Hubungi, chat, bagikan perjalanan, batalkan | Kosong: peta tanpa marker driver, teks `Menunggu lokasi driver` / `Waiting for driver location`. Memuat: marker skeleton. Gagal: `Lokasi driver tidak tersedia` / `Driver location unavailable`, tetap tampilkan ETA terakhir | `Driver tiba dalam 4 menit` / `Driver arrives in 4 minutes` | ETA diumumkan saat berubah lebih dari 1 menit, tidak setiap detik; tombol aksi sekunder minimal 44dp |
-| C8 | Perjalanan berlangsung | Menemani perjalanan | Status `on_trip`, posisi driver, rute, ETA tujuan | Chat, telepon, bagikan perjalanan, akses bantuan | Kosong: tidak berlaku. Memuat: peta dan kartu status. Gagal: `Koneksi terputus` / `Connection lost`, tampilkan posisi terakhir | `Dalam perjalanan` / `On the trip` | Perubahan status diumumkan, peta punya deskripsi teks alternatif, tombol darurat selalu terjangkau |
+| C8 | Perjalanan berlangsung | Menemani perjalanan | Status `on_trip`, posisi driver, rute, ETA tujuan | Chat, telepon, bagikan perjalanan, buka safety center, kirim SOS | Kosong: tidak berlaku. Memuat: peta dan kartu status. Gagal: `Koneksi terputus` / `Connection lost`, tampilkan posisi terakhir | `Dalam perjalanan` / `On the trip` | Perubahan status diumumkan, peta punya deskripsi teks alternatif, tombol darurat selalu terjangkau |
 | C9 | Selesai, struk | Menutup perjalanan dan menampilkan rincian biaya | `completed`: tarif akhir, promo, total, metode bayar, `order_id` | Lihat rincian, lanjut ke rating | Kosong: tidak berlaku. Memuat: skeleton struk. Gagal: `Struk gagal dimuat` / `Receipt failed to load`, sediakan muat ulang | `Perjalanan selesai` / `Trip completed` | Struk dibacakan sebagai tabel (label dan nilai), nominal memakai format `Rp` yang konsisten |
 | C10 | Rating driver | Mengumpulkan penilaian | Data driver, riwayat rating order ini | Pilih bintang 1 sampai 5, tulis komentar, kirim | Kosong: form bintang tanpa pilihan. Memuat: tombol kirim disabled. Gagal: `Rating gagal dikirim` / `Rating could not be sent`, pertahankan pilihan | `Bagaimana perjalananmu?` / `How was your trip?` | Bintang punya label aksesibel per nilai, komentar opsional dengan penghitung karakter, tombol lewati tersedia |
 | C11 | Tip | Memberi tip setelah selesai | `GET /api/v1/orders/{id}/tip`, daftar nominal cepat | Pilih nominal, kirim | Kosong: `Tip tidak tersedia untuk perjalanan ini` / `Tip not available for this trip`. Memuat: tombol disabled. Gagal: `Tip gagal dikirim` / `Tip could not be sent` | `Beri tip untuk driver` / `Tip your driver` | Nominal dibacakan utuh, tombol lewati fokus default, konfirmasi tip diumumkan |
@@ -55,8 +58,12 @@ Kolom "Kosong/Memuat/Gagal" wajib diisi untuk setiap layar.
 | C16 | Aplikasi dimatikan sistem saat ride aktif | Memulihkan sesi setelah proses dibunuh | Status order aktif dari server | Lanjutkan ke layar status yang sesuai | Kosong: tidak ada order aktif, buka beranda. Memuat: splash dengan status memuat. Gagal: `Gagal memulihkan perjalanan` / `Could not restore your trip` | `Melanjutkan perjalanan` / `Resuming your trip` | Splash mengumumkan pemulihan, tidak ada aksi destruktif otomatis |
 | C17 | Bagikan perjalanan | Memberi tautan pelacakan ke kontak | `POST /api/v1/courier/trip-share` (admin-service), respons `{url, expires_at}` | Salin tautan, bagikan lewat aplikasi lain | Kosong: `Tautan tidak tersedia` / `Link unavailable`. Memuat: tombol disabled. Gagal: `Gagal membuat tautan` / `Could not create link` | `Bagikan perjalanan` / `Share trip` | Tombol salin mengumumkan hasil, masa berlaku tautan ditampilkan dalam teks |
 | C18 | Chat dan telepon dengan driver | Komunikasi tanpa membuka nomor asli | `GET/POST /api/v1/orders/{id}/chats`, `conversation`, `conversation/read`, `CallSessionPayload` | Kirim pesan, tandai dibaca, lapor, telepon | Kosong: `Belum ada pesan` / `No messages yet`. Memuat: riwayat skeleton. Gagal: `Pesan gagal dikirim` / `Message failed to send`, antrekan untuk kirim ulang | `Chat dengan driver` / `Chat with your driver` | Pesan baru diumumkan, tombol kirim punya label, lampiran foto punya alternatif teks |
+| C19 | Safety center dan SOS | Meminta bantuan darurat saat perjalanan | `GET /api/v1/customer/orders/{orderId}/safety-center`, kebijakan `sos.status`, kontak darurat aktif | Kirim SOS, buka chat WhatsApp kontak darurat, lihat riwayat insiden | Kosong: `Belum ada kontak darurat` / `No emergency contact yet` dengan tautan ke C20. Memuat: tombol SOS disabled dengan spinner. Gagal: `SOS gagal terkirim` / `SOS failed to send`, tampilkan nomor darurat 112 dan kontak darurat yang tersimpan | `Pusat keselamatan` / `Safety center` | Tombol SOS butuh tekan tahan 3 detik, status pengiriman diumumkan sekali, nomor darurat terbaca sebagai tautan telepon |
+| C20 | Kontak darurat WhatsApp | Menyimpan kontak yang dihubungi saat SOS | `GET/POST/DELETE /api/v1/customer/safety/emergency-contacts` (`display_name`, `channel`, `contact_hint`) | Tambah kontak (nama dan nomor WhatsApp), hapus kontak, buka chat WhatsApp | Kosong: `Belum ada kontak darurat` / `No emergency contacts`. Memuat: daftar skeleton. Gagal: `Kontak darurat gagal disimpan` / `Could not save emergency contact`, pertahankan isian | `Kontak darurat` / `Emergency contacts` | Kolom nomor memakai keyboard telepon, nomor lengkap tidak pernah ditampilkan ulang (hanya samaran), tombol hapus punya konfirmasi |
 
 Catatan C18: mode komunikasi mengikuti `CONTACT_ACCESS_POLICY` (`chatMode: masked`, `callMode: masked_call_preferred`). Nomor asli tidak pernah dikirim ke klien.
+
+Catatan C20: server menyimpan nomor kontak darurat sebagai ciphertext dan hanya mengembalikan `contact_hint` yang disamarkan. Tautan `https://wa.me/<nomor>` dibentuk klien dari nomor yang baru diisi pada sesi itu dan disimpan di penyimpanan lokal terenkripsi. Bila salinan lokal tidak ada (pasang ulang atau ganti perangkat), layar menampilkan `contact_hint` dan meminta nomor diisi ulang sebelum membuka WhatsApp. Sumber tautan WhatsApp masih `UNVERIFIED` (2.23).
 
 ## 4. Layar driver
 
@@ -70,7 +77,7 @@ Catatan C18: mode komunikasi mengikuti `CONTACT_ACCESS_POLICY` (`chatMode: maske
 | D6 | Input PIN penumpang | Memverifikasi penumpang sebelum mulai | Token verifikasi, sisa percobaan | Masukkan PIN 6 digit | Kosong: kolom PIN kosong. Memuat: verifikasi berjalan. Gagal: `PIN salah` / `Wrong PIN`, tampilkan sisa percobaan | `Masukkan PIN penumpang` / `Enter passenger PIN` | Kolom PIN memakai keyboard numerik, setiap digit diumumkan, error dibacakan sebagai alert |
 | D7 | Perjalanan | Navigasi ke tujuan | `on_trip`, rute, ETA, posisi | Navigasi, telepon, chat, SOS | Kosong: tidak berlaku. Memuat: peta. Gagal: `Koneksi terputus` / `Connection lost`, posisi terakhir ditampilkan | `Dalam perjalanan` / `On the trip` | Tombol SOS selalu terlihat dan minimal 48dp |
 | D8 | Tiba di tujuan | Menandai akhir perjalanan | Status `on_trip` | Tekan `Selesai` | Kosong: tidak berlaku. Memuat: tombol disabled sesaat. Gagal: `Gagal menyelesaikan` / `Could not complete trip` | `Selesaikan perjalanan` / `Complete trip` | Konfirmasi penyelesaian diumumkan |
-| D9 | Selesai dan rincian pendapatan | Menampilkan hasil bersih | `completed`, tarif, komisi, insentif, tip, `driver_net_payout_idr` | Lihat rincian, kembali ke D1 | Kosong: tidak berlaku. Memuat: skeleton rincian. Gagal: `Rincian gagal dimuat` / `Earnings failed to load` | `Perjalanan selesai` / `Trip completed` | Rincian dibacakan sebagai tabel, nominal konsisten |
+| D9 | Selesai dan rincian pendapatan | Menampilkan hasil bersih | `completed`, tarif, komisi, insentif, biaya asuransi, tip, `driver_net_payout_idr` | Lihat rincian, kembali ke D1 | Kosong: tidak berlaku. Memuat: skeleton rincian. Gagal: `Rincian gagal dimuat` / `Earnings failed to load` | `Perjalanan selesai` / `Trip completed` | Rincian dibacakan sebagai tabel, nominal konsisten, baris biaya asuransi hanya muncul bila nilainya lebih dari nol |
 | D10 | Order berikutnya direservasi (chained) | Menyiapkan order lanjutan | Reservasi `CHAINED`, sisa waktu | Lihat, terima, atau lepaskan | Kosong: `Belum ada order lanjutan` / `No next order reserved`. Memuat: kartu skeleton. Gagal: `Reservasi gagal dimuat` / `Reservation failed to load` | `Order berikutnya` / `Next order` | Hitung mundur diumumkan tiap 30 detik, tombol lepas jelas |
 | D11 | Peringatan batas jam | Mengingatkan sebelum driver tidak bisa menerima order | Sisa jam aktif, ambang batas | Lihat, tutup | Kosong: tidak berlaku. Memuat: tidak berlaku. Gagal: tidak berlaku | `Sisa 30 menit lagi` / `30 minutes left` | Diumumkan sebagai alert, tidak memblokir navigasi |
 | D12 | SOS | Memanggil bantuan darurat | `POST /api/v1/couriers/sos/trigger`, status insiden, daftar helper | Kirim SOS, lihat helper, unggah bukti, lapor | Kosong: tidak ada insiden aktif. Memuat: mengirim. Gagal: `SOS gagal terkirim` / `SOS failed to send`, tampilkan nomor darurat alternatif | `SOS` / `SOS` | Tombol SOS butuh tekan tahan 3 detik agar tidak tidak sengaja, status insiden diumumkan terus |
@@ -81,10 +88,12 @@ Catatan C18: mode komunikasi mengikuti `CONTACT_ACCESS_POLICY` (`chatMode: maske
 
 | ID | Layar atau state | Tujuan | Data dari server | Aksi | Kosong / Memuat / Gagal | Teks ID + EN | Aksesibilitas |
 |---|---|---|---|---|---|---|---|
-| A1 | Tarif dan zona | Mengatur tarif per zona dan kelas | `GET/PUT /api/v1/admin/ride/tariffs`, daftar zona | Ubah tarif, simpan versi baru | Kosong: `Belum ada tarif` / `No tariff yet`. Memuat: tabel skeleton. Gagal: `Tarif gagal dimuat` / `Tariff failed to load` | `Tarif dan zona` / `Tariffs and zones` | Tabel punya header semantik, form bisa dioperasikan keyboard |
+| A1 | Tarif dan zona | Mengatur tarif per zona dan kelas, termasuk tarif jemput | `GET/PUT /api/v1/admin/ride/tariffs`, daftar zona | Ubah tarif, simpan versi baru | Kosong: `Belum ada tarif` / `No tariff yet`. Memuat: tabel skeleton. Gagal: `Tarif gagal dimuat` / `Tariff failed to load` | `Tarif dan zona` / `Tariffs and zones` | Tabel punya header semantik, form bisa dioperasikan keyboard |
 | A2 | Feature flag dan kill switch ride | Mengaktifkan atau mematikan ride | Flag `ride_hailing`, status kill switch | Nyalakan, matikan, jadwalkan | Kosong: tidak berlaku. Memuat: toggle disabled. Gagal: `Flag gagal diubah` / `Could not change flag` | `Ride-hailing` / `Ride-hailing` | Perubahan flag butuh konfirmasi, status diumumkan |
 | A3 | Verifikasi kendaraan | Menyetujui atau menolak kendaraan driver | `RideVehicleClassification`, `RideCatalogModel` | Setujui, tolak, tangguhkan, override kelas | Kosong: `Tidak ada pengajuan` / `No pending submissions`. Memuat: daftar skeleton. Gagal: `Antrean gagal dimuat` / `Queue failed to load` | `Verifikasi kendaraan` / `Vehicle verification` | Aksi per baris punya label yang menyebut nama driver |
 | A4 | Safety dan insiden SOS | Memantau insiden | `SosIncident`, helper, status | Lihat, hubungi, tandai selesai | Kosong: `Tidak ada insiden aktif` / `No active incidents`. Memuat: peta skeleton. Gagal: `Insiden gagal dimuat` / `Incidents failed to load` | `Safety` / `Safety` | Peta punya daftar alternatif, alert insiden baru tidak hanya warna |
+| A5 | Komisi, floor, dan insentif | Mengatur komisi, floor komisi, tarif jemput, dan insentif jemput secara dinamis | `/api/v1/admin/ride/*` (RH-021) | Ubah persentase dan nominal, simpan versi baru, lihat riwayat versi | Kosong: `Belum ada kebijakan tarif` / `No pricing policy yet`. Memuat: form skeleton. Gagal: `Kebijakan gagal disimpan` / `Could not save policy`, pertahankan nilai lama | `Komisi dan insentif` / `Commission and incentives` | Persentase ditampilkan dengan satuan jelas (mis. 8%, bukan 0.08), perubahan butuh konfirmasi dan masuk audit log |
+| A6 | Biaya asuransi driver | Mengatur biaya asuransi per perjalanan yang dipotong dari pendapatan driver | `/api/v1/admin/ride/*` (RH-021) | Isi nominal asuransi per kelas atau zona, aktifkan atau nonaktifkan | Kosong: `Biaya asuransi belum diatur` / `Insurance fee not set`. Memuat: form skeleton. Gagal: `Biaya asuransi gagal disimpan` / `Could not save insurance fee` | `Biaya asuransi driver` / `Driver insurance fee` | Nominal dalam Rupiah penuh, nilai `0` berarti tidak dipotong dan ditulis eksplisit |
 
 ## 6. State lintas layar
 
@@ -179,6 +188,13 @@ Teks Indonesia adalah acuan. Teks Inggris hanya untuk rujukan terjemahan dan tid
 | driver.complete | Selesaikan perjalanan | Complete trip |
 | driver.next_order | Order berikutnya | Next order |
 | sos | SOS | SOS |
+| safety.center | Pusat keselamatan | Safety center |
+| sos.customer | Kirim SOS | Send SOS |
+| emergency.contacts | Kontak darurat | Emergency contacts |
+| emergency.add | Tambah kontak darurat | Add emergency contact |
+| emergency.whatsapp | Hubungi lewat WhatsApp | Contact via WhatsApp |
+| emergency.empty | Belum ada kontak darurat | No emergency contacts |
+| driver.insurance | Biaya asuransi | Insurance fee |
 | vehicle.unverified | Kendaraan belum terverifikasi | Vehicle not verified |
 
 ## 11. Pemetaan layar ke endpoint
@@ -192,25 +208,31 @@ Teks Indonesia adalah acuan. Teks Inggris hanya untuk rujukan terjemahan dan tid
 | C11 | `GET/POST /api/v1/orders/{id}/tip` |
 | C17 | `POST /api/v1/courier/trip-share` (admin-service) |
 | C18 | `/api/v1/orders/{id}/chats`, `/conversation`, `/conversation/read`, `/chats/report` |
+| C19 | `GET /api/v1/customer/orders/{orderId}/safety-center`, `POST /api/v1/customer/orders/{orderId}/sos`, `POST /api/v1/customer/orders/{orderId}/safety-incidents`, `POST /api/v1/customer/orders/{orderId}/safety-share` |
+| C20 | `GET/POST /api/v1/customer/safety/emergency-contacts`, `DELETE /api/v1/customer/safety/emergency-contacts/{id}` |
 | D2, D4 | `POST /api/v1/couriers/orders/accept` |
 | D5, D6, D7, D8 | `POST /api/v1/orders/status`, `POST /api/v1/orders/{id}/proof/token`, `POST /api/v1/orders/{id}/proof/verify`, `POST /api/v1/orders/handoff/tokens` |
 | D9 | `GET /api/v1/couriers/me/earnings`, `GET /api/v1/courier/earnings-ledger` |
 | D12 | `POST /api/v1/couriers/sos/trigger|accept|arrive|report|tamper` |
 | D14 | endpoint verifikasi kendaraan ride (RH-021) |
-| A1 sampai A4 | `/api/v1/admin/ride/*` |
+| A1 sampai A6 | `/api/v1/admin/ride/*` |
 
-## 12. Keputusan belum terverifikasi
+## 12. Status keputusan
 
-| # | Pertanyaan | Default sementara | Status |
+| # | Pertanyaan | Keputusan | Status |
 |---|---|---|---|
-| 2.19 | Sumber desain UX ride-hailing | Dokumen ini menjadi acuan sampai pemilik menyetujui atau memasok desain | UNVERIFIED |
+| 2.19 | Sumber desain UX ride-hailing | Dokumen ini menjadi acuan, dengan alur mengikuti pola standar global Gojek/Grab | CONFIRMED 2026-12-07 |
 | 2.20 | Cakupan platform | Android customer, Android driver, admin dashboard. iOS di luar lingkup | UNVERIFIED |
 | 2.21 | Versi minimum dan rilis bertahap | Ditetapkan setelah RH-032, mulai dari internal testing | UNVERIFIED |
 | 2.22 | Tujuan perjalanan sebelum accept | Tampilkan jarak dan area saja, alamat lengkap setelah accept | UNVERIFIED |
+| 2.23 | Sumber tautan WhatsApp kontak darurat | Klien membentuk `https://wa.me/<nomor>` dari nomor yang baru diisi dan disimpan lokal terenkripsi; server hanya menyimpan ciphertext dan `contact_hint` samaran | UNVERIFIED |
 
-## 13. Pertanyaan terbuka
+## 13. Keputusan pemilik 2026-12-07
 
-1. Nominal dan persentase komisi, floor, tarif jemput, dan insentif tetap dapat diubah admin. Nilai awalnya berasal dari PAKET 03 dan berstatus `UNVERIFIED`.
-2. Biaya asuransi driver masih placeholder `0` (`UNVERIFIED`).
-3. SOS hanya tersedia untuk driver. Belum ada kontrak SOS untuk customer, jadi tombol darurat customer pada C8 masih memakai kanal bantuan umum sampai ada keputusan pemilik.
-4. `docs/paket-task-ride-hailing/04-...md` baris 11 masih menyebut "satu branch, satu PR". Kontrak repo memakai direct push ke `staging`, jadi baris itu tidak diikuti.
+1. Alur ride mengikuti standar global Gojek/Grab. Urutan layar customer C1 sampai C11 adalah urutan alur tersebut.
+2. Komisi, floor komisi, tarif jemput, dan insentif jemput bersifat dinamis dan diubah lewat admin (A5). Nilai awal dari PAKET 03 tetap `UNVERIFIED` sampai pemilik menetapkan angka.
+3. Biaya asuransi driver bersifat dinamis dan diinput lewat admin (A6), bukan placeholder `0`. Baris biaya asuransi muncul di rincian pendapatan driver (D9) hanya bila nilainya lebih dari nol.
+4. SOS tersedia untuk customer (C19) dan driver (D12). Customer dapat menyimpan kontak darurat (C20) yang dihubungi lewat WhatsApp saat SOS.
+5. Kontrak repo memakai direct push ke `staging`, sehingga baris 11 dokumen paket yang menyebut "satu branch, satu PR" tidak diikuti. Isi commit tetap harus jelas dan sesuai TASK-ID.
+
+Pertanyaan yang masih terbuka untuk pemilik: angka awal komisi, floor, tarif jemput, insentif, dan biaya asuransi (2.20 sampai 2.23 di atas).

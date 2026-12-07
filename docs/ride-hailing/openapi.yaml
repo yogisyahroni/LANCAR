@@ -46,6 +46,8 @@ tags:
     description: Rating customer ke driver.
   - name: AdminRide
     description: Katalog kendaraan dan verifikasi kelas layanan.
+  - name: SafetyCustomer
+    description: Pusat keselamatan customer, kontak darurat, insiden, SOS, dan berbagi perjalanan.
   - name: Realtime
     description: Kanal WebSocket event order.
 security:
@@ -1276,6 +1278,374 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /customer/orders/{orderId}/safety-center:
+    get:
+      tags: [SafetyCustomer]
+      summary: Pusat keselamatan customer untuk order aktif
+      description: |
+        Hanya tersedia untuk order yang masih aktif. Order berstatus terminal
+        ditolak dengan `ERR_ORDER_NOT_FOUND`. Koordinat insiden tidak dikirim ke
+        peran customer; hanya peran `ops_security` dan `super_admin` yang menerima
+        `latitude` dan `longitude`.
+      operationId: getCustomerSafetyCenter
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        '200':
+          description: Pusat keselamatan order.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/CustomerSafetyCenter'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /customer/safety/emergency-contacts:
+    get:
+      tags: [SafetyCustomer]
+      summary: Daftar kontak darurat customer
+      operationId: listCustomerEmergencyContacts
+      parameters:
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        '200':
+          description: Kontak darurat aktif.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/EmergencyContact'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [SafetyCustomer]
+      summary: Tambah kontak darurat customer
+      description: |
+        Idempotency scope `customer.safety_emergency_contact.create`. Nilai kontak
+        disimpan terenkripsi dan hanya dikembalikan dalam bentuk `contact_hint`
+        yang dimask.
+      operationId: createCustomerEmergencyContact
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEmergencyContactRequest'
+      responses:
+        '201':
+          description: Kontak darurat dibuat.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/EmergencyContact'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          description: Penyimpanan kontak darurat sedang tidak tersedia.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /customer/safety/emergency-contacts/{id}:
+    delete:
+      tags: [SafetyCustomer]
+      summary: Cabut kontak darurat customer
+      description: Idempotency scope `customer.safety_emergency_contact.revoke`.
+      operationId: revokeCustomerEmergencyContact
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        '200':
+          description: Kontak darurat dicabut.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/EmergencyContactRevoke'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /customer/orders/{orderId}/safety-incidents:
+    post:
+      tags: [SafetyCustomer]
+      summary: Laporkan insiden keselamatan customer
+      description: |
+        Idempotency scope `customer.safety_incident.create`. `severity` default
+        `HIGH`. `latitude` dan `longitude` harus dikirim berpasangan. Insiden
+        dicatat tanpa mengubah status order.
+      operationId: createCustomerSafetyIncident
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSafetyIncidentRequest'
+      responses:
+        '201':
+          description: Insiden dicatat.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required: [data, escalation]
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/SafetyIncident'
+                      escalation:
+                        type: string
+                        enum: [recorded]
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /customer/orders/{orderId}/sos:
+    post:
+      tags: [SafetyCustomer]
+      summary: Picu SOS customer
+      description: |
+        Idempotency scope `customer.sos.trigger`. Membuat insiden `CRITICAL`
+        berkategori `EMERGENCY_SOS`. Respons tidak pernah mengklaim bahwa pihak
+        eksternal sudah merespons: `provider_response_claimed` selalu `false`.
+      operationId: triggerCustomerSOS
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        '201':
+          description: Insiden SOS dibuat.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required: [data, escalation, provider_response_claimed]
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/SafetyIncident'
+                      escalation:
+                        type: string
+                        enum: [pending_provider, fallback_instructions]
+                      provider_response_claimed:
+                        type: boolean
+                        enum: [false]
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /customer/orders/{orderId}/safety-share:
+    post:
+      tags: [SafetyCustomer]
+      summary: Buat tautan berbagi perjalanan
+      description: |
+        Idempotency scope `customer.safety_share.create`. Tautan hanya membaca
+        dan berlaku 6 jam. Token asli hanya dikembalikan sekali pada respons ini.
+      operationId: createCustomerSafetyShare
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        '201':
+          description: Tautan berbagi dibuat.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/SafetyShareCreated'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /customer/safety-share/{tokenId}:
+    delete:
+      tags: [SafetyCustomer]
+      summary: Cabut tautan berbagi perjalanan
+      description: Idempotency scope `customer.safety_share.revoke`.
+      operationId: revokeCustomerSafetyShare
+      parameters:
+        - name: tokenId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        '200':
+          description: Tautan berbagi dicabut.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/SafetyShareRevoked'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /safety/share/{token}:
+    get:
+      tags: [SafetyCustomer]
+      summary: Lihat perjalanan lewat tautan berbagi publik
+      description: |
+        Endpoint publik tanpa auth dengan rate limit per IP. Token tidak valid,
+        kedaluwarsa, atau dicabut menghasilkan `ERR_NOT_FOUND`.
+      operationId: getPublicSafetyShare
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_-]{32,128}$'
+        - $ref: '#/components/parameters/CorrelationID'
+      responses:
+        '200':
+          description: Ringkasan perjalanan yang dibagikan.
+          headers:
+            X-Correlation-ID:
+              $ref: '#/components/headers/CorrelationID'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/PublicSafetyShare'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
 components:
   securitySchemes:
     BearerAuth:
@@ -2339,3 +2709,246 @@ components:
           $ref: '#/components/schemas/Order'
         ride_offer:
           $ref: '#/components/schemas/RideOfferSnapshot'
+
+    CustomerSafetyCenter:
+      type: object
+      description: |
+        Bentuk persis respons `getCustomerSafetyCenter`. Hanya tersedia untuk
+        order aktif milik customer yang meminta.
+      required: [active_order_reachable, order, policy, incidents]
+      properties:
+        active_order_reachable:
+          type: boolean
+        order:
+          $ref: '#/components/schemas/SafetyCenterOrder'
+        policy:
+          $ref: '#/components/schemas/SafetyCenterPolicy'
+        incidents:
+          type: array
+          items:
+            $ref: '#/components/schemas/SafetyIncident'
+
+    SafetyCenterOrder:
+      type: object
+      required: [id, service_code, status, market_code]
+      properties:
+        id:
+          type: string
+          format: uuid
+        service_code:
+          type: string
+          nullable: true
+        status:
+          type: string
+        market_code:
+          type: string
+
+    SafetyCenterPolicy:
+      type: object
+      description: |
+        Nama field mengikuti `SafetyCenterPolicy` di
+        `backend/admin-service/src/services/safetyIncidentPolicy.ts` (camelCase).
+      required: [activeOrderReachable, actions, sos, share]
+      properties:
+        activeOrderReachable:
+          type: boolean
+        actions:
+          type: array
+          items:
+            type: string
+            enum: [share_service, emergency_contact, report_safety, contact_safety, sos]
+        sos:
+          type: object
+          required: [configured, status, consequence]
+          properties:
+            configured:
+              type: boolean
+            status:
+              type: string
+              enum: [available, fallback]
+            consequence:
+              type: string
+        share:
+          type: object
+          required: [minimumData, ttlMinutes, revocable, mutation]
+          properties:
+            minimumData:
+              type: array
+              items:
+                type: string
+            ttlMinutes:
+              type: integer
+              minimum: 15
+              maximum: 1440
+            revocable:
+              type: boolean
+            mutation:
+              type: boolean
+              enum: [false]
+
+    SafetyIncident:
+      type: object
+      description: |
+        `latitude` dan `longitude` hanya ada pada respons untuk peran
+        `ops_security` dan `super_admin`. Untuk customer, kedua field tidak
+        dikirim sama sekali.
+      required: [id, order_id, category, severity, state, escalation_state, sla_due_at, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_id:
+          type: string
+          format: uuid
+        service_code:
+          type: string
+          nullable: true
+        market_code:
+          type: string
+        category:
+          type: string
+        severity:
+          type: string
+          enum: [LOW, MEDIUM, HIGH, CRITICAL]
+        state:
+          type: string
+        escalation_state:
+          type: string
+          enum: [NOT_ESCALATED, PENDING_PROVIDER, FALLBACK_INSTRUCTIONS]
+        sla_due_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        latitude:
+          type: number
+          description: Hanya untuk peran ops_security dan super_admin.
+        longitude:
+          type: number
+          description: Hanya untuk peran ops_security dan super_admin.
+
+    EmergencyContact:
+      type: object
+      description: |
+        Nilai kontak asli tidak pernah dikembalikan. Hanya `contact_hint` yang
+        sudah dimask yang tersedia.
+      required: [id, display_name, channel, contact_hint, is_active, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        channel:
+          type: string
+          enum: [PHONE, EMAIL]
+        contact_hint:
+          type: string
+          description: Contoh `abc***xy` untuk PHONE, `ab***@domain` untuk EMAIL.
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CreateEmergencyContactRequest:
+      type: object
+      required: [display_name, channel, value]
+      properties:
+        display_name:
+          type: string
+          maxLength: 120
+        channel:
+          type: string
+          enum: [PHONE, EMAIL]
+        value:
+          type: string
+          maxLength: 254
+          description: |
+            PHONE harus cocok dengan `^\+?[0-9 ()-]{7,24}$`, EMAIL harus
+            berbentuk email valid. Nilai ini disimpan terenkripsi.
+
+    EmergencyContactRevoke:
+      type: object
+      required: [id, revoked]
+      properties:
+        id:
+          type: string
+          format: uuid
+        revoked:
+          type: boolean
+          enum: [true]
+
+    CreateSafetyIncidentRequest:
+      type: object
+      required: [category]
+      properties:
+        category:
+          type: string
+          maxLength: 64
+        severity:
+          type: string
+          enum: [LOW, MEDIUM, HIGH, CRITICAL]
+          default: HIGH
+        message:
+          type: string
+          maxLength: 500
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+
+    SafetyShareCreated:
+      type: object
+      required: [token_id, url, expires_at, can_mutate]
+      properties:
+        token_id:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+        expires_at:
+          type: string
+          format: date-time
+        can_mutate:
+          type: boolean
+          enum: [false]
+
+    SafetyShareRevoked:
+      type: object
+      required: [revoked]
+      properties:
+        revoked:
+          type: boolean
+          enum: [true]
+
+    PublicSafetyShare:
+      type: object
+      required: [order_id, status, service_code, last_updated_at, expires_at, can_mutate]
+      properties:
+        order_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+        service_code:
+          type: string
+          nullable: true
+        last_updated_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        can_mutate:
+          type: boolean
+          enum: [false]

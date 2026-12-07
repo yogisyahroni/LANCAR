@@ -23,10 +23,13 @@ Bila kolom "Keputusan" kosong, pakai default dan tandai `UNVERIFIED` di evidence
 
 | # | Pertanyaan | Default sementara | Keputusan |
 |---|---|---|---|
-| 2.19 | Sumber desain UX ride-hailing | Belum ada desain di repo. Agent menyusun spesifikasi alur dan state (RH-020) dan menunggu persetujuan pemilik sebelum membuat UI. Visual mengikuti `DESIGN.md` dan design system yang ada | |
+| 2.19 | Sumber desain UX ride-hailing | Belum ada desain di repo. Agent menyusun spesifikasi alur dan state (RH-020) dan menunggu persetujuan pemilik sebelum membuat UI. Visual mengikuti `DESIGN.md` dan design system yang ada | Pemilik meminta spesifikasi mengikuti alur standar global (Gojek/Grab) dan menambahkan safety customer. Revisi diterapkan 2026-12-07. Persetujuan final belum |
 | 2.20 | Cakupan platform | Android customer, Android driver, dan admin dashboard. Web customer hanya memastikan tidak rusak (RH-031). Tidak ada klien iOS di repo ini, jadi di luar lingkup | |
 | 2.21 | Versi aplikasi minimum dan persentase rilis bertahap | Versi minimum diset setelah RH-032. Rilis bertahap mulai dari jalur internal testing, lalu persentase kecil | |
 | 2.22 | Tujuan perjalanan ditampilkan ke driver sebelum accept | Tampilkan jarak dan area saja, alamat lengkap setelah accept. Putuskan sesuai praktik dan kebijakan privasi | |
+| 2.23 | Komisi, floor, tarif jemput, dan insentif | Nilai statis | Dinamis dan dapat diubah admin. Angka awal belum ditetapkan, ditandai `UNVERIFIED` (pemilik, 2026-12-07) |
+| 2.24 | Biaya asuransi driver | `0` | Dinamis dan diinput admin. Angka awal belum ditetapkan, ditandai `UNVERIFIED` (pemilik, 2026-12-07) |
+| 2.25 | SOS customer dan kontak darurat | Hanya SOS driver | SOS juga untuk customer, termasuk input akun/kontak darurat yang dapat dihubungi lewat WhatsApp (pemilik, 2026-12-07) |
 
 ## Konteks aplikasi
 
