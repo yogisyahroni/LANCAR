@@ -293,6 +293,106 @@ fun TrackingScreen(
                 .padding(top = 88.dp),
         )
 
+        // RH-011/RH-025: banner peringatan keselamatan ride (deviasi rute /
+        // berhenti terlalu lama / tidak bergerak). Muncul hanya saat perjalanan
+        // berjalan, alert terbaru menang, dan didebounce 5 menit per jenis
+        // (kebijakan murni di RideSafetyUiPolicy, dites unit).
+        val rideAlerts = remember(uiState.detail?.safetyAlerts) {
+            uiState.detail?.safetyAlerts.orEmpty().mapNotNull { item ->
+                val at = item.createdAt ?: return@mapNotNull null
+                val millis = runCatching {
+                    java.time.Instant.parse(at).toEpochMilli()
+                }.getOrNull() ?: return@mapNotNull null
+                RideSafetyUiPolicy.SafetyAlert(
+                    kind = item.kind,
+                    detailKm = item.detailKm,
+                    detailMin = item.detailMin,
+                    createdAtMillis = millis,
+                )
+            }
+        }
+        var safetyAlertShownAtPerKind by remember(orderId) {
+            mutableStateOf(emptyMap<String, Long>())
+        }
+        val activeSafetyAlert = RideSafetyUiPolicy.selectSafetyAlertBanner(
+            serviceCategory = uiState.detail?.order?.serviceCategory,
+            status = uiState.detail?.order?.status,
+            alerts = rideAlerts,
+            nowMillis = System.currentTimeMillis(),
+            lastShownAtMillisPerKind = safetyAlertShownAtPerKind,
+        )
+        if (activeSafetyAlert != null) {
+            LaunchedEffect(activeSafetyAlert.kind, activeSafetyAlert.createdAtMillis) {
+                safetyAlertShownAtPerKind = safetyAlertShownAtPerKind +
+                    (activeSafetyAlert.kind to System.currentTimeMillis())
+            }
+            Card(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 140.dp, start = 20.dp, end = 20.dp)
+                    .fillMaxWidth()
+                    .criticalAction("Peringatan keselamatan perjalanan"),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                ),
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Warning,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = RideSafetyUiPolicy.alertBannerMessage(activeSafetyAlert),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+            }
+        }
+
+        // RH-011: kartu PIN naik — hanya untuk order ride pada status
+        // driver_arrived; PIN menghilang dari layar begitu perjalanan mulai.
+        val visibleBoardingPIN = RideSafetyUiPolicy.visibleBoardingPIN(
+            serviceCategory = uiState.detail?.order?.serviceCategory,
+            status = uiState.detail?.order?.status,
+            boardingPin = uiState.detail?.order?.boardingPin,
+        )
+        if (visibleBoardingPIN) {
+            Card(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 32.dp, start = 20.dp, end = 20.dp)
+                    .criticalAction("Tampilkan kode PIN naik"),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "PIN naik",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = uiState.detail?.order?.boardingPin.orEmpty(),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 6.sp,
+                    )
+                    Text(
+                        text = "Berikan ke driver saat naik. PIN berlaku untuk perjalanan ini.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
         // LAYER 3: LOADING OVERLAY
         if (uiState.isLoading && uiState.courierLocation == null) {
             Text(

@@ -27,7 +27,26 @@ data class OrderTrackingDetail(
     @SerialName("proofs")
     val proofs: List<TrackingProof> = emptyList(),
     @SerialName("tracking")
-    val tracking: CustomerTrackingSnapshot? = null
+    val tracking: CustomerTrackingSnapshot? = null,
+
+    // RH-011: alert keselamatan ride terakhir (jam terakhir) dari server;
+    // kosong untuk order non-ride atau ketika tidak ada alert.
+    @SerialName("safety_alerts")
+    val safetyAlerts: List<RideSafetyAlertItem> = emptyList()
+)
+
+@Serializable
+data class RideSafetyAlertItem(
+    @SerialName("kind")
+    val kind: String,
+    @SerialName("detail_km")
+    val detailKm: Double? = null,
+    @SerialName("detail_min")
+    val detailMin: Int? = null,
+    @SerialName("reason")
+    val reason: String? = null,
+    @SerialName("created_at")
+    val createdAt: String? = null
 )
 
 @Serializable
@@ -112,6 +131,10 @@ data class TrackingOrder(
     val courierRating: Double? = null,
     @SerialName("courier_phone")
     val courierPhone: String? = null,
+    // RH-011 PIN naik: hanya diisi server saat status driver_arrived untuk
+    // pemilik order ride; null di semua keadaan lain.
+    @SerialName("boarding_pin")
+    val boardingPin: String? = null,
     @SerialName("courier_photo_url")
     val courierPhotoUrl: String? = null,
     @SerialName("merchant_id")
