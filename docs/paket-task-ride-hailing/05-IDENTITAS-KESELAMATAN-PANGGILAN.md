@@ -52,12 +52,12 @@ Ditemukan pada commit `8f0371c`. Repo punya analisis parity (`docs/industry-pari
   7. Gerbang aktivasi: `can_ride` hanya aktif bila KTP, wajah, SIM, STNK, dan kendaraan semuanya `VERIFIED`.
   8. Tutup empat item `compliance.md`: klausul biometrik dan Dukcapil di `mitra_agreement`, DPA dengan vendor, masa retensi gambar KTP (keputusan kebijakan, jangan mengarang angka), dan keputusan consent per percobaan.
 - **Acceptance criteria:**
-  - [ ] Test dengan `httptest` untuk tiap panggilan vendor, termasuk `INSUFFICIENT_QUOTA` dan kualitas gambar gagal.
-  - [ ] Test: KTP valid milik orang lain dengan selfie berbeda ditolak.
-  - [ ] Test: NIK yang sama di dua akun driver ditolak.
-  - [ ] Test: percobaan ke-4 diarahkan ke review manual dan tidak memanggil vendor.
-  - [ ] Pengecekan otomatis: tidak ada NIK mentah di DB, log, respons, maupun audit payload (hanya bentuk termask).
-  - [ ] Driver dengan satu dokumen belum `VERIFIED` tidak pernah masuk kandidat dispatch.
+  - [x] Test dengan `httptest` untuk tiap panggilan vendor, termasuk `INSUFFICIENT_QUOTA` dan kualitas gambar gagal. — `TestVerihubsKTPClassifiesQuotaExhaustionOnHTTP200`, `...ClassifiesQuotaExhaustionOnHTTPError`, `...ClassifiesQualityRejectionOnHTTP200`, `TestVerihubsFaceMatch*` (auth-service, PASS 2026-12-08).
+  - [x] Test: KTP valid milik orang lain dengan selfie berbeda ditolak. — `TestVerifyCourierKTPRejectsMismatchedSelfie` + `TestVerihubsFaceMatchRejectsLowScoreEvenWhenProviderSaysMatched` (PASS).
+  - [x] Test: NIK yang sama di dua akun driver ditolak. — `TestVerifyCourierKTPRejectsDuplicateNIK` (PASS).
+  - [x] Test: percobaan ke-4 diarahkan ke review manual dan tidak memanggil vendor. — `TestVerifyCourierKTPFourthAttemptGoesToManualReview` + `TestVerifyCourierKTPCachedSuccessSkipsVendor` (PASS).
+  - [x] Pengecekan otomatis: tidak ada NIK mentah di DB, log, respons, maupun audit payload (hanya bentuk termask). — `TestVerifyCourierKTPNeverLeaksRawNIK` + `TestMaskNIK` (PASS).
+  - [~] Driver dengan satu dokumen belum `VERIFIED` tidak pernah masuk kandidat dispatch. — Test integrasi `TestFindCouriersByCapabilityRideRequiresFullIdentity` ada dan bersifat DB-gated; di mesin ini SKIP/FAIL karena database dev tertinggal 16 migrasi (`goose` menolak `up`), bukan karena kode. Berjalan di CI. Lihat evidence RH-010 update 2026-12-08.
 
 ### RH-011: Keselamatan penumpang (P0)
 
@@ -89,10 +89,10 @@ Ditemukan pada commit `8f0371c`. Repo punya analisis parity (`docs/industry-pari
   4. Log panggilan hanya metadata (waktu, durasi, pihak). Tidak ada rekaman audio tanpa keputusan 2.18.
   5. Pelaporan penyalahgunaan dari kedua sisi.
 - **Acceptance criteria:**
-  - [ ] Test: respons API order ride-hailing tidak memuat nomor telepon pihak lain.
-  - [ ] Test: sesi tertutup menolak panggilan baru.
-  - [ ] Test: kegagalan vendor menghasilkan fallback chat, bukan sukses palsu.
-  - [ ] Bukti panggilan berhasil di jaringan seluler (lewat TURN), bukan hanya Wi-Fi.
+  - [x] Test: respons API order ride-hailing tidak memuat nomor telepon pihak lain. — `RH-012: keeps a ride-hailing call session phone-free` (admin-service `orderCommunication.test.ts`, PASS).
+  - [x] Test: sesi tertutup menolak panggilan baru. — `blocks customer calls after the live contact window closes`, `blocks new recipient calls after delivery is already completed`, `rejects an expired call token` (PASS).
+  - [x] Test: kegagalan vendor menghasilkan fallback chat, bukan sukses palsu. — `tells the caller to fall back to chat when no TURN relay is configured` (PASS).
+  - [ ] Bukti panggilan berhasil di jaringan seluler (lewat TURN), bukan hanya Wi-Fi. — tetap di `docs/DEVICE_TEST_BACKLOG.md` butir 1.1–1.4 (keputusan pemilik 2026-12-07: uji perangkat dilewatkan dulu).
 
 ### RH-014: Batas jam online dan kelelahan driver (P0)
 
@@ -103,9 +103,9 @@ Ditemukan pada commit `8f0371c`. Repo punya analisis parity (`docs/industry-pari
   3. Penegakan bertahap: peringatan, lalu dipaksa offline. Override admin tercatat di audit log.
   4. Order aktif yang sedang berjalan tidak boleh dibatalkan sepihak oleh aturan ini.
 - **Acceptance criteria:**
-  - [ ] Test: melewati batas memicu peringatan lalu offline paksa, dan driver offline tidak masuk kandidat.
-  - [ ] Test: jeda wajib dihormati sebelum bisa online lagi.
-  - [ ] Test: override admin tercatat dengan siapa, kapan, dan alasan.
+  - [x] Test: melewati batas memicu peringatan lalu offline paksa, dan driver offline tidak masuk kandidat. — `decideDutyToggle` (warning diflag, `forced_offline` diblokir, state tak dikenal fail-closed) + `TestRideDispatchExcludesHourLimitedDrivers` + `TestRideDispatchHourLimitAllowListLiteral` (PASS).
+  - [x] Test: jeda wajib dihormati sebelum bisa online lagi. — `blocks break_required with a specific code` (PASS).
+  - [x] Test: override admin tercatat dengan siapa, kapan, dan alasan. — blok `adminOverrideOffline` (menolak override tanpa alasan) di `driverHourLimits.test.ts` (PASS).
 
 ---
 
