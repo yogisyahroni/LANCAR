@@ -1,5 +1,6 @@
 package com.tembus.customer.ui.screens.booking
 
+import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -30,6 +31,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -152,6 +155,10 @@ private data class BookingDraft(
     val voucherCode: String = ""
 )
 
+private const val TAG_BOOKING_ROUTE = "BookingRoute"
+private const val REQUOTE_DEBOUNCE_MS = 400L
+private const val ESTIMATE_MAX_RETRIES = 2
+private const val ESTIMATE_RETRY_BACKOFF_MS = 600L
 private const val BOOKING_DRAFT_KEY = "customer_booking_draft_v1"
 private val bookingDraftJson = Json { ignoreUnknownKeys = true }
 
@@ -251,6 +258,7 @@ class BookingViewModel @Inject constructor(
     private val _bookingSuccess = MutableSharedFlow<String>()
     val bookingSuccess = _bookingSuccess.asSharedFlow()
     private var routeCalculationVersion = 0
+    private var requoteJob: Job? = null
     private var createOrderIdempotencyKey: String? = null
     private var pendingPackagePhotoOrderId: String? = null
     private var pendingPackagePhotoUploads: List<PackagePhotoUploadPayload> = emptyList()
@@ -798,12 +806,20 @@ class BookingViewModel @Inject constructor(
     }
 
     private fun invalidateQuote(update: BookingState.() -> BookingState) {
+        // UX-BKG-4: pertahankan selectedServiceCode — dia divalidasi ulang oleh
+        // calculateRoute (preferredCode) terhadap estimasi baru, jadi layanan yang
+        // sudah dipilih tidak hilang saat pengguna mengetik data penerima.
         _bookingState.value = _bookingState.value.update().copy(
-            selectedServiceCode = "",
             estimatedPrice = 0,
             priceBreakdowns = emptyMap()
         )
-        calculateRoute()
+        // Debounce: setiap ketikan memicu invalidateQuote; tanpa debounce 60 ketikan
+        // = 60 request calculate-all (re-quote storm yang ditemukan di walkthrough).
+        requoteJob?.cancel()
+        requoteJob = viewModelScope.launch {
+            delay(REQUOTE_DEBOUNCE_MS)
+            calculateRoute()
+        }
     }
 
     fun setPromoCode(value: String?) {
@@ -933,6 +949,12 @@ class BookingViewModel @Inject constructor(
             state.packageHeight > 0
         ) {
             val calculationVersion = ++routeCalculationVersion
+            Log.i(
+                TAG_BOOKING_ROUTE,
+                "estimate request v$calculationVersion fired: pickup=${state.pickupLocation}, dropoff=${state.destinationLocation}, " +
+                    "services=${state.services.size}, tier=${state.sizeTier}, weight=${state.packageWeight}, " +
+                    "dims=${state.packageLength}x${state.packageWidth}x${state.packageHeight}"
+            )
             _bookingState.value = state.copy(
                 isCalculatingRoute = true,
                 estimatedPrice = 0,
@@ -941,7 +963,8 @@ class BookingViewModel @Inject constructor(
             )
             viewModelScope.launch {
                 val dimensions = DimensionsPayload(state.packageLength, state.packageWidth, state.packageHeight)
-                val estimateResult = orderRepository.calculateCustomerOrderPrices(
+                var attempt = 0
+                var estimateResult = orderRepository.calculateCustomerOrderPrices(
                     CustomerPriceEstimateRequest(
                         pickup = LocationPayload(state.pickupLocation.latitude, state.pickupLocation.longitude),
                         dropoff = LocationPayload(state.destinationLocation.latitude, state.destinationLocation.longitude),
@@ -969,14 +992,67 @@ class BookingViewModel @Inject constructor(
                         recipientPhone = state.recipientPhone
                     )
                 )
+                // UX-BKG-4: kegagalan transien (mis. ProtocolException "unexpected end of
+                // stream" dari gateway) tidak boleh menghapus quote sampai user mengetik
+                // lagi — ulangi maksimal 2x dengan backoff, berhenti jika versi baru muncul.
+                while (
+                    estimateResult.isFailure &&
+                    attempt < ESTIMATE_MAX_RETRIES &&
+                    calculationVersion == routeCalculationVersion
+                ) {
+                    attempt++
+                    Log.w(
+                        TAG_BOOKING_ROUTE,
+                        "estimate v$calculationVersion attempt $attempt failed " +
+                            "(${estimateResult.exceptionOrNull()?.localizedMessage}), retrying"
+                    )
+                    delay(ESTIMATE_RETRY_BACKOFF_MS * attempt)
+                    estimateResult = orderRepository.calculateCustomerOrderPrices(
+                        CustomerPriceEstimateRequest(
+                            pickup = LocationPayload(state.pickupLocation!!.latitude, state.pickupLocation.longitude),
+                            dropoff = LocationPayload(state.destinationLocation!!.latitude, state.destinationLocation.longitude),
+                            dimensions = dimensions,
+                            weightKg = state.packageWeight,
+                            hasInsurance = state.insuranceEnabled,
+                            itemValue = state.itemValue,
+                            dimensionScanVerified = state.dimensionsScanned,
+                            serviceCode = "ALL_ON_DEMAND",
+                            sizeTier = state.sizeTier,
+                            packageDetails = PackageDetailsPayload(
+                                sizeTier = state.sizeTier,
+                                weightKg = state.packageWeight,
+                                dimensions = dimensions,
+                                dimensionsScanned = state.dimensionsScanned,
+                                requiresDeliveryCode = state.deliveryCodeEnabled && !isAggregatorMode,
+                                itemDescription = state.itemDescription,
+                                category = state.packageCategory,
+                                quantity = state.packageQuantity,
+                                itemValueIdr = state.itemValue,
+                                isFragile = state.packageIsFragile,
+                                isProhibited = state.packageIsProhibited
+                            ),
+                            recipientName = state.recipientName,
+                            recipientPhone = state.recipientPhone
+                        )
+                    )
+                }
                 val estimates = estimateResult.getOrNull()
                     ?.filter { it.hasRoadRoute() }
                     ?.associateBy { it.serviceCode }
                     .orEmpty()
+                Log.i(
+                    TAG_BOOKING_ROUTE,
+                    "estimate response v$calculationVersion: raw=${estimateResult.getOrNull()?.size ?: -1}, " +
+                        "withRoadRoute=${estimates.size}, failure=${estimateResult.exceptionOrNull()?.let { it::class.simpleName + ": " + it.message }}"
+                )
                 val firstError = estimateResult.exceptionOrNull()?.localizedMessage
                     ?: if (estimates.isEmpty()) "Rute jalan sedang dihitung. Pilih alamat yang lebih spesifik." else null
 
                 if (calculationVersion != routeCalculationVersion) {
+                    Log.w(
+                        TAG_BOOKING_ROUTE,
+                        "estimate response v$calculationVersion DISCARDED (current v$routeCalculationVersion)"
+                    )
                     return@launch
                 }
 
@@ -997,6 +1073,12 @@ class BookingViewModel @Inject constructor(
                 )
             }
         } else {
+            Log.i(
+                TAG_BOOKING_ROUTE,
+                "estimate skipped: pickup=${state.pickupLocation != null}, dropoff=${state.destinationLocation != null}, " +
+                    "services=${state.services.size}, sizeSelected=${state.isPackageSizeSelected}, tier=${state.sizeTier}, " +
+                    "weight=${state.packageWeight}, dims=${state.packageLength}/${state.packageWidth}/${state.packageHeight}"
+            )
             routeCalculationVersion++
             _bookingState.value = state.copy(
                 isCalculatingRoute = false,

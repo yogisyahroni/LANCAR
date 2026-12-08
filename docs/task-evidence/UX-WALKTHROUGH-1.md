@@ -78,3 +78,35 @@ Tanggal: 2026-12-09. Perangkat: emulator `Pixel_6_Pro_customer` (AVD Pixel 6 Pro
 | Booking step 1 entry + validasi CTA | ✅ |
 | Pemilih alamat (chip tersimpan) | ✅ setelah fix UX-BKG-3 |
 | Harga & pemilihan layanan | ❌ UX-BKG-4 (terdokumentasi, dengan test parse + fixture) |
+
+---
+
+## Update 2 (2026-12-09, sesi ketiga) — Investigasi & perbaikan UX-BKG-4 lengkap
+
+### Metode: logging diagnostik `BookingRoute` di BookingViewModel
+
+Logging ditambahkan di 4 titik keputusan: request fired (v+param), response (raw/withRoadRoute/failure), DISCARDED (version guard), dan skipped (guard gagal). Hasil diagnosis berurutan:
+
+1. **Respons TIDAK didiscard** pada alur normal — `raw=6, withRoadRoute=6, failure=null` dan ter-apply ke state.
+2. **Akar A (sudah difix sesi lalu)**: parse `price_components` null → `Map<String, Long?>` + test fixture.
+3. **Akar B (BARU, difix)**: `invalidateQuote()` menghapus `selectedServiceCode` → setelah re-quote, tak ada layanan terpilih meski 6 estimasi ada di state (bar menampilkan "-" dan "Pilih service setelah harga tampil"). **Fix**: preserve `selectedServiceCode` (divalidasi ulang oleh `preferredCode` terhadap estimasi baru).
+4. **Akar C (BARU, difix)**: **re-quote storm** — setiap ketikan memicu 1 request calculate-all (60 backspace = 60 HTTP request; log membuktikan v68→v70 dalam 1 detik). **Fix**: debounce 400 ms (`REQUOTE_DEBOUNCE_MS`) di `invalidateQuote` — burst ketikan di-collapse jadi 1 request.
+5. **Akar D (BARU, difix)**: **kegagalan transien tanpa retry** — log menangkap `ProtocolException: unexpected end of stream` pada v8 dan v13 (koneksi gateway ter-drop). Saat re-quote TERAKHIR gagal, quote hilang sampai user mengetik lagi. **Fix**: retry otomatis maks 2× dengan backoff 600 ms×attempt (`ESTIMATE_MAX_RETRIES`), berhenti jika versi lebih baru muncul.
+
+### Verifikasi runtime (semua fix live, app pid baru)
+
+| Tahap | Bukti |
+|---|---|
+| Retry menangkap kegagalan transien | Log: `estimate v4 attempt 1 failed (unexpected end of stream), retrying` → `response v4: raw=6, withRoadRoute=6` ✅ |
+| Harga tampil & layanan terpilih | Bar: `TEMBUS Hemat` + `Rp28.035` + CTA `Lanjut Isi Pengiriman • Rp28.035` (`183-step1done.xml`) |
+| Seleksi bertahan melalui re-quote | Setelah mengetik nama/HP/isi paket/kategori (4 field, tiap ketikan = invalidateQuote): bar tetap `TEMBUS Hemat • Rp28.035`, CTA berubah ke `Review & Bayar • Rp28.035` (`189-form.xml`); log v12/v13 all `raw=6` |
+| Debounce bekerja | 4 field ≈ 4-5 request (bukan puluhan); bandingkan storm v68-v70 sesi sebelumnya |
+| **CHECKOUT (Review & Bayar)** | Sheet `Cek lagi detail pengiriman`: Pickup/Dropoff/Penerima (Budi Santoso, 6281300001001), paket `Kecil • maks. 5 kg`, fakta paket server `Aktual 5 kg • Volumetrik 1.5 kg • Ditagihkan 5 kg`, rincian quote `Tarif dasar Rp25.650 + Biaya layanan platform Rp2.385 = Total Rp28.035`, CTA final `Kirim TEMBUS Hemat • Rp28.035` (`195-review.xml`, `197-checkout-review.png`) |
+
+Screenshot: `docs/ux-audit-runtime/112-prices-live.png` (picker harga), `190-reviewbayar-cta.png`, `197-checkout-review.png` (checkout).
+
+### Status akhir UX-BKG-4: ✅ SELESAI
+
+Empat akar masalah (parse null, seleksi terhapus, storm, tanpa retry) semuanya diperbaiki, masing-masing dengan bukti runtime. Verifikasi end-to-end login→home→booking→armada→checkout **lulus penuh di stack lokal**.
+
+Catatan keterbatasan test-driver (bukan bug app): `adb shell input text` memotong spasi (pakai `\ `) dan mem-mangle `!`; Maestro 2.0.10 point-percent harus integer; bounds uiautomator tidak mencerminkan offset IME di emulator ini.
