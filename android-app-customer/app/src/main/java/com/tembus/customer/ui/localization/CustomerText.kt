@@ -267,6 +267,59 @@ object CustomerTextCatalog {
         "Selamat siang" to "Good afternoon",
         "Selamat sore" to "Good evening",
         "Selamat malam" to "Good night",
+        // RH-022..RH-025 (paket 06): string alur ride-hailing.
+        "Pesan ride" to "Book a ride",
+        "Titik jemput" to "Pickup point",
+        "Mau ke mana?" to "Where to?",
+        "Cari layanan" to "Find services",
+        "Pilih layanan" to "Choose a ride",
+        "Tidak ada layanan untuk rute ini" to "No service for this route",
+        "Konfirmasi pesanan" to "Confirm booking",
+        "Tarif dasar" to "Base fare",
+        "Tarif jarak" to "Distance fare",
+        "Diskon" to "Discount",
+        "Total" to "Total",
+        "Tarif tidak dapat dihitung" to "Fare unavailable",
+        "Tarif kedaluwarsa, muat ulang" to "Fare expired, refresh",
+        "Di luar zona layanan ride" to "Outside the ride service area",
+        "Pembayaran gagal" to "Payment failed",
+        "Tidak dapat memesan sekarang" to "Cannot book right now",
+        "Mencari driver terdekat" to "Looking for a nearby driver",
+        "Batalkan pencarian" to "Cancel search",
+        "Driver menuju lokasi" to "Driver on the way",
+        "Panggil" to "Call",
+        "Chat" to "Chat",
+        "Lihat perjalanan" to "View trip",
+        "Berikan ke driver saat naik. PIN berlaku untuk perjalanan ini." to
+            "Give it to the driver when boarding. This PIN is valid for this trip.",
+        "Perjalanan selesai" to "Trip completed",
+        "Struk" to "Receipt",
+        "Struk gagal dimuat" to "Receipt failed to load",
+        "Bagaimana perjalananmu?" to "How was your trip?",
+        "Beri tip untuk driver" to "Tip your driver",
+        "Kontak darurat" to "Emergency contacts",
+        "Belum ada kontak darurat" to "No emergency contacts yet",
+        "Nama kontak" to "Contact name",
+        "Nomor WhatsApp" to "WhatsApp number",
+        "Simpan kontak" to "Save contact",
+        "Hapus" to "Remove",
+        "PIN naik" to "Boarding PIN",
+        "Kembali dari pemesanan ride" to "Back from ride booking",
+        "Kembali memilih titik jemput" to "Back to pickup selection",
+        "Kembali dari konfirmasi" to "Back from confirmation",
+        "Kembali dari pencarian driver" to "Back from driver search",
+        "Batalkan pencarian" to "Cancel the search",
+        "Lanjut pilih kelas ride" to "Continue to ride class selection",
+        "Pesan sekarang" to "Book now",
+        "Panggil driver" to "Call driver",
+        "Chat dengan driver" to "Chat with driver",
+        "Buka layar perjalanan" to "Open the trip screen",
+        "Beri rating driver" to "Rate the driver",
+        "Kembali dari layar selesai" to "Back from the completion screen",
+        "Kembali dari kontak darurat" to "Back from emergency contacts",
+        "Hapus kontak darurat" to "Remove emergency contact",
+        "Simpan kontak darurat" to "Save emergency contact",
+        "Kembali" to "Back",
     )
 
     fun translate(text: String): String {
@@ -277,6 +330,7 @@ object CustomerTextCatalog {
             text.startsWith("Foto ") -> "Photo ${text.removePrefix("Foto ")}"
             text.endsWith(" bintang") -> "${text.removeSuffix(" bintang")} stars"
             text.endsWith(" menit") -> "${text.removeSuffix(" menit")} minutes"
+            text.startsWith("Hapus kontak darurat") -> "Remove emergency contact " + text.removePrefix("Hapus kontak darurat").trim()
             else -> text
         }
     }

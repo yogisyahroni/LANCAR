@@ -16,6 +16,17 @@ class DashboardServiceNavigationTest {
     }
 
     @Test
+    fun rideHailingOpensItsOwnFlowAndNeverFallsThroughToGenericBooking() {
+        // RH-022 acceptance criteria: ride_hailing harus punya tujuan baru.
+        assertTrue(dashboardServiceDestination("ride_hailing") === DashboardServiceDestination.RideHome)
+        // Variasi kapital/whitespace dari registry server tetap diterima.
+        assertTrue(dashboardServiceDestination(" RIDE_HAILING ") === DashboardServiceDestination.RideHome)
+        // Kode lain tidak boleh berubah hasilnya (regresi).
+        assertTrue(dashboardServiceDestination("paket_instant") is DashboardServiceDestination.GenericBooking)
+        assertTrue(dashboardServiceDestination("food_delivery") === DashboardServiceDestination.FoodHome)
+    }
+
+    @Test
     fun emergencyAndProviderVariantsPreserveTheRegisteredSubtype() {
         assertEquals(
             DashboardServiceDestination.ServiceBooking("tambal_ban_motor"),

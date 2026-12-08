@@ -60,4 +60,35 @@
     <string name="widget_order_status_title">Active order</string>
     <string name="widget_order_status_empty_body">No active order</string>
     <string name="widget_order_status_description">Status and ETA of your active order</string>
+    <!-- RH-022..RH-025 (paket 06): ride-hailing -->
+    <string name="ride_home_title">Book a ride</string>
+    <string name="ride_pickup_label">Pickup point</string>
+    <string name="ride_destination_label">Where to?</string>
+    <string name="ride_find_services">Find services</string>
+    <string name="ride_choose_class">Choose a ride</string>
+    <string name="ride_no_service_for_route">No service for this route</string>
+    <string name="ride_confirm_title">Confirm booking</string>
+    <string name="ride_fare_base">Base fare</string>
+    <string name="ride_fare_distance">Distance fare</string>
+    <string name="ride_fare_discount">Discount</string>
+    <string name="ride_fare_total">Total</string>
+    <string name="ride_fare_unavailable">Fare unavailable</string>
+    <string name="ride_fare_expired">Fare expired, refresh</string>
+    <string name="ride_outside_zone">Outside the ride service area</string>
+    <string name="ride_payment_failed">Payment failed</string>
+    <string name="ride_searching">Looking for a nearby driver</string>
+    <string name="ride_search_cancel">Cancel search</string>
+    <string name="ride_driver_on_the_way">Driver on the way</string>
+    <string name="ride_boarding_pin">Boarding PIN</string>
+    <string name="ride_pin_hint">Give it to the driver when boarding. This PIN is valid for this trip.</string>
+    <string name="ride_trip_completed">Trip completed</string>
+    <string name="ride_receipt">Receipt</string>
+    <string name="ride_receipt_unavailable">Receipt failed to load</string>
+    <string name="ride_rate_driver">How was your trip?</string>
+    <string name="ride_tip_driver">Tip your driver</string>
+    <string name="ride_emergency_contacts">Emergency contacts</string>
+    <string name="ride_emergency_contacts_empty">No emergency contacts yet</string>
+    <string name="ride_emergency_contact_name">Contact name</string>
+    <string name="ride_emergency_contact_number">WhatsApp number</string>
+    <string name="ride_emergency_contact_save">Save contact</string>
 </resources>

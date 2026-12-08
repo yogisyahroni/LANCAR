@@ -1,0 +1,171 @@
+package com.tembus.customer.ui.screens.ride
+
+import com.tembus.customer.data.model.CreateRideOrderRequest
+import com.tembus.customer.data.model.RideOrderCreated
+import com.tembus.customer.data.model.RideQuote
+import com.tembus.customer.data.model.RideQuoteRequest
+import com.tembus.customer.data.model.RideServiceClassItem
+import com.tembus.customer.data.repository.RideRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * RH-023 acceptance criteria: ViewModel-level test — quote kedaluwarsa,
+ * idempotency key stabil saat retry, dan state error.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class RideBookingViewModelTest {
+
+    private val dispatcher = StandardTestDispatcher()
+
+    private class FakeRideRepository : RideRepository {
+        var classesResult: Result<List<RideServiceClassItem>> =
+            Result.success(listOf(RideServiceClassItem("RH_MOTOR_HEMAT", "MOTOR", 0, true)))
+        var quoteResult: Result<RideQuote> = Result.success(
+            RideQuote(
+                estimateId = "est-1",
+                expiresAt = java.time.Instant.ofEpochMilli(Long.MAX_VALUE / 2).toString(),
+                totalPriceIdr = 18_000L,
+            ),
+        )
+        var createResult: Result<RideOrderCreated> = Result.success(
+            RideOrderCreated(orderId = "order-1", status = "pending"),
+        )
+        val createKeys = mutableListOf<String>()
+        var createCalls = 0
+
+        override suspend fun listServiceClasses(pickupLat: Double?, pickupLng: Double?): Result<List<RideServiceClassItem>> =
+            classesResult
+
+        override suspend fun requestQuote(request: RideQuoteRequest): Result<RideQuote> = quoteResult
+
+        override suspend fun createRideOrder(idempotencyKey: String, request: CreateRideOrderRequest): Result<RideOrderCreated> {
+            createCalls += 1
+            createKeys += idempotencyKey
+            return createResult
+        }
+    }
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(dispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun viewModel(repo: FakeRideRepository, keys: MutableList<String>): RideBookingViewModel {
+        val vm = RideBookingViewModel(repo, funnel = object : RideFunnelSink {
+            override fun record(eventName: String, values: Map<String, String>) {
+                keys += eventName
+            }
+        })
+        vm.keyFactory = { "key-${keys.size}-generated" }
+        return vm
+    }
+
+    @Test
+    fun noAvailableClassesSurfacesTheEmptyState() = runTest {
+        val repo = FakeRideRepository().apply {
+            classesResult = Result.success(emptyList())
+        }
+        val vm = viewModel(repo, mutableListOf())
+        vm.setLocations(
+            RideBookingViewModel.RideLocation(-6.2, 106.8, "Pickup"),
+            RideBookingViewModel.RideLocation(-6.3, 106.9, "Dropoff"),
+        )
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(RideBookingPolicy.BookingState.NO_CLASSES, vm.uiState.value.state)
+        assertEquals("no_service_for_route", vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun confirmGoesThroughAndNavigatesWithTheCreatedOrder() = runTest {
+        val repo = FakeRideRepository()
+        val funnelEvents = mutableListOf<String>()
+        val vm = viewModel(repo, funnelEvents)
+        vm.setLocations(
+            RideBookingViewModel.RideLocation(-6.2, 106.8, "Pickup"),
+            RideBookingViewModel.RideLocation(-6.3, 106.9, "Dropoff"),
+        )
+        dispatcher.scheduler.advanceUntilIdle()
+        vm.selectClass(RideServiceClassItem("RH_MOTOR_HEMAT", "MOTOR", 0, true))
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(RideBookingPolicy.BookingState.CONFIRM, vm.uiState.value.state)
+
+        vm.confirmBooking()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(1, repo.createCalls)
+        assertEquals("order-1", vm.consumeCreatedOrder()?.orderId)
+        // Event funnel konfirmasi terkirim sekali.
+        assertTrue(funnelEvents.contains(RideFunnelTelemetry.CONFIRMED))
+    }
+
+    @Test
+    fun retryAfterAmbiguousFailureKeepsTheSameIdempotencyKey() = runTest {
+        val repo = FakeRideRepository().apply {
+            createResult = Result.failure(IllegalStateException("network dropped"))
+        }
+        val events = mutableListOf<String>()
+        val vm = viewModel(repo, events)
+        vm.setLocations(
+            RideBookingViewModel.RideLocation(-6.2, 106.8, "Pickup"),
+            RideBookingViewModel.RideLocation(-6.3, 106.9, "Dropoff"),
+        )
+        dispatcher.scheduler.advanceUntilIdle()
+        vm.selectClass(RideServiceClassItem("RH_MOTOR_HEMAT", "MOTOR", 0, true))
+        dispatcher.scheduler.advanceUntilIdle()
+
+        vm.confirmBooking()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(1, repo.createCalls)
+        assertEquals(RideBookingPolicy.BookingState.CONFIRM, vm.uiState.value.state)
+
+        // Retry — key yang SAMA dipakai (idempoten di server).
+        vm.confirmBooking()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(2, repo.createCalls)
+        assertEquals(repo.createKeys[0], repo.createKeys[1])
+        // Error state terlihat di UI state.
+        assertEquals("network dropped", vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun confirmBlockedWhenQuoteIsExpired() = runTest {
+        val repo = FakeRideRepository().apply {
+            quoteResult = Result.success(
+                RideQuote(
+                    estimateId = "est-1",
+                    expiresAt = java.time.Instant.ofEpochMilli(1_000L).toString(),
+                ),
+            )
+        }
+        val vm = viewModel(repo, mutableListOf())
+        vm.nowMillis = { 2_000L }
+        vm.setLocations(
+            RideBookingViewModel.RideLocation(-6.2, 106.8, "Pickup"),
+            RideBookingViewModel.RideLocation(-6.3, 106.9, "Dropoff"),
+        )
+        dispatcher.scheduler.advanceUntilIdle()
+        vm.selectClass(RideServiceClassItem("RH_MOTOR_HEMAT", "MOTOR", 0, true))
+        dispatcher.scheduler.advanceUntilIdle()
+
+        vm.confirmBooking()
+        dispatcher.scheduler.advanceUntilIdle()
+        // Tidak ada order dibuat: quote kedaluwarsa memblokir di gerbang.
+        assertEquals(0, repo.createCalls)
+        assertEquals("quote_expired", vm.uiState.value.disabledReason)
+    }
+}

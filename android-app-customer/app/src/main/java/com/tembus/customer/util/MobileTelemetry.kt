@@ -114,6 +114,19 @@ class MobileTelemetry @Inject constructor(
     internal fun recordForTest(eventName: String, values: Map<String, String>): Boolean =
         eventName in ALLOWED_EVENTS && values.keys.all { it in ALLOWED_DIMENSIONS }
 
+    /**
+     * RH-022: satu pintu funnel ride yang tunduk pada kontrak governance
+     * yang sama (event + dimensi harus terdaftar; nilai dibatasi panjang).
+     */
+    fun rideFunnelEvent(eventName: String, values: Map<String, String>) {
+        if (!recordForTest(eventName, values)) return
+        val bundle = Bundle().apply {
+            values.forEach { (key, value) -> putString(key, value.take(MAX_VALUE_LENGTH)) }
+        }
+        runCatching { analytics?.logEvent(eventName, bundle) }
+        if (BuildConfig.DEBUG) Log.d(TAG, "event=$eventName")
+    }
+
     private fun record(event: Event, values: Map<String, String>) {
         if (event.wireName !in ALLOWED_EVENTS) return
         val bundle = Bundle().apply {
@@ -144,10 +157,17 @@ class MobileTelemetry @Inject constructor(
         private val STARTUP_MODES = setOf("cold", "warm", "resume", "unknown")
         private val ALLOWED_EVENTS = setOf(
             "screen_view", "api_request", "app_start", "frame_budget", "network_recovery",
+            // RH-022 (paket 06): funnel ride-hailing — sengaja terdaftar
+            // eksplisit di kontrak governance, bukan event liar.
+            "ride_screen_view", "ride_class_selected", "ride_booking_confirmed",
+            "ride_driver_found", "ride_trip_completed", "ride_booking_cancelled",
+            "ride_flow_error",
         )
         private val ALLOWED_DIMENSIONS = setOf(
             "app", "screen_id", "market_code", "app_version", "outcome", "operation",
             "status_class", "startup_mode", "latency_bucket", "surface", "device_tier",
+            // RH-022: dimensi funnel ride.
+            "order_id", "service_class",
         )
 
         private enum class Event(val wireName: String) {

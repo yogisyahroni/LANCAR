@@ -61,4 +61,36 @@
     <string name="widget_order_status_title">Pesanan aktif</string>
     <string name="widget_order_status_empty_body">Tidak ada pesanan aktif</string>
     <string name="widget_order_status_description">Status dan perkiraan tiba pesanan aktif</string>
+
+    <!-- RH-022..RH-025 (paket 06): ride-hailing -->
+    <string name="ride_home_title">Pesan ride</string>
+    <string name="ride_pickup_label">Titik jemput</string>
+    <string name="ride_destination_label">Mau ke mana?</string>
+    <string name="ride_find_services">Cari layanan</string>
+    <string name="ride_choose_class">Pilih layanan</string>
+    <string name="ride_no_service_for_route">Tidak ada layanan untuk rute ini</string>
+    <string name="ride_confirm_title">Konfirmasi pesanan</string>
+    <string name="ride_fare_base">Tarif dasar</string>
+    <string name="ride_fare_distance">Tarif jarak</string>
+    <string name="ride_fare_discount">Diskon</string>
+    <string name="ride_fare_total">Total</string>
+    <string name="ride_fare_unavailable">Tarif tidak dapat dihitung</string>
+    <string name="ride_fare_expired">Tarif kedaluwarsa, muat ulang</string>
+    <string name="ride_outside_zone">Di luar zona layanan ride</string>
+    <string name="ride_payment_failed">Pembayaran gagal</string>
+    <string name="ride_searching">Mencari driver terdekat</string>
+    <string name="ride_search_cancel">Batalkan pencarian</string>
+    <string name="ride_driver_on_the_way">Driver menuju lokasi</string>
+    <string name="ride_boarding_pin">PIN naik</string>
+    <string name="ride_pin_hint">Berikan ke driver saat naik. PIN berlaku untuk perjalanan ini.</string>
+    <string name="ride_trip_completed">Perjalanan selesai</string>
+    <string name="ride_receipt">Struk</string>
+    <string name="ride_receipt_unavailable">Struk gagal dimuat</string>
+    <string name="ride_rate_driver">Bagaimana perjalananmu?</string>
+    <string name="ride_tip_driver">Beri tip untuk driver</string>
+    <string name="ride_emergency_contacts">Kontak darurat</string>
+    <string name="ride_emergency_contacts_empty">Belum ada kontak darurat</string>
+    <string name="ride_emergency_contact_name">Nama kontak</string>
+    <string name="ride_emergency_contact_number">Nomor WhatsApp</string>
+    <string name="ride_emergency_contact_save">Simpan kontak</string>
 </resources>

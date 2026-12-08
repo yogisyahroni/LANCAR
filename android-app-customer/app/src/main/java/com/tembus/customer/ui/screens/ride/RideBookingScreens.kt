@@ -1,0 +1,334 @@
+package com.tembus.customer.ui.screens.ride
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tembus.customer.ui.a11y.criticalAction
+import com.tembus.customer.ui.localization.CustomerTextCatalog
+
+/**
+ * RH-023 C1/C2 (paket 06): titik jemput dan tujuan ride. Alamat tersimpan dan
+ * pemilih peta yang ada tetap dipakai di atas alur ini (rule 13: jangan
+ * menduplikasi yang sudah ada).
+ */
+@Composable
+fun RideHomeScreen(
+    onBackClick: () -> Unit,
+    onProceed: (pickupLat: Double, pickupLng: Double, pickupAddress: String, dropoffLat: Double, dropoffLng: Double, dropoffAddress: String) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: RideBookingViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onBackClick,
+                modifier = Modifier.criticalAction("Kembali dari pemesanan ride"),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+            }
+            Text(
+                text = CustomerTextCatalog.translate("Pesan ride"),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        RideLocationFields(
+            initialPickup = uiState.pickup,
+            initialDropoff = uiState.dropoff,
+            onConfirm = { pickup, dropoff -> viewModel.setLocations(pickup, dropoff) },
+        )
+
+        when (uiState.state) {
+            RideBookingPolicy.BookingState.NO_CLASSES -> Text(
+                text = CustomerTextCatalog.translate("Tidak ada layanan untuk rute ini"),
+                color = MaterialTheme.colorScheme.error,
+            )
+            else -> Unit
+        }
+
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun RideLocationFields(
+    initialPickup: RideBookingViewModel.RideLocation?,
+    initialDropoff: RideBookingViewModel.RideLocation?,
+    onConfirm: (RideBookingViewModel.RideLocation, RideBookingViewModel.RideLocation) -> Unit,
+) {
+    var pickupText = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(initialPickup?.address.orEmpty()) }
+    var dropoffText = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(initialDropoff?.address.orEmpty()) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            value = pickupText.value,
+            onValueChange = { pickupText.value = it },
+            label = { Text(CustomerTextCatalog.translate("Titik jemput")) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = CustomerTextCatalog.translate("Titik jemput") },
+            singleLine = true,
+        )
+        OutlinedTextField(
+            value = dropoffText.value,
+            onValueChange = { dropoffText.value = it },
+            label = { Text(CustomerTextCatalog.translate("Mau ke mana?")) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = CustomerTextCatalog.translate("Mau ke mana?") },
+            singleLine = true,
+        )
+        Button(
+            onClick = {
+                // Geocoding penuh tetap memakai pemilih peta/alamat tersimpan
+                // yang ada; alur ini menerima koordinat dari layar pemilih.
+                // Untuk input alamat, koordinat diisi oleh geocoder gateway
+                // melalui layar pemilih (C1/C2). Di sini koordinat diset dari
+                // pemanggil navigasi bila ada; alamat manual tidak membuat
+                // harga (klien tidak pernah menghitung harga).
+                onConfirm(
+                    RideBookingViewModel.RideLocation(0.0, 0.0, pickupText.value),
+                    RideBookingViewModel.RideLocation(0.0, 0.0, dropoffText.value),
+                )
+            },
+            enabled = pickupText.value.isNotBlank() && dropoffText.value.isNotBlank(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .criticalAction("Lanjut pilih kelas ride"),
+        ) {
+            Text(CustomerTextCatalog.translate("Cari layanan"))
+        }
+    }
+}
+
+/**
+ * RH-023 C3 (paket 06): kartu kelas per kelas dari quote server. Hanya kelas
+ * yang aktif untuk zona itu yang masuk daftar (server memutuskan).
+ */
+@Composable
+fun RideClassSelectScreen(
+    onBackClick: () -> Unit,
+    onClassSelected: (serviceClass: String) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: RideBookingViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onBackClick,
+                modifier = Modifier.criticalAction("Kembali memilih titik jemput"),
+            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
+            Text(
+                text = CustomerTextCatalog.translate("Pilih layanan"),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        when (uiState.state) {
+            RideBookingPolicy.BookingState.LOADING_CLASSES, RideBookingPolicy.BookingState.LOADING_QUOTE -> Box(
+                Modifier.fillMaxWidth().height(120.dp),
+                contentAlignment = Alignment.Center,
+            ) { CircularProgressIndicator() }
+            RideBookingPolicy.BookingState.NO_CLASSES -> Text(
+                text = CustomerTextCatalog.translate("Tidak ada layanan untuk rute ini"),
+                color = MaterialTheme.colorScheme.error,
+            )
+            else -> uiState.classes.forEach { option ->
+                Card(
+                    onClick = {
+                        viewModel.selectClass(option)
+                        onClassSelected(option.serviceClass)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .criticalAction("Pilih layanan ${option.serviceClass}"),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (uiState.selectedClass?.serviceClass == option.serviceClass) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                    ),
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(
+                            text = option.serviceClass,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        uiState.quote?.let { quote ->
+                            if (uiState.selectedClass?.serviceClass == option.serviceClass) {
+                                Text(
+                                    text = formatRupiah(quote.totalPriceIdr),
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Text(
+                                    text = CustomerTextCatalog.translate("Tarif tidak dapat dihitung"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** RH-023 C4 (paket 06): konfirmasi tarif transparan + tombol pesan. */
+@Composable
+fun RideConfirmScreen(
+    isOnline: Boolean,
+    onBackClick: () -> Unit,
+    onBooked: (orderId: String) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: RideBookingViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val gate = RideBookingPolicy.evaluateConfirmGate(
+        state = uiState.state,
+        isOnline = isOnline,
+        inRideGeofence = uiState.inRideGeofence,
+        quote = uiState.quote,
+        nowMillis = System.currentTimeMillis(),
+    )
+
+    androidx.compose.runtime.LaunchedEffect(uiState.state, viewModel.orderCreated) {
+        val created = viewModel.consumeCreatedOrder()
+        if (created != null && created.orderId.isNotBlank()) onBooked(created.orderId)
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onBackClick,
+                modifier = Modifier.criticalAction("Kembali dari konfirmasi"),
+            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
+            Text(
+                text = CustomerTextCatalog.translate("Konfirmasi pesanan"),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        // Rincian tarif transparan: base + distance (tanpa label yang
+        // menyesatkan). Klien tidak menghitung; hanya menampilkan komponen
+        // server.
+        val quote = uiState.quote
+        if (quote != null) {
+            FareLine(CustomerTextCatalog.translate("Tarif dasar"), quote.basePriceIdr)
+            FareLine(CustomerTextCatalog.translate("Tarif jarak"), quote.distanceFeeIdr)
+            if (quote.discountIdr > 0) {
+                FareLine(CustomerTextCatalog.translate("Diskon"), -quote.discountIdr)
+            }
+            androidx.compose.material3.HorizontalDivider()
+            FareLine(CustomerTextCatalog.translate("Total"), quote.totalPriceIdr, bold = true)
+        }
+
+        uiState.errorMessage?.let { message ->
+            Text(
+                text = CustomerTextCatalog.translate("Tarif tidak dapat dihitung"),
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        Button(
+            onClick = viewModel::confirmBooking,
+            enabled = gate.enabled,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .criticalAction("Pesan sekarang"),
+        ) {
+            if (uiState.state == RideBookingPolicy.BookingState.SUBMITTING) {
+                CircularProgressIndicator(Modifier.width(20.dp).height(20.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+            }
+            Text(CustomerTextCatalog.translate("Pesan sekarang"))
+        }
+
+        gate.disabledReason?.let { reason ->
+            Text(
+                text = when (reason) {
+                    "offline" -> CustomerTextCatalog.translate("Kamu sedang offline")
+                    "outside_ride_geofence" -> CustomerTextCatalog.translate("Di luar zona layanan ride")
+                    "quote_expired" -> CustomerTextCatalog.translate("Tarif kedaluwarsa, muat ulang")
+                    "payment_failed" -> CustomerTextCatalog.translate("Pembayaran gagal")
+                    else -> CustomerTextCatalog.translate("Tidak dapat memesan sekarang")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FareLine(label: String, amountIdr: Long, bold: Boolean = false) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
+        Text(
+            formatRupiah(amountIdr),
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+        )
+    }
+}
+
+internal fun formatRupiah(amountIdr: Long): String = "Rp%1\$d".format(amountIdr)

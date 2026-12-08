@@ -1,0 +1,121 @@
+package com.tembus.customer.ui.screens.ride
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.tembus.customer.data.repository.RideStageRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * RH-024 (paket 06): ViewModel stage order ride untuk layar pencarian,
+ * driver-found, dan complete. Realtime lewat socket tetap jalur utama
+ * (SocketManager + RealtimeEventVersionStore); polling di sini adalah
+ * cadangan sesuai pola TrackingPollingPolicy.
+ */
+@HiltViewModel
+class RideStageViewModel @Inject constructor(
+    private val repository: RideStageRepository,
+) : ViewModel() {
+
+    data class UiState(
+        val orderId: String? = null,
+        val stage: RideFlowResolver.RideStage = RideFlowResolver.RideStage.UNKNOWN,
+        val driverName: String? = null,
+        val driverRating: Double? = null,
+        val vehiclePlate: String? = null,
+        val vehicleModel: String? = null,
+        // RH-011: PIN naik hanya diisi server saat driver_arrived.
+        val boardingPin: String? = null,
+        // Tarif final dari settlement server (C9), bukan hitungan klien.
+        val finalTotalIdr: Long? = null,
+        val errorMessage: String? = null,
+    )
+
+    private val _uiState = MutableStateFlow(UiState())
+    val uiState: StateFlow<UiState> = _uiState.asStateFlow()
+
+    /** Interval polling cadangan. Mengikuti pola TrackingPollingPolicy. */
+    internal var pollIntervalMillis: Long = 5_000L
+
+    private var pollJob: Job? = null
+    private var lastEventVersion: Long? = null
+    private var driverFoundEvent = false
+
+    fun start(orderId: String) {
+        if (_uiState.value.orderId == orderId && pollJob?.isActive == true) return
+        _uiState.value = _uiState.value.copy(orderId = orderId)
+        pollJob?.cancel()
+        pollJob = viewModelScope.launch {
+            while (true) {
+                refresh(orderId)
+                delay(pollIntervalMillis)
+            }
+        }
+    }
+
+    fun stop() {
+        pollJob?.cancel()
+        pollJob = null
+    }
+
+    /**
+     * Event realtime dari SocketManager; versi dinilai lewat
+     * RideFlowResolver.acceptEventVersion agar event tak berurutan tidak
+     * mengembalikan UI ke stage lama.
+     */
+    fun onRealtimeStatus(orderId: String, status: String, eventVersion: Long?) {
+        if (orderId != _uiState.value.orderId) return
+        val acceptance = RideFlowResolver.acceptEventVersion(orderId, eventVersion ?: -1L, lastEventVersion)
+        if (!acceptance.accepted) return
+        lastEventVersion = eventVersion
+        applyStage(status)
+    }
+
+    fun refresh(orderId: String) {
+        viewModelScope.launch {
+            repository.trackingDetail(orderId)
+                .onSuccess { detail ->
+                    val order = detail.order
+                    applyStage(order.status)
+                    _uiState.value = _uiState.value.copy(
+                        driverName = order.courierName?.takeIf { it.isNotBlank() },
+                        driverRating = order.courierRating,
+                        vehiclePlate = order.courierPlate?.takeIf { it.isNotBlank() },
+                        vehicleModel = order.courierVehicle?.takeIf { it.isNotBlank() },
+                        // RH-011: PIN hanya dikirim server saat driver_arrived;
+                        // selain status itu nilainya null dan kartu PIN hilang.
+                        boardingPin = order.boardingPin?.takeIf { it.isNotBlank() },
+                        finalTotalIdr = order.totalPriceIdr,
+                    )
+                }
+                .onFailure { error ->
+                    _uiState.value = _uiState.value.copy(
+                        errorMessage = error.message ?: "tracking_unavailable",
+                    )
+                }
+        }
+    }
+
+    private fun applyStage(status: String?) {
+        val stage = RideFlowResolver.resolveStage(status)
+        if (stage == RideFlowResolver.RideStage.UNKNOWN) return
+        _uiState.value = _uiState.value.copy(stage = stage, errorMessage = null)
+        if (stage == RideFlowResolver.RideStage.WAITING_ARRIVAL && !driverFoundEvent) {
+            // Funnel: driver ditemukan (RH-022) — diumumkan sekali.
+            driverFoundEvent = true
+        }
+    }
+
+    /** Konsumsi sekali oleh layar untuk event telemetri driver found. */
+    fun consumeDriverFoundEvent(): Boolean {
+        val value = driverFoundEvent
+        driverFoundEvent = false
+        return value
+    }
+}

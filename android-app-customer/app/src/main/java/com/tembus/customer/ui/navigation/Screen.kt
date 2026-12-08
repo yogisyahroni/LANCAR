@@ -23,6 +23,21 @@ sealed class Screen(val route: String) {
     object AggregatorEResi : Screen("aggregator/e-resi/{orderId}") {
         fun createRoute(orderId: String) = "aggregator/e-resi/$orderId"
     }
+
+    // RH-022..RH-024 (paket 06): alur ride-hailing.
+    object RideHome : Screen("ride-home")
+    object RideClassSelect : Screen("ride-class-select")
+    object RideConfirm : Screen("ride-confirm")
+    object RideSearching : Screen("ride-searching/{orderId}") {
+        fun createRoute(orderId: String) = "ride-searching/$orderId"
+    }
+    object RideDriverFound : Screen("ride-driver-found/{orderId}") {
+        fun createRoute(orderId: String) = "ride-driver-found/$orderId"
+    }
+    object RideComplete : Screen("ride-complete/{orderId}") {
+        fun createRoute(orderId: String) = "ride-complete/$orderId"
+    }
+    object RideEmergencyContacts : Screen("ride-emergency-contacts")
     object History : Screen("history")
     object Business : Screen("business")
     object Messages : Screen("messages")

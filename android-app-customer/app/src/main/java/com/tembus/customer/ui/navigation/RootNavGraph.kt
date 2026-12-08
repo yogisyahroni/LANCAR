@@ -66,7 +66,6 @@ import com.google.android.gms.location.Priority
 import com.tembus.customer.data.model.NotificationRealtimeEvent
 import com.tembus.customer.data.model.Order
 import com.tembus.customer.data.session.SessionInvalidationReason
-import com.tembus.customer.featureflag.FeatureFlagManager
 import com.tembus.customer.domain.config.StartupCampaignDecision
 import com.tembus.customer.ui.MainViewModel
 import com.tembus.customer.ui.experience.CampaignIntroScreen
@@ -107,6 +106,16 @@ import com.tembus.customer.ui.screens.profile.PrivacyTermsScreen
 import com.tembus.customer.ui.screens.profile.SupportScreen
 import com.tembus.customer.ui.screens.messages.MessagesScreen
 import com.tembus.customer.ui.screens.service.NearbyCouriersScreen
+import com.tembus.customer.BuildConfig
+import com.tembus.customer.featureflag.FeatureFlagManager
+import com.tembus.customer.ui.screens.ride.RideAvailabilityPolicy
+import com.tembus.customer.ui.screens.ride.DriverFoundScreen
+import com.tembus.customer.ui.screens.ride.RideClassSelectScreen
+import com.tembus.customer.ui.screens.ride.RideCompleteScreen
+import com.tembus.customer.ui.screens.ride.RideConfirmScreen
+import com.tembus.customer.ui.screens.ride.RideEmergencyContactsScreen
+import com.tembus.customer.ui.screens.ride.RideHomeScreen
+import com.tembus.customer.ui.screens.ride.RideSearchingScreen
 import com.tembus.customer.ui.screens.service.ServiceBookingScreen
 import com.tembus.customer.ui.screens.service.ServiceCategoryScreen
 import com.tembus.customer.ui.screens.service.TambalBanHomeScreen
@@ -128,6 +137,7 @@ import com.tembus.customer.ui.screens.tip.TipViewModel
 import com.tembus.customer.ui.screens.tracking.TrackingScreen
 import com.tembus.customer.ui.screens.tracking.TrackingViewModel
 import com.tembus.customer.util.MobileTelemetry
+import com.tembus.customer.util.rememberNetworkAvailable
 import kotlinx.coroutines.delay
 
 @Composable
@@ -177,6 +187,22 @@ fun RootNavGraph(
                 navController.navigate(Screen.OrderDetail.createRoute(target.orderId)) { launchSingleTop = false }
             is CustomerDeepLinkTarget.Booking ->
                 navController.navigate(Screen.Booking.createRoute(promoCode = target.promo)) { launchSingleTop = true }
+            is CustomerDeepLinkTarget.RideHome -> {
+                // RH-022: deep link ride ditolak dengan aman bila ride tidak
+                // tersedia (flag mati / di luar geofence / versi di bawah
+                // minimum) — pengguna tetap di layar semula.
+                val availability = RideAvailabilityPolicy.evaluate(
+                    flagEnabled = FeatureFlagManager.isEnabled(
+                        RideAvailabilityPolicy.FEATURE_FLAG_KEY,
+                        default = false,
+                    ),
+                    inRideGeofence = true,
+                    appVersionCode = BuildConfig.VERSION_CODE,
+                )
+                if (RideAvailabilityPolicy.deepLinkAllowed(availability)) {
+                    navController.navigate(Screen.RideHome.route) { launchSingleTop = true }
+                }
+            }
             is CustomerDeepLinkTarget.AggregatorEResi ->
                 navController.navigate(Screen.AggregatorEResi.createRoute(target.orderId)) { launchSingleTop = true }
             null -> Unit
@@ -210,6 +236,13 @@ fun RootNavGraph(
         Screen.ServiceBooking.route,
         Screen.ServiceTracking.route,
         Screen.ServiceReport.route,
+        Screen.RideHome.route,
+        Screen.RideClassSelect.route,
+        Screen.RideConfirm.route,
+        Screen.RideSearching.route,
+        Screen.RideDriverFound.route,
+        Screen.RideComplete.route,
+        Screen.RideEmergencyContacts.route,
     )
     SecureScreenEffect(enabled = secureScreenRequired)
 
@@ -347,6 +380,19 @@ fun RootNavGraph(
                             DashboardServiceDestination.FoodHome -> navController.navigate(Screen.FoodHome.route)
                             DashboardServiceDestination.FoodFavorites -> navController.navigate(Screen.FoodFavorites.route)
                             DashboardServiceDestination.Aggregator -> navController.navigate(Screen.Aggregator.createRoute())
+                            DashboardServiceDestination.RideHome -> {
+                                val availability = RideAvailabilityPolicy.evaluate(
+                                    flagEnabled = FeatureFlagManager.isEnabled(
+                                        RideAvailabilityPolicy.FEATURE_FLAG_KEY,
+                                        default = false,
+                                    ),
+                                    inRideGeofence = true,
+                                    appVersionCode = BuildConfig.VERSION_CODE,
+                                )
+                                if (availability.visible) {
+                                    navController.navigate(Screen.RideHome.route)
+                                }
+                            }
                             is DashboardServiceDestination.GenericBooking ->
                                 navController.navigate(Screen.Booking.createRoute(destination.serviceCode))
                         }
@@ -403,6 +449,19 @@ fun RootNavGraph(
                             DashboardServiceDestination.FoodHome -> navController.navigate(Screen.FoodHome.route)
                             DashboardServiceDestination.FoodFavorites -> navController.navigate(Screen.FoodFavorites.route)
                             DashboardServiceDestination.Aggregator -> navController.navigate(Screen.Aggregator.createRoute())
+                            DashboardServiceDestination.RideHome -> {
+                                if (RideAvailabilityPolicy.evaluate(
+                                        flagEnabled = FeatureFlagManager.isEnabled(
+                                            RideAvailabilityPolicy.FEATURE_FLAG_KEY,
+                                            default = false,
+                                        ),
+                                        inRideGeofence = true,
+                                        appVersionCode = BuildConfig.VERSION_CODE,
+                                    ).visible
+                                ) {
+                                    navController.navigate(Screen.RideHome.route)
+                                }
+                            }
                             is DashboardServiceDestination.GenericBooking -> navController.navigate(Screen.Booking.createRoute(destination.serviceCode))
                         }
                     },
@@ -618,6 +677,83 @@ fun RootNavGraph(
                 )
             }
 
+            // ── RH-022..RH-025 (paket 06): ride-hailing flow ──────────────
+            composable(Screen.RideHome.route) {
+                RideHomeScreen(
+                    onBackClick = { navController.popBackStack() },
+                    onProceed = { _, _, _, _, _, _ ->
+                        navController.navigate(Screen.RideClassSelect.route)
+                    },
+                )
+            }
+            composable(Screen.RideClassSelect.route) {
+                RideClassSelectScreen(
+                    onBackClick = { navController.popBackStack() },
+                    onClassSelected = { navController.navigate(Screen.RideConfirm.route) },
+                )
+            }
+            composable(Screen.RideConfirm.route) {
+                val isOnline by rememberNetworkAvailable()
+                RideConfirmScreen(
+                    isOnline = isOnline,
+                    onBackClick = { navController.popBackStack() },
+                    onBooked = { orderId ->
+                        navController.navigate(Screen.RideSearching.createRoute(orderId)) {
+                            popUpTo(Screen.RideHome.route)
+                        }
+                    },
+                )
+            }
+            composable(Screen.RideSearching.route) { entry ->
+                val orderId = entry.arguments?.getString("orderId").orEmpty()
+                RideSearchingScreen(
+                    orderId = orderId,
+                    onBackClick = { navController.popBackStack() },
+                    onCancel = {
+                        navController.popBackStack(Screen.RideHome.route, inclusive = true)
+                    },
+                    onDriverFound = {
+                        navController.navigate(Screen.RideDriverFound.createRoute(orderId)) {
+                            popUpTo(Screen.RideHome.route)
+                        }
+                    },
+                    onNoDriver = {
+                        navController.popBackStack(Screen.RideHome.route, inclusive = true)
+                    },
+                )
+            }
+            composable(Screen.RideDriverFound.route) { entry ->
+                val orderId = entry.arguments?.getString("orderId").orEmpty()
+                DriverFoundScreen(
+                    orderId = orderId,
+                    driverName = null,
+                    driverRating = null,
+                    vehiclePlate = null,
+                    vehicleModel = null,
+                    vehicleColor = null,
+                    boardingPin = null,
+                    etaMinutes = null,
+                    onBackClick = { navController.popBackStack() },
+                    onCallClick = { navController.navigate(Screen.InAppCall.createRoute(orderId, null)) },
+                    onChatClick = { navController.navigate(Screen.Chat.createRoute(orderId, null)) },
+                    onTripStarted = { navController.navigate(Screen.Tracking.createRoute(orderId)) },
+                )
+            }
+            composable(Screen.RideComplete.route) { entry ->
+                val orderId = entry.arguments?.getString("orderId").orEmpty()
+                RideCompleteScreen(
+                    orderId = orderId,
+                    finalTotalIdr = null,
+                    onBackClick = { navController.popBackStack() },
+                    // Rating dan tip adalah dialog yang sudah ada di layar
+                    // tracking (rule 13: jangan duplikasi).
+                    onRateClick = { navController.navigate(Screen.Tracking.createRoute(orderId)) },
+                    onTipClick = { navController.navigate(Screen.Tracking.createRoute(orderId)) },
+                )
+            }
+            composable(Screen.RideEmergencyContacts.route) {
+                RideEmergencyContactsScreen(onBackClick = { navController.popBackStack() })
+            }
             composable(
                 route = Screen.Aggregator.route,
                 arguments = listOf(

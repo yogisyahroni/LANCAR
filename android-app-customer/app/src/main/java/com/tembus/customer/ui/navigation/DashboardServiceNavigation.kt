@@ -7,6 +7,9 @@ internal sealed class DashboardServiceDestination {
     object FoodHome : DashboardServiceDestination()
     object FoodFavorites : DashboardServiceDestination()
     object Aggregator : DashboardServiceDestination()
+    // RH-022: ride_hailing tidak boleh jatuh ke GenericBooking — ia punya
+    // alur booking sendiri (paket 06) dengan quote server per kelas.
+    object RideHome : DashboardServiceDestination()
     data class GenericBooking(val serviceCode: String) : DashboardServiceDestination()
 }
 
@@ -30,6 +33,7 @@ internal fun dashboardServiceDestination(open: String?): DashboardServiceDestina
         // same Figma aggregator flow instead of falling through to generic
         // on-demand booking.
         "aggregator", "tembus_aggregator" -> DashboardServiceDestination.Aggregator
+        "ride_hailing" -> DashboardServiceDestination.RideHome
         else -> DashboardServiceDestination.GenericBooking(rawServiceCode)
     }
 }

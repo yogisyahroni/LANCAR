@@ -11,7 +11,10 @@ import kotlinx.serialization.Serializable
 enum class ServiceCategory {
     @SerialName("on_demand") ON_DEMAND,
     @SerialName("tambal_ban") TAMBAL_BAN,
-    @SerialName("towing") TOWING
+    @SerialName("towing") TOWING,
+    // RH-022: nilai cadangan untuk nilai baru dari server. Deklarasi app
+    // tidak boleh crash hanya karena server menambah kategori baru.
+    @SerialName("unknown") UNKNOWN
 }
 
 @Serializable
@@ -19,7 +22,9 @@ enum class ServiceSubType {
     @SerialName("tambal_ban_motor") TAMBAL_BAN_MOTOR,
     @SerialName("tambal_ban_mobil") TAMBAL_BAN_MOBIL,
     @SerialName("towing_motor") TOWING_MOTOR,
-    @SerialName("towing_mobil") TOWING_MOBIL
+    @SerialName("towing_mobil") TOWING_MOBIL,
+    // RH-022: nilai cadangan untuk nilai baru dari server.
+    @SerialName("unknown") UNKNOWN
 }
 
 // ============================================================

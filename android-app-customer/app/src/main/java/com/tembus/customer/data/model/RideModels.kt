@@ -1,0 +1,146 @@
+package com.tembus.customer.data.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+// ============================================================
+// RIDE-HAILING (paket 06, RH-022..RH-025) — model untuk alur
+// kelas layanan, quote server, dan pembuatan order ride.
+// ============================================================
+
+/** Satu kelas ride dari GET /api/v1/ride/service-classes (RH-023). */
+@Serializable
+data class RideServiceClassItem(
+    @SerialName("service_class") val serviceClass: String,
+    @SerialName("vehicle_type") val vehicleType: String = "",
+    @SerialName("position_pct") val positionPct: Int = 0,
+    @SerialName("available_for_zone") val availableForZone: Boolean = false,
+    @SerialName("unavailable_reason") val unavailableReason: String? = null,
+)
+
+@Serializable
+data class RideServiceClassesData(
+    @SerialName("zone_code") val zoneCode: String = "",
+    @SerialName("classes") val classes: List<RideServiceClassItem> = emptyList()
+)
+
+@Serializable
+data class RideServiceClassesResponse(
+    @SerialName("success") val success: Boolean,
+    @SerialName("data") val data: RideServiceClassesData? = null,
+    @SerialName("message") val message: String? = null
+)
+
+/** Request quote ride: POST /api/v1/pricing/estimate (kontrak RH-020). */
+@Serializable
+data class RideQuoteRequest(
+    @SerialName("pickup_lat") val pickupLat: Double,
+    @SerialName("pickup_lng") val pickupLng: Double,
+    @SerialName("dropoff_lat") val dropoffLat: Double,
+    @SerialName("dropoff_lng") val dropoffLng: Double,
+    // Ride tidak memakai dimensi barang; nilai 1 mengikuti fixture kontrak
+    // server (middleware validator menuntut field non-zero).
+    @SerialName("length") val length: Double = 1.0,
+    @SerialName("width") val width: Double = 1.0,
+    @SerialName("height") val height: Double = 1.0,
+    @SerialName("weight") val weight: Double = 1.0,
+    @SerialName("models") val models: List<String> = listOf("ride_hailing"),
+    @SerialName("service_class") val serviceClass: String,
+    @SerialName("promo_code") val promoCode: String? = null,
+    @SerialName("market") val market: String? = null,
+)
+
+/** Potongan respons quote yang dipakai layar (sisa field diabaikan). */
+@Serializable
+data class RideQuote(
+    @SerialName("estimate_id") val estimateId: String = "",
+    @SerialName("quote_id") val quoteId: String? = null,
+    @SerialName("service_category") val serviceCategory: String = "",
+    @SerialName("eta_minutes") val etaMinutes: Int? = null,
+    @SerialName("pickup_travel_minutes") val pickupTravelMinutes: Int? = null,
+    @SerialName("expires_at") val expiresAt: String? = null,
+    @SerialName("total_price_idr") val totalPriceIdr: Long = 0,
+    @SerialName("base_price_idr") val basePriceIdr: Long = 0,
+    @SerialName("distance_fee_idr") val distanceFeeIdr: Long = 0,
+    @SerialName("discount_idr") val discountIdr: Long = 0,
+    @SerialName("surge_fee_idr") val surgeFeeIdr: Long = 0,
+    @SerialName("distance_km") val distanceKm: Double = 0.0,
+    @SerialName("input_fingerprint") val inputFingerprint: String? = null,
+    @SerialName("snapshot_hash") val snapshotHash: String? = null,
+    @SerialName("currency") val currency: String = "IDR",
+    @SerialName("currency_minor_unit") val currencyMinorUnit: Int = 0
+)
+
+@Serializable
+data class RideQuoteResponse(
+    @SerialName("success") val success: Boolean,
+    @SerialName("data") val data: RideQuote? = null,
+    @SerialName("message") val message: String? = null
+)
+
+/** Request order ride: POST /api/v1/orders (kontrak RH-020 createRideOrder). */
+@Serializable
+data class CreateRideOrderRequest(
+    @SerialName("estimate_id") val estimateId: String,
+    @SerialName("item_description") val itemDescription: String,
+    @SerialName("quote_input_fingerprint") val quoteInputFingerprint: String? = null,
+    @SerialName("quote_snapshot_hash") val quoteSnapshotHash: String? = null,
+    @SerialName("category") val category: String = "ride_hailing",
+    @SerialName("pickup_address") val pickupAddress: String = "",
+    @SerialName("pickup_lat") val pickupLat: Double? = null,
+    @SerialName("pickup_lng") val pickupLng: Double? = null,
+    @SerialName("dropoff_address") val dropoffAddress: String = "",
+    @SerialName("dropoff_lat") val dropoffLat: Double? = null,
+    @SerialName("dropoff_lng") val dropoffLng: Double? = null,
+    @SerialName("market_code") val marketCode: String? = null
+)
+
+@Serializable
+data class RideOrderCreated(
+    @SerialName("order_id") val orderId: String = "",
+    @SerialName("order_number") val orderNumber: String = "",
+    @SerialName("status") val status: String = "",
+    @SerialName("boarding_pin") val boardingPin: String? = null,
+    @SerialName("total_price_idr") val totalPriceIdr: Long? = null
+)
+
+@Serializable
+data class RideOrderCreatedResponse(
+    @SerialName("success") val success: Boolean,
+    @SerialName("data") val data: RideOrderCreated? = null,
+    @SerialName("message") val message: String? = null
+)
+
+// ============================================================
+// KONTAK DARURAT (RH-025, C20) — nomor disimpan server sebagai
+// ciphertext; klien hanya menerima contact_hint tersamaran.
+// ============================================================
+
+@Serializable
+data class EmergencyContact(
+    @SerialName("id") val id: String,
+    @SerialName("display_name") val displayName: String = "",
+    @SerialName("channel") val channel: String = "PHONE",
+    @SerialName("contact_hint") val contactHint: String = "",
+    @SerialName("is_active") val isActive: Boolean = true
+)
+
+@Serializable
+data class EmergencyContactsResponse(
+    @SerialName("success") val success: Boolean,
+    @SerialName("data") val data: List<EmergencyContact> = emptyList(),
+    @SerialName("message") val message: String? = null
+)
+
+@Serializable
+data class CreateEmergencyContactRequest(
+    @SerialName("display_name") val displayName: String,
+    @SerialName("channel") val channel: String = "PHONE",
+    @SerialName("value") val value: String
+)
+
+@Serializable
+data class EmergencyContactRevocation(
+    @SerialName("id") val id: String = "",
+    @SerialName("revoked") val revoked: Boolean = false
+)

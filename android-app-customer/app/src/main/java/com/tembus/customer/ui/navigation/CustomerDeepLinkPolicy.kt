@@ -6,6 +6,8 @@ internal sealed class CustomerDeepLinkTarget {
     data class Chat(val orderId: String) : CustomerDeepLinkTarget()
     data class Booking(val promo: String?) : CustomerDeepLinkTarget()
     data class AggregatorEResi(val orderId: String) : CustomerDeepLinkTarget()
+    // RH-022 (paket 06): deep link ke alur ride (`tembus://ride/home`).
+    object RideHome : CustomerDeepLinkTarget()
 }
 
 /** Resolves both `tembus://orders/{id}` and the legacy `tembus:///orders/{id}` shape. */
@@ -28,6 +30,13 @@ internal fun resolveCustomerDeepLink(
 
     return when {
         normalizedHost == "booking" && pathSegments.isEmpty() -> CustomerDeepLinkTarget.Booking(promo)
+        // RH-022: deep link ride (`tembus://ride` atau `tembus://ride/home`)
+        // — target dikembalikan apa adanya; keputusan tampil/tidak (flag/
+        // geofence/versi) ada di RideAvailabilityPolicy pada titik navigasi,
+        // sehingga kebijakan bisa dites terpisah.
+        normalizedHost == "ride" &&
+            (segments.isEmpty() || (segments.size == 1 && segments[0].lowercase() == "home")) ->
+            CustomerDeepLinkTarget.RideHome
         normalizedHost == "orders" && segments.size == 1 && segments[0].isNotBlank() ->
             CustomerDeepLinkTarget.OrderDetail(segments[0])
         normalizedHost == "orders" && segments.size == 2 && segments[0].isNotBlank() -> when (segments[1].lowercase()) {

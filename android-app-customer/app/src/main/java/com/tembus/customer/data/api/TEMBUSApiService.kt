@@ -739,4 +739,42 @@ interface TEMBUSApiService {
     // A4: global banner (pengumuman in-app platform-wide).
     @GET("api/v1/customer/banners")
     suspend fun getBanners(): Response<GlobalBannerListResponse>
+
+    // ============================================================
+    // RIDE-HAILING (paket 06, RH-022..RH-025)
+    // ============================================================
+
+    /** RH-023: daftar kelas ride aktif beserta ketersediaan per zona. */
+    @GET("api/v1/ride/service-classes")
+    suspend fun getRideServiceClasses(
+        @Query("pickup_lat") pickupLat: Double? = null,
+        @Query("pickup_lng") pickupLng: Double? = null,
+    ): Response<RideServiceClassesResponse>
+
+    /** RH-023: quote server per kelas (klien tidak pernah menghitung harga). */
+    @POST("api/v1/pricing/estimate")
+    suspend fun estimateRide(@Body request: RideQuoteRequest): Response<RideQuoteResponse>
+
+    /** RH-023: buat order ride — Idempotency-Key dibuat sekali per percobaan. */
+    @POST("api/v1/orders")
+    suspend fun createRideOrder(
+        @Header("Idempotency-Key") idempotencyKey: String,
+        @Body request: CreateRideOrderRequest,
+    ): Response<RideOrderCreatedResponse>
+
+    /** RH-025 (C20): kontak darurat — nomor hanya pernah dikirim sekali. */
+    @GET("api/v1/customer/safety/emergency-contacts")
+    suspend fun listEmergencyContacts(): Response<EmergencyContactsResponse>
+
+    @POST("api/v1/customer/safety/emergency-contacts")
+    suspend fun createEmergencyContact(
+        @Header("Idempotency-Key") idempotencyKey: String,
+        @Body request: CreateEmergencyContactRequest,
+    ): Response<ApiResponse<EmergencyContact>>
+
+    @DELETE("api/v1/customer/safety/emergency-contacts/{id}")
+    suspend fun revokeEmergencyContact(
+        @Path("id") contactId: String,
+        @Header("Idempotency-Key") idempotencyKey: String,
+    ): Response<ApiResponse<EmergencyContactRevocation>>
 }

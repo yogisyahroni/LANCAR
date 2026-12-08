@@ -111,9 +111,11 @@ import com.google.accompanist.permissions.rememberPermissionState
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.tembus.customer.R
+import com.tembus.customer.BuildConfig
 import com.tembus.customer.data.model.Order
 import com.tembus.customer.data.config.ExperienceBannerEvent
 import com.tembus.customer.featureflag.FeatureFlagManager
+import com.tembus.customer.ui.screens.ride.RideAvailabilityPolicy
 import com.tembus.customer.ui.experience.DynamicHomeRenderer
 import com.tembus.customer.domain.config.shouldRenderLegacyGlobalBanner
 import com.tembus.customer.ui.navigation.RemoteDeepLinkResolver
@@ -199,9 +201,18 @@ fun DashboardScreen(
     val recommendedMerchants by viewModel.recommendedMerchants.collectAsState()
     val featureFlags by FeatureFlagManager.snapshot.collectAsState()
     val foodEntryEnabled = featureFlags["customer_food_entry"]?.enabled ?: true
-    val visibleServices = if (foodEntryEnabled) services else services.filterNot {
-        it.code.equals("food", ignoreCase = true) || it.code.equals("food_delivery", ignoreCase = true)
-    }
+    // RH-022: entri ride di grid hanya boleh muncul bila RideAvailabilityPolicy
+    // menyatakan eligible (flag aktif, versi memenuhi syarat). Geofence ride
+    // belum punya sumber server di tahap ini (dicatat UNVERIFIED di evidence);
+    // policy tetap fail-closed begitu data zona tersedia.
+    val rideEntryEnabled = RideAvailabilityPolicy.evaluate(
+        flagEnabled = featureFlags[RideAvailabilityPolicy.FEATURE_FLAG_KEY]?.enabled ?: false,
+        inRideGeofence = true,
+        appVersionCode = BuildConfig.VERSION_CODE,
+    ).visible
+    val visibleServices = services
+        .filterNot { !foodEntryEnabled && (it.code.equals("food", ignoreCase = true) || it.code.equals("food_delivery", ignoreCase = true)) }
+        .filterNot { !rideEntryEnabled && it.code.equals(RideAvailabilityPolicy.SERVICE_CODE, ignoreCase = true) }
     val showLegacyGlobalBanner = shouldRenderLegacyGlobalBanner(experienceSnapshot)
     val hasUnreadMessages = (notificationUnreadByCategory["message"] ?: 0) > 0
     val notificationPermissionState = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
