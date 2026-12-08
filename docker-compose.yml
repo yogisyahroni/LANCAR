@@ -973,6 +973,8 @@ services:
       # Keep the normal per-IP abuse ceiling by default. A staging load-test
       # window may explicitly raise this value; production keeps the default.
       GENERAL_RATE_LIMIT_PER_MINUTE: ${GENERAL_RATE_LIMIT_PER_MINUTE:-100}
+      # RH-021 (paket 04): kuota per akun untuk jalur ride (terpisah dari per-IP).
+      RIDE_ACCOUNT_RATE_LIMIT_PER_MINUTE: ${RIDE_ACCOUNT_RATE_LIMIT_PER_MINUTE:-60}
       PUBLIC_PRICING_RATE_LIMIT: ${PUBLIC_PRICING_RATE_LIMIT:-30}
       PROVIDER_WEBHOOK_RATE_LIMIT_PER_MINUTE: ${PROVIDER_WEBHOOK_RATE_LIMIT_PER_MINUTE:-600}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:3002,https://admin.bawain.my.id,https://bawain.my.id,https://merchant.bawain.my.id}}

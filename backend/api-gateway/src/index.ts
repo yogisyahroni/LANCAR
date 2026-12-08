@@ -77,6 +77,7 @@ import { Bulkhead, resolveBulkheadLimit } from './resilience/bulkhead';
 import { createDirectProxyResilienceMiddleware, DirectProxyPolicy } from './resilience/directProxy';
 import { createWebSocketUpgradeHandler } from './resilience/webSocketUpgrade';
 import { rateLimitStoreOptions } from './redisRateLimitStore';
+import { createRideAccountLimiter } from './rideAccountRateLimit';
 import { resolveClientIpForRateLimit } from './rateLimitClientIp';
 import { wafSignatureGuard } from './wafSignatureGuard';
 
@@ -486,6 +487,7 @@ const searchLimiter = rateLimit({
   ...rateLimitStoreOptions('search', 60 * 1000),
 });
 
+const rideAccountLimiter = createRideAccountLimiter();
 const publicMapsLimiter = createPublicEndpointRateLimiter('maps', { recordEvent: recordPublicAbuseEvent });
 const publicPricingLimiter = createPublicEndpointRateLimiter('pricing', { recordEvent: recordPublicAbuseEvent });
 const publicSystemLimiter = createPublicEndpointRateLimiter('system', { recordEvent: recordPublicAbuseEvent });
@@ -570,6 +572,11 @@ const authenticateJWT = (req: Request, res: Response, next: NextFunction) => {
 
 app.use(logger);
 app.use(createGatewayAuthMatrixMiddleware(authenticateJWT));
+
+// RH-021 lingkup butir 2 (paket 04): kuota per AKUN untuk jalur ride.
+// Dipasang setelah matriks autentikasi supaya `x-user-id` hanya berasal dari
+// token yang sudah diverifikasi gateway, bukan header kiriman klien.
+app.use(rideAccountLimiter);
 
 // Middleware to parse JSON only for specific routes that need validation in the gateway.
 // The WAF guard runs again after parsing so request bodies get the same
