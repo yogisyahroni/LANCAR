@@ -76,9 +76,9 @@ Dokumen sebelumnya hampir seluruhnya backend. Bagian ini menutup sisi aplikasi d
   4. Format error mengikuti taksonomi yang ada (`ErrorReference`), tanpa kebocoran detail internal.
   5. Endpoint ride tidak muncul di respons endpoint lama (riwayat, daftar order) untuk klien di bawah versi minimum (lihat RH-032).
 - **Acceptance criteria:**
-  - [ ] Contract test: respons tiap endpoint cocok dengan `openapi.yaml`.
+  - [x] Contract test: respons tiap endpoint cocok dengan `openapi.yaml`.
   - [x] Test: semua endpoint tulis idempoten, dan key sama dengan payload beda menghasilkan 409.
-  - [ ] Test: penumpang dan driver tidak bisa mengakses order milik akun lain (IDOR).
+  - [x] Test: penumpang dan driver tidak bisa mengakses order milik akun lain (IDOR).
   - [x] Test regresi: endpoint dan respons vertikal lain tidak berubah.
 
 ---
@@ -98,7 +98,7 @@ Task berikut disebut di paket ini tetapi ada di paket lain:
 | Task | Status | Evidence | Catatan |
 | --- | --- | --- | --- |
 | RH-020 | BLOCKED | `docs/task-evidence/RH-020.md` | Kontrak ride (`openapi.yaml`) dan spesifikasi UX sudah ditulis. Menunggu persetujuan pemilik atas spec UX dan kontrak revisi sebelum dikunci. |
-| RH-021 | PARTIAL | `docs/task-evidence/RH-021.md` | Endpoint ride memakai route generik (tanpa jalur ganda), idempotensi seluruh endpoint tulis, realtime, dan format error sudah terbukti lewat test middleware, suite penuh order-service, dan Jest admin-service. Terbuka: contract test pembaca `openapi.yaml` (AC1), test IDOR ride (AC3), push FCM khusus event ride, dan rate limit per akun di gateway. |
+| RH-021 | PARTIAL (4/4 AC PASS) | `docs/task-evidence/RH-021.md` | Endpoint ride memakai route generik (tanpa jalur ganda), idempotensi seluruh endpoint tulis, realtime, dan format error terbukti. Update 2026-12-08: AC1 contract test pembaca `openapi.yaml` PASS (41 operasi, 1 drift `/ws` tercatat eksplisit), AC3 IDOR PASS (404 tanpa kebocoran, tanpa tulis apa pun), celah idempotensi `customer/orders/:id/cancel` ditutup, lima route `couriers/sos/*` kini ber-idempotency (producer + klien driver). Terbuka: push FCM khusus event ride, rate limit per akun di gateway, dan keputusan pemilik atas kontrak `/ws`. |
 
 ### UNVERIFIED
 
@@ -113,7 +113,19 @@ Task berikut disebut di paket ini tetapi ada di paket lain:
 ### Acceptance criteria yang masih terbuka
 
 - RH-020: persetujuan pemilik spec UX dan kontrak revisi.
-- RH-021 AC1 (contract test respons vs `openapi.yaml`) dan AC3 (test IDOR penumpang/driver).
+- RH-021: lingkup butir 2 (rate limit per akun di gateway) dan butir 3 (push FCM
+  event ride) belum dikerjakan. Seluruh acceptance criteria (AC1–AC4) sudah PASS.
+
+### Catatan update 2026-12-08
+
+- AC1 dan AC3 RH-021 ditutup dengan bukti nyata: lihat bagian "Update 2026-12-08"
+  di `docs/task-evidence/RH-021.md`.
+- Contract test menemukan satu drift kontrak: `GET /api/v1/ws` didokumentasikan,
+  tetapi kanal realtime yang dipakai klien adalah Socket.IO di gateway. Perbaikan
+  menunggu persetujuan pemilik karena RH-020 masih BLOCKED.
+- Temuan silang: `POST /api/v1/customer/orders/:id/cancel` tidak punya proteksi
+  idempotensi dan lima route `couriers/sos/*` juga tidak. Keduanya sudah ditutup
+  bersama sisi kliennya (customer untuk cancel, driver untuk SOS).
 
 ---
 

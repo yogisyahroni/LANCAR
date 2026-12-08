@@ -32,6 +32,17 @@ evidence task terkait dan centang baris ini.
 | 2.3 | PIN benar setelah kunci kedaluwarsa (15 mnt) → perjalanan mulai | `on_trip` berhasil | 2 perangkat | RH-011 |
 | 2.4 | Notifikasi FCM "driver tiba (dengan pengingat PIN)" sampai di perangkat | Notifikasi tampil saat aplikasi background | 1 perangkat | RH-024.8 |
 
+### Yang sudah bisa dijalankan di emulator (2026-12-08)
+
+- **Pemulihan process death**: `maestro/ride-process-death.yaml` PASS di
+  Pixel_6_Pro_customer (API 37) — state tersimpan bertahan, tidak crash, onboarding
+  tidak terulang. Pemulihan ride aktif (C16) masih butuh order nyata.
+- **Struk ride = settlement server**: `RideSafetyA11yTest` membuktikan layar
+  menampilkan nominal server apa adanya (tidak ada hitungan klien).
+- **Target sentuh dan label a11y**: PASS pada `fontScale 2.0`.
+- **Gerbang ride saat flag mati**: `maestro/ride-entry-gate.yaml` PASS — deep link
+  `tembus://ride/home` tidak membuka alur ride dan aplikasi tetap hidup.
+
 ## 3. Toolkit keselamatan ride (RH-011 alert otomatis → RH-025)
 
 | # | Uji | Kriteria lulus | Prasyarat | Task terkait |
@@ -39,8 +50,22 @@ evidence task terkait dan centang baris ini.
 | 3.1 | Alert `route_deviation` tampil di layar trip saat driver keluar koridor | Banner peringatan muncul di perangkat penumpang | 2 perangkat + rute uji nyata | RH-025, RH-011 |
 | 3.2 | Alert `no_movement`/`stopped_too_long` terpicu saat kendaraan diam melewati ambang | Banner + notifikasi muncul; tidak muncul pada perjalanan normal | 2 perangkat | RH-025 |
 | 3.3 | SOS ganda (tap berulang/koneksi buruk) menghasilkan **satu** insiden | Server menerima 1 insiden meski tap >1× (idempotency key klien) | 1 perangkat | RH-025 |
-| 3.4 | Flow Maestro SOS + share trip dengan backend uji | Skenario Maestro hijau end-to-end | Emulator/perangkat + backend uji | RH-025 |
+| 3.4 | Flow Maestro SOS + share trip dengan backend uji | Skenario Maestro hijau end-to-end | Emulator/perangkat + backend uji **dengan flag ride_hailing menyala dan order ride aktif** | RH-025 |
 | 3.5 | Pembaca layar (TalkBack) dapat mengoperasikan seluruh komponen safety | Semua tombol safety berlabel konten aksesibilitas | 1 perangkat | RH-025 |
+
+### Status 2026-12-08 (temuan sesi lanjutan)
+
+- **3.3 sebagian terbukti tanpa perangkat**: middleware `RequireIdempotencyKey` di
+  lima route `couriers/sos/*` (order-service) + `requireIdempotencyKey` di
+  `customer/orders/:id/sos` (admin-service), dibuktikan otomatis oleh
+  `backend/admin-service/src/contracts/rideOpenapiContract.test.ts`. Uji tap
+  ganda nyata di perangkat tetap perlu.
+- **3.4 flow sudah ditulis**: `android-app-customer/maestro/ride-sos-share.yaml`.
+  Belum dijalankan karena backend uji mematikan flag ride.
+- **3.5 jalur aksesibilitas terbukti di emulator**: `RideSafetyA11yTest`
+  (6 test PASS) memverifikasi `CustomAccessibilityAction` pada tombol SOS, label
+  `contentDescription`, dan target sentuh ≥48dp pada `fontScale 2.0`. Yang masih
+  perlu perangkat: mendengar TalkBack benar-benar membacakan label tersebut.
 
 ## 4. Batas jam driver (RH-014 → paket 07)
 

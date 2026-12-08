@@ -74,7 +74,7 @@ Ditemukan pada commit `8f0371c`. Repo punya analisis parity (`docs/industry-pari
 - **Acceptance criteria:**
   - [ ] Test: PIN salah berulang dikunci dan dilaporkan sebagai sinyal.
   - [ ] Test: tautan share trip tidak bisa dipakai setelah trip selesai atau token dicabut.
-  - [ ] Test: SOS ganda dengan idempotency key sama membuat satu insiden.
+  - [x] Test: SOS ganda dengan idempotency key sama membuat satu insiden.
   - [ ] Test: penumpang tidak bisa memicu atau membaca insiden milik akun lain (IDOR).
   - [ ] Test: alert melenceng rute terpicu pada trace sintetis dan tidak terpicu pada rute normal.
 
@@ -122,7 +122,7 @@ Task berikut disebut di paket ini tetapi ada di paket lain:
 | Task | Status | Evidence | Catatan |
 | --- | --- | --- | --- |
 | RH-010 | COMPLETE (server-side) | `docs/task-evidence/RH-010.md` | Face match + dedupe NIK HMAC + attempt limit + cache + gerbang `can_ride` terverifikasi; endpoint face-compare Verihubs UNVERIFIED; item legal tetap terbuka; migration `20261207000001` masih untracked milik WIP owner |
-| RH-011 | COMPLETE (server-side + klien) | `docs/task-evidence/RH-011.md` | SOS/share/kontak darurat/safety-center + **PIN naik** (gate + attempt lock + **recovery terenkripsi** tampil ulang di driver_arrived) + **alert otomatis** + **auto-expire share** + **guard IDOR** + komponen klien (`RideSafetyUiPolicy` + kartu PIN/banner di TrackingScreen). Layar penuh RH-024 tetap paket 06 |
+| RH-011 | COMPLETE (server-side + klien) | `docs/task-evidence/RH-011.md` | SOS/share/kontak darurat/safety-center + **PIN naik** (gate + attempt lock + **recovery terenkripsi** tampil ulang di driver_arrived) + **alert otomatis** + **auto-expire share** + **guard IDOR** + komponen klien (`RideSafetyUiPolicy` + kartu PIN/banner di TrackingScreen). Layar penuh RH-024 tetap paket 06. **Update 2026-12-08:** celah idempotensi SOS sisi driver ditutup (`RequireIdempotencyKey` pada 5 route `couriers/sos/*`) bersama kliennya (`triggerSos`, `reportSosTamper`), dibuktikan contract test RH-021 |
 | RH-012 | PARTIAL — server-side complete; uji perangkat dilewatkan dulu (keputusan pemilik 2026-12-07) | `docs/task-evidence/RH-012.md` | **Ride-scope test bebas nomor** + **abuse report kedua sisi** selesai; bukti TURN jaringan seluler dilacak di `docs/DEVICE_TEST_BACKLOG.md` (1.1–1.4) agar tidak terlupakan |
 | RH-014 | COMPLETE (server-side) | `docs/task-evidence/RH-014.md` | Sesi online + fungsi SQL satu sumber kebijakan + duty gate + dispatch exclusion + warning bertahap + override admin ter-audit + proteksi trip aktif; 16 unit test + 7 skenario SQL nyata; ambang UNVERIFIED (2.16) |
 
