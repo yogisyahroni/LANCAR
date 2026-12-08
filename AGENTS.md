@@ -13,6 +13,8 @@ It holds project facts, not working method. Method rules live in the global cont
   - No fake completeness: implementation existence is not behavior. Never fabricate test, CI, log, or provider results. Use `NOT_RUN` / `PARTIAL` / `FAIL` when true.
   - Inspect before implementing. Reuse existing implementation. Do not create duplicate services, tables, payment sources of truth, registries, or design systems.
   - Cross-layer impact: never finish one layer while its consumers still use the old contract. Map every producer and consumer, classify each surface (MUST_CHANGE / SHOULD_CHANGE / NO_IMPACT with a concrete reason), and a task is not COMPLETE while any surface is MUST_CHANGE and unverified or NOT_CHECKED (global Section 5).
+  - PARTIAL IS NOT A STOPPING CONDITION: continue the same TASK-ID while locally actionable work remains. BLOCKED is temporary and exceptional. COMPLETE requires all original acceptance criteria proven.
+  - Reality Gates apply to every task: REALITY-2026-003 (evidence-based Definition of Done) and REALITY-2026-011 (No fake completeness) must be PASS before COMPLETE. Implementation existence is not behavior; never fabricate test, CI, log, or provider results.
   - Self-unblock before declaring BLOCKED. Document the blocker, resolution attempts, tools checked, and unblock condition.
   - Direct push to `staging`. No feature branches, no pull requests.
   - Every checklist `[x]` needs matching evidence in `docs/task-evidence/`.
