@@ -2,6 +2,7 @@ package com.tembus.customer.ui.screens.ride
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -89,10 +90,11 @@ class RideSafetyToolkitTest {
                 recorded += eventName to values
             }
         }
-        sink.record(RideFunnelTelemetry.CONFIRMED, RideFunnelTelemetry.attributes("o1", "RH_MOTOR_HEMAT"))
+        sink.record(RideFunnelTelemetry.CONFIRMED, RideFunnelTelemetry.attributes("RH_MOTOR_HEMAT"))
         assertEquals(1, recorded.size)
         assertEquals(RideFunnelTelemetry.CONFIRMED, recorded[0].first)
-        assertEquals("o1", recorded[0].second["order_id"])
         assertEquals("RH_MOTOR_HEMAT", recorded[0].second["service_class"])
+        // Kontrak privasi mobile: tidak ada identifier pesanan di telemetri.
+        assertNull(recorded[0].second["order_id"])
     }
 }

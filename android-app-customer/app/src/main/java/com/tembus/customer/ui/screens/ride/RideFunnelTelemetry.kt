@@ -28,10 +28,12 @@ object RideFunnelTelemetry {
         const val SAFETY_SETTINGS = "ride_safety_settings"
     }
 
-    /** Atribut standar yang mengikuti setiap event funnel ride. */
-    fun attributes(orderId: String? = null, serviceClass: String? = null): Map<String, String> {
+    /**
+     * Atribut standar yang mengikuti setiap event funnel ride. Tanpa
+     * identifier pesanan: kontrak privasi telemetri mobile melarangnya.
+     */
+    fun attributes(serviceClass: String? = null): Map<String, String> {
         val attrs = mutableMapOf<String, String>()
-        if (!orderId.isNullOrBlank()) attrs["order_id"] = orderId
         if (!serviceClass.isNullOrBlank()) attrs["service_class"] = serviceClass
         return attrs
     }

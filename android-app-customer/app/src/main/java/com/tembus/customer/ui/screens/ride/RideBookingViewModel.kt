@@ -202,7 +202,7 @@ class RideBookingViewModel @Inject constructor(
             ).onSuccess { created ->
                 funnel.record(
                     RideFunnelTelemetry.CONFIRMED,
-                    RideFunnelTelemetry.attributes(created.orderId, selected.serviceClass),
+                    RideFunnelTelemetry.attributes(selected.serviceClass),
                 )
                 _uiState.update(_uiState.value) {
                     // Percobaan selesai: key direset agar percobaan berikutnya

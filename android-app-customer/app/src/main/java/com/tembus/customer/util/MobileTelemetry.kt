@@ -166,8 +166,9 @@ class MobileTelemetry @Inject constructor(
         private val ALLOWED_DIMENSIONS = setOf(
             "app", "screen_id", "market_code", "app_version", "outcome", "operation",
             "status_class", "startup_mode", "latency_bucket", "surface", "device_tier",
-            // RH-022: dimensi funnel ride.
-            "order_id", "service_class",
+            // RH-022: dimensi funnel ride. Identifier pesanan sengaja tidak
+            // dipakai: kontrak privasi mobile melarangnya di telemetri.
+            "service_class",
         )
 
         private enum class Event(val wireName: String) {
