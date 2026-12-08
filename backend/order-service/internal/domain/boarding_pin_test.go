@@ -11,7 +11,6 @@ import (
 // sebagai sinyal. Pure-logic tests for the boarding PIN policy.
 
 func TestGenerateBoardingPINIsFourDigits(t *testing.T) {
-	seen := map[string]bool{}
 	for i := 0; i < 50; i++ {
 		pin, err := GenerateBoardingPIN()
 		if err != nil {
@@ -25,10 +24,53 @@ func TestGenerateBoardingPINIsFourDigits(t *testing.T) {
 				t.Fatalf("non-digit PIN: %q", pin)
 			}
 		}
-		if seen[pin] {
-			t.Fatalf("PIN reuse in sample space is suspicious: %q", pin)
+	}
+}
+
+// 50 draws from a 10,000-value space collide with ~11.5% probability
+// (birthday bound), so asserting zero duplicates is mathematically wrong for
+// a random generator. Distribution over many draws is the sound check: with
+// 4,000 uniform PINs each digit position must cover all ten values and no
+// single PIN may dominate. Bounds are deliberately loose so the test itself
+// never flakes while still failing loudly on a broken/biased generator.
+func TestGenerateBoardingPINDistribution(t *testing.T) {
+	const n = 4000
+	// perDigitPos[pin position][digit] = count
+	var perDigit [4][10]int
+	counts := map[string]int{}
+	for i := 0; i < n; i++ {
+		pin, err := GenerateBoardingPIN()
+		if err != nil {
+			t.Fatal(err)
 		}
-		seen[pin] = true
+		for pos := 0; pos < 4; pos++ {
+			perDigit[pos][pin[pos]-'0']++
+		}
+		counts[pin]++
+	}
+	// Uniform expectation per digit value per position: n/10 = 400 (each of
+	// the n draws contributes one digit to every position). A spread beyond
+	// half-to-1.5x over 4,000 samples is impossible for a uniform generator
+	// but always caught for a stuck or heavily biased one.
+	for pos := 0; pos < 4; pos++ {
+		for d := 0; d < 10; d++ {
+			if perDigit[pos][d] < n/10/2 || perDigit[pos][d] > n/10+n/20 {
+				t.Fatalf("digit distribution biased at position %d for value %d: got %d (expect ~%d)",
+					pos, d, perDigit[pos][d], n/10)
+			}
+		}
+	}
+	maxReuse := 0
+	for _, c := range counts {
+		if c > maxReuse {
+			maxReuse = c
+		}
+	}
+	// Max bucket for 4,000 draws over 10,000 PINs: Poisson(0.4) max over
+	// 10k buckets lands at 5-7 in practice, so 8 never flakes while a stuck
+	// generator (4,000 identical PINs) still fails by orders of magnitude.
+	if maxReuse > 8 {
+		t.Fatalf("single PIN repeated %d times in %d draws; generator is not random", maxReuse, n)
 	}
 }
 

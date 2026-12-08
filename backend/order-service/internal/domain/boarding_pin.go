@@ -50,14 +50,25 @@ func boardingPINPepper() (string, error) {
 }
 
 // GenerateBoardingPIN returns a random 4-digit numeric PIN.
+//
+// Each digit uses rejection sampling over crypto/rand so every value 0-9 is
+// equally likely. A plain `byte % 10` is biased: values 0-5 occur 26 times in
+// the 0-255 byte range while 6-9 occur 25 times, which skews the PIN space.
 func GenerateBoardingPIN() (string, error) {
-	b := make([]byte, 4)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("generate boarding pin: %w", err)
-	}
 	digits := make([]byte, 4)
-	for i, v := range b {
-		digits[i] = '0' + (v % 10)
+	buf := make([]byte, 1)
+	for i := range digits {
+		for {
+			if _, err := rand.Read(buf); err != nil {
+				return "", fmt.Errorf("generate boarding pin: %w", err)
+			}
+			// 250 = largest multiple of 10 <= 256; rejecting >= 250 keeps the
+			// mapping uniform (expected ~1.024 draws per digit).
+			if buf[0] < 250 {
+				digits[i] = '0' + (buf[0] % 10)
+				break
+			}
+		}
 	}
 	return string(digits), nil
 }
