@@ -31,6 +31,8 @@ evidence task terkait dan centang baris ini.
 | 2.2 | Driver memasukkan PIN salah 3× → terkunci, layar driver menampilkan status kunci | Transisi `on_trip` gagal, pesan kunci tampil, sinyal `pin_locked` tercatat di server | 2 perangkat | RH-024, RH-011 |
 | 2.3 | PIN benar setelah kunci kedaluwarsa (15 mnt) → perjalanan mulai | `on_trip` berhasil | 2 perangkat | RH-011 |
 | 2.4 | Notifikasi FCM "driver tiba (dengan pengingat PIN)" sampai di perangkat | Notifikasi tampil saat aplikasi background | 1 perangkat | RH-024.8 |
+| 2.5 | Notifikasi FCM tawaran ride (`ride_offer`) sampai ke perangkat driver dan membuka layar tawaran | Notifikasi tampil (full-screen intent saat layar mati), isi menyebut ETA/jarak tanpa alamat tujuan | 1 perangkat driver + backend uji | RH-021 (butir 3), RH-026 |
+| 2.6 | Notifikasi FCM `ride_driver_found` / `ride_trip_started` / `ride_trip_completed` / `ride_cancelled` sampai ke perangkat penumpang | Notifikasi tampil saat aplikasi background; isi tidak memuat nomor telepon atau PIN | 1 perangkat + backend uji | RH-021 (butir 3), RH-024.8 |
 
 ### Yang sudah bisa dijalankan di emulator (2026-12-08)
 
@@ -62,6 +64,7 @@ evidence task terkait dan centang baris ini.
   ganda nyata di perangkat tetap perlu.
 - **3.4 flow sudah ditulis**: `android-app-customer/maestro/ride-sos-share.yaml`.
   Belum dijalankan karena backend uji mematikan flag ride.
+- **2.5/2.6 (push ride)**: payload server dibuktikan lewat `httptest` (tipe event, data minimum, tanpa nomor telepon/PIN). Yang masih butuh perangkat: memastikan notifikasi benar-benar tampil saat aplikasi background.
 - **3.5 jalur aksesibilitas terbukti di emulator**: `RideSafetyA11yTest`
   (6 test PASS) memverifikasi `CustomAccessibilityAction` pada tombol SOS, label
   `contentDescription`, dan target sentuh ≥48dp pada `fontScale 2.0`. Yang masih

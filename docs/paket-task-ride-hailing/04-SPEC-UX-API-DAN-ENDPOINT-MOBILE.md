@@ -98,7 +98,7 @@ Task berikut disebut di paket ini tetapi ada di paket lain:
 | Task | Status | Evidence | Catatan |
 | --- | --- | --- | --- |
 | RH-020 | BLOCKED | `docs/task-evidence/RH-020.md` | Kontrak ride (`openapi.yaml`) dan spesifikasi UX sudah ditulis. Menunggu persetujuan pemilik atas spec UX dan kontrak revisi sebelum dikunci. |
-| RH-021 | PARTIAL (4/4 AC PASS) | `docs/task-evidence/RH-021.md` | Endpoint ride memakai route generik (tanpa jalur ganda), idempotensi seluruh endpoint tulis, realtime, dan format error terbukti. Update 2026-12-08: AC1 contract test pembaca `openapi.yaml` PASS (41 operasi, 1 drift `/ws` tercatat eksplisit), AC3 IDOR PASS (404 tanpa kebocoran, tanpa tulis apa pun), celah idempotensi `customer/orders/:id/cancel` ditutup, lima route `couriers/sos/*` kini ber-idempotency (producer + klien driver). Terbuka: push FCM khusus event ride, rate limit per akun di gateway, dan keputusan pemilik atas kontrak `/ws`. |
+| RH-021 | COMPLETE | `docs/task-evidence/RH-021.md` | Endpoint ride memakai route generik (tanpa jalur ganda), idempotensi tulis, realtime, dan format error terbukti. Update 2026-12-08: AC1 contract test `openapi.yaml` PASS (41 operasi, 1 drift `/ws` tercatat), AC3 IDOR PASS, celah idempotensi `customer/orders/:id/cancel` ditutup, lima route `couriers/sos/*` ber-idempotency, **push FCM event ride** (`ride_offer`, `ride_driver_found`, `ride_driver_arrived`, `ride_trip_started`, `ride_trip_completed`, `ride_cancelled`) dan **rate limit per akun** (`RIDE_ACCOUNT_RATE_LIMIT_PER_MINUTE`) selesai beserta sisi kliennya. Sisa: keputusan pemilik atas kontrak `/ws` (drift tercatat di RH-020). |
 
 ### UNVERIFIED
 
@@ -113,8 +113,8 @@ Task berikut disebut di paket ini tetapi ada di paket lain:
 ### Acceptance criteria yang masih terbuka
 
 - RH-020: persetujuan pemilik spec UX dan kontrak revisi.
-- RH-021: lingkup butir 2 (rate limit per akun di gateway) dan butir 3 (push FCM
-  event ride) belum dikerjakan. Seluruh acceptance criteria (AC1–AC4) sudah PASS.
+- RH-021: tidak ada acceptance criteria terbuka. Sisa satu keputusan pemilik:
+  kontrak realtime `/api/v1/ws` vs Socket.IO (drift tercatat, RH-020 BLOCKED).
 
 ### Catatan update 2026-12-08
 
