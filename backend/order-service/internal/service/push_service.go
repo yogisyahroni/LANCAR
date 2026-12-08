@@ -405,3 +405,122 @@ func (s *pushService) NotifyCustomerOrderScheduled(ctx context.Context, orderID 
 		"scheduled_at": scheduledAt,
 	})
 }
+
+// ============================================================
+// RH-021 butir 3 (paket 04) — push FCM event ride-hailing.
+//
+// Semua metode non-fatal di pemanggil: kegagalan push tidak boleh membatalkan
+// transisi status yang sudah commit.
+// ============================================================
+
+// sendToCourier — helper: kirim push data-only ke semua device driver.
+// couriers.id adalah identitas user di tabel user_device_tokens, jadi tidak
+// perlu lookup tambahan.
+func (s *pushService) sendToCourier(ctx context.Context, order *domain.Order, courierID string, data map[string]string) error {
+	courierUUID, err := uuid.Parse(courierID)
+	if err != nil {
+		return fmt.Errorf("order %s courier_id invalid: %w", order.ID, err)
+	}
+	data = enrichPushData(order, data, "courier_ride_offer")
+	tokens, err := s.deviceTokenRepo.GetDeviceTokensByUserIDs(ctx, []uuid.UUID{courierUUID})
+	if err != nil {
+		return fmt.Errorf("get device tokens: %w", err)
+	}
+	devices := tokens[courierUUID]
+	if len(devices) == 0 {
+		slog.Info("push_courier_no_device", "order_id", order.ID, "courier_id", courierID)
+		return nil
+	}
+	sent := 0
+	for _, token := range devices {
+		if err := sendFCMPushNotification(token, data); err != nil {
+			slog.Warn("push_courier_failed", "order_id", order.ID, "error", err)
+			continue
+		}
+		sent++
+	}
+	slog.Info("push_courier_sent", "order_id", order.ID, "type", data["type"], "devices", sent)
+	return nil
+}
+
+// NotifyDriverRideOffer — tawaran ride untuk satu driver. Payload hanya data
+// minimum: id/nomor order, jarak, dan sisa waktu tawaran bila ada.
+func (s *pushService) NotifyDriverRideOffer(ctx context.Context, order *domain.Order, courierID string, data map[string]string) error {
+	if order == nil {
+		return fmt.Errorf("ride offer push: order kosong")
+	}
+	payload := map[string]string{
+		"type":     "ride_offer",
+		"order_id": order.ID,
+		"order_no": order.OrderNumber,
+	}
+	if order.DispatchExpiry != nil {
+		payload["expires_at"] = order.DispatchExpiry.Format(time.RFC3339)
+	}
+	if order.DistanceKM > 0 {
+		payload["distance_km"] = fmt.Sprintf("%.2f", order.DistanceKM)
+	}
+	for key, value := range data {
+		if value == "" {
+			continue
+		}
+		payload[key] = value
+	}
+	return s.sendToCourier(ctx, order, courierID, payload)
+}
+
+// NotifyCustomerRideDriverFound — driver menerima order (searching → accepted).
+func (s *pushService) NotifyCustomerRideDriverFound(ctx context.Context, orderID string) error {
+	return s.rideCustomerPush(ctx, orderID, map[string]string{
+		"type": "ride_driver_found",
+	})
+}
+
+// NotifyCustomerRideDriverArrived — driver tiba. Pengingat PIN naik, tanpa
+// pernah menyertakan nilai PIN di payload.
+func (s *pushService) NotifyCustomerRideDriverArrived(ctx context.Context, orderID string) error {
+	return s.rideCustomerPush(ctx, orderID, map[string]string{
+		"type":                  "ride_driver_arrived",
+		"boarding_pin_required": "true",
+	})
+}
+
+// NotifyCustomerRideTripStarted — perjalanan dimulai (driver_arrived → on_trip).
+func (s *pushService) NotifyCustomerRideTripStarted(ctx context.Context, orderID string) error {
+	return s.rideCustomerPush(ctx, orderID, map[string]string{
+		"type": "ride_trip_started",
+	})
+}
+
+// NotifyCustomerRideCompleted — perjalanan selesai. Nominal struk sengaja tidak
+// dikirim: angka final harus dibaca klien dari settlement server.
+func (s *pushService) NotifyCustomerRideCompleted(ctx context.Context, orderID string) error {
+	// Nama tipe mengikuti kontrak klien customer yang sudah ada
+	// (`RideNotificationPolicy.TRIP_COMPLETED`), bukan nama bebas server.
+	return s.rideCustomerPush(ctx, orderID, map[string]string{
+		"type": "ride_trip_completed",
+	})
+}
+
+// NotifyCustomerRideCancelled — semua status batal ride.
+func (s *pushService) NotifyCustomerRideCancelled(ctx context.Context, orderID string, reason string) error {
+	payload := map[string]string{
+		"type": "ride_cancelled",
+	}
+	if reason != "" {
+		payload["reason"] = reason
+	}
+	return s.rideCustomerPush(ctx, orderID, payload)
+}
+
+// rideCustomerPush — resolusi order lalu kirim ke device customer.
+func (s *pushService) rideCustomerPush(ctx context.Context, orderID string, data map[string]string) error {
+	order, err := s.resolveOrder(ctx, orderID)
+	if err != nil {
+		return err
+	}
+	data["order_id"] = orderID
+	data["order_no"] = order.OrderNumber
+	data["status"] = string(order.Status)
+	return s.sendToCustomer(ctx, order, data)
+}

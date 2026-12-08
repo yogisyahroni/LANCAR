@@ -324,6 +324,11 @@ func (s *orderServiceImpl) updateStatusThroughBoundary(ctx context.Context, requ
 			}
 		}
 	}
+
+	// RH-021 butir 3 (paket 04): event ride (driver tiba, perjalanan mulai,
+	// selesai, batal) juga dikirim lewat push FCM. Non-fatal: transisi status
+	// sudah commit dan tidak boleh di-rollback oleh kegagalan push.
+	s.notifyCustomerRideStatus(ctx, before, result.Status, request.Reason, before.CorrelationID)
 	return nil
 }
 

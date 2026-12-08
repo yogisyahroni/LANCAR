@@ -17,6 +17,7 @@ class RideNotificationPolicyTest {
         RideNotificationPolicy.DRIVER_ARRIVED,
         RideNotificationPolicy.TRIP_STARTED,
         RideNotificationPolicy.TRIP_COMPLETED,
+        RideNotificationPolicy.CANCELLED,
     )
 
     @Test
@@ -30,12 +31,16 @@ class RideNotificationPolicyTest {
     }
 
     @Test
-    fun driverArrivedRemindsTheBoardingPin() {
+    fun driverArrivedRemindsTheBoardingPinButNeverReadsItFromThePayload() {
+        // RH-011: PIN tidak boleh berasal dari payload push. Payload yang
+        // membawa "boarding_pin" harus DIABAIKAN supaya push palsu tidak bisa
+        // menampilkan PIN yang salah ke penumpang.
         val message = RideNotificationPolicy.messageFor(
             RideNotificationPolicy.DRIVER_ARRIVED,
             mapOf("boarding_pin" to "4821"),
         )
-        assertTrue(message!!.body.contains("4821"))
+        assertTrue(message!!.body.contains("PIN"))
+        assertTrue(!message.body.contains("4821"))
     }
 
     @Test

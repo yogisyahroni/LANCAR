@@ -117,6 +117,24 @@ class TEMBUSFirebaseMessagingService : FirebaseMessagingService() {
                 }
                 showNotification(title, body, data)
             }
+            // RH-021 butir 3 (paket 04): tawaran ride-hailing. Payload hanya
+            // memuat id/nomor order, jarak, dan sisa waktu — alamat lengkap
+            // tujuan tidak dikirim sebelum accept (keputusan 2.22).
+            "ride_offer" -> {
+                if (!FeatureFlagManager.isEnabled("courier_offer_surface", default = false)) {
+                    debugLog("Ride offer notification suppressed by courier_offer_surface")
+                    return
+                }
+                signalOrderRefresh()
+                val expiresAt = data["expires_at"]?.takeIf { it.isNotBlank() }
+                val eta = data["pickup_eta_minutes"]?.takeIf { it.isNotBlank() }
+                val body = when {
+                    eta != null -> "Tawaran ride: jemput ±$eta menit. Buka aplikasi untuk menerima."
+                    expiresAt != null -> "Tawaran ride menunggu konfirmasi. Buka aplikasi untuk menerima."
+                    else -> "Tawaran ride baru. Buka aplikasi untuk menerima."
+                }
+                showNotification(data["title"] ?: "Tawaran ride baru", body, data)
+            }
             "order_assignment" -> {
                 signalOrderRefresh()
                 showNotification(
@@ -290,7 +308,7 @@ class TEMBUSFirebaseMessagingService : FirebaseMessagingService() {
                 }
         }
 
-        if (type == "order_assignment" || type == "on_demand_offer" || type == "sos_emergency_dispatch") {
+        if (type == "order_assignment" || type == "on_demand_offer" || type == "ride_offer" || type == "sos_emergency_dispatch") {
             val fullScreenPendingIntent = PendingIntent.getActivity(
                 applicationContext,
                 System.currentTimeMillis().toInt(),

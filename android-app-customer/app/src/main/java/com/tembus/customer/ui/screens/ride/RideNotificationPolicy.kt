@@ -10,13 +10,18 @@ object RideNotificationPolicy {
     const val DRIVER_ARRIVED = "ride_driver_arrived"
     const val TRIP_STARTED = "ride_trip_started"
     const val TRIP_COMPLETED = "ride_trip_completed"
+    const val CANCELLED = "ride_cancelled"
 
     data class Message(val title: String, val body: String)
 
     /**
      * null berarti bukan notifikasi ride; pemanggil memakai jalur lama.
-     * PIN hanya jadi pengingat di layar notifikasi, tidak pernah di-log.
+     *
+     * Nilai PIN TIDAK PERNAH dibaca dari payload push (RH-011): PIN hanya
+     * berasal dari respons server pada layar cek kendaraan, sehingga payload
+     * push yang dipalsukan tidak bisa menampilkan PIN palsu ke penumpang.
      */
+    @Suppress("UNUSED_PARAMETER")
     fun messageFor(type: String?, data: Map<String, String> = emptyMap()): Message? =
         when (type) {
             DRIVER_FOUND -> Message(
@@ -25,9 +30,7 @@ object RideNotificationPolicy {
             )
             DRIVER_ARRIVED -> Message(
                 title = "Driver tiba",
-                body = data["boarding_pin"]?.takeIf { it.isNotBlank() }
-                    ?.let { "Tunjukkan PIN $it ke driver sebelum naik." }
-                    ?: "Tunjukkan PIN naik ke driver sebelum naik.",
+                body = "Buka aplikasi dan tunjukkan PIN naik ke driver sebelum naik.",
             )
             TRIP_STARTED -> Message(
                 title = "Perjalanan dimulai",
@@ -36,6 +39,10 @@ object RideNotificationPolicy {
             TRIP_COMPLETED -> Message(
                 title = "Perjalanan selesai",
                 body = "Perjalanan selesai. Tarif final dan struk ada di aplikasi.",
+            )
+            CANCELLED -> Message(
+                title = "Perjalanan dibatalkan",
+                body = "Perjalanan dibatalkan. Cek status dan biaya yang berlaku di aplikasi.",
             )
             else -> null
         }

@@ -60,3 +60,39 @@ type PushService interface {
 	// sudah diantar ke customer (status delivered).
 	NotifyMerchantDelivered(ctx context.Context, orderID string, message string) error
 }
+
+// ============================================================
+// RH-021 butir 3 (paket 04) — push FCM khusus event ride-hailing.
+//
+// Kenapa interface terpisah: PushService adalah kontrak vertikal lain yang
+// sudah dipakai food/parcel. Menambah metode ke sana memaksa setiap fake dan
+// implementasi lama berubah tanpa manfaat. RidePushNotifier di-assert di
+// runtime, jadi implementasi push yang belum mendukung ride tetap kompatibel
+// dan hanya kehilangan push (bukan gagal).
+//
+// Aturan privasi yang dijaga di sini:
+//   - payload hanya data minimum (order id, nomor, status, jarak/ETA);
+//   - tidak ada nomor telepon pihak mana pun;
+//   - PIN naik TIDAK pernah ikut ke payload; yang dikirim hanya penanda
+//     "lihat PIN" (keputusan 2.22 + RH-011).
+// ============================================================
+
+// RidePushNotifier — notifikasi push untuk siklus ride-hailing.
+type RidePushNotifier interface {
+	// NotifyDriverRideOffer memberi tahu satu driver bahwa ada tawaran ride
+	// yang menunggu. `data` boleh berisi sisa waktu/ETA/jarak dari dispatch;
+	// alamat lengkap tujuan tidak termasuk (keputusan 2.22).
+	NotifyDriverRideOffer(ctx context.Context, order *Order, courierID string, data map[string]string) error
+	// NotifyCustomerRideDriverFound dipanggil setelah driver menerima order.
+	NotifyCustomerRideDriverFound(ctx context.Context, orderID string) error
+	// NotifyCustomerRideDriverArrived dipanggil saat status driver_arrived.
+	// Payload hanya mengingatkan untuk membuka PIN, tidak memuat PIN.
+	NotifyCustomerRideDriverArrived(ctx context.Context, orderID string) error
+	// NotifyCustomerRideTripStarted dipanggil saat status on_trip.
+	NotifyCustomerRideTripStarted(ctx context.Context, orderID string) error
+	// NotifyCustomerRideCompleted dipanggil saat status completed (struk final
+	// berasal dari settlement server, bukan dari payload push).
+	NotifyCustomerRideCompleted(ctx context.Context, orderID string) error
+	// NotifyCustomerRideCancelled dipanggil untuk semua status batal ride.
+	NotifyCustomerRideCancelled(ctx context.Context, orderID string, reason string) error
+}

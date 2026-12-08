@@ -164,8 +164,13 @@ func (s *orderServiceImpl) AcceptOrder(ctx context.Context, orderID string, cour
 		// RH-005: the winner's offer snapshot becomes final and the driver's
 		// other chained reservation is released. Post-commit, so a failure here
 		// is logged rather than rolling back an accept that already happened.
-		if o.ServiceCategory == domain.CanonicalRideHailing && s.rideDispatchSvc != nil {
-			s.finalizeRideOffer(ctx, o, courierID, correlationID)
+		if o.ServiceCategory == domain.CanonicalRideHailing {
+			if s.rideDispatchSvc != nil {
+				s.finalizeRideOffer(ctx, o, courierID, correlationID)
+			}
+			// RH-021 butir 3: "driver ditemukan" sampai ke perangkat penumpang
+			// walau aplikasi sedang di background.
+			s.notifyCustomerRideDriverFound(ctx, o, correlationID)
 		}
 	}
 
@@ -297,9 +302,21 @@ func (s *orderServiceImpl) FindAndAssignCourier(ctx context.Context, orderID str
 
 			// Notify all couriers in the batch
 			for _, sc := range batch {
-				if order.ServiceCategory == domain.CanonicalRideHailing && s.rideDispatchSvc != nil {
-					rideOfferSeq++
-					s.prepareRideOfferSnapshot(ctx, order, sc.ID, rideOfferSeq)
+				if order.ServiceCategory == domain.CanonicalRideHailing {
+					if s.rideDispatchSvc != nil {
+						rideOfferSeq++
+						s.prepareRideOfferSnapshot(ctx, order, sc.ID, rideOfferSeq)
+					}
+					// RH-021 butir 3: push tawaran ride khusus (type `ride_offer`)
+					// dengan data minimum; alamat lengkap tujuan tidak ikut
+					// (keputusan 2.22).
+					offerData := map[string]string{
+						"offer_seq": fmt.Sprintf("%d", rideOfferSeq),
+					}
+					if decision := sc.Decision; decision.ETA.TotalMinutes > 0 {
+						offerData["pickup_eta_minutes"] = fmt.Sprintf("%.0f", decision.ETA.TotalMinutes)
+					}
+					s.notifyDriverRideOffer(ctx, order, sc.ID, order.CorrelationID, offerData)
 				}
 				s.notifyCourierOfNewOrder(ctx, sc.ID, order, packageCount, &sc.Decision)
 			}
