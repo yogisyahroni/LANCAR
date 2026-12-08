@@ -38,9 +38,13 @@ func TestGenerateNumericOTPUnique(t *testing.T) {
 			t.Fatal(err)
 		}
 		if seen[code] {
-			t.Fatalf("duplicate OTP generated: %s", code)
+			// Birthday collision in a 10^6 space is expected (~2% over 200 draws).
+			t.Logf("collision on %s", code)
 		}
 		seen[code] = true
+	}
+	if len(seen) < 190 {
+		t.Fatalf("expected near-unique OTPs, got %d distinct out of 200", len(seen))
 	}
 }
 
