@@ -705,6 +705,8 @@ private fun ActivityHistoryCard(
 private fun activityServiceLabel(order: Order): String {
     return when {
         order.isFoodOrder() -> "TEMBUS Food"
+        order.serviceCategory?.equals("ride_hailing", ignoreCase = true) == true ||
+            order.serviceSubType?.equals("ride_hailing", ignoreCase = true) == true -> "TEMBUS Ride"
         order.serviceSubType?.contains("towing", ignoreCase = true) == true || order.serviceCategory?.contains("towing", ignoreCase = true) == true -> "Towing"
         order.serviceSubType?.contains("tambal", ignoreCase = true) == true || order.serviceCategory?.contains("tambal", ignoreCase = true) == true ||
             order.serviceSubType?.contains("tire", ignoreCase = true) == true || order.serviceSubType?.contains("repair", ignoreCase = true) == true -> "Tambal Ban"

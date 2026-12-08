@@ -5,6 +5,7 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.tembus.customer.BuildConfig
 import com.tembus.customer.data.repository.NotificationRepository
+import com.tembus.customer.ui.screens.ride.RideNotificationPolicy
 import com.tembus.customer.util.NotificationHelper
 import com.tembus.customer.util.NotificationEventVersionStore
 import com.tembus.customer.worker.CustomerResyncWorker
@@ -74,17 +75,20 @@ class TEMBUSFirebaseMessagingService : FirebaseMessagingService() {
             // If there's no notification payload but there is data, we might still want to show a notification
             if (remoteMessage.notification == null) {
                 val type = remoteMessage.data["type"]
-                val (title, body) = when (type) {
-                    // FB-084: backend kirim data-only {type: order_cancelled, order_no, reason}
-                    "order_cancelled" -> {
-                        "Pesanan Dibatalkan" to
-                            (remoteMessage.data["reason"] ?: "Pesanan dibatalkan oleh merchant")
+                // RH-024 butir 8: teks notifikasi ride dipusatkan di policy murni.
+                val rideMessage = RideNotificationPolicy.messageFor(type, remoteMessage.data)
+                val (title, body) = rideMessage?.let { it.title to it.body }
+                    ?: when (type) {
+                        // FB-084: backend kirim data-only {type: order_cancelled, order_no, reason}
+                        "order_cancelled" -> {
+                            "Pesanan Dibatalkan" to
+                                (remoteMessage.data["reason"] ?: "Pesanan dibatalkan oleh merchant")
+                        }
+                        else -> {
+                            (remoteMessage.data["title"] ?: "TEMBUS") to
+                                (remoteMessage.data["body"] ?: "New message from TEMBUS")
+                        }
                     }
-                    else -> {
-                        (remoteMessage.data["title"] ?: "TEMBUS") to
-                            (remoteMessage.data["body"] ?: "New message from TEMBUS")
-                    }
-                }
                 notificationHelper.showNotification(
                     title = title,
                     message = body,

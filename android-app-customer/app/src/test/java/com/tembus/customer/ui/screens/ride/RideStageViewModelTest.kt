@@ -21,6 +21,8 @@ import org.junit.Test
 /**
  * RH-024 acceptance criteria: kebijakan tracking ride, event tidak berurutan,
  * PIN hanya tampil saat driver_arrived, dan tarif final dari settlement.
+ * Polling berjalan terus, jadi pakai runCurrent dan jangan advanceUntilIdle
+ * yang tidak pernah mencapai idle.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RideStageViewModelTest {
@@ -70,12 +72,12 @@ class RideStageViewModelTest {
         val repo = FakeRideStageRepository()
         val vm = RideStageViewModel(repo)
         vm.start("o1")
-        dispatcher.scheduler.advanceUntilIdle()
+        dispatcher.scheduler.runCurrent()
         assertEquals(RideFlowResolver.RideStage.SEARCHING, vm.uiState.value.stage)
 
         repo.detail = detail("accepted", driverName = "Budi", plate = "B-1234CDE")
         vm.refresh("o1")
-        dispatcher.scheduler.advanceUntilIdle()
+        dispatcher.scheduler.runCurrent()
         assertEquals(RideFlowResolver.RideStage.WAITING_ARRIVAL, vm.uiState.value.stage)
         assertEquals("Budi", vm.uiState.value.driverName)
         // Event funnel driver found diumumkan sekali.
@@ -84,20 +86,20 @@ class RideStageViewModelTest {
 
         repo.detail = detail("driver_arrived", pin = "4821")
         vm.refresh("o1")
-        dispatcher.scheduler.advanceUntilIdle()
+        dispatcher.scheduler.runCurrent()
         assertEquals(RideFlowResolver.RideStage.ARRIVED, vm.uiState.value.stage)
         assertEquals("4821", vm.uiState.value.boardingPin)
 
         repo.detail = detail("on_trip")
         vm.refresh("o1")
-        dispatcher.scheduler.advanceUntilIdle()
+        dispatcher.scheduler.runCurrent()
         assertEquals(RideFlowResolver.RideStage.ON_TRIP, vm.uiState.value.stage)
         // PIN hilang begitu boarding selesai.
         assertNull(vm.uiState.value.boardingPin)
 
         repo.detail = detail("completed", total = 18_000L)
         vm.refresh("o1")
-        dispatcher.scheduler.advanceUntilIdle()
+        dispatcher.scheduler.runCurrent()
         assertEquals(RideFlowResolver.RideStage.COMPLETE, vm.uiState.value.stage)
         assertEquals(18_000L, vm.uiState.value.finalTotalIdr)
         vm.stop()
@@ -108,7 +110,7 @@ class RideStageViewModelTest {
         val repo = FakeRideStageRepository()
         val vm = RideStageViewModel(repo)
         vm.start("o1")
-        dispatcher.scheduler.advanceUntilIdle()
+        dispatcher.scheduler.runCurrent()
 
         vm.onRealtimeStatus("o1", "accepted", eventVersion = 5)
         assertEquals(RideFlowResolver.RideStage.WAITING_ARRIVAL, vm.uiState.value.stage)
@@ -129,12 +131,12 @@ class RideStageViewModelTest {
         val repo = FakeRideStageRepository()
         val vm = RideStageViewModel(repo)
         vm.start("o1")
-        dispatcher.scheduler.advanceUntilIdle()
+        dispatcher.scheduler.runCurrent()
         assertEquals(RideFlowResolver.RideStage.SEARCHING, vm.uiState.value.stage)
 
         repo.fail = true
         vm.refresh("o1")
-        dispatcher.scheduler.advanceUntilIdle()
+        dispatcher.scheduler.runCurrent()
         // Stage terakhir tetap; error tersaji untuk banner offline (C15).
         assertEquals(RideFlowResolver.RideStage.SEARCHING, vm.uiState.value.stage)
         assertEquals("offline", vm.uiState.value.errorMessage)
@@ -146,10 +148,10 @@ class RideStageViewModelTest {
         val repo = FakeRideStageRepository()
         val vm = RideStageViewModel(repo)
         vm.start("o1")
-        dispatcher.scheduler.advanceUntilIdle()
+        dispatcher.scheduler.runCurrent()
         repo.detail = detail("brand_new_status")
         vm.refresh("o1")
-        dispatcher.scheduler.advanceUntilIdle()
+        dispatcher.scheduler.runCurrent()
         assertEquals(RideFlowResolver.RideStage.SEARCHING, vm.uiState.value.stage)
         vm.stop()
     }

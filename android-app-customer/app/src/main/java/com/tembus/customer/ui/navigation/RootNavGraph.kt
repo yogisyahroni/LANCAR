@@ -116,6 +116,7 @@ import com.tembus.customer.ui.screens.ride.RideConfirmScreen
 import com.tembus.customer.ui.screens.ride.RideEmergencyContactsScreen
 import com.tembus.customer.ui.screens.ride.RideHomeScreen
 import com.tembus.customer.ui.screens.ride.RideSearchingScreen
+import com.tembus.customer.ui.screens.ride.RideStageViewModel
 import com.tembus.customer.ui.screens.service.ServiceBookingScreen
 import com.tembus.customer.ui.screens.service.ServiceCategoryScreen
 import com.tembus.customer.ui.screens.service.TambalBanHomeScreen
@@ -724,15 +725,20 @@ fun RootNavGraph(
             }
             composable(Screen.RideDriverFound.route) { entry ->
                 val orderId = entry.arguments?.getString("orderId").orEmpty()
+                // RH-024 C6: data driver dan PIN datang dari server, bukan
+                // parameter navigasi kosong.
+                val stageViewModel: RideStageViewModel = hiltViewModel()
+                val state by stageViewModel.uiState.collectAsState()
+                LaunchedEffect(orderId) { stageViewModel.start(orderId) }
                 DriverFoundScreen(
                     orderId = orderId,
-                    driverName = null,
-                    driverRating = null,
-                    vehiclePlate = null,
-                    vehicleModel = null,
+                    driverName = state.driverName,
+                    driverRating = state.driverRating,
+                    vehiclePlate = state.vehiclePlate,
+                    vehicleModel = state.vehicleModel,
                     vehicleColor = null,
-                    boardingPin = null,
-                    etaMinutes = null,
+                    boardingPin = state.boardingPin,
+                    etaMinutes = state.etaMinutes,
                     onBackClick = { navController.popBackStack() },
                     onCallClick = { navController.navigate(Screen.InAppCall.createRoute(orderId, null)) },
                     onChatClick = { navController.navigate(Screen.Chat.createRoute(orderId, null)) },
@@ -741,9 +747,13 @@ fun RootNavGraph(
             }
             composable(Screen.RideComplete.route) { entry ->
                 val orderId = entry.arguments?.getString("orderId").orEmpty()
+                // RH-024 C9: tarif final = nilai settlement server.
+                val stageViewModel: RideStageViewModel = hiltViewModel()
+                val state by stageViewModel.uiState.collectAsState()
+                LaunchedEffect(orderId) { stageViewModel.start(orderId) }
                 RideCompleteScreen(
                     orderId = orderId,
-                    finalTotalIdr = null,
+                    finalTotalIdr = state.finalTotalIdr,
                     onBackClick = { navController.popBackStack() },
                     // Rating dan tip adalah dialog yang sudah ada di layar
                     // tracking (rule 13: jangan duplikasi).

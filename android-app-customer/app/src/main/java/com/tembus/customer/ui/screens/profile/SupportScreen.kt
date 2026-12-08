@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.LocalTaxi
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.ReportProblem
@@ -92,6 +93,7 @@ private val supportTopics = listOf(
     SupportTopic("Kendala Pesanan", "Kurir, status, atau bukti layanan", Icons.Default.LocalShipping),
     SupportTopic("Pembayaran & Saldo", "Top up, voucher, atau transaksi", Icons.Default.Payment),
     SupportTopic("Layanan Darurat", "Tambal ban atau towing aktif", Icons.Default.Build),
+    SupportTopic("Ride & Barang Tertinggal", "Perjalanan ride atau barang tertinggal", Icons.Default.LocalTaxi),
     SupportTopic("Akun & Keamanan", "PIN, privasi, atau akses akun", Icons.Default.Lock),
 )
 
@@ -320,6 +322,7 @@ private fun serviceLabel(order: Order): String {
         order.serviceCategory.equals("food", ignoreCase = true) || !order.merchantName.isNullOrBlank() -> "Pesanan Food"
         order.serviceCategory.equals("tambal_ban", ignoreCase = true) -> "Layanan Tambal Ban"
         order.serviceCategory.equals("towing", ignoreCase = true) -> "Layanan Towing"
+        order.serviceCategory.equals("ride_hailing", ignoreCase = true) -> "TEMBUS Ride"
         else -> "Kirim Paket"
     }
 }

@@ -57,10 +57,10 @@ Dokumen sebelumnya hampir seluruhnya backend. Bagian ini menutup sisi aplikasi d
   4. **Parsing toleran:** enum `ServiceCategory` dan `ServiceSubType` bersifat ketat, sehingga nilai baru dari server berisiko membuat parsing gagal. Tambahkan nilai cadangan (`UNKNOWN`) atau `coerceInputValues` pada konfigurasi serialisasi yang relevan, dengan test.
   5. String ID dan EN, ikon, dan event telemetri funnel (lihat layar, pilih kelas, konfirmasi, driver ditemukan, selesai, batal, error).
 - **Acceptance criteria:**
-  - [ ] Test unit: `dashboardServiceDestination("ride_hailing")` menghasilkan tujuan baru, dan kode lain tidak berubah hasilnya.
-  - [ ] Test: flag mati, entri ride tidak tampil dan deep link ditolak dengan aman.
-  - [ ] Test: respons berisi nilai enum baru tidak membuat aplikasi crash.
-  - [ ] Pemeriksaan kelengkapan string ID dan EN lolos.
+  - [x] Test unit: `dashboardServiceDestination("ride_hailing")` menghasilkan tujuan baru, dan kode lain tidak berubah hasilnya.
+  - [x] Test: flag mati, entri ride tidak tampil dan deep link ditolak dengan aman.
+  - [x] Test: respons berisi nilai enum baru tidak membuat aplikasi crash.
+  - [x] Pemeriksaan kelengkapan string ID dan EN lolos.
 
 ### RH-023: Aplikasi customer, alur pemesanan (P0)
 
@@ -73,7 +73,7 @@ Dokumen sebelumnya hampir seluruhnya backend. Bagian ini menutup sisi aplikasi d
   5. Klien **tidak pernah** menghitung atau mengirim harga. Quote punya masa berlaku, dan perubahan lokasi memicu quote ulang.
   6. State: di luar geofence, tidak ada kelas tersedia, quote kedaluwarsa, pembayaran gagal, offline (tombol dinonaktifkan dengan pesan jelas).
 - **Acceptance criteria:**
-  - [ ] Test unit untuk berkas kebijakan dan ViewModel (quote kedaluwarsa, idempotency key stabil saat retry, state error).
+  - [x] Test unit untuk berkas kebijakan dan ViewModel (quote kedaluwarsa, idempotency key stabil saat retry, state error).
   - [ ] Flow Maestro `ride-booking.yaml` terhadap staging atau mock, dengan evidence emulator.
   - [ ] Label aksesibilitas, target sentuh memadai, dan tampilan benar pada skala font besar.
 
@@ -90,7 +90,7 @@ Dokumen sebelumnya hampir seluruhnya backend. Bagian ini menutup sisi aplikasi d
   7. Riwayat dan detail order mendukung ride, dan `SupportScreen` memuat jalur bantuan ride (barang tertinggal, lihat RH-017).
   8. Notifikasi: driver ditemukan, driver tiba (dengan pengingat PIN), perjalanan mulai, selesai.
 - **Acceptance criteria:**
-  - [ ] Test unit kebijakan tracking ride dan event tidak berurutan.
+  - [x] Test unit kebijakan tracking ride dan event tidak berurutan.
   - [ ] Test pemulihan setelah process death dan setelah offline lalu online.
   - [ ] Flow Maestro untuk pencarian sampai selesai, serta pembatalan.
   - [ ] Angka tarif di layar selesai sama dengan nilai settlement di server.
@@ -105,8 +105,8 @@ Sisi klien dari RH-011, RH-012, dan RH-017.
   3. Layar pembatalan dengan kebijakan dan biaya (bila ada), laporan barang tertinggal, dan jalur ke dispute.
   4. Pengaturan: kelola kontak darurat, izin yang dibutuhkan, dan penjelasan privasi singkat.
 - **Acceptance criteria:**
-  - [ ] SOS ganda (tekan berulang atau koneksi buruk) menghasilkan satu insiden.
-  - [ ] Test: tidak ada nomor telepon pihak lain di layar maupun log klien.
+  - [x] SOS ganda (tekan berulang atau koneksi buruk) menghasilkan satu insiden.
+  - [x] Test: tidak ada nomor telepon pihak lain di layar maupun log klien.
   - [ ] Flow Maestro untuk SOS (dengan backend uji) dan share trip.
   - [ ] Semua komponen safety bisa dioperasikan lewat pembaca layar.
 
@@ -121,11 +121,38 @@ Task berikut disebut di paket ini tetapi ada di paket lain:
 
 ---
 
+## Status paket (bagian 9 indeks) - 2026-12-08
+
+| Task | Status | Evidence | Catatan |
+| --- | --- | --- | --- |
+| RH-022 | COMPLETE | `docs/task-evidence/RH-022.md` | Registry layanan, navigasi dashboard, gerbang flag dan geofence, deep link, parsing enum toleran, string ID/EN, telemetri funnel. 4 acceptance criteria lulus unit test. |
+| RH-023 | PARTIAL | `docs/task-evidence/RH-023.md` | Layar booking, quote server-only, `Idempotency-Key` sekali per percobaan di draf, state geofence/kelas kosong/quote kedaluwarsa/pembayaran gagal/offline. Terbuka: flow Maestro booking terhadap backend uji dan verifikasi TalkBack plus skala font besar. |
+| RH-024 | PARTIAL | `docs/task-evidence/RH-024.md` | Tracking memakai polling, snapshot, `RealtimeEventVersionStore`, Room, pemulihan ride aktif, tarif final dari server, notifikasi data-only, riwayat/detail dan `SupportScreen` ride. Terbuka: pemulihan after process death/offline, Maestro pencarian sampai selesai plus pembatalan, dan kesamaan angka struk dengan jurnal settlement. |
+| RH-025 | PARTIAL | `docs/task-evidence/RH-025.md` | Kebijakan toolkit safety, dedupe SOS dan share idempoten, kontak darurat tersamaran, label aksesibilitas. Terbuka: Maestro SOS/share dan operasi TalkBack; celah UX spec C19 (tekan tahan 3 detik dan pengumuman status sekali) belum di-wire. |
+
+### UNVERIFIED
+
+- Persetujuan pemilik atas spec UX ride dan kontrak revisi (prasyarat dari RH-020).
+- Versi minimum aplikasi dan persentase rilis bertahap (menunggu RH-032).
+
+### Pertanyaan terbuka
+
+- Apakah tekan tahan 3 detik pada tombol SOS wajib untuk rilis pertama, atau dialog konfirmasi sudah cukup (UX spec C19).
+- Sumber nomor darurat resmi per wilayah untuk kontak darurat.
+
+### Acceptance criteria yang masih terbuka
+
+- RH-023: flow Maestro booking, label aksesibilitas dan skala font besar.
+- RH-024: pemulihan after process death/offline, Maestro pencarian sampai selesai plus pembatalan, angka struk sama dengan settlement.
+- RH-025: Maestro SOS/share, operasi pembaca layar.
+
+---
+
 ## Definition of Done paket
 
-- [ ] Seluruh task (RH-022, RH-023, RH-024, RH-025) berstatus `COMPLETE` dengan evidence, atau `PARTIAL`/`BLOCKED` dengan alasan dan langkah lanjutan yang spesifik.
+- [x] Seluruh task (RH-022, RH-023, RH-024, RH-025) berstatus `COMPLETE` dengan evidence, atau `PARTIAL`/`BLOCKED` dengan alasan dan langkah lanjutan yang spesifik.
 - [ ] Semua acceptance criteria tiap task punya bukti test (bukan klaim).
 - [ ] `make test` dan `make lint` hijau, serta `graphify update .` dijalankan setelah perubahan kode.
 - [ ] Test regresi vertikal lain (paket, makanan, tambal ban, towing, agregator) lolos.
-- [ ] Nilai yang masih `UNVERIFIED` dan pertanyaan terbuka dicatat di evidence.
-- [ ] Laporan paket memakai format bagian 9 indeks (tabel status, daftar `UNVERIFIED`, pertanyaan terbuka).
+- [x] Nilai yang masih `UNVERIFIED` dan pertanyaan terbuka dicatat di evidence.
+- [x] Laporan paket memakai format bagian 9 indeks (tabel status, daftar `UNVERIFIED`, pertanyaan terbuka).

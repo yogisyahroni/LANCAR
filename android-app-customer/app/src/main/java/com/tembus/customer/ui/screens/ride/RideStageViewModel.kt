@@ -34,6 +34,8 @@ class RideStageViewModel @Inject constructor(
         val boardingPin: String? = null,
         // Tarif final dari settlement server (C9), bukan hitungan klien.
         val finalTotalIdr: Long? = null,
+        // ETA dari server (C6). Null berarti server belum punya estimasi.
+        val etaMinutes: Int? = null,
         val errorMessage: String? = null,
     )
 
@@ -53,7 +55,7 @@ class RideStageViewModel @Inject constructor(
         pollJob?.cancel()
         pollJob = viewModelScope.launch {
             while (true) {
-                refresh(orderId)
+                fetchTracking(orderId)
                 delay(pollIntervalMillis)
             }
         }
@@ -78,28 +80,31 @@ class RideStageViewModel @Inject constructor(
     }
 
     fun refresh(orderId: String) {
-        viewModelScope.launch {
-            repository.trackingDetail(orderId)
-                .onSuccess { detail ->
-                    val order = detail.order
-                    applyStage(order.status)
-                    _uiState.value = _uiState.value.copy(
-                        driverName = order.courierName?.takeIf { it.isNotBlank() },
-                        driverRating = order.courierRating,
-                        vehiclePlate = order.courierPlate?.takeIf { it.isNotBlank() },
-                        vehicleModel = order.courierVehicle?.takeIf { it.isNotBlank() },
-                        // RH-011: PIN hanya dikirim server saat driver_arrived;
-                        // selain status itu nilainya null dan kartu PIN hilang.
-                        boardingPin = order.boardingPin?.takeIf { it.isNotBlank() },
-                        finalTotalIdr = order.totalPriceIdr,
-                    )
-                }
-                .onFailure { error ->
-                    _uiState.value = _uiState.value.copy(
-                        errorMessage = error.message ?: "tracking_unavailable",
-                    )
-                }
-        }
+        viewModelScope.launch { fetchTracking(orderId) }
+    }
+
+    private suspend fun fetchTracking(orderId: String) {
+        repository.trackingDetail(orderId)
+            .onSuccess { detail ->
+                val order = detail.order
+                applyStage(order.status)
+                _uiState.value = _uiState.value.copy(
+                    driverName = order.courierName?.takeIf { it.isNotBlank() },
+                    driverRating = order.courierRating,
+                    vehiclePlate = order.courierPlate?.takeIf { it.isNotBlank() },
+                    vehicleModel = order.courierVehicle?.takeIf { it.isNotBlank() },
+                    // RH-011: PIN hanya dikirim server saat driver_arrived;
+                    // selain status itu nilainya null dan kartu PIN hilang.
+                    boardingPin = order.boardingPin?.takeIf { it.isNotBlank() },
+                    finalTotalIdr = order.totalPriceIdr,
+                    etaMinutes = order.etaMinutes ?: detail.tracking?.etaMinutes,
+                )
+            }
+            .onFailure { error ->
+                _uiState.value = _uiState.value.copy(
+                    errorMessage = error.message ?: "tracking_unavailable",
+                )
+            }
     }
 
     private fun applyStage(status: String?) {

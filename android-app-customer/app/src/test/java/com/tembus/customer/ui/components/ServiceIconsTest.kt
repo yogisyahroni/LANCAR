@@ -11,6 +11,7 @@ class ServiceIconsTest {
         assertEquals("Food", getTembusServiceLabel("food_delivery"))
         assertEquals("Tambal Ban Mobil", getTembusServiceLabel("tambal_ban_mobil"))
         assertEquals("Towing Motor", getTembusServiceLabel("towing_motor"))
+        assertEquals("TEMBUS Ride", getTembusServiceLabel("ride_hailing"))
         assertEquals("Layanan TEMBUS", getTembusServiceLabel("unknown_service"))
     }
 
