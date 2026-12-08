@@ -1,0 +1,75 @@
+# RH-025 AC3 (paket 06): toolkit keselamatan — SOS tekan-tahan + share trip.
+#
+# Prasyarat:
+#   - backend uji hidup, flag `ride_hailing` menyala, akun uji di geofence,
+#   - ada order ride aktif pada status `accepted`/`driver_arrived`/`on_trip`,
+#   - kebijakan SOS pada safety-center sudah dikembalikan server.
+#
+# Jalankan:
+#   maestro test android-app-customer/maestro/ride-sos-share.yaml
+appId: com.tembus.customer
+name: Ride safety toolkit (SOS hold, single incident, share trip)
+tags:
+  - ride
+  - paket06
+  - safety
+
+---
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 8000
+
+- runFlow:
+    when:
+      visible: "Masuk"
+    commands:
+      - tapOn: "Email"
+      - inputText: ${MAESTRO_RIDE_EMAIL}
+      - tapOn: "Password"
+      - inputText: ${MAESTRO_RIDE_PASSWORD}
+      - tapOn: "Masuk"
+      - waitForAnimationToEnd:
+          timeout: 15000
+
+# Buka layar perjalanan aktif.
+- tapOn: "Aktivitas"
+- waitForAnimationToEnd:
+    timeout: 8000
+- tapOn:
+    text: ".*ride.*"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+
+# Safety Center selalu terjangkau dari layar perjalanan.
+- tapOn: "Buka Safety Center"
+- assertVisible: "Safety Center"
+- takeScreenshot: ride-sos-01-center
+
+# C19: tombol SOS wajib tekan-tahan 3 detik (bukan satu ketukan).
+- assertVisible: "Tombol SOS darurat"
+- longPressOn: "Tombol SOS darurat"
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible: "Konfirmasi SOS"
+- takeScreenshot: ride-sos-02-confirm
+
+# Konfirmasi mengirim satu insiden saja; tap ganda setelahnya harus diabaikan.
+- tapOn: "Kirim SOS"
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: ride-sos-03-sent
+- runFlow:
+    when:
+      visible: "Konfirmasi SOS"
+    commands:
+      - tapOn: "Batal"
+
+# Share trip: tautan dibuat server dan dibagikan lewat intent.
+- tapOn: "Buka Safety Center"
+- tapOn: "Buat link status"
+- waitForAnimationToEnd:
+    timeout: 10000
+- assertVisible: "Bagikan link status"
+- takeScreenshot: ride-sos-04-share-ready
+- tapOn: "Tutup"

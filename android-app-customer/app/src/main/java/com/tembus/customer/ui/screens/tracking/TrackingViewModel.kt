@@ -11,6 +11,7 @@ import com.tembus.customer.data.repository.NotificationRepository
 import com.tembus.customer.data.repository.OrderRepository
 import com.tembus.customer.data.repository.TrackingRepository
 import com.tembus.customer.util.SocketManager
+import com.tembus.customer.ui.screens.ride.RideSafetyToolkitPolicy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -46,7 +47,10 @@ data class TrackingUiState(
     val safetyMessage: String? = null,
     val safetyShareUrl: String? = null,
     val safetyShareExpiresAt: String? = null,
-    val safetyShareTokenId: String? = null
+    val safetyShareTokenId: String? = null,
+    // RH-025 C19: status pengiriman SOS, dipakai untuk satu kali pengumuman.
+    val safetySosState: RideSafetyToolkitPolicy.SosDeliveryState =
+        RideSafetyToolkitPolicy.SosDeliveryState.IDLE
 )
 
 @HiltViewModel
@@ -259,15 +263,40 @@ class TrackingViewModel @Inject constructor(
     }
 
     fun triggerSafetySos(orderId: String) {
+        // RH-025 C19: tekan berulang saat permintaan masih berjalan ditolak
+        // oleh gate yang sama dengan kebijakan UI — satu insiden, satu kiriman.
+        if (!RideSafetyToolkitPolicy.evaluateSosGate(
+                inFlight = _uiState.value.safetyActionPending,
+                orderId = orderId,
+            ).allowed
+        ) {
+            return
+        }
         viewModelScope.launch {
-            _uiState.update { it.copy(safetyActionPending = true, safetyMessage = null) }
+            _uiState.update {
+                it.copy(
+                    safetyActionPending = true,
+                    safetyMessage = null,
+                    safetySosState = RideSafetyToolkitPolicy.SosDeliveryState.SENDING,
+                )
+            }
             val key = safetyActionKeys.getOrPut("sos:$orderId") { "customer-sos-${UUID.randomUUID()}" }
             repository.triggerSafetySos(orderId, key).onSuccess { result ->
                 safetyActionKeys.remove("sos:$orderId")
-                _uiState.update { it.copy(safetyMessage = if (result.escalation == "fallback_instructions") "SOS tercatat. Vendor darurat belum dikonfigurasi; ikuti instruksi darurat lokal dan hubungi bantuan resmi." else "SOS tercatat dan menunggu jalur eskalasi market.") }
+                _uiState.update {
+                    it.copy(
+                        safetyMessage = if (result.escalation == "fallback_instructions") "SOS tercatat. Vendor darurat belum dikonfigurasi; ikuti instruksi darurat lokal dan hubungi bantuan resmi." else "SOS tercatat dan menunggu jalur eskalasi market.",
+                        safetySosState = RideSafetyToolkitPolicy.SosDeliveryState.SENT,
+                    )
+                }
                 fetchSafetyCenter(orderId)
             }.onFailure { exception ->
-                _uiState.update { it.copy(safetyMessage = exception.message ?: "SOS belum dapat dikirim. Gunakan layanan darurat lokal bila Anda dalam bahaya.") }
+                _uiState.update {
+                    it.copy(
+                        safetyMessage = exception.message ?: "SOS belum dapat dikirim. Gunakan layanan darurat lokal bila Anda dalam bahaya.",
+                        safetySosState = RideSafetyToolkitPolicy.SosDeliveryState.FAILED,
+                    )
+                }
             }
             _uiState.update { it.copy(safetyActionPending = false) }
         }

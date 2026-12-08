@@ -43,9 +43,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tembus.customer.ui.components.SosHoldButton
 import com.tembus.customer.ui.components.maps.CameraUpdateFactory
 import com.tembus.customer.ui.components.maps.BitmapDescriptorFactory
 import com.tembus.customer.ui.components.maps.CameraPosition
@@ -60,6 +64,7 @@ import com.tembus.customer.ui.components.maps.RuntimeMapRenderer
 import com.tembus.customer.ui.theme.Accent
 import com.tembus.customer.ui.theme.Primary
 import com.tembus.customer.ui.a11y.criticalAction
+import com.tembus.customer.ui.screens.ride.RideSafetyToolkitPolicy
 import com.tembus.customer.ui.screens.rating.CourierRatingDialog
 import com.tembus.customer.ui.screens.rating.CourierRatingViewModel
 import com.tembus.customer.ui.screens.rating.MerchantRatingDialog
@@ -488,14 +493,24 @@ fun TrackingScreen(
                                 .heightIn(min = 48.dp)
                                 .criticalAction("Kirim laporan isu keselamatan")
                         ) { Text("Laporkan isu") }
-                        Button(
-                            onClick = { sosConfirmationOpen = true },
+                        // RH-025 C19: tombol SOS wajib tekan-tahan 3 detik.
+                        // Tekan-tahan memicu haptic dan langsung membuka dialog
+                        // konfirmasi; pengiriman tetap butuh konfirmasi eksplisit.
+                        SosHoldButton(
                             enabled = !uiState.safetyActionPending,
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .criticalAction("Buka konfirmasi SOS"),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                        ) { Text("SOS / eskalasi") }
+                            onArmed = { sosConfirmationOpen = true },
+                        )
+                        val sosAnnouncement = RideSafetyToolkitPolicy
+                            .sosDeliveryAnnouncement(uiState.safetySosState)
+                        if (sosAnnouncement != null) {
+                            Text(
+                                text = sosAnnouncement,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.semantics {
+                                    liveRegion = LiveRegionMode.Assertive
+                                },
+                            )
+                        }
                     }
                 },
                 dismissButton = { TextButton(onClick = { safetyCenterOpen = false }, enabled = !uiState.safetyActionPending) { Text("Tutup") } }

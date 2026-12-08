@@ -707,12 +707,20 @@ fun RootNavGraph(
             }
             composable(Screen.RideSearching.route) { entry ->
                 val orderId = entry.arguments?.getString("orderId").orEmpty()
+                // RH-025 C12: pembatalan memakai key idempoten per percobaan dan
+                // status dari server; layar hanya menampilkan hasilnya.
+                val cancelViewModel: RideStageViewModel = hiltViewModel()
+                val cancelState by cancelViewModel.cancelState.collectAsState()
+                val isOnline by rememberNetworkAvailable()
+                LaunchedEffect(cancelState.cancelled) {
+                    if (cancelState.cancelled) {
+                        navController.popBackStack(Screen.RideHome.route, inclusive = true)
+                    }
+                }
                 RideSearchingScreen(
                     orderId = orderId,
                     onBackClick = { navController.popBackStack() },
-                    onCancel = {
-                        navController.popBackStack(Screen.RideHome.route, inclusive = true)
-                    },
+                    onCancelConfirmed = { reasonId -> cancelViewModel.cancelRide(orderId, reasonId) },
                     onDriverFound = {
                         navController.navigate(Screen.RideDriverFound.createRoute(orderId)) {
                             popUpTo(Screen.RideHome.route)
@@ -721,6 +729,9 @@ fun RootNavGraph(
                     onNoDriver = {
                         navController.popBackStack(Screen.RideHome.route, inclusive = true)
                     },
+                    cancelSubmitting = cancelState.submitting,
+                    cancelError = cancelState.errorMessage,
+                    isOnline = isOnline,
                 )
             }
             composable(Screen.RideDriverFound.route) { entry ->
@@ -729,7 +740,14 @@ fun RootNavGraph(
                 // parameter navigasi kosong.
                 val stageViewModel: RideStageViewModel = hiltViewModel()
                 val state by stageViewModel.uiState.collectAsState()
+                val cancelState by stageViewModel.cancelState.collectAsState()
+                val isOnline by rememberNetworkAvailable()
                 LaunchedEffect(orderId) { stageViewModel.start(orderId) }
+                LaunchedEffect(cancelState.cancelled) {
+                    if (cancelState.cancelled) {
+                        navController.popBackStack(Screen.RideHome.route, inclusive = true)
+                    }
+                }
                 DriverFoundScreen(
                     orderId = orderId,
                     driverName = state.driverName,
@@ -743,6 +761,14 @@ fun RootNavGraph(
                     onCallClick = { navController.navigate(Screen.InAppCall.createRoute(orderId, null)) },
                     onChatClick = { navController.navigate(Screen.Chat.createRoute(orderId, null)) },
                     onTripStarted = { navController.navigate(Screen.Tracking.createRoute(orderId)) },
+                    // Tautan share dibuat server (RH-011) dan diambil dari sisi
+                    // tracking yang sudah memegang token; tidak ada sistem kedua.
+                    onShareTripClick = { navController.navigate(Screen.Tracking.createRoute(orderId)) },
+                    onCancelConfirmed = { reasonId -> stageViewModel.cancelRide(orderId, reasonId) },
+                    stage = state.stage,
+                    cancelSubmitting = cancelState.submitting,
+                    cancelError = cancelState.errorMessage,
+                    isOnline = isOnline,
                 )
             }
             composable(Screen.RideComplete.route) { entry ->
@@ -759,6 +785,14 @@ fun RootNavGraph(
                     // tracking (rule 13: jangan duplikasi).
                     onRateClick = { navController.navigate(Screen.Tracking.createRoute(orderId)) },
                     onTipClick = { navController.navigate(Screen.Tracking.createRoute(orderId)) },
+                    // RH-025 C21: barang tertinggal memakai dispute yang sudah ada
+                    // di detail order; bantuan memakai jalur Support (RH-017).
+                    onReportLostItemClick = {
+                        navController.navigate(Screen.OrderDetail.createRoute(orderId))
+                    },
+                    onGetHelpClick = {
+                        navController.navigate(Screen.Support.route) { launchSingleTop = true }
+                    },
                 )
             }
             composable(Screen.RideEmergencyContacts.route) {

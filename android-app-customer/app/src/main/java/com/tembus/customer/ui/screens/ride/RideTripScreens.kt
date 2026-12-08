@@ -57,13 +57,19 @@ import kotlinx.coroutines.delay
 fun RideSearchingScreen(
     orderId: String,
     onBackClick: () -> Unit,
-    onCancel: () -> Unit,
+    onCancelConfirmed: (reasonId: String) -> Unit,
     onDriverFound: () -> Unit,
     onNoDriver: () -> Unit,
+    stage: RideFlowResolver.RideStage = RideFlowResolver.RideStage.SEARCHING,
+    cancellationTerms: RideCancellationPolicy.Terms? = null,
+    cancelSubmitting: Boolean = false,
+    cancelError: String? = null,
+    isOnline: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     var searchStartedAt by remember(orderId) { mutableLongStateOf(System.currentTimeMillis()) }
     var timedOut by remember(orderId) { mutableStateOf(false) }
+    var cancellationOpen by remember(orderId) { mutableStateOf(false) }
 
     LaunchedEffect(orderId) {
         while (!timedOut) {
@@ -104,12 +110,27 @@ fun RideSearchingScreen(
             }
         }
         OutlinedButton(
-            onClick = onCancel,
+            onClick = { cancellationOpen = true },
+            enabled = !cancelSubmitting,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .criticalAction("Batalkan pencarian"),
         ) { Text(CustomerTextCatalog.translate("Batalkan pencarian")) }
+    }
+
+    // RH-025 C12: pembatalan butuh alasan dan menampilkan kebijakan biaya yang
+    // berasal dari server; klien tidak menghitung biaya.
+    if (cancellationOpen) {
+        RideCancellationDialog(
+            stage = stage,
+            terms = cancellationTerms,
+            submitting = cancelSubmitting,
+            isOnline = isOnline,
+            errorMessage = cancelError,
+            onDismiss = { if (!cancelSubmitting) cancellationOpen = false },
+            onConfirm = { reasonId -> onCancelConfirmed(reasonId) },
+        )
     }
 }
 
@@ -131,8 +152,16 @@ fun DriverFoundScreen(
     onCallClick: () -> Unit,
     onChatClick: () -> Unit,
     onTripStarted: () -> Unit,
+    onShareTripClick: () -> Unit = {},
+    onCancelConfirmed: (reasonId: String) -> Unit = {},
+    stage: RideFlowResolver.RideStage = RideFlowResolver.RideStage.WAITING_ARRIVAL,
+    cancellationTerms: RideCancellationPolicy.Terms? = null,
+    cancelSubmitting: Boolean = false,
+    cancelError: String? = null,
+    isOnline: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    var cancellationOpen by remember(orderId) { mutableStateOf(false) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -244,6 +273,37 @@ fun DriverFoundScreen(
                 .heightIn(min = 48.dp)
                 .criticalAction("Buka layar perjalanan"),
         ) { Text(CustomerTextCatalog.translate("Lihat perjalanan")) }
+
+        // RH-025 C6/C17: bagikan perjalanan (tautan baca-saja dari server) dan
+        // batalkan sebelum naik.
+        OutlinedButton(
+            onClick = onShareTripClick,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .criticalAction("Bagikan perjalanan ke kontak tepercaya"),
+        ) { Text(CustomerTextCatalog.translate("Bagikan perjalanan")) }
+
+        TextButton(
+            onClick = { cancellationOpen = true },
+            enabled = !cancelSubmitting,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .criticalAction("Batalkan perjalanan sebelum naik"),
+        ) { Text(CustomerTextCatalog.translate("Batalkan perjalanan")) }
+    }
+
+    if (cancellationOpen) {
+        RideCancellationDialog(
+            stage = stage,
+            terms = cancellationTerms,
+            submitting = cancelSubmitting,
+            isOnline = isOnline,
+            errorMessage = cancelError,
+            onDismiss = { if (!cancelSubmitting) cancellationOpen = false },
+            onConfirm = { reasonId -> onCancelConfirmed(reasonId) },
+        )
     }
 }
 
@@ -258,6 +318,8 @@ fun RideCompleteScreen(
     onBackClick: () -> Unit,
     onRateClick: () -> Unit,
     onTipClick: () -> Unit,
+    onReportLostItemClick: () -> Unit = {},
+    onGetHelpClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -309,6 +371,24 @@ fun RideCompleteScreen(
                 .heightIn(min = 48.dp)
                 .criticalAction("Beri tip untuk driver"),
         ) { Text(CustomerTextCatalog.translate("Beri tip untuk driver")) }
+
+        // RH-025 C9/C21: jalur bantuan setelah perjalanan — barang tertinggal
+        // dan bantuan/dispute memakai jalur yang sudah ada, bukan alur baru.
+        OutlinedButton(
+            onClick = onReportLostItemClick,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .criticalAction("Laporkan barang tertinggal di kendaraan"),
+        ) { Text(CustomerTextCatalog.translate("Barang tertinggal")) }
+
+        TextButton(
+            onClick = onGetHelpClick,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .criticalAction("Buka bantuan untuk perjalanan ini"),
+        ) { Text(CustomerTextCatalog.translate("Butuh bantuan untuk perjalanan ini?")) }
     }
 }
 
@@ -344,6 +424,35 @@ fun RideEmergencyContactsScreen(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
+        }
+
+        // RH-025 C20: penjelasan privasi singkat dan izin yang dipakai ride.
+        // Izin diminta saat dibutuhkan (lokasi saat perjalanan, notifikasi
+        // untuk status driver), bukan saat layar ini dibuka.
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = CustomerTextCatalog.translate("Privasi dan izin"),
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = CustomerTextCatalog.translate(
+                        "Nomor kontak darurat disimpan terenkripsi di server dan hanya ditampilkan tersamar. " +
+                            "Nomor driver dan penumpang tidak pernah ditampilkan; panggilan dan chat memakai jalur tersamarkan."
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    text = CustomerTextCatalog.translate("Izin yang dipakai saat perjalanan"),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                RideSafetyToolkitPolicy.REQUIRED_PERMISSION_NOTES.forEach { note ->
+                    Text(
+                        text = "\u2022 " + CustomerTextCatalog.translate(note),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
         }
 
         if (uiState.contacts.isEmpty()) {

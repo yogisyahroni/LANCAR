@@ -1,0 +1,45 @@
+# RH-022 / RH-023 (paket 06): gerbang ride sebelum booking.
+#
+# Tujuan flow ini adalah membuktikan perilaku AMAN ketika ride tidak boleh
+# dipakai (flag mati / di luar geofence / versi belum memenuhi syarat):
+# aplikasi tidak membuka alur ride dan tidak crash.
+#
+# Jalankan terhadap build debug yang terpasang:
+#   maestro test android-app-customer/maestro/ride-entry-gate.yaml
+appId: com.tembus.customer
+name: Ride entry gate (flag off, deep link ditolak dengan aman)
+tags:
+  - ride
+  - paket06
+
+---
+- launchApp:
+    clearState: false
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ride-01-start
+
+# Deep link ke alur ride. Dengan flag `ride_hailing` mati (default semua
+# lingkungan), aplikasi harus tetap di layar yang sah dan tidak membuka alur
+# ride. Bila flag menyala dan pengguna memenuhi syarat, ini akan membuka
+# RideHome — dalam kedua kasus aplikasi tidak boleh crash.
+- openLink: tembus://ride/home
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertNotVisible: "Pesan ride"
+- assertNotVisible: "Pilih layanan"
+- takeScreenshot: ride-02-deeplink-rejected
+
+# Deep link dengan bentuk lama (tanpa path) juga tidak boleh crash.
+- openLink: tembus://ride
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertNotVisible: "Pesan ride"
+
+# Aplikasi masih hidup: layar awal masih bisa diakses.
+- runFlow:
+    when:
+      visible: "Masuk"
+    commands:
+      - assertVisible: "Masuk"
+- takeScreenshot: ride-03-still-alive

@@ -1,0 +1,81 @@
+# RH-023 AC2 (paket 06): flow Maestro pemesanan ride end-to-end.
+#
+# Prasyarat (di luar kendali emulator):
+#   - backend uji hidup dan dapat dijangkau aplikasi (DEBUG_BASE_URL),
+#   - feature flag `ride_hailing` MENYALA untuk akun/market uji,
+#   - akun uji berada di dalam geofence ride,
+#   - minimal satu kelas ride aktif untuk zona tersebut,
+#   - metode bayar tersimpan pada akun uji.
+#
+# Jalankan:
+#   maestro test android-app-customer/maestro/ride-booking.yaml
+appId: com.tembus.customer
+name: Ride booking (pickup, class, quote, confirm)
+tags:
+  - ride
+  - paket06
+  - booking
+
+---
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 8000
+
+# Masuk bila sesi belum ada (kredensial dari env Maestro).
+- runFlow:
+    when:
+      visible: "Masuk"
+    commands:
+      - tapOn: "Email"
+      - inputText: ${MAESTRO_RIDE_EMAIL}
+      - tapOn: "Password"
+      - inputText: ${MAESTRO_RIDE_PASSWORD}
+      - tapOn: "Masuk"
+      - waitForAnimationToEnd:
+          timeout: 15000
+
+# Masuk ke alur ride dari grid layanan (RH-022).
+- tapOn: "Pesan ride"
+- assertVisible: "Titik jemput"
+- takeScreenshot: ride-booking-01-home
+
+# C1/C2: titik jemput dan tujuan.
+- tapOn: "Titik jemput"
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: "Lokasi saat ini"
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: "Mau ke mana?"
+- waitForAnimationToEnd:
+    timeout: 8000
+- tapOn:
+    index: 0
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ride-booking-02-locations
+
+# C3: kelas dan tarif dari quote server.
+- tapOn:
+    id: "ride-find-services"
+    optional: true
+- assertVisible: "Pilih layanan"
+- assertVisible:
+    text: "Rp.*"
+- takeScreenshot: ride-booking-03-classes
+- tapOn:
+    index: 0
+
+# C4: konfirmasi, rincian tarif transparan, tanpa label kompensasi jemput.
+- assertVisible: "Konfirmasi pesanan"
+- assertVisible: "Tarif dasar"
+- assertVisible: "Tarif jarak"
+- assertNotVisible: "kompensasi jemput"
+- takeScreenshot: ride-booking-04-confirm
+- tapOn: "Pesan sekarang"
+- waitForAnimationToEnd:
+    timeout: 15000
+
+# C5: pencarian driver dimulai.
+- assertVisible: "Mencari driver terdekat"
+- takeScreenshot: ride-booking-05-searching

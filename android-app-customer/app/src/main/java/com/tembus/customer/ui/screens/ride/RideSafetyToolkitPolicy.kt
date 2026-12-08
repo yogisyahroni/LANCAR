@@ -32,6 +32,31 @@ object RideSafetyToolkitPolicy {
     }
 
     /**
+     * Teks status yang diumumkan pembaca layar. Sengaja hanya berubah pada
+     * ambang kasar supaya TalkBack tidak mengumumkan setiap frame (C19:
+     * "status pengiriman diumumkan sekali"). `null` = tidak ada pengumuman.
+     */
+    fun holdAnnouncement(hold: HoldProgress): String? = when {
+        hold.ready -> "SOS siap dikonfirmasi"
+        hold.progressPercent >= 50 -> "Tahan terus untuk mengaktifkan SOS"
+        else -> null
+    }
+
+    /**
+     * Status pengiriman SOS yang diumumkan setelah permintaan terkirim.
+     * Dipakai layar sebagai peran live region supaya hanya satu pengumuman
+     * yang keluar per perubahan status.
+     */
+    fun sosDeliveryAnnouncement(state: SosDeliveryState): String? = when (state) {
+        SosDeliveryState.IDLE, SosDeliveryState.SENDING -> null
+        SosDeliveryState.SENT -> "SOS terkirim ke tim keselamatan"
+        SosDeliveryState.FAILED ->
+            "SOS gagal terkirim. Hubungi 112 atau kontak darurat yang tersimpan."
+    }
+
+    enum class SosDeliveryState { IDLE, SENDING, SENT, FAILED }
+
+    /**
      * Dedupe klien: selama ada permintaan SOS yang masih in-flight, penekanan
      * baru DITOLAK (menghasilkan satu insiden meski tap berulang atau
      * koneksi buruk memicu tap ulang).
@@ -57,13 +82,18 @@ object RideSafetyToolkitPolicy {
      */
     fun isSafeToPersistFullNumber(fullNumber: String?): Boolean = false
 
-    /** Alasan pembatalan yang ditawarkan (C12) — label ID di layar. */
-    val CANCELLATION_REASONS = listOf(
-        "change_of_mind",
-        "driver_too_far",
-        "wrong_pickup",
-        "booked_by_accident",
+    /**
+     * Izin yang benar-benar dipakai alur ride (C19/C20). Disimpan sebagai data
+     * agar layar pengaturan keselamatan dan evidence memakai daftar yang sama —
+     * tidak ada izin yang diminta tanpa alasan yang bisa dijelaskan.
+     */
+    val REQUIRED_PERMISSION_NOTES: List<String> = listOf(
+        "Lokasi hanya dipakai selama perjalanan berjalan, untuk peta dan tombol darurat.",
+        "Notifikasi dipakai untuk status driver, pengingat PIN naik, dan peringatan keselamatan.",
     )
+
+    /** Alasan pembatalan yang ditawarkan (C12) — satu sumber di [RideCancellationPolicy]. */
+    val CANCELLATION_REASONS: List<String> = RideCancellationPolicy.REASONS.map { it.id }
 
     /** Batal tersedia selama order belum on_trip (server tetap otoritatif). */
     fun canCancel(stage: RideFlowResolver.RideStage): Boolean = when (stage) {

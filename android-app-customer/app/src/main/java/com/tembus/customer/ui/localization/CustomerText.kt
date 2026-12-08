@@ -319,6 +319,51 @@ object CustomerTextCatalog {
         "Kembali dari kontak darurat" to "Back from emergency contacts",
         "Hapus kontak darurat" to "Remove emergency contact",
         "Simpan kontak darurat" to "Save emergency contact",
+        // RH-025 (paket 06): pembatalan C12, SOS tekan-tahan C19, bantuan C9.
+        "Batalkan perjalanan?" to "Cancel this trip?",
+        "Batalkan perjalanan" to "Cancel trip",
+        "Lanjutkan perjalanan" to "Keep the trip",
+        "Kebijakan biaya pembatalan" to "Cancellation fee policy",
+        "Biaya pembatalan" to "Cancellation fee",
+        "Tidak ada biaya pembatalan untuk pembatalan ini." to "No cancellation fee for this cancellation.",
+        "Besaran biaya pembatalan dikonfirmasi server setelah pembatalan." to
+            "The cancellation fee is confirmed by the server after cancelling.",
+        "Kamu sedang offline. Pembatalan menunggu koneksi." to
+            "You are offline. The cancellation waits for a connection.",
+        "Pilih alasan pembatalan" to "Choose a cancellation reason",
+        "Konfirmasi pembatalan perjalanan" to "Confirm trip cancellation",
+        "Kembali ke perjalanan" to "Back to the trip",
+        "Berubah pikiran" to "Changed my mind",
+        "Driver terlalu jauh" to "Driver is too far",
+        "Titik jemput salah" to "Wrong pickup point",
+        "Tidak sengaja memesan" to "Booked by accident",
+        "Tombol SOS darurat" to "Emergency SOS button",
+        "Aktifkan SOS" to "Activate SOS",
+        "SOS tidak tersedia" to "SOS unavailable",
+        "SOS siap, lanjutkan konfirmasi" to "SOS armed, continue to confirmation",
+        "SOS siap dikonfirmasi" to "SOS armed for confirmation",
+        "Tahan terus untuk mengaktifkan SOS" to "Keep holding to activate SOS",
+        "Tahan 3 detik untuk mengaktifkan SOS" to "Hold for 3 seconds to activate SOS",
+        "SOS terkirim ke tim keselamatan" to "SOS sent to the safety team",
+        "SOS gagal terkirim. Hubungi 112 atau kontak darurat yang tersimpan." to
+            "SOS failed to send. Call 112 or your saved emergency contact.",
+        "Bagikan perjalanan" to "Share trip",
+        "Bagikan perjalanan ke kontak tepercaya" to "Share the trip with a trusted contact",
+        "Batalkan perjalanan sebelum naik" to "Cancel the trip before boarding",
+        "Barang tertinggal" to "Item left behind",
+        "Laporkan barang tertinggal di kendaraan" to "Report an item left in the vehicle",
+        "Butuh bantuan untuk perjalanan ini?" to "Need help with this trip?",
+        "Buka bantuan untuk perjalanan ini" to "Open help for this trip",
+        "Privasi dan izin" to "Privacy and permissions",
+        "Nomor kontak darurat disimpan terenkripsi di server dan hanya ditampilkan tersamar. " +
+            "Nomor driver dan penumpang tidak pernah ditampilkan; panggilan dan chat memakai jalur tersamarkan." to
+            "Emergency contact numbers are stored encrypted on the server and only shown masked. " +
+            "Driver and passenger phone numbers are never displayed; calls and chat use masked routes.",
+        "Izin yang dipakai saat perjalanan" to "Permissions used during a trip",
+        "Lokasi hanya dipakai selama perjalanan berjalan, untuk peta dan tombol darurat." to
+            "Location is only used while a trip is running, for the map and the emergency button.",
+        "Notifikasi dipakai untuk status driver, pengingat PIN naik, dan peringatan keselamatan." to
+            "Notifications are used for driver status, the boarding PIN reminder, and safety alerts.",
         "Kembali" to "Back",
     )
 

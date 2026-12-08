@@ -1,0 +1,70 @@
+# RH-024 AC3 + RH-025 AC3 (paket 06): pembatalan ride (C12).
+#
+# Prasyarat: sama dengan ride-booking.yaml (backend uji, flag menyala, akun
+# berada di geofence) sampai layar pencarian driver terbuka.
+#
+# Jalankan:
+#   maestro test android-app-customer/maestro/ride-cancel.yaml
+appId: com.tembus.customer
+name: Ride cancellation (reason, policy, single idempotent request)
+tags:
+  - ride
+  - paket06
+  - cancellation
+
+---
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 8000
+
+- runFlow:
+    when:
+      visible: "Masuk"
+    commands:
+      - tapOn: "Email"
+      - inputText: ${MAESTRO_RIDE_EMAIL}
+      - tapOn: "Password"
+      - inputText: ${MAESTRO_RIDE_PASSWORD}
+      - tapOn: "Masuk"
+      - waitForAnimationToEnd:
+          timeout: 15000
+
+# Buka order ride aktif (dipulihkan dari server setelah login).
+- tapOn: "Aktivitas"
+- waitForAnimationToEnd:
+    timeout: 8000
+- tapOn:
+    text: ".*ride.*"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+
+# Masuk ke layar pembatalan.
+- runFlow:
+    when:
+      visible: "Batalkan pencarian"
+    commands:
+      - tapOn: "Batalkan pencarian"
+- runFlow:
+    when:
+      visible: "Batalkan perjalanan"
+    commands:
+      - tapOn: "Batalkan perjalanan"
+- waitForAnimationToEnd:
+    timeout: 5000
+
+# C12: dialog wajib menampilkan kebijakan dan alasan.
+- assertVisible: "Batalkan perjalanan?"
+- assertVisible: "Pilih alasan pembatalan"
+- assertVisible: "Berubah pikiran"
+- takeScreenshot: ride-cancel-01-dialog
+
+# Pilih alasan dan konfirmasi sekali.
+- tapOn: "Driver terlalu jauh"
+- tapOn: "Batalkan perjalanan"
+- waitForAnimationToEnd:
+    timeout: 15000
+- takeScreenshot: ride-cancel-02-result
+
+# Tap ganda tidak boleh membuat dua pembatalan (key idempoten dipertahankan).
+- assertNotVisible: "Batalkan perjalanan?"

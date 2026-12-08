@@ -42,6 +42,23 @@ class RideStageViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
+    /** RH-025 C12: status pembatalan yang ditampilkan dialog. */
+    data class CancelUiState(
+        val submitting: Boolean = false,
+        val errorMessage: String? = null,
+        val cancelled: Boolean = false,
+    )
+
+    private val _cancelState = MutableStateFlow(CancelUiState())
+    val cancelState: StateFlow<CancelUiState> = _cancelState.asStateFlow()
+
+    /**
+     * Key stabil per percobaan batal (RH-021 AC2): dibuat sekali saat percobaan
+     * pertama dan dipakai ulang pada retry, sehingga tap ganda tidak membuat
+     * dua permintaan batal.
+     */
+    private var cancelIdempotencyKey: String? = null
+
     /** Interval polling cadangan. Mengikuti pola TrackingPollingPolicy. */
     internal var pollIntervalMillis: Long = 5_000L
 
@@ -122,5 +139,39 @@ class RideStageViewModel @Inject constructor(
         val value = driverFoundEvent
         driverFoundEvent = false
         return value
+    }
+
+    /**
+     * RH-025 C12: batalkan perjalanan dengan alasan dari
+     * [RideCancellationPolicy]. Alasan diteruskan apa adanya ke server; klien
+     * tidak menghitung biaya apa pun.
+     */
+    fun cancelRide(orderId: String, reasonId: String) {
+        if (_cancelState.value.submitting) return
+        val reason = reasonId.trim().ifEmpty { RideCancellationPolicy.defaultReasonId() }
+        cancelIdempotencyKey = RideCancellationPolicy.idempotencyKeyForAttempt(cancelIdempotencyKey) {
+            "customer-ride-cancel-$orderId-" + java.util.UUID.randomUUID()
+        }
+        _cancelState.value = CancelUiState(submitting = true)
+        viewModelScope.launch {
+            val key = cancelIdempotencyKey.orEmpty()
+            repository.cancelRide(orderId, reason, key).fold(
+                onSuccess = {
+                    _cancelState.value = CancelUiState(cancelled = true)
+                    pollJob?.cancel()
+                    pollJob = null
+                },
+                onFailure = { error ->
+                    _cancelState.value = CancelUiState(
+                        errorMessage = error.message ?: "cancel_failed",
+                    )
+                    // Key dipertahankan hanya untuk kegagalan yang memang layak
+                    // dicoba ulang; kegagalan final memutar key baru.
+                    if (!RideCancellationPolicy.isRetryableFailure(error.message)) {
+                        cancelIdempotencyKey = null
+                    }
+                },
+            )
+        }
     }
 }

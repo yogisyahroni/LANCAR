@@ -38,6 +38,20 @@ class RideStageViewModelTest {
         override suspend fun trackingDetail(orderId: String): Result<OrderTrackingDetail> =
             if (fail) Result.failure(IllegalStateException("offline"))
             else Result.success(detail)
+
+        // RH-025 C12: fake pembatalan untuk menguji key idempoten per percobaan.
+        data class CancelCall(val orderId: String, val reason: String, val key: String)
+        val cancelCalls = mutableListOf<CancelCall>()
+        var cancelResult: Result<String> = Result.success("Perjalanan dibatalkan")
+
+        override suspend fun cancelRide(
+            orderId: String,
+            reason: String,
+            idempotencyKey: String,
+        ): Result<String> {
+            cancelCalls += CancelCall(orderId, reason, idempotencyKey)
+            return cancelResult
+        }
     }
 
     @Before
@@ -153,6 +167,50 @@ class RideStageViewModelTest {
         vm.refresh("o1")
         dispatcher.scheduler.runCurrent()
         assertEquals(RideFlowResolver.RideStage.SEARCHING, vm.uiState.value.stage)
+        vm.stop()
+    }
+
+    @Test
+    fun cancelKeepsOneIdempotencyKeyWhileTheAttemptIsRetried() = runTest {
+        val repo = FakeRideStageRepository()
+        val vm = RideStageViewModel(repo)
+        vm.start("o1")
+        dispatcher.scheduler.runCurrent()
+
+        // Percobaan pertama gagal karena jaringan → key harus dipertahankan.
+        repo.cancelResult = Result.failure(IllegalStateException("timeout"))
+        vm.cancelRide("o1", "change_of_mind")
+        dispatcher.scheduler.runCurrent()
+        assertEquals(1, repo.cancelCalls.size)
+        assertFalse(vm.cancelState.value.cancelled)
+        assertEquals("timeout", vm.cancelState.value.errorMessage)
+
+        // Retry memakai key yang SAMA (tap ganda tidak membuat dua pembatalan).
+        repo.cancelResult = Result.success("Perjalanan dibatalkan")
+        vm.cancelRide("o1", "change_of_mind")
+        dispatcher.scheduler.runCurrent()
+        assertEquals(2, repo.cancelCalls.size)
+        assertEquals(repo.cancelCalls[0].key, repo.cancelCalls[1].key)
+        assertTrue(vm.cancelState.value.cancelled)
+        vm.stop()
+    }
+
+    @Test
+    fun duplicateCancelTapWhileSubmittingOnlySendsOnce() = runTest {
+        val repo = FakeRideStageRepository()
+        val vm = RideStageViewModel(repo)
+        vm.start("o1")
+        dispatcher.scheduler.runCurrent()
+        repo.cancelResult = Result.success("Perjalanan dibatalkan")
+
+        vm.cancelRide("o1", "driver_too_far")
+        vm.cancelRide("o1", "driver_too_far")
+        dispatcher.scheduler.runCurrent()
+
+        assertEquals(1, repo.cancelCalls.size)
+        assertEquals("driver_too_far", repo.cancelCalls.single().reason)
+        assertEquals("o1", repo.cancelCalls.single().orderId)
+        assertTrue(vm.cancelState.value.cancelled)
         vm.stop()
     }
 }

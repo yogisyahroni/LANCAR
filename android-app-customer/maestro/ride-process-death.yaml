@@ -1,0 +1,54 @@
+# RH-024 AC2 (paket 06): pemulihan setelah aplikasi dimatikan sistem.
+#
+# Siklus yang diuji sama dengan process death:
+#   1. aplikasi dibuka dari state kosong dan onboarding diselesaikan,
+#   2. proses dihentikan paksa (setara OS membunuh proses saat memory pressure),
+#   3. aplikasi dibuka lagi,
+#   4. aplikasi harus kembali ke layar yang sah (login) tanpa crash dan tanpa
+#      mengulang onboarding — bukti state tersimpan bertahan melewati
+#      kematian proses.
+#
+# Cakupan: tanpa order ride aktif di backend uji, flow ini membuktikan
+# pemulihan aplikasi + state tersimpan. Pemulihan *ride aktif* (C16) tetap
+# butuh server uji karena status order server-authoritative; langkah opsionalnya
+# ada di akhir berkas ini.
+#
+# Jalankan:
+#   maestro test android-app-customer/maestro/ride-process-death.yaml
+appId: com.tembus.customer
+name: Ride recovery after process death
+tags:
+  - ride
+  - paket06
+  - recovery
+
+---
+- launchApp:
+    clearState: true
+- waitForAnimationToEnd:
+    timeout: 8000
+# Debug build auto-login ke backend UAT memakai kredensial build; build tanpa
+# kredensial berhenti di layar login. Keduanya layar yang sah.
+- tapOn: "Lewati onboarding"
+- extendedWaitUntil:
+    visible: "Masuk untuk melanjutkan pengiriman Anda.|Kirim Paket"
+    timeout: 20000
+- takeScreenshot: ride-pd-01-before
+
+# Proses dibunuh OS.
+- stopApp
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: ride-pd-02-after
+
+# Onboarding tidak muncul lagi dan layar login tetap sah: proses mati tidak
+# merusak state tersimpan maupun membuat aplikasi crash.
+- extendedWaitUntil:
+    visible: "Masuk untuk melanjutkan pengiriman Anda.|Kirim Paket"
+    timeout: 20000
+- assertNotVisible: "Lewati onboarding"
+
+# Opsional (butuh order ride aktif di backend uji): aplikasi harus memulihkan
+# perjalanan dan menampilkan C16 "Melanjutkan perjalanan".
+# - assertVisible: "Melanjutkan perjalanan"

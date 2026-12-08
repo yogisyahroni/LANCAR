@@ -83,6 +83,10 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="tembus" android:host="order" />
                 <data android:scheme="tembus" android:host="orders" />
+                <!-- RH-022 (paket 06): deep link ride harus benar-benar sampai
+                     ke aplikasi; kebijakan flag/geofence tetap diputuskan di
+                     CustomerDeepLinkPolicy + RideAvailabilityPolicy. -->
+                <data android:scheme="tembus" android:host="ride" />
                 <data android:scheme="tembus" android:host="debug" />
             </intent-filter>
         </activity>
