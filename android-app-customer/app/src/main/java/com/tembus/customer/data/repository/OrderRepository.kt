@@ -592,10 +592,24 @@ class OrderRepository @Inject constructor(
         }
     }
 
-    suspend fun cancelOrder(orderId: String, reason: String): Result<String> {
+    /**
+     * RH-021 AC2 (paket 04): pembatalan adalah aksi tulis, jadi wajib membawa
+     * `X-Idempotency-Key`. Bila pemanggil tidak menyiapkan key sendiri, key
+     * diturunkan deterministik dari (order, alasan): retry dan tap ganda untuk
+     * pembatalan yang sama akan diputar ulang oleh server, bukan dieksekusi dua
+     * kali. Alasan berbeda tetap memakai key berbeda sehingga tidak salah
+     * dianggap replay.
+     */
+    suspend fun cancelOrder(
+        orderId: String,
+        reason: String,
+        idempotencyKey: String? = null,
+    ): Result<String> {
         return try {
             val response = apiService.cancelCustomerOrder(
                 id = orderId,
+                idempotencyKey = idempotencyKey?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: "customer-order-cancel:$orderId:$reason",
                 request = mapOf("reason" to reason)
             )
             val body = response.body()

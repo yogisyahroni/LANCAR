@@ -43,6 +43,10 @@ jest.mock('./controllers', () => ({
     publicTrackingRateLimiter: jest.fn((req, res, next) => next()),
     getPublicTrackingByResi: jest.fn((req, res) => res.status(200).json({ id: '1' })),
   },
+  // RH-021 AC2 (paket 04): customer order writes exposed as a namespace.
+  customerOrder: {
+    cancelCustomerOrder: jest.fn((req, res) => res.status(200).json({ success: true })),
+  },
   // Settings & system config controllers
   getSystemConfigs: jest.fn((req, res) => res.status(200).json([])),
   updateSystemConfig: jest.fn((req, res) => res.status(200).json({ status: 'updated' })),
@@ -523,6 +527,52 @@ describe('Admin Service Routes', () => {
         expect(res.body).toEqual(expect.objectContaining({ code: 'IDEMPOTENCY_KEY_REQUIRED' }));
         expect(routeCase.controller).not.toHaveBeenCalled();
       }
+    } finally {
+      if (previousSetting === undefined) {
+        delete process.env.REQUIRE_IDEMPOTENCY_KEYS;
+      } else {
+        process.env.REQUIRE_IDEMPOTENCY_KEYS = previousSetting;
+      }
+    }
+  });
+
+  it('RH-021 AC2: customer order cancellation requires an idempotency key', async () => {
+    const previousSetting = process.env.REQUIRE_IDEMPOTENCY_KEYS;
+    process.env.REQUIRE_IDEMPOTENCY_KEYS = 'true';
+
+    const customerHeaders = gatewayHeaders({
+      userId: 'customer-user-id',
+      role: 'customer',
+      fullName: 'Customer Test',
+      totpVerified: false,
+    });
+    const cancelMock = (controllers as any).customerOrder.cancelCustomerOrder as jest.Mock;
+
+    try {
+      cancelMock.mockClear();
+
+      const withoutKey = await request(app)
+        .post('/api/v1/customer/orders/order-1/cancel')
+        .set(customerHeaders)
+        .send({ reason: 'change_of_mind' });
+
+      expect(withoutKey.status).toBe(428);
+      expect(withoutKey.body).toEqual(expect.objectContaining({
+        code: 'IDEMPOTENCY_KEY_REQUIRED',
+        scope: 'customer.order.cancel',
+      }));
+      expect(withoutKey.headers['x-idempotency-scope']).toBe('customer.order.cancel');
+      expect(cancelMock).not.toHaveBeenCalled();
+
+      (db.query as jest.Mock).mockResolvedValueOnce({ rows: [{ id: 'idem-cancel-1' }] });
+      const withKey = await request(app)
+        .post('/api/v1/customer/orders/order-1/cancel')
+        .set(customerHeaders)
+        .set('X-Idempotency-Key', 'cancel-key-1')
+        .send({ reason: 'change_of_mind' });
+
+      expect(withKey.status).toBe(200);
+      expect(cancelMock).toHaveBeenCalledTimes(1);
     } finally {
       if (previousSetting === undefined) {
         delete process.env.REQUIRE_IDEMPOTENCY_KEYS;

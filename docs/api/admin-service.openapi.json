@@ -13202,7 +13202,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-idempotency-scope": "customer.order.cancel"
       }
     },
     "/api/v1/customer/orders/{id}/package-photo": {

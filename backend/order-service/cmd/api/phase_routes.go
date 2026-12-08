@@ -176,11 +176,15 @@ func (a *app) phaseRoutes() {
 	a.mux.HandleFunc("/api/v1/orders/{id}/proof/token", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.proof.token", a.proofHandler.IssueProofToken))))
 	a.mux.HandleFunc("/api/v1/orders/{id}/proof/verify", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.proof.verify", a.proofHandler.VerifyProofToken))))
 	a.mux.HandleFunc("/api/v1/proofs/requirements", middleware.BaseChain(middleware.AuthMiddleware(a.proofHandler.GetProofRequirements)))
-	a.mux.HandleFunc("/api/v1/couriers/sos/trigger", middleware.BaseChain(middleware.AuthMiddleware(a.sosHandler.TriggerSOS)))
-	a.mux.HandleFunc("/api/v1/couriers/sos/accept", middleware.BaseChain(middleware.AuthMiddleware(a.sosHandler.AcceptSOS)))
-	a.mux.HandleFunc("/api/v1/couriers/sos/arrive", middleware.BaseChain(middleware.AuthMiddleware(a.sosHandler.ArriveAtSOS)))
-	a.mux.HandleFunc("/api/v1/couriers/sos/report", middleware.BaseChain(middleware.AuthMiddleware(a.sosHandler.SubmitHelperReport)))
-	a.mux.HandleFunc("/api/v1/couriers/sos/tamper", middleware.BaseChain(middleware.AuthMiddleware(a.sosHandler.ReportTamper)))
+	// RH-011 AC3 (paket 05): aksi SOS adalah tulis kritis. Tanpa idempotency
+	// key, tap ganda pada koneksi buruk membuat dua insiden CRITICAL dan dua
+	// panggilan helper. Scope dipisah per aksi supaya trigger dan accept tidak
+	// saling memutar ulang respons.
+	a.mux.HandleFunc("/api/v1/couriers/sos/trigger", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.sos.trigger", a.sosHandler.TriggerSOS))))
+	a.mux.HandleFunc("/api/v1/couriers/sos/accept", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.sos.accept", a.sosHandler.AcceptSOS))))
+	a.mux.HandleFunc("/api/v1/couriers/sos/arrive", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.sos.arrive", a.sosHandler.ArriveAtSOS))))
+	a.mux.HandleFunc("/api/v1/couriers/sos/report", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.sos.report", a.sosHandler.SubmitHelperReport))))
+	a.mux.HandleFunc("/api/v1/couriers/sos/tamper", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.sos.tamper", a.sosHandler.ReportTamper))))
 	a.mux.HandleFunc("/api/v1/device-tokens", middleware.BaseChain(middleware.AuthMiddleware(a.deviceTokenHandler.Register)))
 	a.mux.HandleFunc("/api/v1/device-tokens/unregister", middleware.BaseChain(middleware.AuthMiddleware(a.deviceTokenHandler.Unregister)))
 

@@ -71,7 +71,11 @@ orderRoutes.get('/api/v1/customer/orders/:id', requireMobileOrWebAuth, (req, res
 orderRoutes.post('/api/v1/customer/orders/:id/upload', requireMobileOrWebAuth, ...secureUploadSingle('file', 'customerAttachment'), (req, res) => controllers.customerOrder.uploadOrderFile(req, res));
 orderRoutes.post('/api/v1/customer/orders/:id/roadside-photo', requireMobileOrWebAuth, ...secureUploadSingle('file', 'evidenceImage'), (req, res) => controllers.customerOrder.uploadRoadsidePhoto(req, res));
 orderRoutes.post('/api/v1/customer/orders/:id/package-photo', requireMobileOrWebAuth, ...secureUploadSingle('file', 'evidenceImage'), (req, res) => controllers.customerOrder.uploadPackagePhoto(req, res));
-orderRoutes.post('/api/v1/customer/orders/:id/cancel', requireMobileOrWebAuth, (req, res) => controllers.customerOrder.cancelCustomerOrder(req, res));
+// RH-021 AC2 (paket 04): pembatalan order adalah aksi tulis terminal yang
+// pernah bisa terkirim dua kali (tap ganda / retry koneksi buruk) tanpa jejak
+// idempotensi. Scope ini membuat key yang sama diputar ulang, bukan dieksekusi
+// ulang, dan key sama dengan payload berbeda menghasilkan 409.
+orderRoutes.post('/api/v1/customer/orders/:id/cancel', requireMobileOrWebAuth, requireIdempotencyKey('customer.order.cancel'), (req, res) => controllers.customerOrder.cancelCustomerOrder(req, res));
 orderRoutes.post('/api/v1/customer/orders/:id/retry-matching', requireMobileOrWebAuth, (req, res) => controllers.customerOrder.retryCustomerOrderMatching(req, res));
 orderRoutes.get('/api/v1/customer/orders/:id/pickup-corrections', requireMobileOrWebAuth, (req, res) => controllers.customerOrder.listPickupLocationCorrections(req, res));
 orderRoutes.post('/api/v1/customer/orders/:id/pickup-corrections', requireMobileOrWebAuth, (req, res) => controllers.customerOrder.suggestPickupLocationCorrection(req, res));

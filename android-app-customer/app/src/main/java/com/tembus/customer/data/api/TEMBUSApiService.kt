@@ -241,6 +241,7 @@ interface TEMBUSApiService {
     @POST("api/v1/customer/orders/{id}/cancel")
     suspend fun cancelCustomerOrder(
         @Path("id") id: String,
+        @Header("X-Idempotency-Key") idempotencyKey: String,
         @Body request: Map<String, String>
     ): Response<ApiResponse<Unit>>
 

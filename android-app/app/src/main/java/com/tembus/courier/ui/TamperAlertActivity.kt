@@ -133,7 +133,13 @@ class TamperAlertActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 val request = SosTamperRequest(incident_id = incidentId)
-                val response = apiService.reportSosTamper(request)
+                // RH-011 AC3 (paket 05): aksi tulis SOS wajib idempoten. Key
+                // diturunkan dari insiden supaya alarm yang retry tidak membuat
+                // laporan tamper ganda.
+                val response = apiService.reportSosTamper(
+                    idempotencyKey = "courier-sos-tamper-$incidentId",
+                    request = request,
+                )
                 if (response.isSuccessful) {
                     Log.d("TamperAlert", "Tampering successfully reported to backend.")
                 } else {

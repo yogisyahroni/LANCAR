@@ -299,11 +299,13 @@ interface TEMBUSApiService {
 
     @POST("api/v1/couriers/sos/tamper")
     suspend fun reportSosTamper(
+        @Header("X-Idempotency-Key") idempotencyKey: String,
         @Body request: SosTamperRequest
     ): Response<ApiResponse<Any>>
 
     @POST("api/v1/couriers/sos/trigger")
     suspend fun triggerSos(
+        @Header("X-Idempotency-Key") idempotencyKey: String,
         @Body request: SosTriggerRequest
     ): Response<ApiResponse<SosTriggerResponse>>
 

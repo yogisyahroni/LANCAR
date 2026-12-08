@@ -80,6 +80,10 @@ class OrderViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
+    // RH-011 AC3 (paket 05): key idempoten SOS dipertahankan lintas retry
+    // supaya satu kejadian darurat hanya menghasilkan satu insiden.
+    private var sosIdempotencyKey: String? = null
+
     // ── State ─────────────────────────────────────────────────────
 
     private val _isSyncing = MutableStateFlow(false)
@@ -644,9 +648,17 @@ class OrderViewModel @Inject constructor(
     ): Result<SosTriggerResponse> {
         return try {
             val request = SosTriggerRequest(latitude, longitude)
-            val response = apiService.triggerSos(request)
+            // RH-011 AC3 (paket 05): key stabil per percobaan SOS. Tap ganda
+            // atau retry setelah koneksi buruk memakai key yang sama sehingga
+            // server memutar ulang respons, bukan membuat insiden kedua.
+            val key = sosIdempotencyKey ?: "courier-sos-${UUID.randomUUID()}".also {
+                sosIdempotencyKey = it
+            }
+            val response = apiService.triggerSos(idempotencyKey = key, request = request)
             val body = response.body()
             if (response.isSuccessful && body?.success == true && body.data != null) {
+                // Insiden terbentuk → percobaan berikutnya adalah SOS baru.
+                sosIdempotencyKey = null
                 Result.success(body.data)
             } else {
                 Result.failure(
