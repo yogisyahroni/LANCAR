@@ -3,6 +3,7 @@ package com.tembus.customer.ui.screens.main
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tembus.customer.data.api.TEMBUSApiService
+import com.tembus.customer.featureflag.FeatureFlagManager
 import com.tembus.customer.data.model.FoodMerchant
 import com.tembus.customer.data.model.GlobalBanner
 import com.tembus.customer.data.model.Order
@@ -121,6 +122,19 @@ class DashboardViewModel @Inject constructor(
         refreshData()
         refreshNotificationCount()
         observeMerchantAvailability()
+        refreshFeatureFlags()
+    }
+
+    /**
+     * RH-022/023: the dashboard is only reachable with an active session, so
+     * this is the first point where the authenticated feature-flag endpoint
+     * succeeds. Without it the ride entry stayed hidden for the whole session
+     * even after the server enabled ride_hailing_enabled.
+     */
+    private fun refreshFeatureFlags() {
+        viewModelScope.launch {
+            FeatureFlagManager.fetchOnce()
+        }
     }
 
     private fun observeMerchantAvailability() {

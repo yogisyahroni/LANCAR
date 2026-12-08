@@ -753,15 +753,18 @@ interface TEMBUSApiService {
     ): Response<RideServiceClassesResponse>
 
     /** RH-023: quote server per kelas (klien tidak pernah menghitung harga). */
+    // Server mengembalikan objek quote langsung (tanpa envelope success/data)
+    // untuk POST /pricing/estimate. Membungkusnya dengan RideQuoteResponse
+    // membuat data selalu null dan tarif tidak pernah tampil (2026-12-08).
     @POST("api/v1/pricing/estimate")
-    suspend fun estimateRide(@Body request: RideQuoteRequest): Response<RideQuoteResponse>
+    suspend fun estimateRide(@Body request: RideQuoteRequest): Response<RideQuote>
 
     /** RH-023: buat order ride — Idempotency-Key dibuat sekali per percobaan. */
     @POST("api/v1/orders")
     suspend fun createRideOrder(
         @Header("Idempotency-Key") idempotencyKey: String,
         @Body request: CreateRideOrderRequest,
-    ): Response<RideOrderCreatedResponse>
+    ): Response<RideOrderCreatedPayload>
 
     /** RH-025 (C20): kontak darurat — nomor hanya pernah dikirim sekali. */
     @GET("api/v1/customer/safety/emergency-contacts")

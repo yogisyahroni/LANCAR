@@ -54,6 +54,19 @@ class RideBookingViewModelTest {
             createKeys += idempotencyKey
             return createResult
         }
+
+        // RH-023 C1/C2: alur booking sekarang mengubah alamat menjadi
+        // koordinat lewat gateway geocoder sebelum quote diminta.
+        override suspend fun geocode(query: String): Result<List<com.tembus.customer.data.model.MapsGeocodeResult>> =
+            Result.success(
+                listOf(
+                    com.tembus.customer.data.model.MapsGeocodeResult(
+                        label = query,
+                        latitude = -6.2615,
+                        longitude = 106.8106,
+                    ),
+                ),
+            )
     }
 
     @Before

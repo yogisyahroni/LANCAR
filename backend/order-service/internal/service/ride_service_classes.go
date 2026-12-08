@@ -31,9 +31,14 @@ func NewRideClassesService(
 	}
 }
 
+// RideServiceClassesResult is the wire payload for GET /ride/service-classes.
+// The JSON tags are part of the mobile contract (snake_case, like the per-class
+// fields): without them Go emitted ZoneCode/Classes and every client parse
+// produced an empty class list, so the selector always said "no service"
+// (found live 2026-12-08).
 type RideServiceClassesResult struct {
-	ZoneCode string
-	Classes  []domain.RideServiceClassOption
+	ZoneCode string                          `json:"zone_code"`
+	Classes  []domain.RideServiceClassOption `json:"classes"`
 }
 
 // ListForPickup resolves the pickup zone (optional) and returns the active
@@ -49,7 +54,7 @@ func (s *RideClassesService) ListForPickup(ctx context.Context, pickupLat, picku
 
 	zoneCode := ""
 	if pickupLat != nil && pickupLng != nil {
-		resolved, err := resolveQuoteZone(ctx, s.pricingRepo, *pickupLat, *pickupLng)
+		resolved, err := resolveRideZoneCode(ctx, s.pricingRepo, *pickupLat, *pickupLng)
 		if err != nil {
 			return nil, domain.ErrRideZoneUnresolved
 		}

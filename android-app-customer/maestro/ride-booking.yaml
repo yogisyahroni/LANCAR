@@ -20,6 +20,17 @@ tags:
 - launchApp
 - waitForAnimationToEnd:
     timeout: 8000
+# Sesi sebelumnya bisa meninggalkan layar ride; kembali ke beranda dulu.
+- runFlow:
+    when:
+      visible: "Pesan ride"
+    commands:
+      - pressKey: back
+      - waitForAnimationToEnd:
+          timeout: 5000
+- extendedWaitUntil:
+    visible: "Layanan Utama"
+    timeout: 25000
 
 # Masuk bila sesi belum ada (kredensial dari env Maestro).
 - runFlow:
@@ -34,8 +45,9 @@ tags:
       - waitForAnimationToEnd:
           timeout: 15000
 
-# Masuk ke alur ride dari grid layanan (RH-022).
-- tapOn: "Pesan ride"
+# Masuk ke alur ride dari grid layanan (RH-022). Label tile berasal dari
+# TembusServiceIcons.Ride ("TEMBUS Ride"), bukan judul layar.
+- tapOn: "TEMBUS Ride"
 - assertVisible: "Titik jemput"
 - takeScreenshot: ride-booking-01-home
 

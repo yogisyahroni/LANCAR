@@ -253,7 +253,7 @@ func (s *rideDispatchServiceImpl) resolveTariffBand(ctx context.Context, order *
 	if s.pricingRepo == nil {
 		return nil, fmt.Errorf("ride dispatch pricing repository is not wired")
 	}
-	zoneCode, err := resolveQuoteZone(ctx, s.pricingRepo, order.PickupLat, order.PickupLng)
+	zoneCode, err := resolveRideZoneCode(ctx, s.pricingRepo, order.PickupLat, order.PickupLng)
 	if err != nil {
 		return nil, err
 	}

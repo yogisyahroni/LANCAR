@@ -204,6 +204,33 @@ type pricingZoneResolver interface {
 	ResolveZoneCode(ctx context.Context, lat, lng float64) (string, error)
 }
 
+// rideZoneResolver resolves the pickup zone that can actually price a ride.
+// The zones table holds overlapping polygons from more than one seed
+// generation (for example CGK005 and JKT-SEL cover the same Jakarta Selatan
+// area), and ResolveZoneCode picks the alphabetically first match. For ride
+// quotes that arbitrary winner is often a zone with no ride tariff band, so
+// every quote failed closed with tariff_band_missing_for_zone even when the
+// flag was on (found live 2026-12-08). Ride paths therefore resolve inside
+// the set of zones that have a tariff band; delivery pricing keeps the
+// existing behaviour.
+type rideZoneResolver interface {
+	ResolveRideZoneCode(ctx context.Context, lat, lng float64) (string, error)
+}
+
+func resolveRideZoneCode(ctx context.Context, repo domain.PricingRepository, lat, lng float64) (string, error) {
+	if resolver, ok := repo.(rideZoneResolver); ok {
+		zone, err := resolver.ResolveRideZoneCode(ctx, lat, lng)
+		if err != nil {
+			return "", fmt.Errorf("resolve ride zone: %w", err)
+		}
+		if strings.TrimSpace(zone) == "" {
+			return "global", nil
+		}
+		return zone, nil
+	}
+	return resolveQuoteZone(ctx, repo, lat, lng)
+}
+
 func resolveQuoteZone(ctx context.Context, repo domain.PricingRepository, lat, lng float64) (string, error) {
 	resolver, ok := repo.(pricingZoneResolver)
 	if !ok {

@@ -3,7 +3,7 @@ import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import { rateLimitStoreOptions } from './redisRateLimitStore';
 import { resolveClientIpForRateLimit } from './rateLimitClientIp';
 
-type PublicEndpoint = 'maps' | 'pricing' | 'system' | 'experience';
+type PublicEndpoint = 'maps' | 'pricing' | 'ride_classes' | 'system' | 'experience';
 type AbuseAction = 'blocked' | 'rate_limited' | 'observed';
 type AbuseEvent = {
   endpoint: PublicEndpoint;
@@ -204,6 +204,39 @@ export const createPricingAbuseGuard = (options?: AbuseProtectionOptions) => (
   const reason = validatePricingPayload(req.body);
   if (reason) return reject(res, 'pricing', reason, options);
   emit(options, { endpoint: 'pricing', reason: 'accepted', action: 'observed' });
+  return next();
+};
+
+// RH-022/023 (paket 06): GET /api/v1/ride/service-classes carries its pickup
+// coordinates in the query string, so it must never be validated against the
+// pricing JSON body. Validating a body on a GET rejected every class-selector
+// request with invalid_body (found live 2026-12-08 on the dev stack).
+export const validateRideClassesQuery = (originalUrl: string) => {
+  let searchParams: URLSearchParams;
+  try {
+    searchParams = new URL(`http://gateway.local${originalUrl}`).searchParams;
+  } catch {
+    return 'invalid_coordinates';
+  }
+  const rawLat = searchParams.get('pickup_lat');
+  const rawLng = searchParams.get('pickup_lng');
+  // Missing coordinates are allowed: the service answers with every class
+  // unavailable, so the selector fails closed instead of guessing a zone.
+  if (rawLat === null && rawLng === null) return null;
+  const pickupLat = numberFromQuery(searchParams, 'pickup_lat');
+  const pickupLng = numberFromQuery(searchParams, 'pickup_lng');
+  if (!isValidLatitude(pickupLat) || !isValidLongitude(pickupLng)) return 'invalid_coordinates';
+  return null;
+};
+
+export const createRideClassesAbuseGuard = (options?: AbuseProtectionOptions) => (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  const reason = validateRideClassesQuery(req.originalUrl);
+  if (reason) return reject(res, 'ride_classes', reason, options);
+  emit(options, { endpoint: 'ride_classes', reason: 'accepted', action: 'observed' });
   return next();
 };
 

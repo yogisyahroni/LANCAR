@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
@@ -25,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +54,18 @@ fun RideHomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    // RH-023 C3: begitu server mengembalikan kelas untuk rute ini, layar
+    // pilih kelas dibuka. Tanpa ini tombol "Cari layanan" hanya memuat kelas
+    // di layar yang sama dan pengguna tidak pernah melihat tarif
+    // (ditemukan 2026-12-08).
+    LaunchedEffect(uiState.state) {
+        if (uiState.state == RideBookingPolicy.BookingState.CLASS_SELECT) {
+            val pickup = uiState.pickup ?: return@LaunchedEffect
+            val dropoff = uiState.dropoff ?: return@LaunchedEffect
+            onProceed(pickup.lat, pickup.lng, pickup.address, dropoff.lat, dropoff.lng, dropoff.address)
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -73,8 +88,17 @@ fun RideHomeScreen(
         }
 
         RideLocationFields(
-            initialPickup = uiState.pickup,
-            initialDropoff = uiState.dropoff,
+            pickupQuery = uiState.pickupQuery,
+            dropoffQuery = uiState.dropoffQuery,
+            pickupResolved = uiState.pickup,
+            dropoffResolved = uiState.dropoff,
+            pickupSearching = uiState.pickupSearching,
+            dropoffSearching = uiState.dropoffSearching,
+            locationError = uiState.locationError,
+            onPickupQueryChange = viewModel::onPickupQueryChange,
+            onDropoffQueryChange = viewModel::onDropoffQueryChange,
+            onResolvePickup = { viewModel.resolveLocation(forPickup = true) },
+            onResolveDropoff = { viewModel.resolveLocation(forPickup = false) },
             onConfirm = { pickup, dropoff -> viewModel.setLocations(pickup, dropoff) },
         )
 
@@ -92,46 +116,52 @@ fun RideHomeScreen(
 
 @Composable
 private fun RideLocationFields(
-    initialPickup: RideBookingViewModel.RideLocation?,
-    initialDropoff: RideBookingViewModel.RideLocation?,
+    pickupQuery: String,
+    dropoffQuery: String,
+    pickupResolved: RideBookingViewModel.RideLocation?,
+    dropoffResolved: RideBookingViewModel.RideLocation?,
+    pickupSearching: Boolean,
+    dropoffSearching: Boolean,
+    locationError: String?,
+    onPickupQueryChange: (String) -> Unit,
+    onDropoffQueryChange: (String) -> Unit,
+    onResolvePickup: () -> Unit,
+    onResolveDropoff: () -> Unit,
     onConfirm: (RideBookingViewModel.RideLocation, RideBookingViewModel.RideLocation) -> Unit,
 ) {
-    var pickupText = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(initialPickup?.address.orEmpty()) }
-    var dropoffText = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(initialDropoff?.address.orEmpty()) }
-
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
-            value = pickupText.value,
-            onValueChange = { pickupText.value = it },
-            label = { Text(CustomerTextCatalog.translate("Titik jemput")) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { contentDescription = CustomerTextCatalog.translate("Titik jemput") },
-            singleLine = true,
+        RideLocationField(
+            query = pickupQuery,
+            label = CustomerTextCatalog.translate("Titik jemput"),
+            resolved = pickupResolved,
+            searching = pickupSearching,
+            onQueryChange = onPickupQueryChange,
+            onResolve = onResolvePickup,
         )
-        OutlinedTextField(
-            value = dropoffText.value,
-            onValueChange = { dropoffText.value = it },
-            label = { Text(CustomerTextCatalog.translate("Mau ke mana?")) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { contentDescription = CustomerTextCatalog.translate("Mau ke mana?") },
-            singleLine = true,
+        RideLocationField(
+            query = dropoffQuery,
+            label = CustomerTextCatalog.translate("Mau ke mana?"),
+            resolved = dropoffResolved,
+            searching = dropoffSearching,
+            onQueryChange = onDropoffQueryChange,
+            onResolve = onResolveDropoff,
         )
+        if (locationError != null) {
+            Text(
+                text = CustomerTextCatalog.translate("Alamat tidak ditemukan. Coba tulis lebih lengkap."),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         Button(
             onClick = {
-                // Geocoding penuh tetap memakai pemilih peta/alamat tersimpan
-                // yang ada; alur ini menerima koordinat dari layar pemilih.
-                // Untuk input alamat, koordinat diisi oleh geocoder gateway
-                // melalui layar pemilih (C1/C2). Di sini koordinat diset dari
-                // pemanggil navigasi bila ada; alamat manual tidak membuat
-                // harga (klien tidak pernah menghitung harga).
-                onConfirm(
-                    RideBookingViewModel.RideLocation(0.0, 0.0, pickupText.value),
-                    RideBookingViewModel.RideLocation(0.0, 0.0, dropoffText.value),
-                )
+                val pickup = pickupResolved ?: return@Button
+                val dropoff = dropoffResolved ?: return@Button
+                onConfirm(pickup, dropoff)
             },
-            enabled = pickupText.value.isNotBlank() && dropoffText.value.isNotBlank(),
+            // Klien tidak pernah menghitung harga maupun mengarang koordinat:
+            // kedua titik harus sudah punya koordinat hasil geocode server.
+            enabled = pickupResolved != null && dropoffResolved != null,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
@@ -139,6 +169,49 @@ private fun RideLocationFields(
         ) {
             Text(CustomerTextCatalog.translate("Cari layanan"))
         }
+    }
+}
+
+@Composable
+private fun RideLocationField(
+    query: String,
+    label: String,
+    resolved: RideBookingViewModel.RideLocation?,
+    searching: Boolean,
+    onQueryChange: (String) -> Unit,
+    onResolve: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            label = { Text(label) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = label },
+            singleLine = true,
+            trailingIcon = {
+                if (searching) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                } else {
+                    IconButton(
+                        onClick = onResolve,
+                        modifier = Modifier.criticalAction("Cari $label"),
+                    ) {
+                        Icon(Icons.Default.Search, contentDescription = CustomerTextCatalog.translate("Cari $label"))
+                    }
+                }
+            },
+        )
+        Text(
+            text = if (resolved != null) {
+                CustomerTextCatalog.translate("Koordinat siap")
+            } else {
+                CustomerTextCatalog.translate("Cari alamat lalu pilih hasilnya")
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = if (resolved != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

@@ -14,6 +14,13 @@ interface RideRepository {
     suspend fun listServiceClasses(pickupLat: Double?, pickupLng: Double?): Result<List<RideServiceClassItem>>
     suspend fun requestQuote(request: RideQuoteRequest): Result<RideQuote>
     suspend fun createRideOrder(idempotencyKey: String, request: CreateRideOrderRequest): Result<RideOrderCreated>
+
+    /**
+     * RH-023 C1/C2: alamat diketik pengguna harus menjadi koordinat nyata
+     * sebelum quote diminta. Klien tidak pernah mengarang koordinat 0,0 —
+     * tanpa hasil geocode tombol "Cari layanan" tetap mati.
+     */
+    suspend fun geocode(query: String): Result<List<com.tembus.customer.data.model.MapsGeocodeResult>>
 }
 
 class RetrofitRideRepository(
@@ -31,16 +38,25 @@ class RetrofitRideRepository(
     override suspend fun requestQuote(request: RideQuoteRequest): Result<RideQuote> =
         runCatching {
             val response = api.estimateRide(request)
+            require(response.isSuccessful) { "quote unavailable" }
+            response.body() ?: error("missing quote payload")
+        }
+
+    override suspend fun geocode(query: String): Result<List<com.tembus.customer.data.model.MapsGeocodeResult>> =
+        runCatching {
+            val response = api.geocodeAddress(query.trim(), "customer_mobile")
             val body = response.body() ?: error("empty response")
-            require(body.success) { body.message ?: "quote unavailable" }
-            body.data ?: error("missing quote payload")
+            require(response.isSuccessful) { "geocode unavailable" }
+            body.results.filter { it.latitude != 0.0 || it.longitude != 0.0 }
         }
 
     override suspend fun createRideOrder(idempotencyKey: String, request: CreateRideOrderRequest): Result<RideOrderCreated> =
         runCatching {
             val response = api.createRideOrder(idempotencyKey, request)
             val body = response.body() ?: error("empty response")
-            require(body.success) { body.message ?: "order creation failed" }
-            body.data ?: error("missing order payload")
+            require(response.isSuccessful) { "order creation failed" }
+            val created = body.toCreated()
+            require(created.orderId.isNotBlank()) { "missing order payload" }
+            created
         }
 }

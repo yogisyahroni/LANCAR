@@ -47,6 +47,13 @@ class RideBookingViewModel @Inject constructor(
         val promoCode: String? = null,
         val errorMessage: String? = null,
         val disabledReason: String? = null,
+        // RH-023 C1/C2: teks alamat yang diketik + status geocode. Tombol
+        // "Cari layanan" hanya hidup setelah KEDUA titik punya koordinat nyata.
+        val pickupQuery: String = "",
+        val dropoffQuery: String = "",
+        val pickupSearching: Boolean = false,
+        val dropoffSearching: Boolean = false,
+        val locationError: String? = null,
     ) {
         val inRideGeofence: Boolean get() = quote != null || classes.isNotEmpty()
     }
@@ -59,6 +66,55 @@ class RideBookingViewModel @Inject constructor(
 
     /** Injeksi pabrik idempotency key untuk test deterministik. */
     internal var keyFactory: () -> String = { UUID.randomUUID().toString() }
+
+    /** RH-023 C1/C2: ubah teks alamat tanpa memicu quote. */
+    fun onPickupQueryChange(value: String) {
+        _uiState.update(_uiState.value) { it.copy(pickupQuery = value, pickup = null, locationError = null) }
+    }
+
+    fun onDropoffQueryChange(value: String) {
+        _uiState.update(_uiState.value) { it.copy(dropoffQuery = value, dropoff = null, locationError = null) }
+    }
+
+    /**
+     * RH-023 C1/C2: alamat diketik → koordinat dari gateway geocoder. Klien
+     * tidak pernah mengarang koordinat; bila geocode kosong, lokasi tetap
+     * belum tersetel sehingga tombol lanjut tetap mati (fail closed).
+     */
+    fun resolveLocation(forPickup: Boolean) {
+        val current = _uiState.value
+        val query = if (forPickup) current.pickupQuery else current.dropoffQuery
+        if (query.isBlank()) return
+        _uiState.update(_uiState.value) {
+            if (forPickup) it.copy(pickupSearching = true, locationError = null)
+            else it.copy(dropoffSearching = true, locationError = null)
+        }
+        viewModelScope.launch {
+            val result = repository.geocode(query)
+            val best = result.getOrNull()?.firstOrNull()
+            _uiState.update(_uiState.value) { state ->
+                when {
+                    best == null -> state.copy(
+                        pickupSearching = false,
+                        dropoffSearching = false,
+                        locationError = "lokasi_tidak_ditemukan",
+                    )
+                    forPickup -> state.copy(
+                        pickupSearching = false,
+                        pickup = RideLocation(best.latitude, best.longitude, best.label.ifBlank { query }),
+                    )
+                    else -> state.copy(
+                        dropoffSearching = false,
+                        dropoff = RideLocation(best.latitude, best.longitude, best.label.ifBlank { query }),
+                    )
+                }
+            }
+            val updated = _uiState.value
+            if (updated.pickup != null && updated.dropoff != null) {
+                loadClasses()
+            }
+        }
+    }
 
     fun setLocations(pickup: RideLocation, dropoff: RideLocation) {
         val current = _uiState.value

@@ -277,6 +277,12 @@ class MainActivity : FragmentActivity() {
         val validHost = when (uri.host) {
             "orders" -> pathSegments.size in 1..2 && (pathSegments.size == 1 || pathSegments[1] in setOf("chat", "tracking", "eresi", "e-resi", "resi"))
             "booking" -> pathSegments.isEmpty()
+            // RH-022: `tembus://ride` dan `tembus://ride/home`. Tanpa entri ini
+            // activity menutup diri ("Link tidak valid") sebelum NavGraph
+            // sempat menilai RideAvailabilityPolicy, sehingga deep link ride
+            // mati total meski flag menyala (ditemukan 2026-12-08).
+            "ride" -> pathSegments.isEmpty() ||
+                (pathSegments.size == 1 && pathSegments[0].equals("home", ignoreCase = true))
             "debug" -> BuildConfig.DEBUG && pathSegments.size >= 3 && pathSegments[0] == "uat" && pathSegments[1] == "chat"
             else -> false
         }

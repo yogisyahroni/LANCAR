@@ -1,9 +1,5 @@
 const assert = require('assert');
-const {
-  publicEndpointKey,
-  validateMapsRequest,
-  validatePricingPayload,
-} = require('../dist/publicEndpointAbuseProtection');
+const { publicEndpointKey, validateMapsRequest, validatePricingPayload, validateRideClassesQuery } = require('../dist/publicEndpointAbuseProtection');
 
 assert.strictEqual(validateMapsRequest('/api/v1/maps/config?scope=web_customer'), null);
 assert.strictEqual(
@@ -77,6 +73,26 @@ assert.strictEqual(
     headers: { 'x-user-id': 'user-123', 'x-device-id': 'device-123' },
   }, 'pricing'),
   'pricing:user:user-123',
+);
+
+// RH-022/023: the ride class selector is a GET with query-string coordinates.
+// It must never be gated by the pricing JSON body validator.
+assert.strictEqual(validateRideClassesQuery('/api/v1/ride/service-classes'), null);
+assert.strictEqual(
+  validateRideClassesQuery('/api/v1/ride/service-classes?pickup_lat=-6.2088&pickup_lng=106.8456'),
+  null,
+);
+assert.strictEqual(
+  validateRideClassesQuery('/api/v1/ride/service-classes?pickup_lat=abc&pickup_lng=106.8456'),
+  'invalid_coordinates',
+);
+assert.strictEqual(
+  validateRideClassesQuery('/api/v1/ride/service-classes?pickup_lat=-91&pickup_lng=106.8456'),
+  'invalid_coordinates',
+);
+assert.strictEqual(
+  validateRideClassesQuery('/api/v1/ride/service-classes?pickup_lat=-6.2088&pickup_lng=181'),
+  'invalid_coordinates',
 );
 
 console.log('publicEndpointAbuseProtection tests passed');

@@ -150,3 +150,8 @@ backend/order-service/order-service
 halaman_login_kurir.svg
 halaman_login_kurir1.png
 only logo putih.png
+
+# Local agent tooling (jangan commit)
+.codex/
+.snapgent/
+.tmp-ops/

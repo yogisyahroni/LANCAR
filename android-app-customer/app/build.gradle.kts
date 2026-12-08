@@ -156,7 +156,13 @@ val releaseKeyAlias = System.getenv("RELEASE_KEY_ALIAS").orEmpty()
 val releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD").orEmpty()
 val releaseBaseUrl = getConfigValue("BASE_URL")
 val releaseBuildConfigBaseUrl = normalizedBaseUrl(releaseBaseUrl.ifBlank { "https://missing-release-base-url.invalid/" })
-val debugBaseUrl = getConfigValue("DEBUG_BASE_URL")
+// -PdebugBaseUrl=<url> overrides everything: Gradle daemons keep the
+// environment they were started with, so an exported DEBUG_BASE_URL is silently
+// ignored once a daemon is warm (found 2026-12-09 while pointing the debug build
+// at the local stack for emulator evidence). A Gradle property is always read
+// fresh and participates in the buildConfigField inputs, so the task reruns.
+val debugBaseUrlOverride = (project.findProperty("debugBaseUrl") as String?)?.trim().orEmpty()
+val debugBaseUrl = debugBaseUrlOverride.ifBlank { getConfigValue("DEBUG_BASE_URL") }
     .ifBlank { getConfigValue("MOBILE_API_BASE_URL") }
     .ifBlank { "https://api.bawain.my.id/api/v1/" }  // SECURITY: Always HTTPS, never cleartext
 val debugBuildConfigBaseUrl = normalizedBaseUrl(debugBaseUrl)

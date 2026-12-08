@@ -65,6 +65,7 @@ import { verifyCsrfToken } from './middleware/csrf';
 import {
   createMapsAbuseGuard,
   createPricingAbuseGuard,
+  createRideClassesAbuseGuard,
   createPublicEndpointRateLimiter,
 } from './publicEndpointAbuseProtection';
 import {
@@ -494,6 +495,8 @@ const publicSystemLimiter = createPublicEndpointRateLimiter('system', { recordEv
 const publicExperienceLimiter = createPublicEndpointRateLimiter('experience', { recordEvent: recordPublicAbuseEvent });
 const publicMapsAbuseGuard = createMapsAbuseGuard({ recordEvent: recordPublicAbuseEvent });
 const publicPricingAbuseGuard = createPricingAbuseGuard({ recordEvent: recordPublicAbuseEvent });
+const publicRideClassesLimiter = createPublicEndpointRateLimiter('ride_classes', { recordEvent: recordPublicAbuseEvent });
+const publicRideClassesAbuseGuard = createRideClassesAbuseGuard({ recordEvent: recordPublicAbuseEvent });
 const providerWebhookLimiter = rateLimit({
   windowMs: 60 * 1000,
   // Provider retries are expected, but an unbounded forged callback burst must
@@ -786,8 +789,8 @@ app.post(
 // same public pricing rate limiting so class discovery cannot be abused.
 app.get(
   '/api/v1/ride/service-classes',
-  publicPricingLimiter,
-  publicPricingAbuseGuard,
+  publicRideClassesLimiter,
+  publicRideClassesAbuseGuard,
   proxyWithResilience(ORDER_SERVICE_URL, orderBreaker, orderBulkhead)
 );
 

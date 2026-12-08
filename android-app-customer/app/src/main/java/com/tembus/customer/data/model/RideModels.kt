@@ -78,6 +78,30 @@ data class RideQuoteResponse(
     @SerialName("message") val message: String? = null
 )
 
+/**
+ * Respons pembuatan order ride. Server mengembalikan objek order langsung
+ * (`id`, bukan envelope `success/data` + `order_id`), sehingga klien memetakan
+ * `id` → `orderId`. Envelope yang salah membuat order 201 tetap terlihat gagal
+ * (ditemukan 2026-12-08).
+ */
+@Serializable
+data class RideOrderCreatedPayload(
+    @SerialName("id") val id: String = "",
+    @SerialName("order_id") val orderIdLegacy: String? = null,
+    @SerialName("order_number") val orderNumber: String = "",
+    @SerialName("status") val status: String = "",
+    @SerialName("boarding_pin") val boardingPin: String? = null,
+    @SerialName("total_price_idr") val totalPriceIdr: Long? = null,
+) {
+    fun toCreated(): RideOrderCreated = RideOrderCreated(
+        orderId = id.ifBlank { orderIdLegacy.orEmpty() },
+        orderNumber = orderNumber,
+        status = status,
+        boardingPin = boardingPin,
+        totalPriceIdr = totalPriceIdr,
+    )
+}
+
 /** Request order ride: POST /api/v1/orders (kontrak RH-020 createRideOrder). */
 @Serializable
 data class CreateRideOrderRequest(

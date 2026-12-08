@@ -62,7 +62,7 @@ func (s *pricingServiceImpl) computeRideEstimate(
 		return nil, fmt.Errorf("ride service_class %q is not configured", serviceClass)
 	}
 
-	zoneCode, err := resolveQuoteZone(ctx, s.pricingRepo, req.PickupLat, req.PickupLng)
+	zoneCode, err := resolveRideZoneCode(ctx, s.pricingRepo, req.PickupLat, req.PickupLng)
 	if err != nil {
 		return nil, err
 	}
