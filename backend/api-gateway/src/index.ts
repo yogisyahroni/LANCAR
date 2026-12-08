@@ -775,6 +775,15 @@ app.post(
   proxyWithResilience(ORDER_SERVICE_URL, orderBreaker, orderBulkhead)
 );
 
+// RH-022/023 (paket 06): customer ride class selector — public GET with the
+// same public pricing rate limiting so class discovery cannot be abused.
+app.get(
+  '/api/v1/ride/service-classes',
+  publicPricingLimiter,
+  publicPricingAbuseGuard,
+  proxyWithResilience(ORDER_SERVICE_URL, orderBreaker, orderBulkhead)
+);
+
 // Order Creation (Validation in Gateway)
 app.post(
   '/api/v1/orders',

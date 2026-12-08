@@ -39,6 +39,12 @@ func (a *app) phaseRoutes() {
 	a.mux.HandleFunc("/api/v1/pricing/estimate", middleware.LimitByIP(a.rdb)(middleware.BaseChain(
 		middleware.ValidateBody(domain.PricingEstimateRequest{})(a.orderHandler.Estimate),
 	)))
+	// RH-022/023 (paket 06): customer ride class selector — active service
+	// classes with per-zone availability, public and rate-limited like the
+	// pricing estimate surface.
+	a.mux.HandleFunc("GET /api/v1/ride/service-classes", middleware.LimitByIP(a.rdb)(middleware.BaseChain(
+		a.rideServiceClassesHandler.ListAvailable,
+	)))
 	a.mux.HandleFunc("/api/resi/render/{awb}", middleware.LimitByIP(a.rdb)(middleware.BaseChain(a.resiHandler.RenderResi)))
 
 	// Protected Routes (Wrapped in Auth + Base Middleware)

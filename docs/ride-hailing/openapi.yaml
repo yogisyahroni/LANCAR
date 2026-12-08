@@ -53,6 +53,48 @@ tags:
 security:
   - BearerAuth: []
 paths:
+  /ride/service-classes:
+    get:
+      tags: [Pricing]
+      operationId: listRideServiceClasses
+      summary: Active ride service classes for the pickup zone (RH-022/023)
+      description: >-
+        Public, rate-limited surface for the customer ride class selector.
+        Returns the active service classes with per-zone availability derived
+        from the versioned rules and regulated tariff bands. Clients must not
+        hard-code class codes.
+      parameters:
+        - name: pickup_lat
+          in: query
+          schema: { type: number, format: double }
+        - name: pickup_lng
+          in: query
+          schema: { type: number, format: double }
+      responses:
+        '200':
+          description: Active classes with availability.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/RideServiceClassesResponse'
+        '404':
+          description: Pickup outside any ride zone.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Ride classes not configured.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /pricing/estimate:
     post:
       tags: [Pricing]
@@ -1817,6 +1859,28 @@ components:
             kendaraan yang aktif di server. Nilai contoh bersifat `UNVERIFIED` sampai
             keputusan pemilik dicatat.
 
+    RideServiceClassOption:
+      type: object
+      required: [service_class, vehicle_type, position_pct, available_for_zone]
+      properties:
+        service_class: { type: string }
+        vehicle_type: { type: string }
+        position_pct: { type: integer }
+        available_for_zone: { type: boolean }
+        unavailable_reason:
+          type: string
+          description: "tariff_band_missing_for_zone | tariff_band_not_effective"
+    RideServiceClassesResponse:
+      type: object
+      required: [zone_code, classes]
+      properties:
+        zone_code:
+          type: string
+          description: "Empty when no pickup coordinates were supplied: every class is unavailable."
+        classes:
+          type: array
+          items:
+            $ref: '#/components/schemas/RideServiceClassOption'
     PricingEstimateResponse:
       type: object
       required:

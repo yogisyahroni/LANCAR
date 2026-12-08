@@ -41,6 +41,13 @@ var (
 	// requested vehicle type and zone. Ride quotes fail closed: an unpriced
 	// ride must never fall back to a generic delivery formula.
 	ErrRideTariffUnavailable = errors.New("ride tariff band is not configured for this vehicle type and zone")
+
+	// ErrRideClassesUnavailable (paket 06): the customer ride class selector
+	// cannot be served (repository not wired or rules unreadable).
+	ErrRideClassesUnavailable = errors.New("ride service classes are not configured")
+	// ErrRideZoneUnresolved is returned when the pickup coordinates fall
+	// outside every configured ride zone.
+	ErrRideZoneUnresolved = errors.New("pickup location is outside any ride zone")
 )
 
 // RideTariffBand is one row of the regulated per-kilometre range for a vehicle

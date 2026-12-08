@@ -29,6 +29,7 @@ func (a *app) phaseHandlers() {
 	a.reservationHandler = handler.NewReservationHandler(a.reservationSvc)
 	a.adminHandler = handler.NewAdminHandler(a.meetingPointSvc, a.pricingSvc)
 	a.rideVehicleAdminHandler = handler.NewRideVehicleAdminHandler(a.rideVehicleRepo)
+	a.rideServiceClassesHandler = handler.NewRideServiceClassesHandler(service.NewRideClassesService(a.rideVehicleRepo, a.ridePricingRepo, a.pgRepo))
 	a.wsHandler = handler.NewWSHandler(a.eb)
 	a.paymentHandler = handler.NewPaymentHandler(a.paymentSvc)
 	a.payoutHandler = handler.NewPayoutHandler(a.payoutSvc)
