@@ -65,6 +65,8 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.tembus.customer.data.model.WithdrawLimits
 import com.tembus.customer.ui.theme.Primary
+import com.tembus.customer.ui.theme.Error
+import com.tembus.customer.ui.theme.Success
 
 /**
  * WithdrawDialog — Dialog Tarik Dana untuk Customer
@@ -185,14 +187,14 @@ fun WithdrawDialog(
                         Icon(
                             Icons.Default.Lock,
                             contentDescription = CustomerTextCatalog.translate("Layar Aman"),
-                            tint = Color(0xFF4CAF50),
+                            tint = Success,
                             modifier = Modifier.size(12.dp)
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
                             "Layar dilindungi · Tidak bisa di-screenshot",
-                            color = Color(0xFF4CAF50),
-                            fontSize = 10.sp,
+                            color = Success,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -235,7 +237,7 @@ fun WithdrawDialog(
                 is WithdrawUiState.Success -> {
                     Button(
                         onClick = { viewModel.reset(); onSuccess() },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
+                        colors = ButtonDefaults.buttonColors(containerColor = Success)
                     ) { Text("Selesai", fontWeight = FontWeight.Bold) }
                 }
                 else -> {
@@ -301,7 +303,7 @@ private fun SuccessBody(state: WithdrawUiState.Success) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Icon(Icons.Default.CheckCircle, contentDescription = "", tint = Color(0xFF4CAF50), modifier = Modifier.size(64.dp))
+        Icon(Icons.Default.CheckCircle, contentDescription = "", tint = Success, modifier = Modifier.size(64.dp))
         Text("Permintaan Diterima!", fontWeight = FontWeight.Black, fontSize = 18.sp)
         Text(
             state.response.message.ifBlank { "Dana sedang diproses ke rekening Anda." },
@@ -599,7 +601,7 @@ private fun BankSelector(selectedCode: String, onSelect: (String) -> Unit) {
                         ) {
                             Text(
                                 bankCode,
-                                fontSize = 9.sp,
+                                fontSize = 11.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                 color = if (isSelected) Primary else MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1

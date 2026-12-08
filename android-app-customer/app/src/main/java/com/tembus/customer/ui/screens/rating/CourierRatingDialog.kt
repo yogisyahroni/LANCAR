@@ -68,6 +68,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import androidx.compose.ui.platform.LocalContext
 import com.tembus.customer.ui.theme.Primary
+import com.tembus.customer.ui.theme.Error
 
 /**
  * Dialog rating kurir yang muncul saat order berstatus DELIVERED.
@@ -398,7 +399,7 @@ private fun ColumnScope.RatingFormContent(
     // Karakter counter
     Text(
         text = "${comment.length}/200",
-        fontSize = 10.sp,
+        fontSize = 12.sp,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
             .align(Alignment.End)

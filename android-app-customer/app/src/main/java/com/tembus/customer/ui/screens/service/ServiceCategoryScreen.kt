@@ -189,7 +189,7 @@ fun ServiceCategoryScreen(
                     )
                     Text(
                         "Terhubung langsung ke Petugas Derek Siaga terdekat",
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
@@ -421,7 +421,7 @@ private fun RoutePlaceholderRow(
     ) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
         Column(Modifier.weight(1f)) {
-            Text(label.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text(label.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Text(value, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
@@ -483,7 +483,7 @@ private fun TowingRoutePickerSheet(
             OutlinedButton(onClick = { onResultSelected(result) }, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(result.label.ifBlank { "Titik terpilih" }, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text("${result.latitude}, ${result.longitude}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${result.latitude}, ${result.longitude}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -538,7 +538,7 @@ private fun TowingRouteMap(
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 12.sp,
                 )
-                Text("Tap pickup, gunakan GPS, atau cari alamat", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Tap pickup, gunakan GPS, atau cari alamat", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -557,7 +557,7 @@ private fun TowingVehicleCard(title: String, subtitle: String, icon: androidx.co
                 Icon(icon, contentDescription = title, tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary)
             }
             Text(title, fontWeight = FontWeight.Bold, fontSize = 13.sp, textAlign = TextAlign.Center, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
-            Text(subtitle, fontSize = 10.sp, color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            Text(subtitle, fontSize = 12.sp, color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             if (selected) TembusBadge("Dipilih", tone = TembusBadgeTone.Success)
         }
     }
@@ -567,6 +567,6 @@ private fun TowingVehicleCard(title: String, subtitle: String, icon: androidx.co
 private fun TowingSectionTitle(title: String, action: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(title, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
-        Text(action, fontSize = 9.sp, color = OrangeCta, fontWeight = FontWeight.Bold)
+        Text(action, fontSize = 11.sp, color = OrangeCta, fontWeight = FontWeight.Bold)
     }
 }

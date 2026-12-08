@@ -53,6 +53,8 @@ import com.tembus.customer.ui.theme.OnOrangeCta
 import com.tembus.customer.ui.theme.OrangeCta
 import com.tembus.customer.ui.theme.Success
 import com.tembus.customer.ui.theme.TembusRadius
+import com.tembus.customer.ui.theme.AccentSoft
+import com.tembus.customer.ui.theme.PrimarySoft
 
 internal fun humanOrderStatus(statusLower: String): String = when (statusLower) {    "pending", "created", "waiting", "waiting_for_driver", "searching_driver" -> "Menunggu kurir"
     "assigned", "accepted" -> "Kurir ditugaskan"
@@ -134,9 +136,9 @@ internal fun CompactActiveOrdersSummaryCard(
     ) {
         Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("$serviceLabel  •  #$orderRef", fontSize = 9.sp, color = Muted, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Surface(color = Color(0xFFFFF0E7), shape = RoundedCornerShape(999.dp)) {
-                    Text(statusPill, color = OrangeCta, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
+                Text("$serviceLabel  •  #$orderRef", fontSize = 11.sp, color = Muted, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Surface(color = AccentSoft, shape = RoundedCornerShape(999.dp)) {
+                    Text(statusPill, color = OrangeCta, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
                 }
             }
             Spacer(Modifier.height(3.dp))
@@ -160,17 +162,17 @@ internal fun CompactActiveOrdersSummaryCard(
                         if (vehicle != null) append(" ($vehicle)")
                     },
                     color = Ink,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 if (eta != null) {
-                    Text("$eta Menit", color = OrangeCta, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text("$eta Menit", color = OrangeCta, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
                 if (distance != null) {
-                    Text(" (${distance})", color = OrangeCta, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(" (${distance})", color = OrangeCta, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
             Spacer(Modifier.height(5.dp))
@@ -185,7 +187,7 @@ internal fun CompactActiveOrdersSummaryCard(
                 Text(
                     if (eta != null) "Tiba estimasi dalam $eta menit" else "Status diperbarui dari server",
                     color = Muted,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     modifier = Modifier.weight(1f),
                 )
                 Button(
@@ -195,7 +197,7 @@ internal fun CompactActiveOrdersSummaryCard(
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
                     modifier = Modifier.height(28.dp),
                 ) {
-                    Text(if (orderCount > 1) "Semua ($orderCount)" else "Lacak Live", fontSize = 9.sp, fontWeight = FontWeight.Black)
+                    Text(if (orderCount > 1) "Semua ($orderCount)" else "Lacak Live", fontSize = 11.sp, fontWeight = FontWeight.Black)
                     Spacer(Modifier.width(3.dp))
                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(11.dp))
                 }
@@ -238,7 +240,7 @@ internal fun EmptyActiveOrderCard(
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
                 Text("Belum ada pesanan aktif", fontSize = 13.sp, fontWeight = FontWeight.Black, color = Ink)
-                Text("Pesanan yang sedang berjalan akan muncul di sini.", fontSize = 9.sp, color = Muted, maxLines = 2)
+                Text("Pesanan yang sedang berjalan akan muncul di sini.", fontSize = 11.sp, color = Muted, maxLines = 2)
             }
             Button(
                 onClick = onBookingClick,
@@ -247,7 +249,7 @@ internal fun EmptyActiveOrderCard(
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
                 modifier = Modifier.height(30.dp),
             ) {
-                Text("Pesan", fontSize = 9.sp, fontWeight = FontWeight.Black)
+                Text("Pesan", fontSize = 11.sp, fontWeight = FontWeight.Black)
             }
         }
     }
@@ -286,7 +288,7 @@ internal fun QuickRepeatOrderCard(
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Pesan Lagi Cepat", fontSize = 15.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
-                Text("Lihat Riwayat", color = OrangeCta, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("Lihat Riwayat", color = OrangeCta, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -296,7 +298,7 @@ internal fun QuickRepeatOrderCard(
                 Spacer(Modifier.width(9.dp))
                 Column(Modifier.weight(1f)) {
                     Text(title, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(detail, fontSize = 10.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(detail, fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Buka Aktivitas", tint = OrangeCta, modifier = Modifier.size(18.dp))
             }
@@ -325,168 +327,19 @@ internal fun QuickRepeatEmptyState(
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Pesan Lagi Cepat", fontSize = 15.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
-                Text("Lihat Riwayat", color = OrangeCta, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("Lihat Riwayat", color = OrangeCta, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFFEAF6F0)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(34.dp).clip(CircleShape).background(PrimarySoft), contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.Refresh, contentDescription = null, tint = OrangeCta, modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(9.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Belum ada pesanan untuk diulang", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Pesanan selesai akan muncul di sini.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Pesanan selesai akan muncul di sini.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Buka Aktivitas", tint = OrangeCta, modifier = Modifier.size(18.dp))
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ActiveOrdersSection(
-    orders: List<Order>,
-    hasUnreadMessage: Boolean,
-    onTrackingClick: (Order) -> Unit,
-    onChatClick: (String) -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Pesanan aktif", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Black)
-                Text("Lanjutkan pelacakan setelah aplikasi dibuka kembali.", color = Muted, fontSize = 13.sp)
-            }
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = RoundedCornerShape(999.dp),
-                border = BorderStroke(1.dp, LcGreen.copy(alpha = 0.18f)),
-            ) {
-                Text(
-                    text = "${orders.size}",
-                    color = LcGreen,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                )
-            }
-        }
-        orders.take(5).forEach { order ->
-            ActiveOrderCard(
-                title = order.dropAddress.ifBlank { order.pickupAddress.ifBlank { "Pesanan ${order.orderNumber.ifBlank { order.orderId }}" } },
-                subtitle = order.orderNumber.ifBlank { order.serviceCategory.orEmpty().ifBlank { "Pesanan TEMBUS" } },
-                status = order.status,
-                hasUnreadMessage = hasUnreadMessage,
-                onClick = { onTrackingClick(order) },
-                onChatClick = { onChatClick(order.orderId) },
-            )
-        }
-    }
-}
-
-@Composable
-internal fun ActiveOrderCard(
-    title: String,
-    subtitle: String,
-    status: String,
-    hasUnreadMessage: Boolean,
-    onClick: () -> Unit,
-    onChatClick: () -> Unit
-) {
-    val statusLower = status.lowercase()
-    val isCancelled = statusLower in setOf("cancelled", "canceled", "failed", "rejected", "payment_failed") || statusLower.contains("cancel")
-    val isDelivered = statusLower in setOf("delivered", "completed", "arrived")
-    val isPending = statusLower in setOf("pending", "created", "waiting", "waiting_for_driver", "searching_driver")
-    val canOpenChat = !isCancelled && !isDelivered && !isPending && statusLower in setOf(
-        "assigned", "accepted", "picking_up", "picked_up", "in_transit", "delivering"
-    )
-
-    val displayTitle = when {
-        isCancelled -> if (statusLower == "failed" || statusLower == "payment_failed") "Pengiriman Gagal" else "Pengiriman Dibatalkan"
-        isDelivered -> "Pengiriman Selesai"
-        else -> title
-    }
-
-    val statusColor = when {
-        isCancelled -> Error
-        isDelivered -> Success
-        isPending -> Accent
-        else -> LcGreen
-    }
-
-    val iconVector = when {
-        isCancelled -> Icons.Default.Warning
-        isDelivered -> Icons.Default.CheckCircle
-        isPending -> Icons.Default.LocalShipping
-        else -> Icons.Default.Navigation
-    }
-
-    val ctaText = when {
-        isCancelled -> "Detail"
-        isDelivered -> "Detail"
-        isPending -> "Detail"
-        else -> "Lacak"
-    }
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp)
-            .clickable { onClick() },
-        shape = RoundedCornerShape(TembusRadius.Card),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(TembusRadius.Card))
-                    .background(statusColor.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(iconVector, contentDescription = "", tint = statusColor)
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(displayTitle, color = Ink, fontWeight = FontWeight.Black, fontSize = 17.sp)
-                Text(
-                    subtitle,
-                    color = Muted,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(humanOrderStatus(statusLower), color = statusColor, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(ctaText, color = statusColor, fontWeight = FontWeight.ExtraBold)
-                if (canOpenChat) {
-                    Spacer(Modifier.height(8.dp))
-                    Surface(
-                        modifier = Modifier.clickable { onChatClick() },
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(1.dp, LcGreen.copy(alpha = 0.24f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.ChatBubbleOutline, contentDescription = "", tint = LcGreen, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Chat", color = LcGreen, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
-                            if (hasUnreadMessage) {
-                                Spacer(Modifier.width(5.dp))
-                                UnreadDot()
-                            }
-                        }
-                    }
-                }
             }
         }
     }

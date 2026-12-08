@@ -377,13 +377,13 @@ private fun DynamicServiceCard(
                 Spacer(Modifier.height(6.dp))
                 Text(presentation.label ?: service.name, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (!compact) {
-                    presentation.subtitle?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    presentation.subtitle?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 }
             }
             presentation.badge?.let {
                 AssistChip(
                     onClick = onClick,
-                    label = { Text(it, fontSize = 9.sp) },
+                    label = { Text(it, fontSize = 11.sp) },
                     modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
                 )
             }

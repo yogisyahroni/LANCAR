@@ -39,6 +39,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.tembus.customer.data.model.ReferralReward
 import com.tembus.customer.ui.theme.Primary
 import kotlinx.coroutines.flow.collectLatest
+import com.tembus.customer.ui.theme.Error
 
 // C8: Referral / invite reward screen
 @OptIn(ExperimentalMaterial3Api::class)
@@ -95,7 +96,7 @@ fun ReferralScreen(
                 error != null && info == null -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Gagal memuat referral", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
+                            Text("Gagal memuat referral", color = Error, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(8.dp))
                             TextButton(onClick = { viewModel.loadReferralInfo() }) {
                                 Text("Coba lagi", color = Primary)

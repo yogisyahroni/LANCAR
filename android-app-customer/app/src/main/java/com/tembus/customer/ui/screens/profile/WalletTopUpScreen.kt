@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -62,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.tembus.customer.ui.theme.Primary
+import com.tembus.customer.ui.theme.PrimarySoft
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -183,11 +185,11 @@ fun WalletTopUpScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        BoxIcon(Icons.Default.AccountBalanceWallet, Color(0xFFDDF5E8))
+                        BoxIcon(Icons.Default.AccountBalanceWallet, PrimarySoft)
                         Spacer(Modifier.width(10.dp))
-                        Text("SALDO AKTIF TEMBUS-PAY", color = Color(0xFFDDF5E8), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                        Text("SALDO AKTIF TEMBUS-PAY", color = PrimarySoft, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
                         Spacer(Modifier.weight(1f))
-                        Text("IDR", color = Color(0xFFDDF5E8), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("IDR", color = PrimarySoft, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                     Text(
                         text = state.balance?.let { WalletTopUpViewModel.formatRupiah(it.balance) } ?: "Belum tersedia",
@@ -196,17 +198,17 @@ fun WalletTopUpScreen(
                         style = MaterialTheme.typography.headlineSmall
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Perbarui otomatis setelah pembayaran terkonfirmasi", color = Color(0xFFB8D9C8), fontSize = 10.sp, modifier = Modifier.weight(1f))
+                        Text("Perbarui otomatis setelah pembayaran terkonfirmasi", color = Color(0xFFB8D9C8), fontSize = 12.sp, modifier = Modifier.weight(1f))
                         if (state.isLoading) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
                         } else {
-                            IconButton(onClick = viewModel::refreshBalance, modifier = Modifier.size(28.dp)) {
+                            IconButton(onClick = viewModel::refreshBalance, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
                                 Icon(Icons.Default.Refresh, contentDescription = "Perbarui saldo", tint = Color.White, modifier = Modifier.size(17.dp))
                             }
                         }
                     }
                     state.balance?.holdBalance?.takeIf { it > 0 }?.let { hold ->
-                        Text("Saldo ditahan: ${WalletTopUpViewModel.formatRupiah(hold)}", color = Color(0xFFFFD7B2), fontSize = 10.sp)
+                        Text("Saldo ditahan: ${WalletTopUpViewModel.formatRupiah(hold)}", color = Color(0xFFFFD7B2), fontSize = 12.sp)
                     }
                 }
             }

@@ -134,6 +134,16 @@ class ChatViewModel @Inject constructor(
     fun sendMessage(messageText: String) {
         val cleanedMessage = messageText.trim()
         if (cleanedMessage.isBlank()) return
+        // UX-CHAT-2: order yang tidak lagi bisa di-chat ditolak di klien dengan
+        // pesan jelas; order tanpa status (belum termuat) tidak diblokir agar
+        // tidak meregresi alur lama.
+        val orderStatus = _uiState.value.order?.status
+        if (orderStatus != null && !com.tembus.customer.ui.screens.detail.OrderActionPolicy.canChat(orderStatus)) {
+            _uiState.update {
+                it.copy(error = "Percakapan pesanan ini sudah ditutup. Riwayat pesan tetap bisa dibaca.")
+            }
+            return
+        }
         if (cleanedMessage.length > MAX_MESSAGE_LENGTH) {
             _uiState.update { it.copy(error = "Pesan maksimal $MAX_MESSAGE_LENGTH karakter.") }
             return

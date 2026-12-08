@@ -434,7 +434,7 @@ private fun EResiBarcodeCard(
                         text = "BEBAS CETAK",
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp
+                        fontSize = 12.sp
                     )
                 }
             }
@@ -608,7 +608,7 @@ private fun OrderShipmentSummaryCard(order: TrackingOrder?) {
                             text = carrier.take(3),
                             color = MaterialTheme.colorScheme.onError,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp
+                            fontSize = 12.sp
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
@@ -821,7 +821,7 @@ private fun TimelineItem(
                 if (time.isNotBlank()) {
                     Text(
                         text = time.take(16).replace("T", " "),
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -890,7 +890,7 @@ private fun ProofOfDeliverySection(
                             text = "TERVERIFIKASI 3PL",
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp
+                            fontSize = 12.sp
                         )
                     }
                 }
@@ -923,7 +923,7 @@ private fun ProofOfDeliverySection(
                         )
                         Text(
                             text = (deliveredProof.recordedAt ?: "").take(16).replace("T", " "),
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }

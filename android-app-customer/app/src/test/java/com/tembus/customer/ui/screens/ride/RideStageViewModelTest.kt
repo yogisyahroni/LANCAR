@@ -29,6 +29,16 @@ class RideStageViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
 
+    /** UX-RIDE-1: fake funnel untuk memverifikasi event lifecycle terekam. */
+    private class FakeRideFunnelSink : RideFunnelSink {
+        val events = mutableListOf<Pair<String, Map<String, String>>>()
+        override fun record(eventName: String, values: Map<String, String>) {
+            events += eventName to values
+        }
+    }
+
+    private val funnel = FakeRideFunnelSink()
+
     private class FakeRideStageRepository : RideStageRepository {
         var detail: OrderTrackingDetail = OrderTrackingDetail(
             order = TrackingOrder(id = "o1", status = "pending"),
@@ -56,6 +66,7 @@ class RideStageViewModelTest {
 
     @Before
     fun setUp() {
+        funnel.events.clear()
         Dispatchers.setMain(dispatcher)
     }
 
@@ -84,7 +95,7 @@ class RideStageViewModelTest {
     @Test
     fun statusTransitionsFollowTheRideFlow() = runTest {
         val repo = FakeRideStageRepository()
-        val vm = RideStageViewModel(repo)
+        val vm = RideStageViewModel(repo, funnel)
         vm.start("o1")
         dispatcher.scheduler.runCurrent()
         assertEquals(RideFlowResolver.RideStage.SEARCHING, vm.uiState.value.stage)
@@ -122,7 +133,7 @@ class RideStageViewModelTest {
     @Test
     fun staleRealtimeEventsDoNotMoveTheStageBackwards() = runTest {
         val repo = FakeRideStageRepository()
-        val vm = RideStageViewModel(repo)
+        val vm = RideStageViewModel(repo, funnel)
         vm.start("o1")
         dispatcher.scheduler.runCurrent()
 
@@ -143,7 +154,7 @@ class RideStageViewModelTest {
     @Test
     fun pollFailureKeepsTheLastStageAndSurfacesTheError() = runTest {
         val repo = FakeRideStageRepository()
-        val vm = RideStageViewModel(repo)
+        val vm = RideStageViewModel(repo, funnel)
         vm.start("o1")
         dispatcher.scheduler.runCurrent()
         assertEquals(RideFlowResolver.RideStage.SEARCHING, vm.uiState.value.stage)
@@ -160,7 +171,7 @@ class RideStageViewModelTest {
     @Test
     fun unknownServerStatusDoesNotCrashOrMoveTheStage() = runTest {
         val repo = FakeRideStageRepository()
-        val vm = RideStageViewModel(repo)
+        val vm = RideStageViewModel(repo, funnel)
         vm.start("o1")
         dispatcher.scheduler.runCurrent()
         repo.detail = detail("brand_new_status")
@@ -173,7 +184,7 @@ class RideStageViewModelTest {
     @Test
     fun cancelKeepsOneIdempotencyKeyWhileTheAttemptIsRetried() = runTest {
         val repo = FakeRideStageRepository()
-        val vm = RideStageViewModel(repo)
+        val vm = RideStageViewModel(repo, funnel)
         vm.start("o1")
         dispatcher.scheduler.runCurrent()
 
@@ -198,7 +209,7 @@ class RideStageViewModelTest {
     @Test
     fun duplicateCancelTapWhileSubmittingOnlySendsOnce() = runTest {
         val repo = FakeRideStageRepository()
-        val vm = RideStageViewModel(repo)
+        val vm = RideStageViewModel(repo, funnel)
         vm.start("o1")
         dispatcher.scheduler.runCurrent()
         repo.cancelResult = Result.success("Perjalanan dibatalkan")
@@ -211,6 +222,58 @@ class RideStageViewModelTest {
         assertEquals("driver_too_far", repo.cancelCalls.single().reason)
         assertEquals("o1", repo.cancelCalls.single().orderId)
         assertTrue(vm.cancelState.value.cancelled)
+        vm.stop()
+    }
+
+    // ── UX-RIDE-1: event funnel lifecycle terekam sekali per kejadian ──
+
+    @Test
+    fun driverFoundIsRecordedExactlyOnce() = runTest {
+        val repo = FakeRideStageRepository()
+        val vm = RideStageViewModel(repo, funnel)
+        vm.start("o1")
+        dispatcher.scheduler.runCurrent()
+
+        repo.detail = detail("accepted", driverName = "Budi")
+        vm.refresh("o1")
+        dispatcher.scheduler.runCurrent()
+        repo.detail = detail("accepted", driverName = "Budi") // polling ulang, status sama
+        vm.refresh("o1")
+        dispatcher.scheduler.runCurrent()
+
+        assertEquals(1, funnel.events.count { it.first == RideFunnelTelemetry.DRIVER_FOUND })
+        vm.stop()
+    }
+
+    @Test
+    fun completedTripIsRecordedExactlyOnce() = runTest {
+        val repo = FakeRideStageRepository()
+        val vm = RideStageViewModel(repo, funnel)
+        vm.start("o1")
+        dispatcher.scheduler.runCurrent()
+
+        repo.detail = detail("completed", total = 18_000L)
+        vm.refresh("o1")
+        dispatcher.scheduler.runCurrent()
+        vm.refresh("o1") // polling ulang pada status terminal
+        dispatcher.scheduler.runCurrent()
+
+        assertEquals(1, funnel.events.count { it.first == RideFunnelTelemetry.COMPLETED })
+        vm.stop()
+    }
+
+    @Test
+    fun customerCancellationIsRecordedOnce() = runTest {
+        val repo = FakeRideStageRepository()
+        val vm = RideStageViewModel(repo, funnel)
+        vm.start("o1")
+        dispatcher.scheduler.runCurrent()
+        repo.cancelResult = Result.success("Perjalanan dibatalkan")
+
+        vm.cancelRide("o1", "change_of_mind")
+        dispatcher.scheduler.runCurrent()
+
+        assertEquals(1, funnel.events.count { it.first == RideFunnelTelemetry.CANCELLED })
         vm.stop()
     }
 }

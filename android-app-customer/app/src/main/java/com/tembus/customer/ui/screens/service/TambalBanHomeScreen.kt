@@ -230,7 +230,7 @@ fun TambalBanHomeScreen(
                     }
                     Text(
                         "Quote final dihitung dari lokasi, jenis kendaraan, dan petugas yang tersedia.",
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -451,7 +451,7 @@ private fun LocationPanel(latitude: Double, longitude: Double, error: String?, o
                     )
                     Text(
                         if (latitude != 0.0 && longitude != 0.0) "Lokasi akan dikirim ke server saat order dibuat" else "Aktifkan GPS untuk menemukan teknisi terdekat",
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -474,7 +474,10 @@ private fun LocationPanel(latitude: Double, longitude: Double, error: String?, o
 
 @Composable
 private fun ServiceModeChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Card(modifier = modifier.clickable(onClick = onClick), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
+    // UX-SVC-1: mode yang sedang aktif bukan tombol — ia indikator state.
+    // Kontrol tanpa aksi tidak boleh terlihat interaktif.
+    val chipModifier = if (selected) modifier else modifier.clickable(onClick = onClick)
+    Card(modifier = chipModifier, shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
         Text(label, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 13.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
@@ -483,7 +486,7 @@ private fun ServiceModeChip(label: String, selected: Boolean, onClick: () -> Uni
 private fun SectionTitle(title: String, action: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(title, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
-        Text(action, fontSize = 9.sp, color = OrangeCta, fontWeight = FontWeight.Bold)
+        Text(action, fontSize = 11.sp, color = OrangeCta, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -496,8 +499,8 @@ private fun VehicleOptionCard(title: String, subtitle: String, icon: androidx.co
                 Icon(icon, contentDescription = title, tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary)
             }
             Text(title, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (available) "Tersedia" else "Belum tersedia", fontSize = 10.sp, color = if (available) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (available) "Tersedia" else "Belum tersedia", fontSize = 12.sp, color = if (available) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
         }
     }
 }

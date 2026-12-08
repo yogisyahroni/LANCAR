@@ -35,9 +35,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Restaurant
@@ -180,6 +185,10 @@ fun DashboardScreen(
     onRemoteAction: (RemoteDeepLinkTarget) -> Unit = {},
     onWalletTopUpClick: () -> Unit = {},
     onVoucherClick: () -> Unit = {},
+    // RH-022 (paket 06): entri ride di grid layanan. Pemanggil yang tidak
+    // menyediakan handler tetap aman karena grid hanya dirender saat
+    // RideAvailabilityPolicy menyatakan eligible.
+    onRideClick: () -> Unit = {},
 ) {
     HomeStatusBarIcons()
 
@@ -452,6 +461,8 @@ fun DashboardScreen(
                                 onTambalBanClick = { onBookingClick("tambal_ban") },
                                 onTowingClick = { onBookingClick("towing") },
                                 onMoreClick = onSearchClick,
+                                showRide = rideEntryEnabled,
+                                onRideClick = onRideClick,
                             )
                         }
 
@@ -581,11 +592,20 @@ private fun SharedTransitionScope.CustomerNavigation(
     // Alasan: 5-destinasi app shell super-app 2026; orange hanya untuk indicator kecil.
     val items = listOf(
         // The Home shell follows the Indonesian Figma source exactly.
+        // UX-GLOB-3: ikon bar bawah disetel eksplisit, bukan dipetakan dari label.
         NavItem("home", "Beranda", Icons.Default.LocalShipping, onHomeClick),
         NavItem("history", "Aktivitas", Icons.Default.History, onHistoryClick),
         NavItem("business", "Pesan", Icons.Default.ChatBubble, onBusinessClick),
         NavItem("notifications", "Notifikasi", Icons.Default.NotificationsActive, onNotificationsClick),
         NavItem("profile", "Akun", Icons.Default.Person, onProfileClick)
+    )
+    // Pemetaan ikon phone bar (UX-GLOB-3) — data, bukan string label.
+    val phoneBarIcons = mapOf(
+        "home" to Icons.Outlined.GridView,
+        "history" to Icons.AutoMirrored.Outlined.ReceiptLong,
+        "business" to Icons.Outlined.ChatBubbleOutline,
+        "notifications" to Icons.Outlined.NotificationsNone,
+        "profile" to Icons.Outlined.PersonOutline,
     )
     AnimatedContent(targetState = selectedDestination, label = "customer-navigation-selection") { selected ->
         if (useNavigationRail) {
@@ -616,6 +636,7 @@ private fun SharedTransitionScope.CustomerNavigation(
                         icon = item.icon,
                         selected = selected == item.key,
                         onClick = { onSelect(item.key); item.onClick() },
+                        phoneBarIcon = phoneBarIcons[item.key],
                     )
                 },
                 // Customer Home Figma uses a neutral bar with a small orange

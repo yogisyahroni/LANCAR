@@ -21,6 +21,9 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class RideStageViewModel @Inject constructor(
     private val repository: RideStageRepository,
+    // UX-RIDE-1: funnel sink — event DRIVER_FOUND/COMPLETED/CANCELLED kini
+    // direkam di satu sumber (VM) alih-alih hanya didefinisikan di telemetri.
+    private val funnel: RideFunnelSink,
 ) : ViewModel() {
 
     data class UiState(
@@ -65,6 +68,7 @@ class RideStageViewModel @Inject constructor(
     private var pollJob: Job? = null
     private var lastEventVersion: Long? = null
     private var driverFoundEvent = false
+    private var tripCompletedEvent = false
 
     fun start(orderId: String) {
         if (_uiState.value.orderId == orderId && pollJob?.isActive == true) return
@@ -131,6 +135,12 @@ class RideStageViewModel @Inject constructor(
         if (stage == RideFlowResolver.RideStage.WAITING_ARRIVAL && !driverFoundEvent) {
             // Funnel: driver ditemukan (RH-022) — diumumkan sekali.
             driverFoundEvent = true
+            funnel.record(RideFunnelTelemetry.DRIVER_FOUND, RideFunnelTelemetry.attributes())
+        }
+        if (stage == RideFlowResolver.RideStage.COMPLETE && !tripCompletedEvent) {
+            // UX-RIDE-1: event COMPLETED sebelumnya tidak pernah terekam.
+            tripCompletedEvent = true
+            funnel.record(RideFunnelTelemetry.COMPLETED, RideFunnelTelemetry.attributes())
         }
     }
 
@@ -160,6 +170,8 @@ class RideStageViewModel @Inject constructor(
                     _cancelState.value = CancelUiState(cancelled = true)
                     pollJob?.cancel()
                     pollJob = null
+                    // UX-RIDE-1: pembatalan customer wajib terlihat di funnel.
+                    funnel.record(RideFunnelTelemetry.CANCELLED, RideFunnelTelemetry.attributes())
                 },
                 onFailure = { error ->
                     _cancelState.value = CancelUiState(

@@ -41,6 +41,8 @@ data class TrackingUiState(
     val mapsProviderError: String? = null,
     val lastLiveTrackingAt: Long? = null,
     val staleTrackingReason: String? = null,
+    // UX-TRK-1: waktu (epoch ms) posisi kurir terakhir kali berubah.
+    val courierPositionChangedAtMs: Long? = null,
     val hasUnreadMessage: Boolean = false,
     val safetyCenter: SafetyCenterData? = null,
     val safetyActionPending: Boolean = false,
@@ -170,14 +172,25 @@ class TrackingViewModel @Inject constructor(
                 val etaFromSnapshot = data.orderRouteSnapshot?.eta
                     ?: data.orderRouteSnapshot?.etaMinutes?.takeIf { minutes -> minutes > 0 }?.let { minutes -> "$minutes menit" }
                     ?: data.etaMinutes?.takeIf { minutes -> minutes > 0 }?.let { minutes -> "$minutes menit" }
+                val incomingLocation = LatLng(data.location.latitude, data.location.longitude)
+                val previousLocation = currentState.courierLocation
+                // UX-TRK-1: waktu posisi terakhir berubah — dasar deteksi stall.
+                val positionChanged = previousLocation == null ||
+                    previousLocation.latitude != incomingLocation.latitude ||
+                    previousLocation.longitude != incomingLocation.longitude
                 currentState.copy(
                     isLoading = false,
                     error = null,
-                    courierLocation = LatLng(data.location.latitude, data.location.longitude),
+                    courierLocation = incomingLocation,
                     courierHeading = data.location.heading.toFloat(),
                     routePoints = resolvedRoutePoints,
                     eta = data.eta ?: etaFromSnapshot ?: currentState.eta,
                     lastLiveTrackingAt = System.currentTimeMillis(),
+                    courierPositionChangedAtMs = if (positionChanged) {
+                        System.currentTimeMillis()
+                    } else {
+                        currentState.courierPositionChangedAtMs
+                    },
                     staleTrackingReason = if (data.locationStale) {
                         data.locationStaleReason ?: "Posisi terakhir sudah kedaluwarsa. Menunggu update GPS baru."
                     } else {

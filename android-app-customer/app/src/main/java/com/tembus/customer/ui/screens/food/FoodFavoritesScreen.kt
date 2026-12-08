@@ -254,7 +254,7 @@ private fun HalalBadge(text: String, container: Color) {
         )
         Text(
             text,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             color = container
         )

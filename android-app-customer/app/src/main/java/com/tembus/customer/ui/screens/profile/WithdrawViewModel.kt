@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.util.UUID
 import javax.inject.Inject
+import com.tembus.customer.ui.theme.Error
+import com.tembus.customer.ui.theme.Success
 
 /**
  * State untuk dialog Tarik Dana.

@@ -211,11 +211,9 @@ private fun WalletHero(balanceLabel: String, onTopUp: () -> Unit) {
                     colors = ButtonDefaults.buttonColors(containerColor = OrangeCta, contentColor = Color.Black),
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
                 ) { Text("Top Up", fontWeight = FontWeight.Bold) }
-                OutlinedButton(
-                    onClick = {},
-                    enabled = false,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                ) { Text("Riwayat", color = Color.White.copy(alpha = 0.7f)) }
+                // UX-GLOB-4: placeholder "Riwayat" dihapus — fitur riwayat ledger
+                // wallet belum ada; kontrol disabled yang tak pernah aktif hanya
+                // menjanjikan fungsi yang tidak tersedia.
             }
         }
     }

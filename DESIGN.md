@@ -444,27 +444,39 @@ Merchant:
 
 # 12. Customer Home — Target Composition
 
+> **Diperbarui 2026-12-08 (UX-GLOB-6):** bagian ini disinkronkan dengan
+> implementasi aktual yang terukur lebih baik dari draf awal: kartu order
+> aktif tampil PALING ATAS (standar Gojek/Grab), header memakai generasi
+> Figma terang (bukan hijau gelap), dan tile kelima grid adalah "Cari"
+> (Universal Search) — bukan "Ambil Paket"/"Lainnya".
+
 ```text
 ┌────────────────────────────────────────┐
-│ Dark green brand header                │
-│ Location + greeting + notification     │
-│ Search bar                             │
-│ Wallet / promo shortcut                │
+│ Light Figma header: brand + lokasi     │
+│ LOKASI ANDA row (satu baris aktif)     │
+│ Search bar ("Cari layanan…")           │
+│ Wallet / voucher shortcut              │
 └────────────────────────────────────────┘
 
-[Service grid]
-Kirim Paket | Ambil Paket | Food
-Tambal Ban  | Towing      | Lainnya
+[Active order card — jika ada; else empty state]
 
-[Hero carousel]
+[Service grid 2×3]
+Kirim Paket | Agregator | Food (+Ride bila eligible)
+Tambal Ban  | Towing    | Cari
 
-[Active order card — if exists]
+[Hero promo campaign card]
+
+[Hero carousel CMS — bila ada banner]
+
+[Dynamic home sections dari manifest]
 
 [Quick repeat / recent]
 
-[Recommended merchants/content]
+[Kuliner Terdekat — strip merchant]
 
-[Bottom navigation]
+[Paket Masuk — bila ada]
+
+[Bottom navigation: Beranda|Aktivitas|Pesan|Notifikasi|Akun]
 ```
 
 Home should immediately answer:

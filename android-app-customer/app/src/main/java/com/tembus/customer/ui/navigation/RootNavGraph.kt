@@ -399,6 +399,14 @@ fun RootNavGraph(
                         }
                     },
                     onFoodClick = { navController.navigate(Screen.FoodHome.route) },
+                    onRideClick = {
+                        // RH-022: gerbang ketersediaan sudah dijalankan saat
+                        // grid dirender (DashboardScreen.rideEntryEnabled).
+                        // Mengevaluasi ulang di sini membuat tile yang terlihat
+                        // tidak bereaksi ketika snapshot flag belum termuat —
+                        // tombol mati tanpa pesan (ditemukan 2026-12-08).
+                        navController.navigate(Screen.RideHome.route)
+                    },
                     onIncomingClick = { navController.navigate(Screen.History.route) },
                     onRemoteAction = handleRemoteAction,
                     onTrackingClick = openCustomerTracking,
@@ -687,14 +695,20 @@ fun RootNavGraph(
                     },
                 )
             }
-            composable(Screen.RideClassSelect.route) {
+            composable(Screen.RideClassSelect.route) { entry ->
+                // RH-023: satu ViewModel untuk seluruh alur booking. Instance
+                // per-route membuat daftar kelas kosong tepat setelah kelas
+                // dimuat di layar sebelumnya.
+                val bookingEntry = remember(entry) { navController.getBackStackEntry(Screen.RideHome.route) }
                 RideClassSelectScreen(
                     onBackClick = { navController.popBackStack() },
                     onClassSelected = { navController.navigate(Screen.RideConfirm.route) },
+                    viewModel = hiltViewModel(bookingEntry),
                 )
             }
-            composable(Screen.RideConfirm.route) {
+            composable(Screen.RideConfirm.route) { entry ->
                 val isOnline by rememberNetworkAvailable()
+                val bookingEntry = remember(entry) { navController.getBackStackEntry(Screen.RideHome.route) }
                 RideConfirmScreen(
                     isOnline = isOnline,
                     onBackClick = { navController.popBackStack() },
@@ -703,6 +717,7 @@ fun RootNavGraph(
                             popUpTo(Screen.RideHome.route)
                         }
                     },
+                    viewModel = hiltViewModel(bookingEntry),
                 )
             }
             composable(Screen.RideSearching.route) { entry ->
@@ -1244,6 +1259,7 @@ fun RootNavGraph(
                     onBackClick = { navController.popBackStack() },
                     onChatClick = { id, name -> navController.navigate(Screen.Chat.createRoute(id, name)) },
                     onCallClick = { id, name -> navController.navigate(Screen.InAppCall.createRoute(id, name, "outgoing")) },
+                    onPayClick = { navController.navigate(Screen.Payment.createRoute(orderId)) },
                     onServiceTrackingRedirect = openCustomerTrackingByFields,
                     ratingViewModel = courierRatingViewModel,
                     merchantRatingViewModel = merchantRatingViewModel,

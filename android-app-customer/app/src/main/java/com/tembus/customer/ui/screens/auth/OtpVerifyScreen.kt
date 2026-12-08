@@ -61,6 +61,7 @@ import com.tembus.customer.ui.theme.Secondary
 import com.tembus.customer.ui.theme.Accent
 import com.tembus.customer.ui.theme.SurfaceVariant
 import com.tembus.customer.ui.theme.TextDisabled
+import com.tembus.customer.ui.theme.Error
 
 private val Ink @Composable get() = MaterialTheme.colorScheme.onSurface
 private val Muted @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
@@ -201,36 +202,29 @@ fun OtpVerifyScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         otpDigits.forEachIndexed { index, digit ->
-                            OtpDigitBox(
+                            OtpDigitField(
                                 digit = digit,
                                 isFocused = false,
                                 isError = error != null,
                                 isSuccess = isVerified,
                                 focusRequester = focusRequesters[index],
                                 onValueChange = { newVal ->
-                                    val cleaned = newVal.filter { it.isDigit() }.take(1)
-                                    val newDigits = otpDigits.toMutableList()
-                                    newDigits[index] = cleaned
+                                    val newDigits = OtpDigitInputLogic.onDigitChange(otpDigits, index, newVal)
                                     otpDigits = newDigits
-                                    if (cleaned.isNotEmpty() && index < 5) {
+                                    if (newDigits[index].isNotEmpty() && index < 5) {
                                         focusRequesters[index + 1].requestFocus()
                                     }
                                 },
                                 onBackspace = {
-                                    val newDigits = otpDigits.toMutableList()
-                                    if (newDigits[index].isNotEmpty()) {
-                                        newDigits[index] = ""
-                                        otpDigits = newDigits
-                                    } else if (index > 0) {
+                                    val newDigits = OtpDigitInputLogic.onBackspace(otpDigits, index)
+                                    otpDigits = newDigits
+                                    if (newDigits[index].isEmpty() && index > 0) {
                                         focusRequesters[index - 1].requestFocus()
                                     }
                                 },
                                 onPaste = { pasted ->
-                                    val digits = pasted.filter { it.isDigit() }.take(6)
-                                    if (digits.length == 6) {
-                                        otpDigits = digits.map { it.toString() }
-                                        focusRequesters[5].requestFocus()
-                                    }
+                                    otpDigits = OtpDigitInputLogic.onDigitChange(otpDigits, index, pasted)
+                                    focusRequesters[5].requestFocus()
                                 }
                             )
                         }
@@ -330,69 +324,3 @@ fun OtpVerifyScreen(
 
 // ─── Individual digit box ─────────────────────────────────────────────────────
 
-@Composable
-private fun OtpDigitBox(
-    digit: String,
-    isFocused: Boolean,
-    isError: Boolean,
-    isSuccess: Boolean,
-    focusRequester: FocusRequester,
-    onValueChange: (String) -> Unit,
-    onBackspace: () -> Unit,
-    onPaste: (String) -> Unit
-) {
-    val borderColor = when {
-        isSuccess -> Secondary
-        isError && digit.isEmpty() -> MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
-        digit.isNotEmpty() -> Primary
-        else -> Color(0xFFD1D5DB)
-    }
-    val bgColor = when {
-        isSuccess -> Secondary.copy(alpha = 0.06f)
-        isError && digit.isEmpty() -> MaterialTheme.colorScheme.error.copy(alpha = 0.05f)
-        else -> Color(0xFFF9FAFB)
-    }
-
-    Box(
-        modifier = Modifier
-            .size(width = 46.dp, height = 58.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(bgColor)
-            .border(
-                width = if (digit.isNotEmpty() || isFocused) 2.dp else 1.dp,
-                color = borderColor,
-                shape = RoundedCornerShape(12.dp)
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        androidx.compose.foundation.text.BasicTextField(
-            value = digit,
-            onValueChange = { newVal ->
-                val paste = newVal.filter { it.isDigit() }
-                if (paste.length > 1) onPaste(paste)
-                else onValueChange(newVal)
-            },
-            modifier = Modifier
-                .focusRequester(focusRequester)
-                .onKeyEvent { event ->
-                    if (event.key == Key.Backspace) {
-                        onBackspace()
-                        true
-                    } else false
-                },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-            textStyle = androidx.compose.ui.text.TextStyle(
-                color = if (isSuccess) Secondary else PrimaryDark,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Black,
-                textAlign = TextAlign.Center
-            ),
-            decorationBox = { innerTextField ->
-                Box(contentAlignment = Alignment.Center) {
-                    innerTextField()
-                }
-            }
-        )
-    }
-}

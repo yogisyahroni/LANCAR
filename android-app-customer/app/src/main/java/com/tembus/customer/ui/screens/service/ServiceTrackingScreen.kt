@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -238,12 +239,22 @@ fun ServiceTrackingScreen(
 
                 if (uiState.noSupply) {
                     Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            "Belum ada petugas yang dapat menerima layanan di lokasi ini. Coba lagi setelah kondisi berubah atau kembali untuk memilih layanan lain.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(14.dp),
-                        )
+                        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                "Belum ada petugas yang dapat menerima layanan di lokasi ini. Coba lagi setelah kondisi berubah atau kembali untuk memilih layanan lain.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 13.sp,
+                            )
+                            // UX-SVC-2: state habis-pencarian harus punya aksi
+                            // eksplisit — tidak ada dead-end.
+                            OutlinedButton(
+                                onClick = { viewModel.startTracking(orderId, serviceSubType) },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text("Cari petugas lagi", fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
 
@@ -344,7 +355,7 @@ private fun ServiceMapCard(
                     modifier = Modifier.weight(1f),
                 )
                 if (!hasAssignedProvider) {
-                    Text("Menunggu petugas", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Menunggu petugas", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Box(
@@ -420,7 +431,7 @@ private fun TrackingHero(
                     Text("${if (isTowing) "Towing" else "Tambal ban"} sedang diproses", color = OnBrandHeader, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 Surface(color = if (isStale) TrackingOrangeSoft else Color(0xFF1B6548), shape = RoundedCornerShape(20.dp)) {
-                    Text(if (isStale) "TERAKHIR" else "LIVE", color = if (isStale) MaterialTheme.colorScheme.onTertiaryContainer else Color(0xFFDBF6DF), fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
+                    Text(if (isStale) "TERAKHIR" else "LIVE", color = if (isStale) MaterialTheme.colorScheme.onTertiaryContainer else Color(0xFFDBF6DF), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
                 }
             }
             Text(displayStatusText ?: if (isLoading) "Mengambil status terbaru…" else "Status layanan belum tersedia", color = OnBrandHeader.copy(alpha = .82f), fontSize = 13.sp)
@@ -543,7 +554,7 @@ private fun AddressRow(label: String, value: String?, isStart: Boolean) {
         }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value?.takeIf { it.isNotBlank() } ?: "Alamat belum tersedia dari server", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (value.isNullOrBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -569,7 +580,7 @@ private fun PaymentCard(
                 paymentStatus?.takeIf { it.isNotBlank() }?.let { status ->
                     val statusIsPaid = status.equals("paid", true) || status.equals("success", true)
                     Surface(color = if (statusIsPaid) MaterialTheme.colorScheme.primaryContainer else TrackingOrangeSoft, shape = RoundedCornerShape(10.dp)) {
-                        Text(status.replace('_', ' '), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (statusIsPaid) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
+                        Text(status.replace('_', ' '), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (statusIsPaid) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
                     }
                 }
             }

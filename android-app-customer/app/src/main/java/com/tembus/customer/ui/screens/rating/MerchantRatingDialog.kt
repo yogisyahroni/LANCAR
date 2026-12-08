@@ -49,6 +49,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.tembus.customer.ui.theme.Accent
 import com.tembus.customer.ui.theme.Primary
 import com.tembus.customer.ui.theme.PrimaryLight
+import com.tembus.customer.ui.theme.Error
 
 /**
  * Dialog rating merchant (makanan) — FOOD-BIKE-060.
@@ -215,13 +216,13 @@ fun MerchantRatingDialog(
                         Spacer(Modifier.height(10.dp))
                         Text(
                             it,
-                            color = Color(0xFFEF4444),
+                            color = Error,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center
                         )
                         TextButton(onClick = onDismissError) {
-                            Text("Tutup", color = Color(0xFFEF4444), fontSize = 12.sp)
+                            Text("Tutup", color = Error, fontSize = 12.sp)
                         }
                     }
 

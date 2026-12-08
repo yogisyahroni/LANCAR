@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import com.tembus.customer.ui.theme.Error
+import com.tembus.customer.ui.theme.Success
 
 sealed class HistoryUiState {
     object Idle : HistoryUiState()

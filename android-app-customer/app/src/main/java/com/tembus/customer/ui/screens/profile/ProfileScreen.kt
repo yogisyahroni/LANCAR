@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -118,6 +119,7 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.text.NumberFormat
 import java.util.Locale
+import com.tembus.customer.ui.theme.PrimarySoft
 
 private val AccountCanvas @Composable get() = MaterialTheme.colorScheme.background // Figma: TEMBUS - Akun Pengguna
 
@@ -367,7 +369,7 @@ private fun ProfileContent(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(primaryContact, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Customer TEMBUS", color = Primary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                Text("Customer TEMBUS", color = Primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
             IconButton(onClick = onEditClick) {
                 Icon(Icons.Default.Edit, contentDescription = "Ubah profil", tint = Primary, modifier = Modifier.size(19.dp))
@@ -458,7 +460,7 @@ private fun ProfileMenuSection(
         Text(
             title,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 9.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Black,
             letterSpacing = 0.7.sp,
         )
@@ -526,7 +528,7 @@ private fun MembershipSummaryCard(
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, fontSize = 12.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                Text(detail, fontSize = 9.sp, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.82f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(detail, fontSize = 11.sp, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.82f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (info != null && info.nextTier != null) {
                     LinearProgressIndicator(
                         progress = { info.progressPct.coerceIn(0, 100) / 100f },
@@ -597,23 +599,23 @@ private fun WalletCard(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFFE4F4EC)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(34.dp).clip(CircleShape).background(PrimarySoft), contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.AccountBalanceWallet, contentDescription = "Saldo TEMBUS-Pay", tint = Color(0xFF006640), modifier = Modifier.size(18.dp))
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("SALDO TEMBUS-PAY", color = Color(0xFFA9D4C0), fontSize = 9.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.35.sp)
+                Text("SALDO TEMBUS-PAY", color = Color(0xFFA9D4C0), fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.35.sp)
                 Text(formatRupiah(balance), color = Color.White, fontWeight = FontWeight.Black, fontSize = 17.sp, maxLines = 1)
             }
             Surface(onClick = onTopUpClick, color = Color(0xFFFF7800), shape = RoundedCornerShape(999.dp)) {
                 Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(3.dp))
-                    Text("Top up", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                    Text("Top up", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
                 }
             }
             Spacer(Modifier.width(7.dp))
-            IconButton(onClick = onWithdrawClick, enabled = balance > 0L, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = onWithdrawClick, enabled = balance > 0L, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
                 Icon(Icons.Default.AccountBalanceWallet, contentDescription = "Tarik dana", tint = if (balance > 0L) Color.White else Color.White.copy(alpha = 0.35f), modifier = Modifier.size(17.dp))
             }
         }
@@ -650,7 +652,7 @@ private fun AccountChromeHeader() {
                     modifier = Modifier.size(12.dp),
                 )
                 Spacer(Modifier.width(3.dp))
-                Text("Pilih area", color = MaterialTheme.colorScheme.onTertiaryContainer, fontSize = 10.sp)
+                Text("Pilih area", color = MaterialTheme.colorScheme.onTertiaryContainer, fontSize = 12.sp)
             }
         }
     }
@@ -704,7 +706,7 @@ private fun StatusRow(icon: ImageVector, label: String, value: String) {
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             Text(
                 value,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -743,7 +745,7 @@ private fun MenuRow(
                 if (!description.isNullOrBlank()) {
                     Text(
                         description,
-                        fontSize = 8.sp,
+                        fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

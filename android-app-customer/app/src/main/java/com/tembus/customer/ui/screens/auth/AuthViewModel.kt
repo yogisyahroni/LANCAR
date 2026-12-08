@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import com.tembus.customer.config.AppConfig
+import com.tembus.customer.ui.theme.Error
+import com.tembus.customer.ui.theme.Success
 
 sealed class AuthState {
     object Idle : AuthState()

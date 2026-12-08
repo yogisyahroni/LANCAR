@@ -45,6 +45,8 @@ import com.tembus.customer.R
 import com.tembus.customer.BuildConfig
 import java.text.SimpleDateFormat
 import java.util.*
+import com.tembus.customer.ui.theme.Error
+import com.tembus.customer.ui.theme.Success
 
 private val ChatCanvas @Composable get() = MaterialTheme.colorScheme.background // Figma: TEMBUS - Obrolan Kurir
 
@@ -87,6 +89,13 @@ fun ChatScreen(
     } else {
         "Ketik pesan ke kurir..."
     }
+    // UX-CHAT-2: order yang tidak lagi bisa di-chat (selesai/dibatalkan/gagal)
+    // tetap terbaca sebagai history, tetapi input dikunci dengan pesan yang
+    // menjelaskan — bukan kegagalan kirim yang diam-diam.
+    val conversationClosed = uiState.order?.status?.let { status ->
+        com.tembus.customer.ui.screens.detail.OrderActionPolicy.canChat(status).not()
+    } ?: false
+    val effectivePlaceholder = if (conversationClosed) "Percakapan pesanan ini sudah ditutup" else composerPlaceholder
 
     LaunchedEffect(orderId) {
         if (orderId.isNotBlank()) {
@@ -185,7 +194,7 @@ fun ChatScreen(
                                     modifier = Modifier
                                         .size(8.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFF4CAF50))
+                                        .background(Success)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
@@ -429,6 +438,21 @@ fun ChatScreen(
                                 }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
+                        }
+                    }
+
+                    if (conversationClosed) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        ) {
+                            Text(
+                                text = "Percakapan pesanan ini sudah ditutup. Riwayat pesan tetap bisa dibaca.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
                         }
                     }
 
@@ -690,7 +714,7 @@ fun ChatBubble(
                     Text(
                         text = formattedTime,
                         color = contentColor.copy(alpha = 0.6f),
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         modifier = Modifier.align(Alignment.End)
                     )
                 }
@@ -811,7 +835,7 @@ private fun FoodOrderSummaryCard(
         "picked_up", "courier_picked_up" -> Color(0xFF3B82F6) // blue
         "on_the_way", "delivering" -> Color(0xFF8B5CF6) // purple
         "delivered" -> Color(0xFF10B981) // green
-        "cancelled" -> Color(0xFFEF4444) // red
+        "cancelled" -> Error // red
         else -> Color(0xFF6B7280) // gray
     }
 

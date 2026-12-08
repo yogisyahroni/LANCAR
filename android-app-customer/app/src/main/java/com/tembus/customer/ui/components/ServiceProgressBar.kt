@@ -93,7 +93,7 @@ fun ServiceProgressBar(
                         ) {
                             Text(
                                 "${index + 1}",
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = when {
                                     isCompleted -> Color.White
@@ -113,7 +113,7 @@ fun ServiceProgressBar(
                 val isCurrent = index == safeCurrentStep
                 Text(
                     text = step,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     color = when {
                         isCompleted || isCurrent -> primaryColor
                         else -> onSurfaceVariantColor

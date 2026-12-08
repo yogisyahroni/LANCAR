@@ -159,6 +159,18 @@ fun NotificationCenterScreen(
                 onSelect = viewModel::selectCategory
             )
 
+            // UX-NOTIF-1: tab Inbox (kategori pesan) dan tab app "Pesan" adalah
+            // dua permukaan berbeda — notifikasi vs percakapan aktif. Satu kalimat
+            // mencegah user menganggapnya duplikat tanpa penjelasan.
+            if (state.selectedCategory == "message") {
+                Text(
+                    text = "Pemberitahuan pesan masuk. Untuk membalas, buka tab Pesan.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+
             if (state.error != null && state.notifications.isNotEmpty()) {
                 NotificationInlineErrorState(
                     message = state.error.orEmpty(),
@@ -254,7 +266,7 @@ private fun NotificationCategoryTabs(
                                 .background(if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(unread.coerceAtMost(99).toString(), color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                            Text(unread.coerceAtMost(99).toString(), color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.Black)
                         }
                     }
                 }
@@ -375,7 +387,7 @@ private fun NotificationPill(label: String, color: Color, icon: ImageVector? = n
                 Icon(icon, contentDescription = "", tint = color, modifier = Modifier.size(13.dp))
                 Spacer(Modifier.width(4.dp))
             }
-            Text(label, color = color, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+            Text(label, color = color, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
 }

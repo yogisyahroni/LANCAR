@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.tembus.customer.data.model.LoyaltyInfo
 import com.tembus.customer.ui.theme.Primary
+import com.tembus.customer.ui.theme.Error
 
 // C9: Loyalty / membership tier screen
 @Composable
@@ -72,7 +73,7 @@ fun LoyaltyScreen(
                 error != null && info == null -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Gagal memuat loyalty", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
+                            Text("Gagal memuat loyalty", color = Error, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(8.dp))
                             TextButton(onClick = { viewModel.loadLoyaltyInfo() }) { Text("Coba lagi", color = Primary) }
                         }

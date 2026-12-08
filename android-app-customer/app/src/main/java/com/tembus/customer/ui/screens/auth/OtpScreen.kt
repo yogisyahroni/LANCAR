@@ -114,29 +114,31 @@ fun OtpScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 for (i in 0 until otpLength) {
-                    OtpBox(
-                        value = otpValues[i],
+                    OtpDigitField(
+                        digit = otpValues[i],
+                        isFocused = false,
                         isError = authState is AuthState.Error,
+                        isSuccess = false,
                         focusRequester = focusRequesters[i],
                         onValueChange = { newValue ->
-                            if (newValue.length <= 1 && newValue.all { it.isDigit() }) {
-                                val newOtpValues = otpValues.toMutableList()
-                                newOtpValues[i] = newValue
+                            val newOtpValues = OtpDigitInputLogic.onDigitChange(otpValues, i, newValue, otpLength)
+                            if (newOtpValues != otpValues) {
                                 otpValues = newOtpValues
-
                                 // Move focus automatically
-                                if (newValue.isNotEmpty() && i < otpLength - 1) {
+                                if (otpValues[i].isNotEmpty() && i < otpLength - 1) {
                                     focusRequesters[i + 1].requestFocus()
                                 }
                             }
                         },
                         onBackspace = {
-                            if (otpValues[i].isEmpty() && i > 0) {
+                            val hadValue = otpValues[i].isNotEmpty()
+                            otpValues = OtpDigitInputLogic.onBackspace(otpValues, i)
+                            if (!hadValue && i > 0) {
                                 focusRequesters[i - 1].requestFocus()
-                                val newOtpValues = otpValues.toMutableList()
-                                newOtpValues[i - 1] = ""
-                                otpValues = newOtpValues
                             }
+                        },
+                        onPaste = { pasted ->
+                            otpValues = OtpDigitInputLogic.onDigitChange(otpValues, i, pasted, otpLength)
                         }
                     )
                 }
@@ -228,55 +230,3 @@ fun OtpScreen(
     }
 }
 
-@Composable
-fun OtpBox(
-    value: String,
-    isError: Boolean,
-    focusRequester: FocusRequester,
-    onValueChange: (String) -> Unit,
-    onBackspace: () -> Unit
-) {
-    val borderColor = if (isError) MaterialTheme.colorScheme.error else if (value.isNotEmpty()) Primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
-    val bgColor = if (isError) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-
-    BasicTextField(
-        value = value,
-        onValueChange = {
-            // Very basic backspace detection in BasicTextField
-            if (it.isEmpty() && value.isNotEmpty()) {
-                onValueChange("")
-            } else if (it.isEmpty() && value.isEmpty()) {
-                onBackspace()
-            } else {
-                onValueChange(it)
-            }
-        },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-        modifier = Modifier
-            .size(48.dp)
-            .focusRequester(focusRequester)
-            .border(
-                width = 1.dp,
-                color = borderColor,
-                shape = RoundedCornerShape(8.dp)
-            )
-            .background(
-                color = bgColor,
-                shape = RoundedCornerShape(8.dp)
-            ),
-        textStyle = LocalTextStyle.current.copy(
-            textAlign = TextAlign.Center,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        ),
-        decorationBox = { innerTextField ->
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                innerTextField()
-            }
-        }
-    )
-}

@@ -50,6 +50,7 @@ import com.tembus.customer.ui.theme.Primary
 import com.tembus.customer.ui.theme.PrimaryDark
 import com.tembus.customer.ui.theme.SurfaceVariant
 import com.tembus.customer.ui.theme.TextDisabled
+import com.tembus.customer.ui.theme.Error
 
 private val InkG @Composable get() = MaterialTheme.colorScheme.onSurface
 private val MutedG @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant

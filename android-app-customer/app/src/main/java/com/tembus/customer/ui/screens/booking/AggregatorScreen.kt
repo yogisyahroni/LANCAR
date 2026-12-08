@@ -307,7 +307,7 @@ private fun AggregatorIntroBanner() {
         Text("Layanan Ekspedisi & Pick-up Pintu", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp)
         Text(
             "Bandingkan ekspedisi terbaik, pilih tarif sesuai kebutuhan, dan kurir jemput paket langsung ke tempat Anda.",
-            color = Color(0xFFE0EBE2),
+            color = PrimarySoft,
             fontSize = 12.sp,
             lineHeight = 18.sp,
         )
@@ -464,7 +464,7 @@ private fun AggregatorProviderOptionCard(provider: LogisticsProviderOption, sele
                     Text(
                         badge,
                         color = if (selected) Color.White else AggregatorMuted,
-                        fontSize = 8.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Black,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -493,22 +493,22 @@ private fun AggregatorProviderOptionCard(provider: LogisticsProviderOption, sele
                 Text(
                     String.format(Locale.US, "%.1f", provider.customerRating),
                     color = AggregatorMuted,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                 )
                 if (ratingLabel.isNotBlank()) {
-                    Text(" · $ratingLabel", color = AggregatorMuted, fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(" · $ratingLabel", color = AggregatorMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         } else if (!provider.available) {
-            Text("Belum tersedia", color = AggregatorStepAccent, fontSize = 8.sp, maxLines = 1)
+            Text("Belum tersedia", color = AggregatorStepAccent, fontSize = 11.sp, maxLines = 1)
         }
         if (provider.available && serviceLabel.isNotBlank()) {
             Text(
                 serviceLabel,
                 color = AggregatorMuted,
-                fontSize = 9.sp,
+                fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -658,7 +658,7 @@ private fun AggregatorPackageCard(
                 modifier = Modifier.weight(1f)
             )
         }
-        Text("Ukuran paket untuk perhitungan quote", color = AggregatorMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text("Ukuran paket untuk perhitungan quote", color = AggregatorMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AggregatorNumberField("Panjang (cm)", length, Modifier.weight(1f), KeyboardType.Number) { length = it; onPackageChanged(weight, length, width, height) }
             AggregatorNumberField("Lebar (cm)", width, Modifier.weight(1f), KeyboardType.Number) { width = it; onPackageChanged(weight, length, width, height) }
@@ -729,9 +729,9 @@ private fun AggregatorPackagePhotoPicker(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Foto Paket (Opsional)", color = AggregatorInk, fontSize = 11.sp, fontWeight = FontWeight.Black)
-                Text("Bantu driver mengenali paket", color = AggregatorMuted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Bantu driver mengenali paket", color = AggregatorMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text("${photos.size}/3", color = AggregatorMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("${photos.size}/3", color = AggregatorMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
         Surface(
             onClick = ::requestCamera,
@@ -751,8 +751,8 @@ private fun AggregatorPackagePhotoPicker(
                         Icon(Icons.Default.CameraAlt, contentDescription = null, tint = Primary, modifier = Modifier.size(21.dp))
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Ambil dari kamera", color = Primary, fontSize = 10.sp, fontWeight = FontWeight.Black)
-                        Text("Maks. 3 foto · 5 MB/foto", color = AggregatorMuted, fontSize = 8.sp, maxLines = 2)
+                        Text("Ambil dari kamera", color = Primary, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                        Text("Maks. 3 foto · 5 MB/foto", color = AggregatorMuted, fontSize = 11.sp, maxLines = 2)
                     }
                 }
             } else {
@@ -777,15 +777,15 @@ private fun AggregatorPackagePhotoPicker(
                         }
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Foto terpasang", color = AggregatorInk, fontSize = 10.sp, fontWeight = FontWeight.Black)
-                        Text("Bantu driver mengenali paket", color = AggregatorMuted, fontSize = 8.sp, maxLines = 2)
-                        Text(if (photos.size < 3) "Tambah dari kamera" else "Maksimal 3 foto", color = Primary, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text("Foto terpasang", color = AggregatorInk, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                        Text("Bantu driver mengenali paket", color = AggregatorMuted, fontSize = 11.sp, maxLines = 2)
+                        Text(if (photos.size < 3) "Tambah dari kamera" else "Maksimal 3 foto", color = Primary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
         cameraError?.let { message ->
-            Text(message, color = MaterialTheme.colorScheme.error, fontSize = 10.sp)
+            Text(message, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         }
     }
 }
@@ -844,7 +844,7 @@ private fun AggregatorInsuranceOption(
                     else -> "Opsional · mengikuti nilai barang"
                 },
                 color = AggregatorMuted,
-                fontSize = 10.sp
+                fontSize = 12.sp
             )
         }
         Switch(checked = enabled, onCheckedChange = onEnabledChange)
@@ -873,7 +873,7 @@ private fun AggregatorPolicyOption(title: String, body: String, selected: Boolea
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = AggregatorInk, fontSize = 12.sp, fontWeight = FontWeight.Black)
-            Text(body, color = AggregatorMuted, fontSize = 10.sp, lineHeight = 14.sp)
+            Text(body, color = AggregatorMuted, fontSize = 12.sp, lineHeight = 14.sp)
         }
     }
 }
@@ -890,7 +890,7 @@ private fun AggregatorPaymentSummary(state: BookingState) {
             if (price.insurancePremiumIdr > 0) AggregatorPriceRow("Proteksi paket", formatRupiah(price.insurancePremiumIdr), false)
             HorizontalDivider(color = Outline)
             AggregatorPriceRow("Total tagihan", formatPrice(price), true)
-            Text("Harga dan masa berlaku quote ditentukan oleh server.", color = AggregatorMuted, fontSize = 10.sp)
+            Text("Harga dan masa berlaku quote ditentukan oleh server.", color = AggregatorMuted, fontSize = 12.sp)
         }
     }
 }
@@ -908,7 +908,7 @@ private fun AggregatorSafetyNote() {
     Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Icon(Icons.Default.Security, contentDescription = null, tint = Primary, modifier = Modifier.size(17.dp))
         Spacer(Modifier.width(8.dp))
-        Text("Dengan melanjutkan, kamu menyetujui detail paket dan ketentuan layanan provider yang dipilih.", color = AggregatorMuted, fontSize = 10.sp, lineHeight = 15.sp)
+        Text("Dengan melanjutkan, kamu menyetujui detail paket dan ketentuan layanan provider yang dipilih.", color = AggregatorMuted, fontSize = 12.sp, lineHeight = 15.sp)
     }
 }
 
@@ -1000,10 +1000,10 @@ private fun AggregatorSectionHeader(icon: ImageVector, eyebrow: String, title: S
         }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            Text(eyebrow, color = AggregatorStepAccent, fontSize = 9.sp, fontWeight = FontWeight.Black)
+            Text(eyebrow, color = AggregatorStepAccent, fontSize = 11.sp, fontWeight = FontWeight.Black)
             Text(title, color = AggregatorInk, fontSize = 17.sp, fontWeight = FontWeight.Black)
         }
-        Text(trailing, color = AggregatorMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+        Text(trailing, color = AggregatorMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 2)
     }
 }
 
@@ -1018,7 +1018,7 @@ private fun AggregatorAddressRow(icon: ImageVector, label: String, value: String
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, color = AggregatorMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text(label, color = AggregatorMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text(value, color = if (selected) AggregatorInk else OutlineStrong, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2)
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = OutlineStrong)
@@ -1053,10 +1053,10 @@ private fun AggregatorCheckoutBar(state: BookingState, onContinue: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Total pembayaran", color = AggregatorMuted, fontSize = 10.sp)
+                Text("Total pembayaran", color = AggregatorMuted, fontSize = 12.sp)
                 Text(price?.let(::formatPrice) ?: "Pilih servis ekspedisi", color = AggregatorInk, fontSize = 17.sp, fontWeight = FontWeight.Black)
             }
-            Text(if (state.aggregatorQuoteLoading) "Menghitung…" else if (price == null) "Belum siap" else "Quote server", color = AggregatorMuted, fontSize = 10.sp)
+            Text(if (state.aggregatorQuoteLoading) "Menghitung…" else if (price == null) "Belum siap" else "Quote server", color = AggregatorMuted, fontSize = 12.sp)
         }
         Spacer(Modifier.height(9.dp))
         Button(

@@ -268,7 +268,7 @@ fun MerchantDetailScreen(
                                                         .background(Accent),
                                                     contentAlignment = Alignment.Center,
                                                 ) {
-                                                    Text(cartSize.toString(), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                                    Text(cartSize.toString(), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
                                                 }
                                             }
                                         }

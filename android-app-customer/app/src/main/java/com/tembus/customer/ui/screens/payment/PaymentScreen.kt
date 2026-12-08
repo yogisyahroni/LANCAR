@@ -73,6 +73,7 @@ import com.tembus.customer.util.CustomerNetworkRecoveryBanner
 import com.tembus.customer.util.rememberNetworkAvailable
 import java.text.NumberFormat
 import java.util.Locale
+import com.tembus.customer.ui.theme.Primary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -177,9 +178,11 @@ fun PaymentScreen(
                     actionLabel = "Coba lagi",
                     onAction = { viewModel.loadPaymentStatus(orderId) }
                 )
-                is PaymentUiState.Ready -> PaymentWebView(
+                is PaymentUiState.Ready -> PaymentSessionView(
                     url = result.url,
-                    onPaymentSuccess = { viewModel.verifyPayment(orderId) }
+                    status = result.status,
+                    isVerifying = false,
+                    onVerify = { viewModel.verifyPayment(orderId) }
                 )
             }
         }
@@ -282,7 +285,7 @@ private fun PaymentMethodChooser(
                         .criticalAction("Lanjutkan pembayaran")
                         .withTestTag("payment_pay_button"),
                     shape = RoundedCornerShape(TembusRadius.Button),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF07884A))
+                    colors = ButtonDefaults.buttonColors(containerColor = Primary)
                 ) {
                     Text(
                         text = when (selectedMethod) {
@@ -309,7 +312,7 @@ private fun PaymentMethodChooser(
                 Icon(
                     imageVector = Icons.Default.Security,
                     contentDescription = "",
-                    tint = Color(0xFF07884A),
+                    tint = Primary,
                     modifier = Modifier.size(28.dp)
                 )
                 Spacer(modifier = Modifier.width(14.dp))
@@ -413,7 +416,7 @@ private fun PaymentMethodCard(
     val isLapay = method == CustomerPaymentMethod.LAPAY
     val balanceSufficient = !isLapay || walletBalanceIdr >= amountIdr
     val borderColor = when {
-        selected -> Color(0xFF07884A)  // brand LAPAY green (by design)
+        selected -> Primary  // brand LAPAY green (by design)
         !balanceSufficient -> Warning
         else -> MaterialTheme.colorScheme.outline
     }
@@ -523,6 +526,53 @@ private fun formatRupiah(value: Long): String {
     return formatter.format(value).replace("Rp", "Rp ")
 }
 
+/**
+ * UX-PAY-1: sesi pembayaran web + jalur pemulihan eksplisit. Gateway yang
+ * tidak me-redirect ke path penanda selesai tidak boleh membuat user terjebak:
+ * "Cek status pembayaran" selalu tersedia dan jawabannya tetap diturunkan dari
+ * server (verifyPayment → confirmCustomerPayment → PackageOrderFlowPolicy).
+ */
+@Composable
+private fun PaymentSessionView(
+    url: String,
+    status: String,
+    isVerifying: Boolean,
+    onVerify: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        PaymentWebView(url = url, onPaymentSuccess = onVerify)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isVerifying) "Mengecek status pembayaran…" else "Sudah membayar lewat aplikasi lain?",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedButton(
+                    onClick = onVerify,
+                    enabled = !isVerifying,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .criticalAction("Cek status pembayaran")
+                        .withTestTag("payment_manual_verify_button"),
+                    shape = RoundedCornerShape(TembusRadius.Button)
+                ) {
+                    Text("Cek status pembayaran", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun PaymentWebView(url: String, onPaymentSuccess: () -> Unit) {
@@ -542,8 +592,12 @@ fun PaymentWebView(url: String, onPaymentSuccess: () -> Unit) {
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                         val loadedUrl = request?.url?.toString() ?: ""
+                        // UX-PAY-1: URL https mentah tetap diblokir; penanda
+                        // sesi selesai hanya segmen path terakhir (policy), dan
+                        // hasilnya hanya MEMICU verifikasi server — bukan
+                        // menandai lunas. Status Paid selalu dari server.
                         if (loadedUrl.startsWith("http://")) return true
-                        if (loadedUrl.contains("/success") || loadedUrl.contains("/finish")) {
+                        if (PaymentRedirectPolicy.isPaymentFinishUrl(loadedUrl)) {
                             onPaymentSuccess()
                             return true
                         }

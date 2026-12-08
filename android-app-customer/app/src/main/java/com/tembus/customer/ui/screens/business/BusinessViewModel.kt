@@ -21,6 +21,8 @@ import okhttp3.RequestBody.Companion.asRequestBody
 import java.io.File
 import java.io.FileOutputStream
 import javax.inject.Inject
+import com.tembus.customer.ui.theme.Error
+import com.tembus.customer.ui.theme.Success
 
 data class PaymentLinkResponse(
     val id: String,

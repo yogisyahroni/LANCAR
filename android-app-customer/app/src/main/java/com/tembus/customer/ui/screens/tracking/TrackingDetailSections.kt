@@ -35,6 +35,8 @@ import com.tembus.customer.ui.components.RadarPulseIndicator
 import com.tembus.customer.ui.screens.rating.*
 import com.tembus.customer.ui.screens.tip.*
 import com.tembus.customer.ui.theme.*
+import com.tembus.customer.ui.theme.Primary
+import com.tembus.customer.ui.theme.PrimarySoft
 
 internal val tipEligibleCustomerStatuses = setOf(
     "accepted", "picking_up", "picked_up",
@@ -115,6 +117,8 @@ fun CourierStatusCard(
     detail: OrderTrackingDetail?,
     staleTrackingReason: String?,
     lastLiveTrackingAt: Long?,
+    // UX-TRK-1: pesan proaktif saat kurir tidak bergerak melewati threshold.
+    stallHint: String? = null,
     onCallClick: () -> Unit,
     onChatClick: () -> Unit,
     hasUnreadMessage: Boolean,
@@ -267,6 +271,22 @@ fun CourierStatusCard(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .padding(top = 10.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.tertiaryContainer)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+
+            // UX-TRK-1: kurir diam lama → pesan proaktif; tombol bantuan
+            // (chat/call) sudah ada di kartu ini.
+            stallHint?.let { hint ->
+                Text(
+                    text = hint,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .padding(top = 6.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.tertiaryContainer)
                         .padding(horizontal = 12.dp, vertical = 8.dp)

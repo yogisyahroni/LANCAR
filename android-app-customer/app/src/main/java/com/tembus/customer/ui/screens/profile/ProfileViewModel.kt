@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import okhttp3.MultipartBody
 import javax.inject.Inject
+import com.tembus.customer.ui.theme.Error
+import com.tembus.customer.ui.theme.Success
 
 sealed class ProfileUiState {
     object Idle : ProfileUiState()

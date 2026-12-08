@@ -122,7 +122,7 @@ fun SupportScreen(
                 title = {
                     Column {
                         Text("Pusat Bantuan", color = SupportText, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("BANTUAN RESMI TEMBUS", color = SupportOrange, fontWeight = FontWeight.Bold, fontSize = 9.sp, letterSpacing = 0.8.sp)
+                        Text("BANTUAN RESMI TEMBUS", color = SupportOrange, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 0.8.sp)
                     }
                 },
                 navigationIcon = {
@@ -212,7 +212,7 @@ private fun ActiveOrderContext(
                         Icon(Icons.Default.CheckCircle, contentDescription = null, tint = SupportGreen, modifier = Modifier.size(18.dp))
                         Text("Pesanan aktif terpilih", color = SupportGreen, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(start = 7.dp))
                         Spacer(Modifier.weight(1f))
-                        Text(supportStatusLabel(activeOrder.status), color = SupportOrange, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                        Text(supportStatusLabel(activeOrder.status), color = SupportOrange, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
                     Text(orderLabel, color = SupportText, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
                     Text(serviceLabel(activeOrder), color = SupportMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
@@ -243,7 +243,7 @@ private fun ActiveOrderContext(
 private fun SectionTitle(title: String, trailing: String?) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, color = SupportText, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-        if (!trailing.isNullOrBlank()) Text(trailing, color = SupportOrange, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+        if (!trailing.isNullOrBlank()) Text(trailing, color = SupportOrange, fontWeight = FontWeight.Bold, fontSize = 12.sp)
     }
 }
 
@@ -269,7 +269,7 @@ private fun SupportEscalationCard(context: Context) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(color = SupportOrange, shape = RoundedCornerShape(9.dp)) {
-                Text("SIAGA 24 JAM", color = MaterialTheme.colorScheme.onTertiary, fontWeight = FontWeight.Black, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
+                Text("SIAGA 24 JAM", color = MaterialTheme.colorScheme.onTertiary, fontWeight = FontWeight.Black, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
                 }
                 Spacer(Modifier.weight(1f))
                 Icon(Icons.Default.SupportAgent, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))

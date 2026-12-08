@@ -242,7 +242,7 @@ private fun ServiceGridItem(
             subtitle?.let {
                 Text(
                     it,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     maxLines = 2

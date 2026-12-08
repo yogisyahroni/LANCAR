@@ -78,6 +78,7 @@ import com.tembus.customer.ui.theme.TembusRadius
 import com.tembus.customer.ui.theme.OnOrangeCta
 import com.tembus.customer.ui.theme.OrangeCta
 import com.tembus.customer.ui.theme.PrimarySoft
+import com.tembus.customer.ui.theme.Error
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -263,7 +264,7 @@ fun ServiceBookingScreen(
                         }
                         Text(
                             "Tarif petugas, jarak, tol, dan biaya platform dikunci dari penawaran server sebelum pembayaran.",
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.fillMaxWidth(),
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -768,12 +769,12 @@ private fun TowingRoutePreviewCard(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp)) {
                     Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Text("Peta menunggu rute server", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Tidak ada jalur contoh yang ditampilkan", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Tidak ada jalur contoh yang ditampilkan", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                Text("Pickup: $pickupLabel", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 2)
-                Text("Drop-off: $dropoffLabel", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 2)
+                Text("Pickup: $pickupLabel", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 2)
+                Text("Drop-off: $dropoffLabel", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 2)
             }
         }
     }

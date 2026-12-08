@@ -16,6 +16,8 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import com.tembus.customer.data.model.CreateDisputeRequest
 import javax.inject.Inject
+import com.tembus.customer.ui.theme.Error
+import com.tembus.customer.ui.theme.Success
 
 sealed class DisputeSubmitState {
     object Idle : DisputeSubmitState()

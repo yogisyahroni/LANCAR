@@ -271,11 +271,11 @@ private fun ActiveConversationCard(
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("SEDANG BERJALAN", color = MaterialTheme.colorScheme.primary, fontSize = 9.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                Text("SEDANG BERJALAN", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
                 Text(
                     OrderActionPolicy.statusLabel(order.status, order.serviceSubType),
                     color = MaterialTheme.colorScheme.tertiary,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }

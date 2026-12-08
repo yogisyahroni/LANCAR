@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 import java.util.UUID
 import com.tembus.customer.ui.policy.PackageOrderFlowPolicy
+import com.tembus.customer.ui.theme.Error
 
 enum class CustomerPaymentMethod(val apiValue: String, val title: String, val description: String) {
     LAPAY(

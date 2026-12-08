@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -97,6 +98,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.tembus.customer.ui.theme.OnBackground
+import com.tembus.customer.ui.theme.OrangeCta
+import com.tembus.customer.ui.theme.OrangeCtaDeep
+import com.tembus.customer.ui.theme.PrimarySoft
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -270,11 +275,11 @@ private fun FoodFigmaHeader(
                 border = BorderStroke(1.dp, Color(0xFFDCEBE0)),
             ) {
                 Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.LocationOn, contentDescription = null, tint = Color(0xFFEF6C00), modifier = Modifier.size(12.dp))
+                    Icon(Icons.Default.LocationOn, contentDescription = null, tint = OrangeCta, modifier = Modifier.size(12.dp))
                     Spacer(Modifier.width(3.dp))
                     Text(
                         if (locationLabel.isNullOrBlank()) "Pilih lokasi" else "Lokasi aktif",
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         color = Color(0xFF1E2B24),
                         maxLines = 1,
                     )
@@ -282,7 +287,7 @@ private fun FoodFigmaHeader(
             }
             Spacer(Modifier.weight(1f))
             Box {
-                IconButton(onClick = onCartClick, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = onCartClick, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
                     Icon(Icons.Default.ShoppingCart, contentDescription = CustomerTextCatalog.translate("Keranjang"), tint = Primary, modifier = Modifier.size(20.dp))
                 }
                 if (cartSize > 0) {
@@ -290,7 +295,7 @@ private fun FoodFigmaHeader(
                         modifier = Modifier.align(Alignment.TopEnd).size(16.dp).clip(CircleShape).background(Accent),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(cartSize.toString(), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(cartSize.toString(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }
             }
@@ -299,17 +304,16 @@ private fun FoodFigmaHeader(
                 icon = Icons.Default.Person,
                 contentDescription = CustomerTextCatalog.translate("Akun"),
                 onClick = onAccountClick,
-                modifier = Modifier.size(32.dp),
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.LocationOn, contentDescription = null, tint = Color(0xFFEF6C00), modifier = Modifier.size(13.dp))
+            Icon(Icons.Default.LocationOn, contentDescription = null, tint = OrangeCta, modifier = Modifier.size(13.dp))
             Spacer(Modifier.width(4.dp))
-            Text("LOKASI ANTAR", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 0.35.sp)
+            Text("LOKASI ANTAR", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 0.35.sp)
             Spacer(Modifier.width(6.dp))
             Text(
                 locationLabel ?: "Titik lokasi dari perangkat",
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
@@ -342,8 +346,8 @@ private fun FoodCategoryRow(onCategoryClick: (String) -> Unit) {
     val categories = listOf(
         FoodCategory("Nasi & Soto", Icons.Default.Restaurant, Color(0xFF168458)),
         FoodCategory("Kopi Segar", Icons.Default.LocalOffer, Color(0xFF8A5B35)),
-        FoodCategory("Ayam & Bebek", Icons.Default.Fastfood, Color(0xFFE86A1D)),
-        FoodCategory("Martabak", Icons.Default.LocalOffer, Color(0xFFE86A1D)),
+        FoodCategory("Ayam & Bebek", Icons.Default.Fastfood, OrangeCtaDeep),
+        FoodCategory("Martabak", Icons.Default.LocalOffer, OrangeCtaDeep),
         FoodCategory("Menu Sehat", Icons.Default.Favorite, Color(0xFF168458)),
         FoodCategory("Bakso & Mie", Icons.Default.Fastfood, Color(0xFF8A5B35)),
     )
@@ -351,7 +355,7 @@ private fun FoodCategoryRow(onCategoryClick: (String) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Mau makan apa?", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Black)
             Spacer(Modifier.weight(1f))
-            Text("Lihat semua", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("Lihat semua", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(8.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -363,11 +367,11 @@ private fun FoodCategoryRow(onCategoryClick: (String) -> Unit) {
                                 .clickable { onCategoryClick(category.label) }.padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Box(Modifier.size(38.dp).clip(CircleShape).background(Color(0xFFEAF5EE)), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(38.dp).clip(CircleShape).background(PrimarySoft), contentAlignment = Alignment.Center) {
                                 Icon(category.icon, contentDescription = category.label, tint = category.tint, modifier = Modifier.size(19.dp))
                             }
                             Spacer(Modifier.height(4.dp))
-                            Text(category.label, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Text(category.label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
                     }
                 }
@@ -443,20 +447,20 @@ private fun FoodPromoSection(
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 item.stringValue("badge")?.let {
-                    Surface(color = Color(0xFFFF7A00), shape = RoundedCornerShape(999.dp)) {
-                        Text(it, color = Color(0xFF162119), fontSize = 9.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
+                    Surface(color = OrangeCta, shape = RoundedCornerShape(999.dp)) {
+                        Text(it, color = OnBackground, fontSize = 11.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
                     }
                 }
                 Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, maxLines = 3)
                 item.stringValue("body")?.let {
-                    Text(it, color = Color(0xFFB9D6C7), fontSize = 10.sp, lineHeight = 14.sp, maxLines = 3)
+                    Text(it, color = Color(0xFFB9D6C7), fontSize = 12.sp, lineHeight = 14.sp, maxLines = 3)
                 }
                 item.stringValue("cta_label")?.takeIf { hasAction }?.let {
-                    Surface(color = Color(0xFFFF7A00), shape = RoundedCornerShape(999.dp)) {
+                    Surface(color = OrangeCta, shape = RoundedCornerShape(999.dp)) {
                         Row(Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(it, color = Color(0xFF162119), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(it, color = OnBackground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.width(4.dp))
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = Color(0xFF162119), modifier = Modifier.size(13.dp))
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = OnBackground, modifier = Modifier.size(13.dp))
                         }
                     }
                 }
@@ -489,16 +493,16 @@ private fun FoodPromoFallback(onClick: () -> Unit) {
     ) {
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Surface(color = Color(0xFFFF7A00), shape = RoundedCornerShape(999.dp)) {
-                    Text("PENAWARAN FOOD", color = Color(0xFF162119), fontSize = 9.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
+                Surface(color = OrangeCta, shape = RoundedCornerShape(999.dp)) {
+                    Text("PENAWARAN FOOD", color = OnBackground, fontSize = 11.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
                 }
                 Text("Pesta Diskon Kuliner Hangat", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black, maxLines = 2)
-                Text("Promo dan merchant yang tersedia akan menyesuaikan akun dan area kamu.", color = Color(0xFFB9D6C7), fontSize = 10.sp, lineHeight = 14.sp, maxLines = 3)
-                Surface(color = Color(0xFFFF7A00), shape = RoundedCornerShape(999.dp), modifier = Modifier.clickable(onClick = onClick)) {
+                Text("Promo dan merchant yang tersedia akan menyesuaikan akun dan area kamu.", color = Color(0xFFB9D6C7), fontSize = 12.sp, lineHeight = 14.sp, maxLines = 3)
+                Surface(color = OrangeCta, shape = RoundedCornerShape(999.dp), modifier = Modifier.clickable(onClick = onClick)) {
                     Row(Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Lihat promo", color = Color(0xFF162119), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("Lihat promo", color = OnBackground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.width(4.dp))
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = Color(0xFF162119), modifier = Modifier.size(13.dp))
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = OnBackground, modifier = Modifier.size(13.dp))
                     }
                 }
             }
@@ -520,6 +524,26 @@ private fun FoodPromoFallback(onClick: () -> Unit) {
 private fun JsonObject.stringValue(key: String): String? =
     (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
 
+internal object FoodDiscoveryControls {
+    /** Chip filter — mengubah SET merchant yang ditampilkan. */
+    val filterOptions: List<Pair<String, String>> = listOf(
+        "all" to "Semua",
+        "halal_certified" to "Halal",
+    )
+
+    /** Chip urutan — hanya mengubah URUTAN daftar (whitelist sama dengan setDiscoverySort). */
+    val sortOptions: List<Pair<String, String>> = listOf(
+        "distance" to "Terdekat",
+        "rating" to "Rating",
+        "favorites" to "Favorit",
+    )
+}
+
+/**
+ * UX-FOOD-1: satu konsep, satu kontrol. Filter (halal) dan urutan (jarak/
+ * rating/favorit) tidak lagi dicampur dalam satu row chip — user tidak bisa
+ * tahu "Rating" mengurutkan atau memfilter bila dicampur.
+ */
 @Composable
 private fun FoodFilterRow(
     halalFilter: String,
@@ -527,12 +551,22 @@ private fun FoodFilterRow(
     onHalalChange: (String) -> Unit,
     onSortChange: (String) -> Unit,
 ) {
-    LazyRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        item { TembusChip(label = "Semua", onClick = { onHalalChange("all") }, selected = halalFilter == "all") }
-        item { TembusChip(label = "Halal", onClick = { onHalalChange("halal_certified") }, selected = halalFilter == "halal_certified") }
-        item { TembusChip(label = "Terdekat", onClick = { onSortChange("distance") }, selected = discoverySort == "distance") }
-        item { TembusChip(label = "Rating", onClick = { onSortChange("rating") }, selected = discoverySort == "rating") }
-        item { TembusChip(label = "Favorit", onClick = { onSortChange("favorites") }, selected = discoverySort == "favorites") }
+    Column(Modifier.fillMaxWidth()) {
+        LazyRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            items(FoodDiscoveryControls.filterOptions, key = { it.first }) { (value, label) ->
+                TembusChip(label = label, onClick = { onHalalChange(value) }, selected = halalFilter == value)
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Urutkan", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FoodDiscoveryControls.sortOptions.forEach { (value, label) ->
+                TembusChip(label = label, onClick = { onSortChange(value) }, selected = discoverySort == value)
+            }
+        }
     }
 }
 
@@ -574,7 +608,7 @@ private fun FoodMerchantRail(
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Black)
             Spacer(Modifier.weight(1f))
-            Text(action, color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text(action, color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(8.dp))
         LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -612,19 +646,19 @@ private fun FoodMerchantMiniCard(merchant: FoodMerchant, onClick: () -> Unit, on
                 )
                 if (merchant.isSponsored) {
                     Surface(Modifier.padding(8.dp), shape = RoundedCornerShape(5.dp), color = Color(0xFF005E3D)) {
-                        Text("PILIHAN MITRA", color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
+                        Text("PILIHAN MITRA", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
                     }
                 }
             }
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(merchant.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
-                Text(merchant.address.ifBlank { "Alamat merchant tersedia di detail" }, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text(merchant.address.ifBlank { "Alamat merchant tersedia di detail" }, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFF7A00), modifier = Modifier.size(13.dp))
-                    Text(merchant.avgRating?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "Belum ada rating", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    merchant.distanceKm?.let { Text("  •  ${String.format(java.util.Locale.US, "%.1f km", it)}", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Icon(Icons.Default.Star, contentDescription = null, tint = OrangeCta, modifier = Modifier.size(13.dp))
+                    Text(merchant.avgRating?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "Belum ada rating", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    merchant.distanceKm?.let { Text("  •  ${String.format(java.util.Locale.US, "%.1f km", it)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
-                Text(if (merchant.acceptsNewOrders) "Buka" else "Tidak menerima pesanan", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = if (merchant.acceptsNewOrders) Primary else MaterialTheme.colorScheme.error)
+                Text(if (merchant.acceptsNewOrders) "Buka" else "Tidak menerima pesanan", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (merchant.acceptsNewOrders) Primary else MaterialTheme.colorScheme.error)
             }
         }
     }
@@ -644,7 +678,7 @@ private fun FoodTrustCard() {
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text("Pesanan food lebih terarah", fontSize = 13.sp, fontWeight = FontWeight.Black, color = Primary)
-                Text("Ketersediaan, jarak, dan status buka mengikuti data merchant.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 14.sp)
+                Text("Ketersediaan, jarak, dan status buka mengikuti data merchant.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 14.sp)
             }
             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = Primary, modifier = Modifier.size(17.dp))
         }
@@ -680,11 +714,11 @@ private fun FoodMerchantList(
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(merchant.name, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text(merchant.address.ifBlank { "Detail alamat di halaman merchant" }, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        Text(merchant.address.ifBlank { "Detail alamat di halaman merchant" }, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFF7A00), modifier = Modifier.size(12.dp))
-                            Text(merchant.avgRating?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "Belum ada rating", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            merchant.distanceKm?.let { Text("  •  ${String.format(java.util.Locale.US, "%.1f km", it)}", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            Icon(Icons.Default.Star, contentDescription = null, tint = OrangeCta, modifier = Modifier.size(12.dp))
+                            Text(merchant.avgRating?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "Belum ada rating", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            merchant.distanceKm?.let { Text("  •  ${String.format(java.util.Locale.US, "%.1f km", it)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     }
                     Icon(Icons.Default.Favorite, contentDescription = null, tint = Color(0xFFB7C7BE), modifier = Modifier.size(17.dp))
@@ -715,7 +749,7 @@ private fun FoodEmptyState() {
         Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Default.Store, contentDescription = null, tint = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.size(42.dp))
             Text("Belum ada merchant di sekitar lokasi ini", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text("Coba ubah kategori atau periksa kembali lokasi perangkat.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text("Coba ubah kategori atau periksa kembali lokasi perangkat.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }

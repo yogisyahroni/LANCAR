@@ -103,80 +103,11 @@ import com.tembus.customer.ui.theme.TembusCopy
 import com.tembus.customer.ui.theme.PrimaryDark
 import com.tembus.customer.ui.components.TembusServiceIcons
 import com.tembus.customer.ui.theme.TembusRadius
+import com.tembus.customer.ui.theme.AccentSoft
+import com.tembus.customer.ui.theme.OrangeCtaDeep
+import com.tembus.customer.ui.theme.PrimarySoft
 
 internal fun compactUnreadCount(count: Int): String = if (count > 9) "9+" else count.toString()
-
-@Composable
-internal fun TembusBrandHeaderRow(
-    customerName: String,
-    locationLabel: String?,
-    modifier: Modifier = Modifier,
-) {
-    // DESIGN.md §12: dark green brand header — wordmark + sapaan + lokasi.
-    // Alasan: Home menjawab "saya di mana & bisa apa" sebelum konten lain.
-    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-    val greetingId = when (hour) {
-        in 4..10 -> "Selamat pagi"
-        in 11..14 -> "Selamat siang"
-        in 15..18 -> "Selamat sore"
-        else -> "Selamat malam"
-    }
-    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-        Text(
-            text = TembusCopy.BrandName,
-            color = Color.White,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 1.5.sp,
-        )
-        Spacer(Modifier.height(2.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = greetingId,
-                color = Color.White.copy(alpha = 0.85f),
-                fontSize = 13.sp,
-            )
-            Text(
-                text = ", $customerName",
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-        }
-        if (!locationLabel.isNullOrBlank()) {
-            Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Default.LocationOn,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = locationLabel,
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-    }
-}
-
-@Composable
-internal fun TembusBrandMark(modifier: Modifier = Modifier) {    Image(
-        painter = painterResource(id = R.drawable.tembus_home_logo),
-        contentDescription = "TEMBUS",
-        contentScale = ContentScale.Fit,
-        modifier = modifier,
-    )
-}
 
 @Composable
 internal fun DashboardSectionHeader(title: String, subtitle: String) {
@@ -190,440 +121,6 @@ internal fun DashboardSectionHeader(title: String, subtitle: String) {
         Column(Modifier.weight(1f)) {
             Text(title, color = Ink, fontWeight = FontWeight.Black, fontSize = 18.sp)
             Text(subtitle, color = Muted, fontSize = 12.sp)
-        }
-    }
-}
-
-@Composable
-internal fun TembusHomeTopBar(
-    customerName: String,
-    notificationUnreadCount: Int,
-    onNotificationsClick: () -> Unit,
-    onProfileClick: () -> Unit,
-    onSearchClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Surface(
-            modifier = Modifier
-                .weight(1f)
-                .height(44.dp)
-                .clickable(role = Role.Button, onClick = onSearchClick)
-                .semantics {
-                    contentDescription = "$customerName. Cari layanan atau pesanan"
-                    role = Role.Button
-                },
-            shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            shadowElevation = 2.dp
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            ) {
-                Icon(Icons.Default.Search, contentDescription = CustomerTextCatalog.translate("Search"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Cari layanan, makanan...", color = Muted, fontSize = 14.sp)
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-        Box(contentAlignment = Alignment.TopEnd) {
-            IconButton(
-                onClick = onNotificationsClick,
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.22f))
-                    .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)), CircleShape)
-            ) {
-                Icon(Icons.Default.NotificationsActive, contentDescription = CustomerTextCatalog.translate("Notifikasi"), tint = Color.White, modifier = Modifier.size(22.dp))
-            }
-            if (notificationUnreadCount > 0) {
-                Box(
-                    modifier = Modifier.size(18.dp).clip(CircleShape).background(Accent),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(compactUnreadCount(notificationUnreadCount), color = MaterialTheme.colorScheme.onTertiary, fontSize = 10.sp, fontWeight = FontWeight.Black)
-                }
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        IconButton(
-            onClick = onProfileClick,
-            modifier = Modifier
-                .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.22f))
-                .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)), CircleShape)
-        ) {
-            Icon(Icons.Default.Person, contentDescription = CustomerTextCatalog.translate("Profil"), tint = Color.White)
-        }
-    }
-}
-
-@Composable
-internal fun HomeHeroPromoBanner(
-    heroSection: ExperienceSection?,
-    hasBannerImage: Boolean,
-    manifestRevision: Int,
-    marketCode: String,
-    manifestId: String?,
-    resolveAssetPath: suspend (String) -> String?,
-    onRemoteAction: (RemoteDeepLinkTarget) -> Unit,
-    onBannerEvent: (ExperienceBannerEvent) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val section = heroSection ?: return
-    val isCms = true
-    val properties = section.properties
-    val title = (properties["title"] as? JsonPrimitive)?.contentOrNull
-        ?.takeIf { it.isNotBlank() }
-        ?: return
-    val body = (properties["body"] as? JsonPrimitive)?.contentOrNull
-        ?.takeIf { it.isNotBlank() }
-    val badge = (properties["badge"] as? JsonPrimitive)?.contentOrNull
-        ?.takeIf { it.isNotBlank() }
-        ?: return
-    val ctaLabel = (properties["cta_label"] as? JsonPrimitive)?.contentOrNull
-        ?.takeIf { it.isNotBlank() }
-        ?: return
-    val deepLink = (properties["deep_link"] as? JsonPrimitive)?.contentOrNull
-    val externalUrl = (properties["external_url"] as? JsonPrimitive)?.contentOrNull
-    val imageAssetId = (properties["image_asset_id"] as? JsonPrimitive)?.contentOrNull
-    val campaignId = (properties["campaign_id"] as? JsonPrimitive)?.contentOrNull
-        ?.takeIf { it.isNotBlank() }
-        ?: section.id
-
-    val assetPath by produceState<String?>(initialValue = null, imageAssetId, manifestRevision) {
-        value = imageAssetId?.let { resolveAssetPath(it) }
-    }
-    var imageFailed by remember(assetPath) { mutableStateOf(false) }
-
-    val target = remember(deepLink, externalUrl) {
-        if (!deepLink.isNullOrBlank() || !externalUrl.isNullOrBlank()) {
-            RemoteDeepLinkResolver.resolve(deepLink, externalUrl)
-        } else {
-            null
-        }
-    }
-
-    LaunchedEffect(campaignId, manifestRevision) {
-        if (isCms && manifestRevision > 0) {
-            onBannerEvent(
-                ExperienceBannerEvent(
-                    type = ExperienceBannerEventType.IMPRESSION,
-                    component = "hero_banner",
-                    campaignId = campaignId,
-                    sectionId = section.id,
-                    manifestRevision = manifestRevision,
-                    marketCode = marketCode,
-                    manifestId = manifestId,
-                )
-            )
-        }
-    }
-
-    if (hasBannerImage) {
-        // When marketing uploads a designed banner graphic,
-        // the banner image itself already contains the artwork, marketing typography, and badges.
-        // We provide a dedicated interactive banner area linking directly to the promo target.
-        Box(
-            modifier = modifier
-                .fillMaxWidth()
-                .height(130.dp)
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .clickable(role = Role.Button) {
-                    if (isCms && manifestRevision > 0) {
-                        onBannerEvent(
-                            ExperienceBannerEvent(
-                                type = ExperienceBannerEventType.CLICK,
-                                component = "hero_banner",
-                                campaignId = campaignId,
-                                sectionId = section.id,
-                                manifestRevision = manifestRevision,
-                                marketCode = marketCode,
-                                manifestId = manifestId,
-                            )
-                        )
-                    }
-                    if (target != null && target !is RemoteDeepLinkTarget.Invalid) {
-                        onRemoteAction(target)
-                    }
-                }
-        )
-    } else {
-        // Fallback when NO banner image is uploaded: Show composed text + CTA button
-        Row(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-        Column(
-            modifier = Modifier
-                .weight(1.3f)
-                .padding(end = 12.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = Color.White.copy(alpha = 0.22f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.38f)),
-            ) {
-                Text(
-                    text = badge,
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = title,
-                color = Color.White,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Black,
-                lineHeight = 22.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (!body.isNullOrBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = body,
-                    color = Color.White.copy(alpha = 0.88f),
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = {
-                    if (isCms && manifestRevision > 0) {
-                        onBannerEvent(
-                            ExperienceBannerEvent(
-                                type = ExperienceBannerEventType.CLICK,
-                                component = "hero_banner",
-                                campaignId = campaignId,
-                                sectionId = section.id,
-                                manifestRevision = manifestRevision,
-                                marketCode = marketCode,
-                                manifestId = manifestId,
-                            )
-                        )
-                    }
-                    if (target != null && target !is RemoteDeepLinkTarget.Invalid) {
-                        onRemoteAction(target)
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFFD4F73C),
-                    contentColor = Color(0xFF003822)
-                ),
-                shape = RoundedCornerShape(999.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
-                modifier = Modifier.height(34.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        ctaLabel,
-                        color = Color(0xFF003822),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Black
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Icon(
-                        Icons.Default.ArrowForward,
-                        contentDescription = "",
-                        tint = Color(0xFF003822),
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "*S&K Berlaku",
-                color = Color.White.copy(alpha = 0.65f),
-                fontSize = 9.sp
-            )
-        }
-
-        if (!imageFailed && !assetPath.isNullOrBlank()) {
-            AsyncImage(
-                model = assetPath,
-                contentDescription = title,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .size(96.dp)
-                    .clip(RoundedCornerShape(16.dp)),
-                onError = { imageFailed = true }
-            )
-        } else {
-            Surface(
-                modifier = Modifier.size(86.dp),
-                shape = RoundedCornerShape(20.dp),
-                color = Color.White.copy(alpha = 0.15f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f))
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.LocalShipping,
-                        contentDescription = "",
-                        tint = Color.White,
-                        modifier = Modifier.size(46.dp)
-                    )
-                }
-            }
-        }
-    }
-    }
-}
-
-@Composable
-internal fun UnifiedHeroHeader(
-    customerName: String,
-    notificationUnreadCount: Int,
-    heroSection: ExperienceSection?,
-    manifestRevision: Int,
-    marketCode: String,
-    manifestId: String?,
-    resolveAssetPath: suspend (String) -> String?,
-    onNotificationsClick: () -> Unit,
-    onProfileClick: () -> Unit,
-    onSearchClick: () -> Unit,
-    onRemoteAction: (RemoteDeepLinkTarget) -> Unit,
-    onBannerEvent: (ExperienceBannerEvent) -> Unit,
-    modifier: Modifier = Modifier,
-    networkBanner: @Composable () -> Unit = {},
-    // DESIGN.md §12: label lokasi terbalik-geocode (null = sembunyikan baris).
-    locationLabel: String? = null,
-    walletBalance: Long? = null,
-) {
-    val properties = heroSection?.properties
-    val customBgColorHex = (properties?.get("background_color") as? JsonPrimitive)?.contentOrNull
-    val bgImageAssetId = (properties?.get("background_image_asset_id") as? JsonPrimitive)?.contentOrNull
-    val rawBgImageUrl = (properties?.get("background_image_url") as? JsonPrimitive)?.contentOrNull
-        ?: (properties?.get("image_url") as? JsonPrimitive)?.contentOrNull
-        ?: (properties?.get("banner_image_url") as? JsonPrimitive)?.contentOrNull
-
-    val bgImageUrl = remember(rawBgImageUrl) {
-        if (rawBgImageUrl != null && rawBgImageUrl.startsWith("/")) {
-            "http://10.0.2.2:8080$rawBgImageUrl"
-        } else {
-            rawBgImageUrl
-        }
-    }
-
-    val bgAssetPath by produceState<String?>(initialValue = null, bgImageAssetId, bgImageUrl, manifestRevision) {
-        value = bgImageAssetId?.let { resolveAssetPath(it) } ?: bgImageUrl
-    }
-    var bgImageFailed by remember(bgAssetPath) { mutableStateOf(false) }
-    val hasBannerImage = !bgImageFailed && !bgAssetPath.isNullOrBlank()
-
-    val fallbackColor = if (hasBannerImage) Color(0xFF141715) else BrandHeader
-    val baseThemeColor = remember(customBgColorHex, hasBannerImage) {
-        if (!customBgColorHex.isNullOrBlank()) {
-            try {
-                Color(android.graphics.Color.parseColor(customBgColorHex))
-            } catch (_: Exception) {
-                fallbackColor
-            }
-        } else {
-            fallbackColor
-        }
-    }
-
-    val darkThemeColor = remember(baseThemeColor) {
-        Color(
-            red = (baseThemeColor.red * 0.65f).coerceIn(0f, 1f),
-            green = (baseThemeColor.green * 0.65f).coerceIn(0f, 1f),
-            blue = (baseThemeColor.blue * 0.65f).coerceIn(0f, 1f),
-            alpha = 1f
-        )
-    }
-
-    Box(modifier = modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .padding(bottom = 44.dp)
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            baseThemeColor,
-                            darkThemeColor,
-                        )
-                    )
-                )
-        ) {
-            if (hasBannerImage) {
-                AsyncImage(
-                    model = bgAssetPath,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    alignment = Alignment.TopCenter,
-                    modifier = Modifier.matchParentSize(),
-                    onError = { bgImageFailed = true }
-                )
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .background(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Black.copy(alpha = 0.25f),
-                                    Color.Transparent,
-                                    Color.Black.copy(alpha = 0.15f),
-                                )
-                            )
-                        )
-                )
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(top = 8.dp)
-        ) {
-            // DESIGN.md §12: brand header — wordmark + sapaan + lokasi.
-            TembusBrandHeaderRow(
-                customerName = customerName,
-                locationLabel = locationLabel,
-            )
-            TembusHomeTopBar(
-                customerName = customerName,
-                notificationUnreadCount = notificationUnreadCount,
-                onNotificationsClick = onNotificationsClick,
-                onProfileClick = onProfileClick,
-                onSearchClick = onSearchClick,
-            )
-            networkBanner()
-            Spacer(Modifier.height(10.dp))
-            HomeHeroPromoBanner(
-                heroSection = heroSection,
-                hasBannerImage = hasBannerImage,
-                manifestRevision = manifestRevision,
-                marketCode = marketCode,
-                manifestId = manifestId,
-                resolveAssetPath = resolveAssetPath,
-                onRemoteAction = onRemoteAction,
-                onBannerEvent = onBannerEvent,
-            )
-            Spacer(Modifier.height(14.dp))
-            WalletCard(balance = walletBalance)
         }
     }
 }
@@ -736,7 +233,7 @@ internal fun FigmaPromoBanner(
                         Text(
                             label.uppercase(),
                             color = OnOrangeCta,
-                            fontSize = 8.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Black,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         )
@@ -768,7 +265,7 @@ internal fun FigmaPromoBanner(
                     Text(
                         copy,
                         color = Color(0xFFA7C4B6),
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         lineHeight = 13.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -782,7 +279,7 @@ internal fun FigmaPromoBanner(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(label, color = OnOrangeCta, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                            Text(label, color = OnOrangeCta, fontSize = 12.sp, fontWeight = FontWeight.Black)
                             Spacer(Modifier.width(3.dp))
                             Icon(Icons.Default.ArrowForward, contentDescription = null, tint = OnOrangeCta, modifier = Modifier.size(12.dp))
                         }
@@ -903,7 +400,7 @@ internal fun FigmaHomeHeader(
                 ) {
                     Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(12.dp))
                     Spacer(Modifier.width(3.dp))
-                    Text(areaLabel, color = MaterialTheme.colorScheme.onTertiaryContainer, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(areaLabel, color = MaterialTheme.colorScheme.onTertiaryContainer, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -925,12 +422,12 @@ internal fun FigmaHomeHeader(
         ) {
             Icon(Icons.Default.LocationOn, contentDescription = null, tint = OrangeCta, modifier = Modifier.size(13.dp))
             Spacer(Modifier.width(4.dp))
-            Text("LOKASI ANDA", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
+            Text("LOKASI ANDA", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
             Spacer(Modifier.width(7.dp))
             Text(
                 locationLabel ?: "Pilih titik lokasi",
                 color = Ink,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -940,7 +437,7 @@ internal fun FigmaHomeHeader(
             Text(
                 text = locationMessage,
                 color = MaterialTheme.colorScheme.error,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 modifier = Modifier.padding(start = 17.dp, top = 3.dp),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -954,7 +451,7 @@ internal fun FigmaHomeHeader(
                     .height(40.dp)
                     .clickable(role = Role.Button, onClick = onSearchClick)
                     .semantics {
-                        contentDescription = "$customerName. Cari layanan, makanan, atau lokasi"
+                        contentDescription = "$customerName. Cari layanan TEMBUS"
                         role = Role.Button
                     },
                 color = MaterialTheme.colorScheme.surface,
@@ -967,9 +464,10 @@ internal fun FigmaHomeHeader(
                 ) {
                     Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Cari layanan, makanan, atau lokasi...", color = Muted, fontSize = 11.sp)
+                    Text("Cari layanan…", color = Muted, fontSize = 11.sp)
                     Spacer(Modifier.weight(1f))
-                    Icon(Icons.Default.GridView, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                    // UX-GLOB-4: ikon GridView dekoratif dihapus — tanpa fungsi
+                    // dan mengganggu fokus search bar.
                 }
             }
         }
@@ -1009,14 +507,14 @@ internal fun WalletCard(
                 modifier = Modifier
                     .size(30.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFFE4F4EC)),
+                    .background(PrimarySoft),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Default.AccountBalanceWallet, contentDescription = "Saldo TEMBUS-Pay", tint = Color(0xFF006640), modifier = Modifier.size(16.dp))
             }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text("SALDO TEMBUS-PAY", fontWeight = FontWeight.Medium, fontSize = 8.sp, color = Color(0xFFA9D4C0), letterSpacing = 0.4.sp)
+                Text("SALDO TEMBUS-PAY", fontWeight = FontWeight.Medium, fontSize = 11.sp, color = Color(0xFFA9D4C0), letterSpacing = 0.4.sp)
                 Text(
                     text = balance?.let { "Rp ${formatHomeRupiah(it)}" } ?: "Saldo belum tersedia",
                     fontWeight = FontWeight.Black,
@@ -1034,7 +532,7 @@ internal fun WalletCard(
                 Text(
                     voucherCount?.takeIf { it > 0 }?.let { "$it Voucher" } ?: "Voucher",
                     color = Color.White,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                 )
@@ -1062,20 +560,6 @@ private fun formatHomeRupiah(value: Long): String =
     value.coerceAtLeast(0L).toString().reversed().chunked(3).joinToString(".").reversed()
 
 @Composable
-internal fun WalletAction(icon: ImageVector, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(TembusRadius.Button)).background(LcGreen),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Ink)
-    }
-}
-
-@Composable
 internal fun TembusHomeServiceGrid(
     onKirimClick: () -> Unit,
     onFoodClick: () -> Unit,
@@ -1084,35 +568,47 @@ internal fun TembusHomeServiceGrid(
     onTambalBanClick: () -> Unit,
     onTowingClick: () -> Unit,
     onMoreClick: () -> Unit,
-    // LEGACY: single pickup entry (kirim+ambil gabung). Dipertahankan untuk
-    // kompatibilitas, tetapi grid baru memakai onKirimClick dan aggregator.
-    onPickupClick: (() -> Unit)? = null,
+    // RH-022 (paket 06): entri ride di grid layanan hanya muncul saat
+    // RideAvailabilityPolicy menyatakan eligible (flag + versi). Default mati
+    // supaya pemanggil lain tidak pernah menampilkan ride tanpa gerbang.
+    showRide: Boolean = false,
+    onRideClick: () -> Unit = {},
 ) {
-    val goKirim = onPickupClick ?: onKirimClick
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Layanan Utama", color = Ink, fontWeight = FontWeight.Black, fontSize = 14.sp)
             Spacer(Modifier.weight(1f))
-            Text("CEPAT & SIAGA", color = OrangeCta, fontWeight = FontWeight.Bold, fontSize = 8.sp)
+            Text("CEPAT & SIAGA", color = OrangeCta, fontWeight = FontWeight.Bold, fontSize = 11.sp)
         }
         Spacer(Modifier.height(8.dp))
         // Customer Home Figma: grid 2x3 — Kirim | Agregator | Food /
         // Tambal | Towing | Lainnya. Ambil Paket tetap tersedia lewat
         // universal search/secondary entry, bukan menggantikan aggregator.
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TembusHomeServiceTile("Kirim Paket", Icons.Default.Send, TembusHomeServiceTone.Primary, goKirim, modifier = Modifier.weight(1f))
-            TembusHomeServiceTile("Agregator", Icons.Default.LocalShipping, TembusHomeServiceTone.Primary, onAggregatorClick, modifier = Modifier.weight(1f))
+            TembusHomeServiceTile("Kirim Paket", Icons.Default.Send, TembusHomeServiceTone.Primary, onKirimClick, subtitle = "Instant & Sameday", modifier = Modifier.weight(1f))
+            TembusHomeServiceTile("Agregator", Icons.Default.LocalShipping, TembusHomeServiceTone.Primary, onAggregatorClick, subtitle = "Pick-up Driver", modifier = Modifier.weight(1f))
             if (showFood) {
                 TembusHomeServiceTile(TembusServiceIcons.Food.label, TembusServiceIcons.Food.icon, TembusHomeServiceTone.Food, onFoodClick, modifier = Modifier.weight(1f))
+            }
+            if (showRide) {
+                TembusHomeServiceTile(
+                    TembusServiceIcons.Ride.label,
+                    TembusServiceIcons.Ride.icon,
+                    TembusHomeServiceTone.Primary,
+                    onRideClick,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
         Spacer(Modifier.height(10.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TembusHomeServiceTile(TembusServiceIcons.TambalBan.label, TembusServiceIcons.TambalBan.icon, TembusHomeServiceTone.Emergency, onTambalBanClick, badge = "24 Jam", emergency = true, modifier = Modifier.weight(1f))
-            TembusHomeServiceTile(TembusServiceIcons.Towing.label, TembusServiceIcons.Towing.icon, TembusHomeServiceTone.Towing, onTowingClick, badge = "Cepat", emergency = true, modifier = Modifier.weight(1f))
-            TembusHomeServiceTile("Lainnya", Icons.Default.GridView, TembusHomeServiceTone.Secondary, onMoreClick, modifier = Modifier.weight(1f))
+            TembusHomeServiceTile(TembusServiceIcons.TambalBan.label, TembusServiceIcons.TambalBan.icon, TembusHomeServiceTone.Emergency, onTambalBanClick, badge = "24 Jam", emergency = true, subtitle = "Darurat Siaga", modifier = Modifier.weight(1f))
+            TembusHomeServiceTile(TembusServiceIcons.Towing.label, TembusServiceIcons.Towing.icon, TembusHomeServiceTone.Towing, onTowingClick, badge = "Cepat", emergency = true, subtitle = "Derek Motor/Mobil", modifier = Modifier.weight(1f))
+            // UX-SRC-3: tile ini membuka Universal Search. Label "Lainnya" menjanjikan
+            // grid layanan tambahan yang tidak ada — di-rename "Cari" agar janji = isi.
+            TembusHomeServiceTile("Cari", Icons.Default.Search, TembusHomeServiceTone.Secondary, onMoreClick, subtitle = "Semua layanan", modifier = Modifier.weight(1f))
         }
     }
 }
@@ -1127,14 +623,17 @@ internal fun TembusHomeServiceTile(
     onClick: () -> Unit,
     badge: String? = null,
     emergency: Boolean = false,
+    // UX-GLOB-3: subtitle eksplisit — fallback when(label) hanya untuk
+    // pemanggil lama dan pecah saat label dilokalisasi.
+    subtitle: String? = null,
     modifier: Modifier = Modifier
 ) {
     val (bgColor, iconColor) = when (tone) {
-        TembusHomeServiceTone.Primary -> Color(0xFFEAF6F0) to Color(0xFF006640)
-        TembusHomeServiceTone.Food -> Color(0xFFFFF0E7) to OrangeCta
-        TembusHomeServiceTone.Secondary -> Color(0xFFEAF6F0) to Color(0xFF006640)
-        TembusHomeServiceTone.Emergency -> Color(0xFFFFF0E7) to Color(0xFFE75B19)
-        TembusHomeServiceTone.Towing -> Color(0xFFFFEAE6) to Color(0xFFE2472F)
+        TembusHomeServiceTone.Primary -> PrimarySoft to Color(0xFF006640)
+        TembusHomeServiceTone.Food -> AccentSoft to OrangeCta
+        TembusHomeServiceTone.Secondary -> PrimarySoft to Color(0xFF006640)
+        TembusHomeServiceTone.Emergency -> AccentSoft to OrangeCtaDeep
+        TembusHomeServiceTone.Towing -> Color(0xFFFFEAE6) to OrangeCtaDeep
     }
     Column(
         modifier = modifier
@@ -1178,8 +677,8 @@ internal fun TembusHomeServiceTile(
                         MaterialText(
                             badge,
                             color = OnOrangeCta,
-                            fontSize = 7.sp,
-                            lineHeight = 8.sp,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
                             fontWeight = FontWeight.Black,
                         )
                     }
@@ -1189,22 +688,23 @@ internal fun TembusHomeServiceTile(
         Spacer(Modifier.height(4.dp))
         MaterialText(
             text = label,
-            fontSize = 9.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         MaterialText(
-            text = when (label.lowercase()) {
+            text = subtitle ?: when (label.lowercase()) {
                 "kirim paket" -> "Instant & Sameday"
                 "agregator" -> "Pick-up Driver"
                 "food" -> "Kuliner Hangat"
                 "tambal ban" -> "Darurat Siaga"
                 "towing" -> "Derek Motor/Mobil"
+                "cari" -> "Semua layanan"
                 else -> "Semua Ekspedisi"
             },
-            fontSize = 7.sp,
+            fontSize = 11.sp,
             color = Muted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1460,7 +960,7 @@ internal fun TembusFoodRecommendationStrip(
                 Text(
                     "Semua (${merchants.size})",
                     color = OrangeCta,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.clickable(role = Role.Button) { onSeeAllClick() }
                 )
@@ -1485,7 +985,7 @@ internal fun TembusFoodRecommendationStrip(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFFEAF6F0)),
+                            .background(PrimarySoft),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.Default.Store, contentDescription = null, tint = Primary, modifier = Modifier.size(20.dp))
@@ -1501,14 +1001,14 @@ internal fun TembusFoodRecommendationStrip(
                         )
                         Text(
                             "Coba ubah kategori atau periksa kembali lokasi perangkat.",
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             color = Muted,
                             textAlign = TextAlign.Start,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Text("Lihat", color = OrangeCta, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("Lihat", color = OrangeCta, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         } else {
@@ -1552,7 +1052,7 @@ internal fun TembusFoodRecommendationStrip(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(86.dp)
-                                        .background(Color(0xFFEAF5EE)),
+                                        .background(PrimarySoft),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(Icons.Default.Restaurant, contentDescription = null, tint = Primary, modifier = Modifier.size(28.dp))
@@ -1561,7 +1061,7 @@ internal fun TembusFoodRecommendationStrip(
                             Column(Modifier.padding(10.dp)) {
                                 Text(
                                     merchant.name,
-                                    fontSize = 9.sp,
+                                    fontSize = 11.sp,
                                     color = Muted,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1577,23 +1077,23 @@ internal fun TembusFoodRecommendationStrip(
                                 )
                                 Text(
                                     previewDescription ?: ratingLabel,
-                                    fontSize = 9.sp,
+                                    fontSize = 11.sp,
                                     color = Muted,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Spacer(Modifier.height(5.dp))
-                                Text(ratingLabel, fontSize = 9.sp, color = Muted, maxLines = 1)
+                                Text(ratingLabel, fontSize = 11.sp, color = Muted, maxLines = 1)
                                 Spacer(Modifier.height(7.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     previewItem?.price?.takeIf { it > 0 }?.let {
                                         Text(formatIdr(it), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Ink, modifier = Modifier.weight(1f))
                                     } ?: Spacer(Modifier.weight(1f))
                                     merchant.distanceKm?.let {
-                                        Surface(color = Color(0xFFFFF0E7), shape = RoundedCornerShape(999.dp)) {
+                                        Surface(color = AccentSoft, shape = RoundedCornerShape(999.dp)) {
                                             Text(
                                                 "${String.format(java.util.Locale.US, "%.1f", it)} km",
-                                                fontSize = 8.sp,
+                                                fontSize = 11.sp,
                                                 color = OrangeCta,
                                                 fontWeight = FontWeight.Bold,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),

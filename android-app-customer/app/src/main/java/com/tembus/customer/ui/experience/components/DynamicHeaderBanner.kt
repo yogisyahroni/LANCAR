@@ -164,7 +164,7 @@ internal fun DynamicHeaderBanner(
                     if (runtimeTokens.badgePreset != RuntimeBadgePreset.HIDDEN) {
                         badge?.let {
                             if (runtimeTokens.badgePreset == RuntimeBadgePreset.LABEL) {
-                                Text(it, color = accentColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text(it, color = accentColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             } else {
                                 Surface(
                                     shape = RoundedCornerShape(TembusRadius.Chip),
@@ -173,7 +173,7 @@ internal fun DynamicHeaderBanner(
                                     Text(
                                         text = it,
                                         color = accentContentColor,
-                                        fontSize = 10.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                     )

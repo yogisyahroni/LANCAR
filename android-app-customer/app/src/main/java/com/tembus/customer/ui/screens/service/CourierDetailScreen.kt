@@ -61,6 +61,7 @@ import com.tembus.customer.data.model.CourierDetail
 import com.tembus.customer.ui.localization.CustomerTextCatalog
 import com.tembus.customer.ui.theme.OnOrangeCta
 import com.tembus.customer.ui.theme.OrangeCta
+import com.tembus.customer.ui.theme.PrimarySoft
 
 private val ProfileCanvas @Composable get() = MaterialTheme.colorScheme.background
 private val ProfileGreen @Composable get() = MaterialTheme.colorScheme.primary
@@ -149,7 +150,7 @@ private fun CourierProfileContent(
                 Text(if (detail.isOnline) "Tersedia seketika • Radius ${detail.radiusMaxKm.coerceAtLeast(0)} km" else "Status petugas sedang offline", color = ProfileGreenText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 if (detail.tier.isNotBlank()) {
                     Surface(color = Color(0xFFD6F2DD), shape = CircleShape) {
-                        Text(detail.tier.replaceFirstChar { it.uppercase() }, color = ProfileGreenText, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                        Text(detail.tier.replaceFirstChar { it.uppercase() }, color = ProfileGreenText, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
                     }
                 }
             }
@@ -162,10 +163,10 @@ private fun CourierProfileContent(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(detail.courierName.ifBlank { "Petugas TEMBUS" }, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Surface(color = Color(0xFFB8EFC9), shape = CircleShape) {
-                            Text(if (detail.isVerified) "MITRA TERVERIFIKASI" else "MITRA TEMBUS", color = Color(0xFF002110), fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                            Text(if (detail.isVerified) "MITRA TERVERIFIKASI" else "MITRA TEMBUS", color = Color(0xFF002110), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
                         }
                         Text(serviceLabel(serviceSubType), fontSize = 12.sp, color = ProfileMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Surface(color = Color(0xFFE6F0E8), shape = CircleShape) {
+                        Surface(color = PrimarySoft, shape = CircleShape) {
                             Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Icon(Icons.Default.Star, contentDescription = null, tint = OrangeCta, modifier = Modifier.size(13.dp))
                                 Text(ratingLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -255,7 +256,7 @@ private fun CourierProfileContent(
 
 @Composable
 private fun CourierAvatar(name: String, url: String?, modifier: Modifier = Modifier) {
-    Box(modifier.size(80.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFE0EBE2)), contentAlignment = Alignment.Center) {
+    Box(modifier.size(80.dp).clip(RoundedCornerShape(16.dp)).background(PrimarySoft), contentAlignment = Alignment.Center) {
         if (!url.isNullOrBlank()) {
             AsyncImage(model = absoluteMediaUrl(url), contentDescription = "Foto $name", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
@@ -266,7 +267,7 @@ private fun CourierAvatar(name: String, url: String?, modifier: Modifier = Modif
 
 @Composable
 private fun VerifiedPill(label: String, dark: Boolean) {
-    Surface(color = if (dark) ProfileGreen else Color(0xFFE0EBE2), shape = CircleShape) {
+    Surface(color = if (dark) ProfileGreen else PrimarySoft, shape = CircleShape) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(Icons.Default.CheckCircle, contentDescription = null, tint = if (dark) Color.White else ProfileGreenText, modifier = Modifier.size(14.dp))
             Text(label, color = if (dark) Color.White else ProfileGreenText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -279,7 +280,7 @@ private fun MetricCard(value: String, label: String, valueColor: Color, modifier
     Surface(modifier = modifier, color = ProfileSoft, shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.padding(vertical = 10.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(value, color = valueColor, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Text(label, color = ProfileMuted, fontSize = 9.sp, maxLines = 2)
+            Text(label, color = ProfileMuted, fontSize = 11.sp, maxLines = 2)
         }
     }
 }
@@ -299,7 +300,7 @@ private fun CapabilityRow(icon: androidx.compose.ui.graphics.vector.ImageVector,
 
 @Composable
 private fun SmallAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier = Modifier) {
-    Surface(modifier = modifier.height(36.dp), color = Color(0xFFE6F0E8), shape = CircleShape) {
+    Surface(modifier = modifier.height(36.dp), color = PrimarySoft, shape = CircleShape) {
         Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = ProfileGreenText, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(5.dp))

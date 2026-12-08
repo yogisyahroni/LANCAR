@@ -160,7 +160,7 @@ fun BusinessScreen(
                     }
                     Spacer(modifier = Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("PROFIL BISNIS", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFA9D4C0), letterSpacing = 1.sp)
+                        Text("PROFIL BISNIS", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFA9D4C0), letterSpacing = 1.sp)
                         Text(storeName.ifEmpty { "Data bisnis belum tersedia" }, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         Text("Data akun tersinkron dari server", fontSize = 11.sp, color = Color.White.copy(alpha = 0.78f))
                     }
@@ -168,7 +168,7 @@ fun BusinessScreen(
                         color = Color.White.copy(alpha = 0.14f),
                         shape = RoundedCornerShape(999.dp),
                     ) {
-                        Text("SERVER", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
+                        Text("SERVER", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
                     }
                 }
 
@@ -206,7 +206,7 @@ fun BusinessScreen(
 
                 // Image Picker
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("FOTO BARANG", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color.Gray, letterSpacing = 1.sp)
+                    Text("FOTO BARANG", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.sp)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -226,9 +226,9 @@ fun BusinessScreen(
                             )
                         } else {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(Icons.Default.Image, contentDescription = "", tint = Color.Gray)
+                                Icon(Icons.Default.Image, contentDescription = "", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(modifier = Modifier.height(8.dp))
-                                Text("Ketuk untuk mengambil foto", color = Color.Gray, fontSize = 14.sp)
+                                Text("Ketuk untuk mengambil foto", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                             }
                         }
                     }
@@ -237,7 +237,7 @@ fun BusinessScreen(
 
                 // Item Details
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("DETAIL BARANG", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color.Gray, letterSpacing = 1.sp)
+                    Text("DETAIL BARANG", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.sp)
                     OutlinedTextField(
                         value = form.itemName,
                         onValueChange = { viewModel.updateForm { f -> f.copy(itemName = it) } },
@@ -261,7 +261,7 @@ fun BusinessScreen(
 
                 // Delivery Info
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("PENGIRIMAN", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color.Gray, letterSpacing = 1.sp)
+                    Text("PENGIRIMAN", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.sp)
                     
                     var expanded by remember { mutableStateOf(false) }
                     ExposedDropdownMenuBox(

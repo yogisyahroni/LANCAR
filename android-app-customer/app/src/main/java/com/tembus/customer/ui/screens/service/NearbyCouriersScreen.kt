@@ -274,17 +274,17 @@ private fun OfferHero(
             Text(
                 "Diperbarui ${formatLastUpdated(lastUpdatedAt)} • otomatis setiap 10 detik",
                 color = OnBrandHeader.copy(alpha = .68f),
-                fontSize = 10.sp,
+                fontSize = 12.sp,
             )
             Surface(color = Color(0xFF0A4B31), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.LocationOn, contentDescription = null, tint = Color(0xFFFFC08A), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Lokasi layanan", color = OnBrandHeader.copy(alpha = .68f), fontSize = 10.sp)
+                        Text("Lokasi layanan", color = OnBrandHeader.copy(alpha = .68f), fontSize = 12.sp)
                         Text("Koordinat dari lokasi yang dipilih", color = OnBrandHeader, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
-                    Text("${formatCoordinate(customerLat)}, ${formatCoordinate(customerLng)}", color = Color(0xFFBDE9C8), fontSize = 10.sp)
+                    Text("${formatCoordinate(customerLat)}, ${formatCoordinate(customerLng)}", color = Color(0xFFBDE9C8), fontSize = 12.sp)
                 }
             }
         }

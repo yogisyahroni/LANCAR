@@ -81,6 +81,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.tembus.customer.ui.theme.Primary
+import com.tembus.customer.ui.theme.AccentSoft
+import com.tembus.customer.ui.theme.Error
 
 private val CallCanvas @Composable get() = MaterialTheme.colorScheme.background
 private val CallSurface @Composable get() = MaterialTheme.colorScheme.surface
@@ -155,7 +157,7 @@ fun InAppCallScreen(
                             text = "MASKED CALL ACTIVE",
                             color = CallOrange,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 9.sp,
+                            fontSize = 11.sp,
                             letterSpacing = 0.8.sp
                         )
                     }
@@ -329,14 +331,14 @@ private fun CallIdentityCard(targetName: String, callState: InAppCallState) {
                 }
             }
             Surface(
-                color = if (callState == InAppCallState.ACCEPTED) CallGreenSoft else Color(0xFFFFF3E8),
+                color = if (callState == InAppCallState.ACCEPTED) CallGreenSoft else AccentSoft,
                 shape = RoundedCornerShape(10.dp)
             ) {
                 Text(
                     text = callStateLabel(callState),
                     color = if (callState == InAppCallState.ACCEPTED) CallGreen else CallOrange,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                 )
             }
@@ -352,7 +354,7 @@ internal fun shouldShowRelayFallback(relayAvailable: Boolean, callState: InAppCa
 @Composable
 internal fun CallRelayFallbackCard(onOpenChat: () -> Unit) {
     Surface(
-        color = Color(0xFFFFF3E8),
+        color = AccentSoft,
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, CallBorder),
         modifier = Modifier.fillMaxWidth()
@@ -519,7 +521,7 @@ private fun CallControlTile(
             .height(86.dp)
             .clickable(enabled = enabled, onClick = onClick),
         color = when {
-            highlighted -> Color(0xFFFFF3E8)
+            highlighted -> AccentSoft
             enabled -> CallSurface
             else -> Color(0xFFF6F9F7)
         },
@@ -532,8 +534,8 @@ private fun CallControlTile(
             verticalArrangement = Arrangement.Center
         ) {
             Icon(icon, contentDescription = label, tint = if (enabled) CallGreen else CallMuted, modifier = Modifier.size(20.dp))
-            Text(label, color = CallText, fontWeight = FontWeight.Bold, fontSize = 9.sp, textAlign = TextAlign.Center, maxLines = 1)
-            Text(value, color = if (highlighted) CallOrange else CallMuted, fontSize = 8.sp, textAlign = TextAlign.Center, maxLines = 1)
+            Text(label, color = CallText, fontWeight = FontWeight.Bold, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
+            Text(value, color = if (highlighted) CallOrange else CallMuted, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
         }
     }
 }
@@ -650,7 +652,7 @@ private fun CallActionPanel(
             FilledIconButton(
                 onClick = onEnd,
                 modifier = Modifier.size(60.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFE5484D), contentColor = Color.White)
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Error, contentColor = Color.White)
             ) {
                 Icon(Icons.Default.CallEnd, contentDescription = CustomerTextCatalog.translate("Akhiri"), modifier = Modifier.size(28.dp))
             }
@@ -662,7 +664,7 @@ private fun CallActionPanel(
                 FilledIconButton(
                     onClick = onEnd,
                     modifier = Modifier.size(62.dp),
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFE5484D), contentColor = Color.White)
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = Error, contentColor = Color.White)
                 ) {
                     Icon(Icons.Default.CallEnd, contentDescription = CustomerTextCatalog.translate("Tolak"), modifier = Modifier.size(28.dp))
                 }
@@ -682,11 +684,11 @@ private fun CallActionPanel(
             FilledIconButton(
                 onClick = onEnd,
                 modifier = Modifier.size(66.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color(0xFFE5484D), contentColor = Color.White)
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Error, contentColor = Color.White)
             ) {
                 Icon(Icons.Default.CallEnd, contentDescription = CustomerTextCatalog.translate("Akhiri"), modifier = Modifier.size(30.dp))
             }
-            Text("Tutup Panggilan", color = Color(0xFFE5484D), fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Tutup Panggilan", color = Error, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
         InAppCallState.ENDED, InAppCallState.MISSED, InAppCallState.FAILED -> {
             val failed = state == InAppCallState.FAILED

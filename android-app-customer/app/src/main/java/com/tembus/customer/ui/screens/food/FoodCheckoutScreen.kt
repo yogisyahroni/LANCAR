@@ -418,7 +418,7 @@ fun FoodCheckoutScreen(
                         Text(
                             if (checkoutLat != null && checkoutLng != null) "Pin lokasi siap untuk menghitung quote"
                             else "Lengkapi alamat dan pin di form berikutnya",
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             color = if (checkoutLat != null && checkoutLng != null) Success else Color(0xFF6B7A73),
                         )
                     }
@@ -603,7 +603,7 @@ fun FoodCheckoutScreen(
                     }
                     (voucherState as? VoucherState.Error)?.let { err ->
                         Spacer(Modifier.height(6.dp))
-                        Text(err.message, color = Color(0xFFEF4444), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(err.message, color = Error, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

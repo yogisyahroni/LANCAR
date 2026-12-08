@@ -1,5 +1,6 @@
 package com.tembus.customer.ui.screens.main
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Build
@@ -37,12 +39,13 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.tembus.customer.data.model.UniversalSearchDocument
 import com.tembus.customer.ui.designsystem.TembusAppBar
 import com.tembus.customer.ui.designsystem.TembusCard
+import com.tembus.customer.ui.designsystem.TembusChip
 import com.tembus.customer.ui.designsystem.TembusEmptyState
 import com.tembus.customer.ui.designsystem.TembusSearchField
 
 internal data class TembusSearchIntent(val code: String, val title: String, val description: String, val icon: ImageVector, val keywords: Set<String>)
 
-private val TEMBUS_SEARCH_INTENTS = listOf(
+internal val TEMBUS_SEARCH_INTENTS = listOf(
     TembusSearchIntent("pickup", "Paket Instan", "Kirim barang cepat sesuai rute", Icons.Default.LocalShipping, setOf("paket", "kirim", "pickup", "delivery")),
     TembusSearchIntent("food_delivery", "Food", "Cari makanan dan merchant terdekat", Icons.Default.Restaurant, setOf("food", "makan", "makanan", "resto", "kuliner")),
     TembusSearchIntent("aggregator", "Ekspedisi Antar-Kota", "Bandingkan layanan ekspedisi", Icons.Default.LocalShipping, setOf("ekspedisi", "antar", "kota", "aggregator")),
@@ -100,7 +103,19 @@ fun TembusUniversalSearchScreen(
                     }
                 }
             } else if (matches.isEmpty()) {
-                TembusEmptyState(title = "Pilih layanan dari daftar", message = "TEMBUS belum menemukan layanan yang cocok. Gunakan kata kunci layanan atau pilih salah satu opsi yang tersedia di Beranda.")
+                // UX-SRC-2: hasil kosong tidak boleh identik dengan layar awal —
+                // echo query + saran intent terdekat, bukan daftar statis tanpa
+                // konteks.
+                val echo = query.trim()
+                TembusEmptyState(
+                    title = if (echo.isBlank()) "Pilih layanan dari daftar" else "Tidak ada hasil untuk “$echo”",
+                    message = "TEMBUS belum menemukan layanan yang cocok. Gunakan kata kunci layanan atau pilih salah satu opsi di bawah."
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    TEMBUS_SEARCH_INTENTS.forEach { intent ->
+                        TembusChip(label = intent.title, onClick = { query = intent.title }, selected = false)
+                    }
+                }
             } else {
                 Text("Layanan yang cocok", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {

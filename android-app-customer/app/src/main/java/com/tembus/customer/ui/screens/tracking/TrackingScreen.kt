@@ -63,6 +63,8 @@ import com.tembus.customer.ui.components.maps.RuntimeMapMarker
 import com.tembus.customer.ui.components.maps.RuntimeMapRenderer
 import com.tembus.customer.ui.theme.Accent
 import com.tembus.customer.ui.theme.Primary
+import com.tembus.customer.ui.theme.TembusRadius
+import com.tembus.customer.ui.screens.detail.OrderActionPolicy
 import com.tembus.customer.ui.a11y.criticalAction
 import com.tembus.customer.ui.screens.ride.RideSafetyToolkitPolicy
 import com.tembus.customer.ui.screens.rating.CourierRatingDialog
@@ -84,6 +86,9 @@ fun TrackingScreen(
     onBackClick: () -> Unit,
     onChatClick: (String, String?) -> Unit,
     onCallClick: (String, String?) -> Unit,
+    // UX-PAY-2: order pending_payment yang dibuka lewat tracking tetap punya
+    // jalur bayar — tanpa ini user terjebak melihat peta tanpa aksi.
+    onPayClick: () -> Unit = {},
     onServiceTrackingRedirect: (String, String?, String?) -> Unit = { _, _, _ -> },
     ratingViewModel: CourierRatingViewModel = hiltViewModel(),
     merchantRatingViewModel: MerchantRatingViewModel = hiltViewModel(),
@@ -360,6 +365,45 @@ fun TrackingScreen(
             }
         }
 
+        // UX-PAY-2: kartu pembayaran tertunda — selalu di bawah peta bila
+        // order masih pending_payment. PIN naik dan kartu ini tidak pernah
+        // tampil bersamaan (status berbeda).
+        if (OrderActionPolicy.canResumePayment(uiState.detail?.order?.status.orEmpty())) {
+            Card(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 32.dp, start = 20.dp, end = 20.dp)
+                    .criticalAction("Lanjutkan pembayaran pesanan"),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Pesanan menunggu pembayaran",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "Selesaikan pembayaran agar pesanan diteruskan ke kurir.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = onPayClick,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .criticalAction("Lanjutkan pembayaran"),
+                        shape = RoundedCornerShape(TembusRadius.Button),
+                    ) {
+                        Text("Lanjutkan Pembayaran", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
         // RH-011: kartu PIN naik — hanya untuk order ride pada status
         // driver_arrived; PIN menghilang dari layar begitu perjalanan mulai.
         val visibleBoardingPIN = RideSafetyUiPolicy.visibleBoardingPIN(
@@ -549,6 +593,12 @@ fun TrackingScreen(
                 detail = uiState.detail,
                 staleTrackingReason = uiState.staleTrackingReason,
                 lastLiveTrackingAt = uiState.lastLiveTrackingAt,
+                // UX-TRK-1: hint kurir diam lama + CTA bantuan di kartu yang sama.
+                stallHint = CourierStallPolicy.stallHint(
+                    hasCourierLocation = uiState.courierLocation != null,
+                    positionChangedAtMs = uiState.courierPositionChangedAtMs,
+                    nowMs = System.currentTimeMillis(),
+                ),
                 onCallClick = {
                     onCallClick(orderId, uiState.detail?.order?.courierName)
                 },
@@ -612,7 +662,9 @@ fun TrackingScreen(
         }
 
         // FOOD-BIKE-060: dialog rating merchant (muncul setelah rating kurir selesai)
-        if (merchantRatingState.showDialog) {
+        // UX-RATE-1: urutan pasca-order deterministik — kurir → merchant → tip;
+        // dialog berikutnya menunggu dialog sebelumnya tertutup agar tidak bertumpuk.
+        if (merchantRatingState.showDialog && !showRatingDialog) {
             MerchantRatingDialog(
                 merchantName = merchantRatingState.merchantName,
                 orderNumber = merchantRatingState.orderNumber,
@@ -628,7 +680,8 @@ fun TrackingScreen(
         }
 
         // FB-077: dialog tip kurir (semua service)
-        if (tipState.showDialog) {
+        // UX-RATE-1: tip selalu paling akhir dalam urutan dialog pasca-order.
+        if (tipState.showDialog && !showRatingDialog && !merchantRatingState.showDialog) {
             TipDialog(
                 courierName = tipState.courierName,
                 orderNumber = tipState.orderNumber,

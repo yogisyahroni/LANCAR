@@ -57,6 +57,8 @@ data class TembusNavigationItem(
     val selected: Boolean,
     val onClick: () -> Unit,
     val enabled: Boolean = true,
+    /** UX-GLOB-3: ikon bar bawah eksplisit — jangan dipetakan dari string label. */
+    val phoneBarIcon: ImageVector? = null,
 )
 
 @Composable
@@ -166,14 +168,21 @@ fun TembusBottomNavigation(
  * Call sites may keep their legacy icon for the large-screen rail, but the
  * phone bottom bar must stay visually consistent on every destination.
  */
-private fun TembusNavigationItem.bottomBarIcon(): ImageVector = when (label.trim().lowercase()) {
-    "beranda" -> Icons.Outlined.GridView
-    "aktivitas" -> Icons.AutoMirrored.Outlined.ReceiptLong
-    "pesan" -> Icons.Outlined.ChatBubbleOutline
-    "notifikasi" -> Icons.Outlined.NotificationsNone
-    "akun" -> Icons.Outlined.PersonOutline
-    else -> icon
-}
+/**
+ * UX-GLOB-3: fallback lama memetakan ikon dari STRING LABEL ("beranda" →
+ * GridView) — pecah saat lokalisasi. Sekarang pemanggil yang menyetel
+ * [TembusNavigationItem.phoneBarIcon] secara eksplisit; pemetaan string hanya
+ * dipertahankan untuk pemanggil lama yang belum migrasi.
+ */
+private fun TembusNavigationItem.bottomBarIcon(): ImageVector =
+    phoneBarIcon ?: when (label.trim().lowercase()) {
+        "beranda" -> Icons.Outlined.GridView
+        "aktivitas" -> Icons.AutoMirrored.Outlined.ReceiptLong
+        "pesan" -> Icons.Outlined.ChatBubbleOutline
+        "notifikasi" -> Icons.Outlined.NotificationsNone
+        "akun" -> Icons.Outlined.PersonOutline
+        else -> icon
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

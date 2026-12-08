@@ -76,6 +76,7 @@ import com.tembus.customer.data.localization.LocaleFormatters
 import com.tembus.customer.ui.screens.detail.OrderActionPolicy
 import com.tembus.customer.BuildConfig
 import coil.compose.AsyncImage
+import com.tembus.customer.ui.theme.OrangeCtaDeep
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -219,7 +220,19 @@ fun OrderHistoryScreen(
                             }
                         }
 
-                        if (activeOrders.isNotEmpty() && selectedFilter != "Selesai" && selectedFilter != "Dibatalkan") {
+                        if (HistoryFilterPolicy.showsActiveEmptyState(selectedFilter) && activeOrders.isEmpty()) {
+                            // UX-HIST-1: filter Berlangsung kini konsisten — hanya
+                            // section aktif; tidak ada header "RIWAYAT PESANAN"
+                            // dengan daftar kosong yang menyesatkan.
+                            item {
+                                ActivityEmptyState(
+                                    message = "Tidak ada pesanan yang sedang berjalan.",
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                            }
+                        }
+
+                        if (activeOrders.isNotEmpty() && HistoryFilterPolicy.showsActiveSection(selectedFilter)) {
                             item {
                                 ActivitySectionHeader(
                                     title = "PESANAN AKTIF",
@@ -246,30 +259,32 @@ fun OrderHistoryScreen(
                             }
                         }
 
-                        item {
-                            ActivitySectionHeader(
-                                title = "RIWAYAT PESANAN",
-                                trailing = "Filter Kategori",
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-                            )
-                        }
-                        if (historyOrders.isEmpty()) {
+                        if (HistoryFilterPolicy.showsHistorySection(selectedFilter)) {
                             item {
-                                ActivityEmptyState(
-                                    message = if (selectedFilter == "Berlangsung") "Pesanan aktif tampil di bagian atas." else "Belum ada riwayat pada filter ini.",
-                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                ActivitySectionHeader(
+                                    title = "RIWAYAT PESANAN",
+                                    trailing = "Filter Kategori",
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                                 )
                             }
-                        } else {
-                            items(historyOrders, key = { it.orderId.ifBlank { it.localId.toString() } }) { order ->
-                                ActivityHistoryCard(
-                                    order = order,
-                                    onClick = { onOrderClick(order.orderId) },
-                                    onReorder = if (order.isFoodOrder()) {
-                                        { viewModel.checkReorder(order.orderId) }
-                                    } else null,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
-                                )
+                            if (historyOrders.isEmpty()) {
+                                item {
+                                    ActivityEmptyState(
+                                        message = "Belum ada riwayat pada filter ini.",
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                    )
+                                }
+                            } else {
+                                items(historyOrders, key = { it.orderId.ifBlank { it.localId.toString() } }) { order ->
+                                    ActivityHistoryCard(
+                                        order = order,
+                                        onClick = { onOrderClick(order.orderId) },
+                                        onReorder = if (order.isFoodOrder()) {
+                                            { viewModel.checkReorder(order.orderId) }
+                                        } else null,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -369,7 +384,7 @@ private fun ActivitySectionHeader(
         )
         Text(
             trailing,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             color = if (trailing == "Update realtime") Color(0xFF0B7A53) else Color(0xFF0B7A53),
         )
@@ -460,7 +475,7 @@ private fun ActiveActivityCard(
                 ) {
                     Icon(Icons.Default.LocationOn, contentDescription = null, tint = Primary, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("PESANAN AKTIF", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = Primary)
+                    Text("PESANAN AKTIF", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Primary)
                 }
             }
         }
@@ -488,7 +503,7 @@ private fun ActiveActivityCard(
                     Text(
                         OrderActionPolicy.statusLabel(order.status, order.serviceSubType),
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                     )
@@ -549,7 +564,7 @@ private fun ActiveActivityCard(
                             courierRating?.let { "★ ${String.format(Locale.US, "%.1f", it)}" },
                             courierVehicle,
                         ).joinToString("  •  ").ifBlank { "Menunggu penugasan dari mitra" },
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -557,8 +572,8 @@ private fun ActiveActivityCard(
                 }
                 if (etaMinutes != null && etaMinutes > 0) {
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("ESTIMASI", fontSize = 8.sp, color = Color(0xFFE85D04), fontWeight = FontWeight.Bold)
-                        Text("${etaMinutes} mnt", fontSize = 11.sp, color = Color(0xFFE85D04), fontWeight = FontWeight.ExtraBold)
+                        Text("ESTIMASI", fontSize = 11.sp, color = OrangeCtaDeep, fontWeight = FontWeight.Bold)
+                        Text("${etaMinutes} mnt", fontSize = 11.sp, color = OrangeCtaDeep, fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }
@@ -577,10 +592,10 @@ private fun ActiveActivityCard(
                     Text("Lacak Pesanan", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
                 if (canShowContactActions) {
-                    IconButton(onClick = onChatClick, modifier = Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape)) {
+                    IconButton(onClick = onChatClick, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape)) {
                         Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Buka chat", tint = Primary, modifier = Modifier.size(19.dp))
                     }
-                    IconButton(onClick = onCallClick, modifier = Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape)) {
+                    IconButton(onClick = onCallClick, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape)) {
                         Icon(Icons.Default.Phone, contentDescription = "Hubungi kurir", tint = Primary, modifier = Modifier.size(19.dp))
                     }
                 }
@@ -599,7 +614,7 @@ private fun ActivityMapUnavailable(modifier: Modifier = Modifier) {
             Icon(Icons.Default.LocationOn, contentDescription = null, tint = Primary, modifier = Modifier.size(30.dp))
             Spacer(Modifier.height(5.dp))
             Text("Lokasi kurir belum tersedia", color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text("Menunggu snapshot dari server", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+            Text("Menunggu snapshot dari server", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         }
     }
 }
@@ -642,7 +657,7 @@ private fun ActivityHistoryCard(
                             .background(if (isFood) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(serviceIconSpec.icon, contentDescription = serviceIconSpec.label, tint = if (isFood) Color(0xFFE85D04) else Primary, modifier = Modifier.size(24.dp))
+                        Icon(serviceIconSpec.icon, contentDescription = serviceIconSpec.label, tint = if (isFood) OrangeCtaDeep else Primary, modifier = Modifier.size(24.dp))
                     }
                 }
                 Spacer(Modifier.width(12.dp))
@@ -651,7 +666,7 @@ private fun ActivityHistoryCard(
                         Text(activityServiceLabel(order), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Spacer(Modifier.width(6.dp))
                         Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(999.dp)) {
-                            Text("#${order.orderNumber.ifBlank { order.orderId.takeLast(6) }}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
+                            Text("#${order.orderNumber.ifBlank { order.orderId.takeLast(6) }}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
                         }
                     }
                     Spacer(Modifier.height(3.dp))
@@ -662,7 +677,7 @@ private fun ActivityHistoryCard(
                     Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.CheckCircle, contentDescription = null, tint = statusColor, modifier = Modifier.size(13.dp))
                         Spacer(Modifier.width(3.dp))
-                        Text(status, fontSize = 10.sp, color = statusColor, fontWeight = FontWeight.Bold)
+                        Text(status, fontSize = 12.sp, color = statusColor, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -801,7 +816,7 @@ fun OrderCardItem(
                             text = serviceIconSpec.label.uppercase(Locale.getDefault()),
                             color = if (isFood) Primary else Color(0xFF3949AB),
                             fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                         )
                     }

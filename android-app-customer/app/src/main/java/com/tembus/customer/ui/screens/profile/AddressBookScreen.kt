@@ -45,6 +45,7 @@ import com.tembus.customer.ui.theme.OnOrangeCta
 import com.tembus.customer.ui.theme.OrangeCta
 import com.tembus.customer.ui.theme.Primary
 import com.tembus.customer.ui.theme.PrimaryLight
+import com.tembus.customer.ui.theme.Error
 
 private val AddressCanvas @Composable get() = MaterialTheme.colorScheme.background // Figma: TEMBUS - Alamat Tersimpan
 
@@ -78,6 +79,8 @@ fun AddressBookScreen(
 
     var showAddDialog by remember { mutableStateOf(false) }
     var editingAddress by remember { mutableStateOf<CustomerAddress?>(null) }
+    // UX-PRF-5: hapus alamat itu destruktif — selalu lewat konfirmasi eksplisit.
+    var pendingDeleteAddress by remember { mutableStateOf<CustomerAddress?>(null) }
     var query by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("Semua") }
 
@@ -164,7 +167,7 @@ fun AddressBookScreen(
                 error != null && addresses.isEmpty() -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Gagal memuat alamat", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
+                            Text("Gagal memuat alamat", color = Error, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(8.dp))
                             TextButton(onClick = { viewModel.loadAddresses() }) {
                                 Text("Coba lagi", color = Primary)
@@ -200,7 +203,7 @@ fun AddressBookScreen(
                                 address = address,
                                 onClick = { onSelectAddress?.invoke(address) },
                                 onEdit = { editingAddress = address },
-                                onDelete = { viewModel.deleteAddress(address.id) }
+                                onDelete = { pendingDeleteAddress = address }
                             )
                         }
                         if (visibleAddresses.isEmpty()) {
@@ -217,6 +220,30 @@ fun AddressBookScreen(
             }
         }
         }
+    }
+
+    // UX-PRF-5: konfirmasi sebelum menghapus alamat tersimpan.
+    pendingDeleteAddress?.let { target ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingDeleteAddress = null },
+            title = { Text("Hapus alamat?", fontWeight = FontWeight.ExtraBold) },
+            text = {
+                Text("\"${target.label}\" akan dihapus dari daftar alamat tersimpan. Tindakan ini tidak bisa dibatalkan.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteAddress(target.id)
+                    pendingDeleteAddress = null
+                }) {
+                    Text("Hapus", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteAddress = null }) {
+                    Text("Batal", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        )
     }
 
     if (showAddDialog) {
@@ -282,7 +309,7 @@ private fun AddressCard(
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onEdit) { Text("Edit", color = Primary, fontSize = 13.sp) }
-                TextButton(onClick = onDelete) { Text("Hapus", color = Color(0xFFEF4444), fontSize = 13.sp) }
+                TextButton(onClick = onDelete) { Text("Hapus", color = Error, fontSize = 13.sp) }
             }
         }
     }
