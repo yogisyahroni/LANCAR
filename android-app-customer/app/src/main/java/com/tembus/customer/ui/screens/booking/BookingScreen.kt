@@ -213,6 +213,10 @@ fun BookingScreen(
     }
 
     LaunchedEffect(initialOpen) {
+        // UX-BKG-3: addressBook hanya dimuat di init VM; saat layar booking di-enter
+        // ulang (mis. baru menambah alamat di tempat lain), refresh agar chip
+        // "Alamat tersimpan" di sheet pickup/tujuan selalu fresh — pola Gojek/Grab.
+        viewModel.loadAddressBook()
         when (initialOpen) {
             "pickup" -> showPickupSheet = true
             "dropoff" -> showDestinationSheet = true
@@ -325,11 +329,14 @@ fun BookingScreen(
             onPickupClick = {
                 keyboardController?.hide()
                 focusManager.clearFocus()
+                // UX-BKG-3: refresh address book tiap sheet dibuka agar alamat baru terlihat.
+                viewModel.loadAddressBook()
                 scope.launch { delay(150); showPickupSheet = true }
             },
             onDestinationClick = {
                 keyboardController?.hide()
                 focusManager.clearFocus()
+                viewModel.loadAddressBook()
                 scope.launch { delay(150); showDestinationSheet = true }
             },
             onRequestLocationClick = {

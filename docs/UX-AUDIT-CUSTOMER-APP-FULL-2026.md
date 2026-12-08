@@ -391,6 +391,8 @@ DESIGN.md §12 (urutan section, header hijau) tidak cocok dengan implementasi Ho
 | 18 | UX-RATE-1 Urutan dialog pasca-order | P1 | S | Rating | ✅ SELESAI 2026-12-08 — guard kurir→merchant→tip. Bukti sama dengan #17 |
 | 19 | UX-GLOB-3 i18n mapping eksplisit | P1 | M | Global | ✅ SELESAI 2026-12-08 — `phoneBarIcon` + `subtitle` parameter eksplisit. Bukti sama dengan #6 |
 | 20 | UX-GLOB-5/6 + P2 cleanup (dead code, doc sinkron, renames) | P2 | M | Global | ✅ SELESAI 2026-12-08 — ~19 KB dead code dihapus; DESIGN.md §12 sinkron. Bukti sama dengan #6 |
+| 21 | UX-BKG-3 **(BARU, runtime QA)** Alamat tersimpan tidak muncul di sheet booking | P0 | S | Booking | ✅ DIPERBAIKI & TERVERIFIKASI RUNTIME 2026-12-09 — refresh address book saat layar/sheet dibuka; Maestro verifikasi chip "Monas Pickup" muncul & terpilih. `docs/task-evidence/UX-WALKTHROUGH-1.md` |
+| 22 | UX-BKG-4 **(BARU, runtime QA)** Harga calculate-all tidak pernah tampil di booking | P0 | M | Booking | ❌ TERIDENTIFIKASI 2026-12-09 — API 200 + 6 estimasi valid (TomTom), state app tetap kosong; defect parse `price_components` null sudah diperbaiki + test fixture, tapi harga masih belum tampil (butuh investigasi lanjut). `docs/task-evidence/UX-WALKTHROUGH-1.md` |
 
 **Definisi selesai per task:** perubahan + verifikasi runtime (build, maestro/manual walkthrough) + bukti di `docs/task-evidence/` sesuai konvensi repo; task desain tidak dianggap tuntas hanya karena kodenya berubah.
 
@@ -409,6 +411,7 @@ DESIGN.md §12 (urutan section, header hijau) tidak cocok dengan implementasi Ho
 
 **19 dari 20 task backlog SELESAI** dengan kode + unit test + evidence terukur;
 1 task (UX-PRF-3 Support in-app) berstatus blokir lintas-lapis terdokumentasi.
+**Update 2026-12-09**: walkthrough Maestro login→home di stack lokal PASS penuh; booking entry PASS; ditemukan bug baru **UX-BKG-3** (alamat tersimpan tak muncul di sheet).
 Verifikasi akhir: `:app:testDebugUnitTest` **66 suites, 286 tests, 0 failures**;
 kompilasi bersih. Evidence per task di `docs/task-evidence/UX-*.md`.
 
