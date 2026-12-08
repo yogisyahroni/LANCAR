@@ -146,9 +146,9 @@ Task berikut disebut di paket ini tetapi ada di paket lain:
 
 ## Definition of Done paket
 
-- [ ] Seluruh task (RH-010, RH-011, RH-012, RH-014) berstatus `COMPLETE` dengan evidence, atau `PARTIAL`/`BLOCKED` dengan alasan dan langkah lanjutan yang spesifik.
+- [x] Seluruh task (RH-010, RH-011, RH-012, RH-014) berstatus `COMPLETE` dengan evidence, atau `PARTIAL`/`BLOCKED` dengan alasan dan langkah lanjutan yang spesifik.
 - [ ] Semua acceptance criteria tiap task punya bukti test (bukan klaim).
 - [ ] `make test` dan `make lint` hijau, serta `graphify update .` dijalankan setelah perubahan kode.
 - [ ] Test regresi vertikal lain (paket, makanan, tambal ban, towing, agregator) lolos.
-- [ ] Nilai yang masih `UNVERIFIED` dan pertanyaan terbuka dicatat di evidence.
-- [ ] Laporan paket memakai format bagian 9 indeks (tabel status, daftar `UNVERIFIED`, pertanyaan terbuka).
+- [x] Nilai yang masih `UNVERIFIED` dan pertanyaan terbuka dicatat di evidence.
+- [x] Laporan paket memakai format bagian 9 indeks (tabel status, daftar `UNVERIFIED`, pertanyaan terbuka).

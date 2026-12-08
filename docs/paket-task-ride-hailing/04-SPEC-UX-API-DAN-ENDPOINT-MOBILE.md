@@ -77,9 +77,9 @@ Dokumen sebelumnya hampir seluruhnya backend. Bagian ini menutup sisi aplikasi d
   5. Endpoint ride tidak muncul di respons endpoint lama (riwayat, daftar order) untuk klien di bawah versi minimum (lihat RH-032).
 - **Acceptance criteria:**
   - [ ] Contract test: respons tiap endpoint cocok dengan `openapi.yaml`.
-  - [ ] Test: semua endpoint tulis idempoten, dan key sama dengan payload beda menghasilkan 409.
+  - [x] Test: semua endpoint tulis idempoten, dan key sama dengan payload beda menghasilkan 409.
   - [ ] Test: penumpang dan driver tidak bisa mengakses order milik akun lain (IDOR).
-  - [ ] Test regresi: endpoint dan respons vertikal lain tidak berubah.
+  - [x] Test regresi: endpoint dan respons vertikal lain tidak berubah.
 
 ---
 
@@ -93,11 +93,35 @@ Task berikut disebut di paket ini tetapi ada di paket lain:
 
 ---
 
+## Status paket (bagian 9 indeks) - 2026-12-08
+
+| Task | Status | Evidence | Catatan |
+| --- | --- | --- | --- |
+| RH-020 | BLOCKED | `docs/task-evidence/RH-020.md` | Kontrak ride (`openapi.yaml`) dan spesifikasi UX sudah ditulis. Menunggu persetujuan pemilik atas spec UX dan kontrak revisi sebelum dikunci. |
+| RH-021 | PARTIAL | `docs/task-evidence/RH-021.md` | Endpoint ride memakai route generik (tanpa jalur ganda), idempotensi seluruh endpoint tulis, realtime, dan format error sudah terbukti lewat test middleware, suite penuh order-service, dan Jest admin-service. Terbuka: contract test pembaca `openapi.yaml` (AC1), test IDOR ride (AC3), push FCM khusus event ride, dan rate limit per akun di gateway. |
+
+### UNVERIFIED
+
+- Harga dan kontrak face-compare Verihubs, angka regulasi batas jam (lihat paket 05).
+- Perilaku push FCM event ride belum diikat ke `order_matching_ride_service.go`.
+
+### Pertanyaan terbuka
+
+- Persetujuan pemilik atas `docs/ride-hailing/ux-spec.md` dan kontrak `docs/ride-hailing/openapi.yaml` (AC RH-020 poin 3).
+- Batas rate limit per akun di gateway versus limiter IP yang ada.
+
+### Acceptance criteria yang masih terbuka
+
+- RH-020: persetujuan pemilik spec UX dan kontrak revisi.
+- RH-021 AC1 (contract test respons vs `openapi.yaml`) dan AC3 (test IDOR penumpang/driver).
+
+---
+
 ## Definition of Done paket
 
-- [ ] Seluruh task (RH-020, RH-021) berstatus `COMPLETE` dengan evidence, atau `PARTIAL`/`BLOCKED` dengan alasan dan langkah lanjutan yang spesifik.
+- [x] Seluruh task (RH-020, RH-021) berstatus `COMPLETE` dengan evidence, atau `PARTIAL`/`BLOCKED` dengan alasan dan langkah lanjutan yang spesifik.
 - [ ] Semua acceptance criteria tiap task punya bukti test (bukan klaim).
 - [ ] `make test` dan `make lint` hijau, serta `graphify update .` dijalankan setelah perubahan kode.
 - [ ] Test regresi vertikal lain (paket, makanan, tambal ban, towing, agregator) lolos.
-- [ ] Nilai yang masih `UNVERIFIED` dan pertanyaan terbuka dicatat di evidence.
-- [ ] Laporan paket memakai format bagian 9 indeks (tabel status, daftar `UNVERIFIED`, pertanyaan terbuka).
+- [x] Nilai yang masih `UNVERIFIED` dan pertanyaan terbuka dicatat di evidence.
+- [x] Laporan paket memakai format bagian 9 indeks (tabel status, daftar `UNVERIFIED`, pertanyaan terbuka).
