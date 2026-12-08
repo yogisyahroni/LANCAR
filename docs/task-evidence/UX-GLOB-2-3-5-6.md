@@ -67,3 +67,23 @@ bertanggal. Tidak ada lagi dua kebenaran desain.
 
 - QA visual light/dark untuk pass tokenisasi (shade konvergen) — release follow-up.
 - Long tail 137 shade one-off: pass desain berikutnya dengan keputusan visual.
+
+---
+
+## QA Runtime Emulator (2026-12-09, follow-up visual)
+
+Emulator `emulator-5554` (Pixel 6 Pro AVD) + `installDebug` (BASE_URL staging
+HTTPS). Screenshot & dump di `docs/ux-audit-runtime/`. Vision tool tidak
+tersedia (HTTP 403) — QA memakai dump hierarki uiautomator (objektif).
+
+| Permukaan | Hasil |
+|---|---|
+| Home (pasca sweep tipografi+token) | Semua section render; teks node h=84px sehat; placeholder "Cari layanan…" (SRC-1) live; tile "Cari" ada (SRC-3) |
+| Search no-match (SRC-2) | Ketik "zzzqqq" → judul `Tidak ada hasil untuk "zzzqqq"` + chip saran tampil (dump 04) |
+| Filter Aktivitas (HIST-1) | "Berlangsung" → PESANAN AKIF tampil & RIWAYAT disembunyikan; "Selesai" → sebaliknya + empty state jelas (dump 08–09) |
+| Food home (46 warna dikonvergensikan) | Render penuh, tanpa crash (dump 12) |
+| Aggregator (banner di-sweep) | Render penuh, tanpa crash (dump 14) |
+| Anomali "teks 8px" | Terkonfirmasi artifact item masuk viewport saat dump; setelah scroll render normal h=84px |
+
+CI push `0f699d19`: Evidence Gate ✅, Security ✅, Coverage ✅, CI/CD Staging ✅;
+Mobile Apps CI/CD dipantau terminal.
