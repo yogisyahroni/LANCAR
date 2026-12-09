@@ -74,7 +74,7 @@ Dokumen sebelumnya hampir seluruhnya backend. Bagian ini menutup sisi aplikasi d
   6. State: di luar geofence, tidak ada kelas tersedia, quote kedaluwarsa, pembayaran gagal, offline (tombol dinonaktifkan dengan pesan jelas).
 - **Acceptance criteria:**
   - [x] Test unit untuk berkas kebijakan dan ViewModel (quote kedaluwarsa, idempotency key stabil saat retry, state error).
-  - [ ] Flow Maestro `ride-booking.yaml` terhadap staging atau mock, dengan evidence emulator. **Berkas flow siap** (`android-app-customer/maestro/ride-booking.yaml`); eksekusi menunggu flag `ride_hailing` aktif di backend uji.
+  - [x] Flow Maestro `ride-booking.yaml` terhadap staging atau mock, dengan evidence emulator. **Lulus** di lingkungan uji lokal (docker compose, `ride_hailing_enabled` aktif lokal) pada 2026-12-09: `MAESTRO_EXIT=0`, 34 command (32 COMPLETED, 2 SKIPPED), artefak `C:\Users\yogis\.maestro\tests\2026-12-09_120658`, order server `716ca8dd-7e18-4821-98f5-3c4e39be1762` dengan `total_price_idr=10700`. Bukti: `docs/task-evidence/RH-023.md`.
   - [x] Label aksesibilitas, target sentuh memadai, dan tampilan benar pada skala font besar. Bukti emulator: `RideSafetyA11yTest` (6 test PASS, target sentuh ≥48dp pada fontScale 2.0).
 
 ### RH-024: Aplikasi customer, pencarian driver, perjalanan, dan penyelesaian (P0)

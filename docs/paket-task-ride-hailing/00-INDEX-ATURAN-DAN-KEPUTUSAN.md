@@ -32,17 +32,44 @@ Kerjakan PAKET <NN> dari repo LANCAR (branch dasar: staging).
 
 | Paket | Berkas | Isi | Task | Blocker untuk | Status |
 |---|---|---|---|---|---|
-| 01 | `01-PERBAIKAN-AUDIT-INTI.md` | Perbaikan Audit Inti (Fase A dan B) | AUD-001, AUD-002, AUD-003, AUD-004, AUD-005, AUD-006 | Closed Beta. RH-003 dan seterusnya di paket 02 menunggu AUD-001 sampai AUD-003. | |
-| 02 | `02-FONDASI-RIDE-BACKEND.md` | Fondasi Ride Backend: konfigurasi, katalog, vertikal, tarif (Fase C dan D) | RH-001, RH-002, RH-003, RH-004, RH-013 | Closed Beta. Paket 03, 04, dan 05 bergantung pada paket ini. | |
-| 03 | `03-DISPATCH-DAN-LEDGER.md` | Dispatch, Snapshot Tawaran, dan Ledger (Fase E) | RH-005, RH-006 | Closed Beta. Paket 07 (tawaran driver) dan 09 (shadow mode) bergantung pada paket ini. | |
-| 04 | `04-SPEC-UX-API-DAN-ENDPOINT-MOBILE.md` | Spesifikasi UX, Kontrak API, dan Endpoint Mobile (Fase F) | RH-020, RH-021 | Closed Beta. RH-020 sudah disetujui pemilik proyek 2026-12-09, jadi paket 06, 07, dan 08 tidak lagi menunggu persetujuan RH-020. | |
-| 05 | `05-IDENTITAS-KESELAMATAN-PANGGILAN.md` | Identitas Driver, Keselamatan Penumpang, Panggilan, Batas Jam (Fase G) | RH-010, RH-011, RH-012, RH-014 | Closed Beta. Paket 06 (RH-025), 07 (RH-026, RH-028), dan 08 (RH-030) bergantung pada paket ini. | |
-| 06 | `06-APLIKASI-CUSTOMER.md` | Aplikasi Customer Android (Fase H) | RH-022, RH-023, RH-024, RH-025 | Closed Beta. | |
-| 07 | `07-APLIKASI-DRIVER.md` | Aplikasi Driver Android (Fase I) | RH-026, RH-027, RH-028 | Closed Beta. | |
-| 08 | `08-ADMIN-DASHBOARD-DAN-RILIS.md` | Admin Dashboard dan Rilis (Fase J) | RH-030, RH-032 | Closed Beta. | |
-| 09 | `09-ANTIGAMING-ROLLOUT-QA-E2E.md` | Anti-gaming, Rollout, dan QA E2E (Fase K) | RH-007, RH-008, RH-033 | Closed Beta. | |
-| 10 | `10-TAMBAHAN-P1-OPERASIONAL.md` | Tambahan P1 dan Operasional (Fase L) | RH-015, RH-016, RH-017, RH-029, RH-034 | Penumpang eksternal dan Public Rollout. | |
-| 11 | `11-VERIFIKASI-AKHIR-DAN-PERAPIHAN.md` | Verifikasi Akhir dan Perapihan (Fase M dan N) | AUD-007, AUD-008, AUD-009, RH-009, RH-018, RH-031 | Public Rollout. | |
+| 01 | `01-PERBAIKAN-AUDIT-INTI.md` | Perbaikan Audit Inti (Fase A dan B) | AUD-001, AUD-002, AUD-003, AUD-004, AUD-005, AUD-006 | Closed Beta. RH-003 dan seterusnya di paket 02 menunggu AUD-001 sampai AUD-003. | 6/6 COMPLETE |
+| 02 | `02-FONDASI-RIDE-BACKEND.md` | Fondasi Ride Backend: konfigurasi, katalog, vertikal, tarif (Fase C dan D) | RH-001, RH-002, RH-003, RH-004, RH-013 | Closed Beta. Paket 03, 04, dan 05 bergantung pada paket ini. | 5/5 COMPLETE |
+| 03 | `03-DISPATCH-DAN-LEDGER.md` | Dispatch, Snapshot Tawaran, dan Ledger (Fase E) | RH-005, RH-006 | Closed Beta. Paket 07 (tawaran driver) dan 09 (shadow mode) bergantung pada paket ini. | 2/2 COMPLETE |
+| 04 | `04-SPEC-UX-API-DAN-ENDPOINT-MOBILE.md` | Spesifikasi UX, Kontrak API, dan Endpoint Mobile (Fase F) | RH-020, RH-021 | Closed Beta. RH-020 sudah disetujui pemilik proyek 2026-12-09, jadi paket 06, 07, dan 08 tidak lagi menunggu persetujuan RH-020. | 2/2 COMPLETE |
+| 05 | `05-IDENTITAS-KESELAMATAN-PANGGILAN.md` | Identitas Driver, Keselamatan Penumpang, Panggilan, Batas Jam (Fase G) | RH-010, RH-011, RH-012, RH-014 | Closed Beta. Paket 06 (RH-025), 07 (RH-026, RH-028), dan 08 (RH-030) bergantung pada paket ini. | 3 COMPLETE, 1 PARTIAL |
+| 06 | `06-APLIKASI-CUSTOMER.md` | Aplikasi Customer Android (Fase H) | RH-022, RH-023, RH-024, RH-025 | Closed Beta. | 3 COMPLETE, 1 PARTIAL |
+| 07 | `07-APLIKASI-DRIVER.md` | Aplikasi Driver Android (Fase I) | RH-026, RH-027, RH-028 | Closed Beta. | BELUM DIMULAI |
+| 08 | `08-ADMIN-DASHBOARD-DAN-RILIS.md` | Admin Dashboard dan Rilis (Fase J) | RH-030, RH-032 | Closed Beta. | BELUM DIMULAI |
+| 09 | `09-ANTIGAMING-ROLLOUT-QA-E2E.md` | Anti-gaming, Rollout, dan QA E2E (Fase K) | RH-007, RH-008, RH-033 | Closed Beta. | BELUM DIMULAI |
+| 10 | `10-TAMBAHAN-P1-OPERASIONAL.md` | Tambahan P1 dan Operasional (Fase L) | RH-015, RH-016, RH-017, RH-029, RH-034 | Penumpang eksternal dan Public Rollout. | BELUM DIMULAI |
+| 11 | `11-VERIFIKASI-AKHIR-DAN-PERAPIHAN.md` | Verifikasi Akhir dan Perapihan (Fase M dan N) | AUD-007, AUD-008, AUD-009, RH-009, RH-018, RH-031 | Public Rollout. | BELUM DIMULAI |
+
+### Ringkasan progres (diverifikasi 2026-12-09)
+
+Total **42 task**: `AUD-001..009` (9) + `RH-001..034` (33, `RH-019` tidak dipakai).
+Status kanonis: **21 `COMPLETE` · 4 `PARTIAL` · 17 belum dimulai**.
+
+| Paket | Status | Catatan verifikasi |
+|---|---|---|
+| 01 | 6/6 COMPLETE | AUD-001..006 `COMPLETE`, evidence lengkap. |
+| 02 | 5/5 COMPLETE | RH-001/002/003/004/013 `COMPLETE`. Band tarif motor masih fixture Zona II (`UNVERIFIED`). |
+| 03 | 2/2 COMPLETE | RH-005/006 `COMPLETE`, termasuk jurnal seimbang 5 subtest. |
+| 04 | 2/2 COMPLETE | RH-020/021 `COMPLETE`; kontrak disetujui owner 2026-12-09. |
+| 05 | 3 COMPLETE, 1 PARTIAL | RH-012 `PARTIAL` (bukti TURN jaringan seluler ditunda owner, dilacak `docs/DEVICE_TEST_BACKLOG.md` 1.1-1.4). RH-010/011/014 `COMPLETE`. |
+| 06 | 3 COMPLETE, 1 PARTIAL | RH-024 `PARTIAL` (ride sampai `COMPLETED` di perangkat belum dijalankan). RH-022/023/025 `COMPLETE`. |
+| 07 | BELUM DIMULAI | Tidak ada kode ride di `android-app/`: `OfferServiceMode` belum punya `RIDE`, `CourierFlow.kt` belum punya tahap ride. Blocker terbesar Closed Beta. |
+| 08 | BELUM DIMULAI | `admin-dashboard/src` belum menyebut `ride_hailing`; belum ada halaman katalog kendaraan atau tarif ride. |
+| 09 | BELUM DIMULAI | RH-033 parsial: 5 flow Maestro ride sudah ada di `android-app-customer/maestro/` dan screenshot tersimpan, tetapi RH-007 (load test) dan RH-008 (shadow mode) belum ada kodenya. |
+| 10 | BELUM DIMULAI | Belum ada asuransi penumpang, fraud ride, rating dua arah, pendapatan ride driver, maupun `docs/runbooks/ride-hailing.md`. |
+| 11 | BELUM DIMULAI | AUD-007/008 masih menggantung di kode (`wallet_service.go` kode mati, fallback `courier_wallets`). RH-031 parsial: tampilan ride di customer web sudah ada, pemesanan web tetap ditunda. |
+
+**Task `COMPLETE` (21):** AUD-001..006, RH-001..006, RH-010, RH-011, RH-013, RH-014, RH-020, RH-021, RH-022, RH-023, RH-025.
+
+**Task `PARTIAL` (4):** RH-012 (TURN seluler), RH-024 (ride sampai `COMPLETED` di perangkat), RH-031 (customer web read-only, pemesanan ditunda), RH-033 (flow Maestro ada, skenario dua pihak & ketahanan belum).
+
+**Task belum dimulai (17):** AUD-007, AUD-008, AUD-009, RH-007, RH-008, RH-009, RH-015, RH-016, RH-017, RH-018, RH-026, RH-027, RH-028, RH-029, RH-030, RH-032, RH-034.
+
+Catatan: angka di atas adalah hasil pemeriksaan kode dan evidence pada 2026-12-09, bukan salinan dokumen paket. Kalau ada selisih dengan berkas paket, tabel ini yang terbaru dan berkas paket yang harus disusulkan.
 
 Urutan dan ketergantungan:
 
