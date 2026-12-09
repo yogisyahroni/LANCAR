@@ -155,3 +155,5 @@ only logo putih.png
 .codex/
 .snapgent/
 .tmp-ops/
+.trace-mcp/
+images/
