@@ -105,6 +105,7 @@ import com.tembus.courier.data.model.etaMinutesValue
 import com.tembus.courier.data.model.estimatedNetEarningsIdr
 import com.tembus.courier.data.model.isMaintenanceService
 import com.tembus.courier.data.model.isFoodDeliveryOrder
+import com.tembus.courier.data.model.isRideHailingOrder
 import com.tembus.courier.data.model.normalizedWorkflowRole
 import com.tembus.courier.data.model.toRupiahCompact
 import com.tembus.courier.domain.CourierProofTypes
@@ -413,6 +414,7 @@ internal fun HotspotRow(hotspot: CourierHotspot) {
 }
 
 private enum class OfferServiceMode {
+    RIDE,
     FOOD,
     PACKAGE,
     TAMBAL_BAN,
@@ -426,6 +428,10 @@ private fun Order.offerServiceMode(): OfferServiceMode {
         .joinToString(" ")
         .lowercase()
     return when {
+        // Ride is checked first: its identity tokens never collide with the
+        // parcel/food tokens below, and checking it first keeps a ride order from
+        // ever falling through to PACKAGE if a promo string mentions "instant".
+        isRideHailingOrder() -> OfferServiceMode.RIDE
         "tambal" in identity -> OfferServiceMode.TAMBAL_BAN
         "towing" in identity || "dere k" in identity -> OfferServiceMode.TOWING
         isFoodDeliveryOrder() || "food" in identity || "makanan" in identity -> OfferServiceMode.FOOD
@@ -435,6 +441,7 @@ private fun Order.offerServiceMode(): OfferServiceMode {
 }
 
 private fun OfferServiceMode.label(): String = when (this) {
+    OfferServiceMode.RIDE -> "Ride"
     OfferServiceMode.FOOD -> "Food"
     OfferServiceMode.PACKAGE -> "Paket"
     OfferServiceMode.TAMBAL_BAN -> "Tambal Ban"
@@ -443,6 +450,9 @@ private fun OfferServiceMode.label(): String = when (this) {
 }
 
 private fun OfferServiceMode.icon(): ImageVector = when (this) {
+    // A car, not the scooter used for delivery: the ride badge must read as a
+    // passenger trip at a glance.
+    OfferServiceMode.RIDE -> Icons.Default.LocalTaxi
     OfferServiceMode.FOOD -> Icons.Default.Restaurant
     OfferServiceMode.PACKAGE -> Icons.Default.Inventory2
     OfferServiceMode.TAMBAL_BAN -> Icons.Default.Build
@@ -451,6 +461,7 @@ private fun OfferServiceMode.icon(): ImageVector = when (this) {
 }
 
 private fun OfferServiceMode.color(): Color = when (this) {
+    OfferServiceMode.RIDE -> Color(0xFF0F766E)
     OfferServiceMode.FOOD -> Color(0xFFE67E22)
     OfferServiceMode.PACKAGE -> Color(0xFF2563EB)
     OfferServiceMode.TAMBAL_BAN -> Color(0xFFB45309)

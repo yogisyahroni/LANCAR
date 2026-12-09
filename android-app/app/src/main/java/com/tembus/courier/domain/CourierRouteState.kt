@@ -12,6 +12,7 @@ enum class CourierRouteScreen {
     SERVICE_UPGRADE,
     TAMBAL_BAN_FLOW,
     TOWING_FLOW,
+    RIDE_FLOW,
     COMPLETION
 }
 
@@ -39,6 +40,9 @@ object CourierRouteReducer {
 
     fun towingFlow(orderId: String): CourierRouteState =
         CourierRouteState(screen = CourierRouteScreen.TOWING_FLOW, orderId = orderId)
+
+    fun rideFlow(orderId: String): CourierRouteState =
+        CourierRouteState(screen = CourierRouteScreen.RIDE_FLOW, orderId = orderId)
 
     fun completion(orderId: String, serviceType: String): CourierRouteState =
         CourierRouteState(screen = CourierRouteScreen.COMPLETION, orderId = orderId, serviceType = serviceType)

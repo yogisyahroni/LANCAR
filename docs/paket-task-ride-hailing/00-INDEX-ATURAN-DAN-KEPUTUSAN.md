@@ -2,7 +2,21 @@
 
 **Repo:** `yogisyahroni/LANCAR` (branch dasar: `staging`)
 **Baseline:** audit statis pada commit `ae79849`. Temuan KYC, parity, mobile, dan celah ride-hailing diperiksa pada commit `8f0371c` (29 November 2026).
-**Sumber lengkap:** `TASK-MASTER-TEMBUS-RIDE-HAILING-2026.md`. Paket-paket ini diturunkan darinya supaya tiap agent hanya memegang satu fase. Bila ada selisih, dokumen master dianggap acuan, dan selisihnya dilaporkan.
+**Sumber lengkap:** `TASK-MASTER-TEMBUS-RIDE-HAILING-2026.md` — **berkas ini tidak ada di repo**
+(diperiksa 2026-12-10: `find . -name "TASK-MASTER-TEMBUS*"` tidak menghasilkan apa pun, dan
+tidak ada di riwayat `git log --all --diff-filter=D`). Paket `00`–`11` di direktori ini adalah
+turunannya dan menjadi **acuan tertinggi yang dapat ditelusuri** sampai berkas master dipulihkan.
+
+Aturan penyelesaian selisih, berlaku sampai master pulih:
+
+1. Bila paket dan evidence berbeda, **evidence yang berlaku**, karena evidence memuat hasil
+   eksekusi sedangkan paket memuat rencana.
+2. Bila paket dan audit kode berbeda, **kode yang berlaku**, dan berkas paket disusulkan
+   dengan tanggal perubahan.
+3. Setiap penyusulan dicatat di tabel status berkas yang bersangkutan, bukan dihapus diam-diam.
+
+Penyusulan yang sudah dilakukan: `06-APLIKASI-CUSTOMER.md` (RH-023/RH-025 → `COMPLETE`),
+`05-IDENTITAS-KESELAMATAN-PANGGILAN.md` (checkbox DoD dipisah per task), dan berkas ini.
 
 ## Cara memakai
 
@@ -38,16 +52,16 @@ Kerjakan PAKET <NN> dari repo LANCAR (branch dasar: staging).
 | 04 | `04-SPEC-UX-API-DAN-ENDPOINT-MOBILE.md` | Spesifikasi UX, Kontrak API, dan Endpoint Mobile (Fase F) | RH-020, RH-021 | Closed Beta. RH-020 sudah disetujui pemilik proyek 2026-12-09, jadi paket 06, 07, dan 08 tidak lagi menunggu persetujuan RH-020. | 2/2 COMPLETE |
 | 05 | `05-IDENTITAS-KESELAMATAN-PANGGILAN.md` | Identitas Driver, Keselamatan Penumpang, Panggilan, Batas Jam (Fase G) | RH-010, RH-011, RH-012, RH-014 | Closed Beta. Paket 06 (RH-025), 07 (RH-026, RH-028), dan 08 (RH-030) bergantung pada paket ini. | 3 COMPLETE, 1 PARTIAL |
 | 06 | `06-APLIKASI-CUSTOMER.md` | Aplikasi Customer Android (Fase H) | RH-022, RH-023, RH-024, RH-025 | Closed Beta. | 3 COMPLETE, 1 PARTIAL |
-| 07 | `07-APLIKASI-DRIVER.md` | Aplikasi Driver Android (Fase I) | RH-026, RH-027, RH-028 | Closed Beta. | BELUM DIMULAI |
+| 07 | `07-APLIKASI-DRIVER.md` | Aplikasi Driver Android (Fase I) | RH-026, RH-027, RH-028 | Closed Beta. | 3 PARTIAL |
 | 08 | `08-ADMIN-DASHBOARD-DAN-RILIS.md` | Admin Dashboard dan Rilis (Fase J) | RH-030, RH-032 | Closed Beta. | BELUM DIMULAI |
-| 09 | `09-ANTIGAMING-ROLLOUT-QA-E2E.md` | Anti-gaming, Rollout, dan QA E2E (Fase K) | RH-007, RH-008, RH-033 | Closed Beta. | BELUM DIMULAI |
+| 09 | `09-ANTIGAMING-ROLLOUT-QA-E2E.md` | Anti-gaming, Rollout, dan QA E2E (Fase K) | RH-007, RH-008, RH-033 | Closed Beta. | 1 COMPLETE, 1 PARTIAL |
 | 10 | `10-TAMBAHAN-P1-OPERASIONAL.md` | Tambahan P1 dan Operasional (Fase L) | RH-015, RH-016, RH-017, RH-029, RH-034 | Penumpang eksternal dan Public Rollout. | BELUM DIMULAI |
 | 11 | `11-VERIFIKASI-AKHIR-DAN-PERAPIHAN.md` | Verifikasi Akhir dan Perapihan (Fase M dan N) | AUD-007, AUD-008, AUD-009, RH-009, RH-018, RH-031 | Public Rollout. | BELUM DIMULAI |
 
 ### Ringkasan progres (diverifikasi 2026-12-09)
 
 Total **42 task**: `AUD-001..009` (9) + `RH-001..034` (33, `RH-019` tidak dipakai).
-Status kanonis: **21 `COMPLETE` · 4 `PARTIAL` · 17 belum dimulai**.
+Status kanonis (diperbarui 2026-12-10): **22 `COMPLETE` · 7 `PARTIAL` · 13 belum dimulai**.
 
 | Paket | Status | Catatan verifikasi |
 |---|---|---|
@@ -57,17 +71,22 @@ Status kanonis: **21 `COMPLETE` · 4 `PARTIAL` · 17 belum dimulai**.
 | 04 | 2/2 COMPLETE | RH-020/021 `COMPLETE`; kontrak disetujui owner 2026-12-09. |
 | 05 | 3 COMPLETE, 1 PARTIAL | RH-012 `PARTIAL` (bukti TURN jaringan seluler ditunda owner, dilacak `docs/DEVICE_TEST_BACKLOG.md` 1.1-1.4). RH-010/011/014 `COMPLETE`. |
 | 06 | 3 COMPLETE, 1 PARTIAL | RH-024 `PARTIAL` (ride sampai `COMPLETED` di perangkat belum dijalankan). RH-022/023/025 `COMPLETE`. |
-| 07 | BELUM DIMULAI | Tidak ada kode ride di `android-app/`: `OfferServiceMode` belum punya `RIDE`, `CourierFlow.kt` belum punya tahap ride. Blocker terbesar Closed Beta. |
+| 07 | 3 PARTIAL | **Dimulai 2026-12-10.** Domain + layar + integrasi selesai: state machine ride (`CourierFlow.kt`, 14 test), kebijakan tawaran (`RideOfferPolicy`, 21 test) + pemetaan payload (6 test), kapabilitas + masking NIK (`RideCapabilityPolicy`, 18 test), dan tiga layar Compose (`RideFlowScreen`, `RideOfferScreen`+dialog, `RideApplicationScreen`) yang diuji di emulator Pixel_5_kurir dengan **22 test instrumentasi, 0 gagal**. Tawaran ride kini punya cabang sendiri di `MainScreenEffects`; kalah balapan bertipe dan tidak lagi jadi banner error. Cacat backend yang ditemukan ikut diperbaiki: gate PIN dulu 500, kini 400/422/423. Terbuka: rekaman dispatch latar belakang nyata, alur kamera/unggah dokumen, dan perilaku izin lokasi — semuanya tertahan gerbang `market eligibility` akun kurir uji, bukan oleh kode. |
 | 08 | BELUM DIMULAI | `admin-dashboard/src` belum menyebut `ride_hailing`; belum ada halaman katalog kendaraan atau tarif ride. |
-| 09 | BELUM DIMULAI | RH-033 parsial: 5 flow Maestro ride sudah ada di `android-app-customer/maestro/` dan screenshot tersimpan, tetapi RH-007 (load test) dan RH-008 (shadow mode) belum ada kodenya. |
+| 09 | 1 COMPLETE, 1 PARTIAL | **RH-007 `COMPLETE`** 2026-12-10 (`docs/task-evidence/RH-007.md`): load test terdokumentasi, gate insentif integritas GPS + 9 test, test kebocoran reconnect, dan **defect Redis GEO ditutup** (ingest kini menulis `courier_profiles.id` ke `courier_locations`, dibuktikan lewat HTTP ingest nyata). Follow-up performa: p95 476,9 ms pada 200 driver menembus target 400 ms. RH-008 (shadow mode) dan RH-033 (skenario dua pihak) belum. |
 | 10 | BELUM DIMULAI | Belum ada asuransi penumpang, fraud ride, rating dua arah, pendapatan ride driver, maupun `docs/runbooks/ride-hailing.md`. |
 | 11 | BELUM DIMULAI | AUD-007/008 masih menggantung di kode (`wallet_service.go` kode mati, fallback `courier_wallets`). RH-031 parsial: tampilan ride di customer web sudah ada, pemesanan web tetap ditunda. |
 
 **Task `COMPLETE` (21):** AUD-001..006, RH-001..006, RH-010, RH-011, RH-013, RH-014, RH-020, RH-021, RH-022, RH-023, RH-025.
 
-**Task `PARTIAL` (4):** RH-012 (TURN seluler), RH-024 (ride sampai `COMPLETED` di perangkat), RH-031 (customer web read-only, pemesanan ditunda), RH-033 (flow Maestro ada, skenario dua pihak & ketahanan belum).
+**Task `PARTIAL` (7):** RH-012 (TURN seluler), RH-024 (ride sampai `COMPLETED` di perangkat), RH-026 (aturan kapabilitas + NIK teruji, layar pengajuan belum), RH-027 (kebijakan tawaran teruji, layar tawaran + bukti emulator belum), RH-028 (state machine ride teruji, layar perjalanan + bukti emulator belum), RH-031 (customer web read-only, pemesanan ditunda), RH-033 (flow Maestro ada, skenario dua pihak & ketahanan belum).
 
-**Task belum dimulai (17):** AUD-007, AUD-008, AUD-009, RH-007, RH-008, RH-009, RH-015, RH-016, RH-017, RH-018, RH-026, RH-027, RH-028, RH-029, RH-030, RH-032, RH-034.
+**Task belum dimulai (13):** AUD-007, AUD-008, AUD-009, RH-008, RH-009, RH-015, RH-016, RH-017, RH-018, RH-029, RH-030, RH-032, RH-034.
+
+Catatan 2026-12-10: RH-007 selesai `COMPLETE`. Defect Redis GEO yang ditemukan di tengahnya
+(ingest tidak mengisi `courier_locations`, sehingga `FindNearbyCouriers` selalu kosong)
+sudah **ditutup dan diverifikasi end-to-end**, jadi hambatan teknis untuk **RH-027**
+(driver menerima tawaran) hilang. Bukti: `docs/task-evidence/RH-007.md` §5.
 
 Catatan: angka di atas adalah hasil pemeriksaan kode dan evidence pada 2026-12-09, bukan salinan dokumen paket. Kalau ada selisih dengan berkas paket, tabel ini yang terbaru dan berkas paket yang harus disusulkan.
 

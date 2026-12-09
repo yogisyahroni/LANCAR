@@ -1,0 +1,408 @@
+package com.tembus.courier.ui.screens.ride
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.tembus.courier.domain.CourierNextActionType
+import com.tembus.courier.domain.CourierStage
+import com.tembus.courier.domain.RideBoardingPinPolicy
+import com.tembus.courier.ui.localization.CourierText as Text
+import com.tembus.courier.ui.theme.TembusComponentDefaults
+import com.tembus.courier.ui.theme.TembusRadius
+import com.tembus.courier.ui.theme.TembusSpacing
+
+/**
+ * RH-028: the ride trip screen. It renders [CourierStage] from the canonical state
+ * machine — it decides nothing itself, which is why the same server status always
+ * produces the same screen for ride, package and food.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RideFlowScreen(
+    orderId: String,
+    onBackClick: () -> Unit,
+    onComplete: () -> Unit,
+    onContactSupport: () -> Unit = {},
+    viewModel: RideFlowViewModel = hiltViewModel()
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(orderId) { viewModel.loadOrder(orderId) }
+
+    LaunchedEffect(uiState.completed) {
+        if (uiState.completed) onComplete()
+    }
+
+    LaunchedEffect(uiState.error) {
+        uiState.error?.let { snackbarHostState.showSnackbar(it) }
+    }
+
+    RideFlowContent(
+        uiState = uiState,
+        snackbarHostState = snackbarHostState,
+        onBackClick = onBackClick,
+        onPinChange = viewModel::onPinInput,
+        onSubmitPin = viewModel::submitPin,
+        onArrived = viewModel::markArrived,
+        onCompleteRide = viewModel::completeRide,
+        onContactSupport = onContactSupport
+    )
+}
+
+/**
+ * Stateless body of the ride screen. Hoisted out of [RideFlowScreen] so the same
+ * rendering can be tested on a device without a server, a session or a dispatch.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun RideFlowContent(
+    uiState: RideFlowUiState,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    onBackClick: () -> Unit = {},
+    onPinChange: (String) -> Unit = {},
+    onSubmitPin: () -> Unit = {},
+    onArrived: () -> Unit = {},
+    onCompleteRide: () -> Unit = {},
+    onContactSupport: () -> Unit = {}
+) {
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Perjalanan ${uiState.orderNumber}".trim()) },
+                navigationIcon = {
+                    IconButton(onClick = onBackClick) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(TembusSpacing.Medium),
+            verticalArrangement = Arrangement.spacedBy(TembusSpacing.Medium)
+        ) {
+            RideStageHeader(stage = uiState.stage, title = uiState.title, instruction = uiState.instruction)
+
+            if (uiState.customerName.isNotBlank()) {
+                PassengerCard(
+                    name = uiState.customerName,
+                    phone = uiState.customerPhone
+                )
+            }
+
+            TripCard(
+                pickupAddress = uiState.pickupAddress,
+                destination = uiState.destinationArea,
+                destinationIsAreaOnly = !(
+                    uiState.stage == CourierStage.GOING_TO_PICKUP ||
+                        uiState.stage == CourierStage.PICKUP_PIN_REQUIRED ||
+                        uiState.stage == CourierStage.IN_TRANSIT ||
+                        uiState.stage == CourierStage.DELIVERED
+                    ),
+                fareIdr = uiState.fareIdr
+            )
+
+            if (uiState.stage == CourierStage.PICKUP_PIN_REQUIRED) {
+                BoardingPinCard(
+                    uiState = uiState,
+                    onPinChange = onPinChange,
+                    onSubmit = onSubmitPin
+                )
+            }
+
+            if (uiState.pinLocked || uiState.stage == CourierStage.PICKUP_PIN_LOCKED) {
+                LockedPinCard(onContactSupport = onContactSupport)
+            }
+
+            Spacer(Modifier.height(TembusSpacing.Small))
+
+            if (!uiState.pinLocked && uiState.nextActionType != CourierNextActionType.NONE) {
+                NextActionButton(
+                    label = uiState.nextActionLabel,
+                    helper = uiState.nextActionHelper,
+                    enabled = !uiState.pinSubmitting &&
+                        uiState.nextActionType != CourierNextActionType.VERIFY_BOARDING_PIN &&
+                        uiState.nextActionType != CourierNextActionType.CONTACT_SUPPORT,
+                    onClick = {
+                        when (uiState.nextActionType) {
+                            CourierNextActionType.MARK_PICKUP_ARRIVED -> onArrived()
+                            CourierNextActionType.COMPLETE_RIDE -> onCompleteRide()
+                            // PIN and support are handled by their own cards above.
+                            else -> Unit
+                        }
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RideStageHeader(stage: CourierStage, title: String, instruction: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = stageLabel(stage),
+            color = MaterialTheme.colorScheme.primary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(text = title, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        if (instruction.isNotBlank()) {
+            Text(
+                text = instruction,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun PassengerCard(name: String, phone: String) {
+    val context = LocalContext.current
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(TembusRadius.Card),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Row(
+            modifier = Modifier.padding(TembusSpacing.Medium).fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text("Penumpang", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(name, fontWeight = FontWeight.Medium)
+            }
+            if (phone.isNotBlank()) {
+                // ACTION_DIAL only opens the dialer prefilled: no CALL_PHONE permission
+                // is requested for a number the driver may not own.
+                IconButton(onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
+                        )
+                    }
+                }) {
+                    Icon(Icons.Filled.Phone, contentDescription = "Telepon penumpang")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TripCard(
+    pickupAddress: String,
+    destination: String,
+    destinationIsAreaOnly: Boolean,
+    fareIdr: Long
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(TembusRadius.Card),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(Modifier.padding(TembusSpacing.Medium), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Icon(Icons.Filled.Place, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text("Titik jemput", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(pickupAddress.ifBlank { "Sedang disinkronkan" }, fontWeight = FontWeight.Medium)
+                }
+            }
+            HorizontalDivider()
+            Row(verticalAlignment = Alignment.Top) {
+                Icon(Icons.Filled.Flag, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text(
+                        if (destinationIsAreaOnly) "Area tujuan" else "Tujuan",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(destination.ifBlank { "Sedang disinkronkan" }, fontWeight = FontWeight.Medium)
+                }
+            }
+            if (fareIdr > 0) {
+                HorizontalDivider()
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Perkiraan pendapatan", fontSize = 13.sp)
+                    Text(formatRupiah(fareIdr), fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoardingPinCard(
+    uiState: RideFlowUiState,
+    onPinChange: (String) -> Unit,
+    onSubmit: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(TembusRadius.Card),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(Modifier.padding(TembusSpacing.Medium), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Lock, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("PIN naik", fontWeight = FontWeight.SemiBold)
+            }
+            Text(
+                "Minta penumpang menyebutkan ${RideBoardingPinPolicy.PIN_LENGTH} angka PIN yang tampil di aplikasinya.",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedTextField(
+                value = uiState.pinEntry,
+                onValueChange = onPinChange,
+                label = { Text("PIN ${RideBoardingPinPolicy.PIN_LENGTH} angka") },
+                singleLine = true,
+                isError = uiState.pinFailure != com.tembus.courier.domain.RideBoardingPinFailure.NONE,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (uiState.pinMessage.isNotBlank()) {
+                Text(
+                    text = uiState.pinMessage,
+                    color = MaterialTheme.colorScheme.error,
+                    fontSize = 12.sp
+                )
+            }
+            Button(
+                onClick = onSubmit,
+                enabled = uiState.canSubmitPin,
+                modifier = Modifier.fillMaxWidth(),
+                colors = TembusComponentDefaults.primaryButtonColors()
+            ) {
+                Text(if (uiState.pinSubmitting) "Memeriksa PIN…" else "Mulai Perjalanan")
+            }
+        }
+    }
+}
+
+@Composable
+private fun LockedPinCard(onContactSupport: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(TembusRadius.Card),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+    ) {
+        Column(Modifier.padding(TembusSpacing.Medium), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Lock, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("PIN terkunci", fontWeight = FontWeight.Bold)
+            }
+            Text(
+                "Perjalanan belum bisa dimulai dari aplikasi. Hubungi operasional agar penumpang " +
+                    "diverifikasi ulang. Jangan mencoba PIN lagi.",
+                fontSize = 13.sp
+            )
+            Button(
+                onClick = onContactSupport,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Hubungi Operasional")
+            }
+        }
+    }
+}
+
+@Composable
+private fun NextActionButton(
+    label: String,
+    helper: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (helper.isNotBlank()) {
+            Text(helper, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Button(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+            colors = TembusComponentDefaults.primaryButtonColors()
+        ) {
+            Text(label)
+        }
+    }
+}
+
+private fun stageLabel(stage: CourierStage): String = when (stage) {
+    CourierStage.PENDING_OFFER -> "TAWARAN PERJALANAN"
+    CourierStage.GOING_TO_PICKUP -> "MENUJU TITIK JEMPUT"
+    CourierStage.PICKUP_PIN_REQUIRED -> "VERIFIKASI PENUMPANG"
+    CourierStage.PICKUP_PIN_LOCKED -> "PIN TERKUNCI"
+    CourierStage.IN_TRANSIT -> "DALAM PERJALANAN"
+    CourierStage.DELIVERED -> "PERJALANAN SELESAI"
+    CourierStage.CANCELLED -> "PERJALANAN DIBATALKAN"
+    CourierStage.CANCEL_REQUESTED -> "PERMINTAAN PEMBATALAN"
+    CourierStage.NEXT_TRIP_RESERVED -> "PERJALANAN BERIKUTNYA"
+    else -> "PERJALANAN"
+}
+
+private fun formatRupiah(amount: Long): String {
+    val digits = amount.toString()
+    val grouped = digits.reversed().chunked(3).joinToString(".").reversed()
+    return "Rp $grouped"
+}

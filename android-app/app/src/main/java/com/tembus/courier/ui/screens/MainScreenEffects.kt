@@ -101,6 +101,8 @@ import com.tembus.courier.data.model.cleanPayoutIdr
 import com.tembus.courier.data.model.displayServiceName
 import com.tembus.courier.data.model.estimatedNetEarningsIdr
 import com.tembus.courier.data.model.isMaintenanceService
+import com.tembus.courier.data.model.isRideHailingOrder
+import com.tembus.courier.ui.screens.ride.RideOfferDialog
 import com.tembus.courier.data.model.normalizedWorkflowRole
 import com.tembus.courier.data.model.toRupiahCompact
 import com.tembus.courier.domain.CourierProofTypes
@@ -220,6 +222,31 @@ internal fun MainScreenEffects(deps: MainScreenDeps) {
             capacityBlocked -> "Selesaikan pekerjaan aktif dulu. Profil operasional saat ini mengizinkan $maxActiveOnDemandJobs pekerjaan aktif."
             else -> null
         }
+
+        // RH-027: a ride offer gets its own card. Ride is the only vertical with a
+        // boarding PIN, a chained mode and a payout the driver weighs against the
+        // detour, so it needs the countdown and the area-only destination that the
+        // parcel card does not carry.
+        val focusedRideOffer = onDemandOffers.firstOrNull { it.isRideHailingOrder() }
+        val rideOfferFailure by orderViewModel.rideOfferFailure.collectAsState()
+        if (focusedRideOffer != null) {
+            RideOfferDialog(
+                order = focusedRideOffer,
+                acceptBlocked = acceptBlocked,
+                submitting = false,
+                failure = rideOfferFailure,
+                onAccept = {
+                    orderViewModel.clearRideOfferFailure()
+                    orderViewModel.acceptOffer(focusedRideOffer) { accepted ->
+                        openOrderDetail(accepted)
+                    }
+                },
+                onDecline = { orderViewModel.rejectOffer(focusedRideOffer) },
+                onExpired = { orderViewModel.rejectOffer(focusedRideOffer, "ttl_expired") }
+            )
+            return
+        }
+
         OnDemandOfferQueueDialog(
             offers = onDemandOffers,
             mapsProviderConfig = mapsProviderConfig,

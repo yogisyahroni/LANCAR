@@ -5,6 +5,7 @@ import com.tembus.courier.data.db.SafetyIncidentDao
 import com.tembus.courier.data.db.OrderDao
 import com.tembus.courier.data.model.CourierActiveRoutePlan
 import com.tembus.courier.data.model.Order
+import com.tembus.courier.data.model.isRideHailingOrder
 import com.tembus.courier.data.model.StatusUpdateRequest
 import com.tembus.courier.data.model.ServiceAdjustment
 import com.tembus.courier.data.model.ServiceAdjustmentItem
@@ -211,14 +212,25 @@ class OrderRepository @Inject constructor(
     }
 
     /**
-     * Update order status. Tambal Ban is server-first because its on-site
-     * lifecycle is safety/consent sensitive; other flows keep the existing
-     * offline-first behavior.
+     * Update order status. Tambal Ban and ride-hailing are server-first because
+     * their lifecycles are safety/consent sensitive; other flows keep the
+     * existing offline-first behavior.
+     *
+     * Ride is server-first for a concrete reason: the boarding PIN is verified by
+     * the server inside the transition transaction, so writing `on_trip` locally
+     * before the server agrees would tell the driver a trip started that the
+     * backend still considers not started. That is a money and safety divergence,
+     * not a cosmetic one.
      */
-    suspend fun updateOrderStatus(orderId: String, status: String) = withContext(Dispatchers.IO) {
+    suspend fun updateOrderStatus(
+        orderId: String,
+        status: String,
+        boardingPin: String? = null
+    ) = withContext(Dispatchers.IO) {
         val current = orderDao.getOrderById(orderId)
-        if (current != null && isTambalBanOrder(current)) {
-            val canonicalStatus = canonicalTambalBanStatus(status)
+        val ridesWithPin = boardingPin != null || (current != null && current.isRideHailingOrder())
+        if (current != null && (isTambalBanOrder(current) || ridesWithPin)) {
+            val canonicalStatus = if (isTambalBanOrder(current)) canonicalTambalBanStatus(status) else status
             val response = apiService.updateStatus(
                 idempotencyKey = statusIdempotencyKey(orderId, canonicalStatus),
                 request = StatusUpdateRequest(
@@ -228,15 +240,19 @@ class OrderRepository @Inject constructor(
                     length = current.length,
                     width = current.width,
                     height = current.height,
-                    weight = current.weight
+                    weight = current.weight,
+                    boardingPin = boardingPin
                 )
             )
             if (!response.isSuccessful || response.body()?.success != true) {
                 if (response.code() == 409) {
                     orderDao.markSyncConflict(orderId, conflictMessage(response))
                 }
-                throw IllegalStateException(
-                    response.body()?.message ?: "Tahap layanan belum diterima server. Periksa koneksi lalu coba lagi."
+                // Typed so the ride screen can tell 422 (wrong PIN) from 423
+                // (locked) from 5xx (outage) instead of showing one message for all.
+                throw ServerStatusRejection(
+                    httpStatus = response.code(),
+                    serverMessage = response.body()?.message
                 )
             }
             orderDao.updateStatus(orderId, status)
@@ -396,7 +412,14 @@ class OrderRepository @Inject constructor(
                 orderDao.upsert(accepted.copy(needsSync = false))
                 Result.success(accepted)
             } else {
-                Result.failure(IllegalStateException(response.body()?.message ?: "Gagal menerima pekerjaan"))
+                // Typed so the ride offer card can tell "another driver won the race"
+                // (409) from a real failure, and word it as information.
+                Result.failure(
+                    ServerStatusRejection(
+                        httpStatus = response.code(),
+                        serverMessage = response.body()?.message
+                    )
+                )
             }
         } catch (e: Exception) {
             Result.failure(e)

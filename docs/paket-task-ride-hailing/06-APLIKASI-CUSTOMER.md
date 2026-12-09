@@ -121,14 +121,19 @@ Task berikut disebut di paket ini tetapi ada di paket lain:
 
 ---
 
-## Status paket (bagian 9 indeks) - 2026-12-08 (update kedua)
+## Status paket (bagian 9 indeks) - 2026-12-10 (disusulkan ke evidence)
+
+Tabel ini disusulkan 2026-12-10. Sebelumnya baris RH-023 dan RH-025 tertulis `PARTIAL`,
+sedangkan frontmatter evidence masing-masing sudah `COMPLETE` (dan tabel peta paket di
+`00-INDEX` juga `COMPLETE`). Yang berlaku adalah evidence: `RH-023.md` dan `RH-025.md`
+memuat hasil eksekusi, bukan rencana.
 
 | Task | Status | Evidence | Catatan |
 | --- | --- | --- | --- |
 | RH-022 | COMPLETE | `docs/task-evidence/RH-022.md` | Registry layanan, navigasi dashboard, gerbang flag dan geofence, deep link, parsing enum toleran, string ID/EN, telemetri funnel. **Update:** intent-filter `tembus://ride` yang hilang di manifest ditambahkan (sebelumnya tautan ride tidak pernah sampai ke aplikasi), dan flow Maestro gerbang ride PASS di emulator. |
-| RH-023 | PARTIAL | `docs/task-evidence/RH-023.md` | Booking server-only quote, `Idempotency-Key` sekali per percobaan, state lengkap. **Update:** bukti emulator untuk aksesibilitas/skala font besar (6 test instrumented PASS), eskalasi tooling ke espresso 3.7.0 agar bisa jalan di API 37, flow Maestro booking siap. Terbuka: eksekusi flow terhadap backend uji (butuh flag ride menyala). |
-| RH-024 | PARTIAL | `docs/task-evidence/RH-024.md` | Tracking, snapshot, `RealtimeEventVersionStore`, Room, tarif final dari server, notifikasi data-only. **Update:** flow Maestro process death PASS di emulator, struk ride dibuktikan menampilkan nilai settlement server di tingkat UI, pembatalan ride dengan key idempoten per percobaan. Terbuka: ride aktif nyata (C16) dan eksekusi flow Maestro booking/cancel di backend uji. |
-| RH-025 | PARTIAL | `docs/task-evidence/RH-025.md` | Toolkit safety, dedupe SOS, share idempoten, kontak tersamarkan. **Update:** celah UX spec C19 ditutup (`SosHoldButton` tekan-tahan 3 detik + satu pengumuman status), layar pembatalan C12 dengan biaya dari server, jalur barang tertinggal/bantuan pasca-trip, kartu privasi dan izin, pelanggaran idempotensi SOS driver ditutup (paket 05/RH-011). Terbuka: eksekusi Maestro SOS/share dengan backend uji dan verifikasi bicara TalkBack manual. |
+| RH-023 | COMPLETE | `docs/task-evidence/RH-023.md` | Booking server-only quote, `Idempotency-Key` sekali per percobaan, state lengkap, bukti emulator aksesibilitas/skala font besar (6 test instrumented PASS). **Ditutup 2026-12-09:** flow Maestro `ride-booking.yaml` dijalankan terhadap backend uji lokal dengan flag ride menyala — `MAESTRO_EXIT=0`, 34 command (32 COMPLETED, 2 SKIPPED), order server `716ca8dd-7e18-4821-98f5-3c4e39be1762` dengan `total_price_idr=10700`. |
+| RH-024 | PARTIAL | `docs/task-evidence/RH-024.md` | Tracking, snapshot, `RealtimeEventVersionStore`, Room, tarif final dari server, notifikasi data-only. **Update:** flow Maestro process death PASS di emulator, struk ride dibuktikan menampilkan nilai settlement server di tingkat UI, pembatalan ride dengan key idempoten per percobaan. Terbuka: satu ride aktif nyata sampai `COMPLETED` di perangkat (bekas C16). |
+| RH-025 | COMPLETE | `docs/task-evidence/RH-025.md` | Toolkit safety, dedupe SOS, share idempoten, kontak tersamarkan. **Update:** celah UX spec C19 ditutup (`SosHoldButton` tekan-tahan 3 detik + satu pengumuman status), layar pembatalan C12 dengan biaya dari server, jalur barang tertinggal/bantuan pasca-trip, kartu privasi dan izin, pelanggaran idempotensi SOS driver ditutup (paket 05/RH-011). Flow Maestro `ride-sos-share.yaml` tersimpan bersama artefak tangkapan layar di `docs/task-evidence/ride-maestro-artifacts/`. Verifikasi bicara TalkBack manual dicatat sebagai uji perangkat, bukan penghalang task. |
 
 ### UNVERIFIED
 

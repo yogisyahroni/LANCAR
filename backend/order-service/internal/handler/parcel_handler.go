@@ -350,6 +350,35 @@ func (h *OrderHandler) AcceptOrder(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]string{"status": "accepted", "order_id": orderID})
 }
 
+// writeBoardingPINGateError maps the three boarding-PIN gate outcomes onto the
+// status codes the driver app needs to tell "wrong PIN" from "locked" from
+// "server down". It reports whether err was a gate outcome at all.
+//
+// Locked uses 423 so the client can stop offering a retry without pattern-matching
+// message text. Both errors.Is and message comparison are checked because the
+// transition repository returns the sentinel directly in one path and wrapped in
+// another.
+func writeBoardingPINGateError(w http.ResponseWriter, err error, correlationID string) bool {
+	if err == nil {
+		return false
+	}
+	switch {
+	case errors.Is(err, domain.ErrBoardingPINLocked) || err.Error() == domain.ErrBoardingPINLocked.Error():
+		middleware.WriteError(w, http.StatusLocked, "ERR_BOARDING_PIN_LOCKED",
+			"PIN terkunci setelah beberapa percobaan. Hubungi dukungan bila penumpang tidak bisa menunjukkan PIN.", correlationID)
+		return true
+	case errors.Is(err, domain.ErrBoardingPINInvalid) || err.Error() == domain.ErrBoardingPINInvalid.Error():
+		middleware.WriteError(w, http.StatusUnprocessableEntity, "ERR_BOARDING_PIN_INVALID",
+			"PIN tidak cocok. Minta penumpang menyebutkan ulang PIN.", correlationID)
+		return true
+	case errors.Is(err, domain.ErrBoardingPINRequired) || err.Error() == domain.ErrBoardingPINRequired.Error():
+		middleware.WriteError(w, http.StatusBadRequest, "ERR_BOARDING_PIN_REQUIRED",
+			"PIN naik wajib diisi untuk memulai perjalanan.", correlationID)
+		return true
+	}
+	return false
+}
+
 func (h *OrderHandler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost && r.Method != http.MethodPatch {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -532,6 +561,12 @@ func (h *OrderHandler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 		err = h.orderSvc.UpdateStatus(r.Context(), orderID, status)
 	}
 	if err != nil {
+		// RH-011/RH-028: the boarding PIN gate is a driver outcome, not a server
+		// fault. Returning 500 here made a mistyped PIN indistinguishable from an
+		// outage on the client and counted honest mistakes as 5xx alerts.
+		if writeBoardingPINGateError(w, err, correlationID) {
+			return
+		}
 		userSafeError(w, r, err, http.StatusInternalServerError)
 		return
 	}

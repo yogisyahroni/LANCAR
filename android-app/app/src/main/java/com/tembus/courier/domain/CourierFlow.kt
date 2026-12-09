@@ -3,6 +3,7 @@ package com.tembus.courier.domain
 import com.tembus.courier.data.model.Order
 import com.tembus.courier.data.model.normalizedWorkflowRole
 import com.tembus.courier.data.model.isFoodDeliveryOrder
+import com.tembus.courier.data.model.isRideHailingOrder
 
 enum class CourierStage {
     PENDING_OFFER,
@@ -20,7 +21,14 @@ enum class CourierStage {
     FAILED,
     CANCEL_REQUESTED,
     CANCELLED,
-    RETURN_TO_HUB
+    RETURN_TO_HUB,
+
+    // Ride-hailing (RH-028). A ride has no parcel to verify: the passenger
+    // confirms the trip with the boarding PIN instead of a scan/photo, and the
+    // trip is closed by the driver rather than by a proof-of-delivery capture.
+    PICKUP_PIN_REQUIRED,
+    PICKUP_PIN_LOCKED,
+    NEXT_TRIP_RESERVED
 }
 
 enum class CourierNextActionType {
@@ -36,7 +44,18 @@ enum class CourierNextActionType {
     COMPLETE_DELIVERY,
     REPORT_FAILED_DELIVERY,
     CONTACT_SUPPORT,
-    NONE
+    NONE,
+
+    // Ride-hailing (RH-028).
+    //
+    // VERIFY_BOARDING_PIN carries targetStatus = on_trip on purpose: the server
+    // verifies the boarding PIN *as* the driver_arrived -> on_trip transition
+    // (backend/order-service/internal/domain/boarding_pin.go). A separate
+    // "start" call would invent a state the server does not have, so the PIN
+    // entry is the start action.
+    VERIFY_BOARDING_PIN,
+    COMPLETE_RIDE,
+    VIEW_RESERVED_TRIP
 }
 
 data class CourierNextAction(
@@ -74,13 +93,39 @@ object CourierFlowResolver {
     private val activeDeliveryStatuses = setOf("in_transit", "picked_up", "pickup_verified")
     private val offerStatuses = setOf("pending_offer", "offer", "offered")
 
+    /**
+     * Ride-hailing stages, expressed with the same stages and action types the
+     * parcel flow uses so one UI renders both. Two ride-only stages exist
+     * because a ride genuinely has no parcel artefact to verify:
+     * [CourierStage.PICKUP_PIN_REQUIRED] (passenger boarding PIN) and
+     * [CourierStage.NEXT_TRIP_RESERVED] (a chained trip waiting after this one).
+     */
+    private val ridePinLockedStage = CourierStage.PICKUP_PIN_LOCKED
+
     fun resolve(
         order: Order,
         faceVerifiedForPickup: Boolean = false,
         pickupScanVerified: Boolean = false,
         pickupPhotoVerified: Boolean = false,
-        pickupPhotoRequired: Boolean = true
+        pickupPhotoRequired: Boolean = true,
+        // Server truth, not a client counter: the backend locks the boarding PIN
+        // after DefaultBoardingPINMaxAttempts failures for
+        // DefaultBoardingPINLockMinutes. Passing the lock here is what lets the
+        // screen show "locked" instead of an endless wrong-PIN loop.
+        boardingPinLockedUntilMillis: Long? = null,
+        // A chained offer already held by this driver (RH-005 CHAINED mode).
+        hasReservedNextTrip: Boolean = false,
+        nowMillis: Long = System.currentTimeMillis()
     ): CourierFlowState {
+        if (order.isRideHailingOrder()) {
+            return resolveRide(
+                order = order,
+                boardingPinLockedUntilMillis = boardingPinLockedUntilMillis,
+                hasReservedNextTrip = hasReservedNextTrip,
+                nowMillis = nowMillis
+            )
+        }
+
         val status = order.status.trim().lowercase()
         val scanDone = pickupScanVerified ||
             order.pickupScanVerified ||
@@ -175,6 +220,16 @@ object CourierFlowResolver {
                 label = if (foodOrder) "Navigasi ke Resto" else "Navigasi ke Pickup",
                 helperText = if (foodOrder) "Datang ke resto untuk mengambil pesanan dan mulai handoff merchant." else "Datang ke titik pickup untuk mulai verifikasi barang."
             )
+            // Unreachable on this path: a ride order returns from resolveRide
+            // before this lookup. Listed explicitly so the exhaustive check keeps
+            // catching a new parcel stage that nobody wired up.
+            CourierStage.PICKUP_PIN_REQUIRED,
+            CourierStage.PICKUP_PIN_LOCKED,
+            CourierStage.NEXT_TRIP_RESERVED -> CourierNextAction(
+                type = CourierNextActionType.NONE,
+                label = "Tidak ada aksi",
+                helperText = "Status ini hanya berlaku untuk perjalanan ride-hailing."
+            )
             CourierStage.GOING_TO_PICKUP -> CourierNextAction(
                 type = CourierNextActionType.MARK_PICKUP_ARRIVED,
                 label = if (foodOrder) "Saya sudah tiba di resto" else "Saya sudah tiba di pickup",
@@ -200,6 +255,9 @@ object CourierFlowResolver {
             CourierStage.CANCEL_REQUESTED -> "Pembatalan diproses"
             CourierStage.CANCELLED -> "Pickup dibatalkan"
             CourierStage.RETURN_TO_HUB -> "Return diperlukan"
+            CourierStage.PICKUP_PIN_REQUIRED,
+            CourierStage.PICKUP_PIN_LOCKED,
+            CourierStage.NEXT_TRIP_RESERVED -> "Perjalanan"
         }
 
         val instruction = when (stage) {
@@ -215,6 +273,9 @@ object CourierFlowResolver {
             CourierStage.CANCELLED -> "Pekerjaan tidak lagi aktif."
             CourierStage.RETURN_TO_HUB -> "Kembalikan paket sesuai arahan operasional."
             CourierStage.PENDING_OFFER -> if (foodOrder) "Review resto, rincian menu, rute, dan pendapatan sebelum menerima." else "Review tawaran sebelum menerima pekerjaan."
+            CourierStage.PICKUP_PIN_REQUIRED,
+            CourierStage.PICKUP_PIN_LOCKED,
+            CourierStage.NEXT_TRIP_RESERVED -> "Status ini hanya berlaku untuk perjalanan ride-hailing."
             else -> if (foodOrder) "Datang ke resto, konfirmasi tiba, verifikasi handoff, lalu jaga pesanan sampai customer." else "Datang ke titik pickup, konfirmasi tiba, lalu verifikasi wajah sebelum scan barang."
         }
 
@@ -249,6 +310,168 @@ object CourierFlowResolver {
                     helperText = "Laporkan jika penerima tidak bisa ditemui. Tim operasional akan membantu."
                 )
             } else null
+        )
+    }
+
+    private val rideOfferStatuses = setOf("searching", "pending_offer", "offer", "offered")
+    private val rideCancelledStatuses = setOf(
+        "cancelled", "canceled",
+        "cancelled_by_customer", "cancelled_by_driver", "cancelled_no_driver"
+    )
+
+    /**
+     * The ride lifecycle, kept inside the canonical resolver so one state
+     * machine serves every vertical (AGENTS.md: CourierFlow.kt is canonical).
+     *
+     * Server statuses come from rideTransitions in
+     * backend/order-service/internal/domain/order_state_machine_ride.go:
+     * searching -> accepted -> driver_arrived -> on_trip -> completed, plus the
+     * cancelled variants. Any status this function does not recognise falls back
+     * to [CourierStage.ASSIGNED] so the driver still gets a navigation action
+     * instead of a blank screen.
+     */
+    private fun resolveRide(
+        order: Order,
+        boardingPinLockedUntilMillis: Long?,
+        hasReservedNextTrip: Boolean,
+        nowMillis: Long
+    ): CourierFlowState {
+        val status = order.status.trim().lowercase()
+        val pickupAddress = order.pickupAddress.ifBlank { "Titik jemput sedang disinkronkan" }
+        val dropAddress = order.dropAddress.ifBlank { "Tujuan sedang disinkronkan" }
+        val pinLocked = boardingPinLockedUntilMillis != null && nowMillis < boardingPinLockedUntilMillis
+
+        val stage = when {
+            status in deliveredStatuses -> CourierStage.DELIVERED
+            status in rideCancelledStatuses -> CourierStage.CANCELLED
+            status in failedStatuses -> CourierStage.FAILED
+            status in cancelRequestStatuses -> CourierStage.CANCEL_REQUESTED
+            status in rideOfferStatuses -> CourierStage.PENDING_OFFER
+            status == "driver_arrived" -> if (pinLocked) ridePinLockedStage else CourierStage.PICKUP_PIN_REQUIRED
+            status == "on_trip" -> CourierStage.IN_TRANSIT
+            status == "accepted" -> CourierStage.GOING_TO_PICKUP
+            else -> CourierStage.ASSIGNED
+        }
+
+        // A chained trip is presented only once the current one is finished, so
+        // the driver is never asked to start two trips at once.
+        val showReservedNext = hasReservedNextTrip && stage == CourierStage.DELIVERED
+
+        val nextAction = when (stage) {
+            CourierStage.PENDING_OFFER -> CourierNextAction(
+                type = CourierNextActionType.ACCEPT_OFFER,
+                label = "Terima Perjalanan",
+                helperText = "Periksa jarak jemput, tarif, dan area tujuan sebelum menerima."
+            )
+            CourierStage.GOING_TO_PICKUP -> CourierNextAction(
+                type = CourierNextActionType.MARK_PICKUP_ARRIVED,
+                label = "Saya sudah tiba di titik jemput",
+                helperText = "Konfirmasi tiba, lalu minta PIN naik dari penumpang.",
+                targetStatus = "driver_arrived"
+            )
+            CourierStage.PICKUP_PIN_REQUIRED -> CourierNextAction(
+                type = CourierNextActionType.VERIFY_BOARDING_PIN,
+                label = "Masukkan PIN Naik",
+                // Four digits: backend GenerateBoardingPIN emits four ASCII bytes.
+                helperText = "Minta PIN 4 angka dari penumpang. Perjalanan dimulai setelah PIN benar.",
+                targetStatus = "on_trip"
+            )
+            CourierStage.PICKUP_PIN_LOCKED -> CourierNextAction(
+                type = CourierNextActionType.CONTACT_SUPPORT,
+                label = "Hubungi Operasional",
+                helperText = "PIN terkunci setelah beberapa percobaan. Jangan coba lagi; hubungi operasional untuk membuka."
+            )
+            CourierStage.IN_TRANSIT -> CourierNextAction(
+                type = CourierNextActionType.COMPLETE_RIDE,
+                label = "Selesaikan Perjalanan",
+                helperText = "Selesaikan setelah penumpang turun di tujuan.",
+                targetStatus = "completed"
+            )
+            CourierStage.NEXT_TRIP_RESERVED, CourierStage.DELIVERED -> if (showReservedNext) {
+                CourierNextAction(
+                    type = CourierNextActionType.VIEW_RESERVED_TRIP,
+                    label = "Lihat Perjalanan Berikutnya",
+                    helperText = "Perjalanan ini selesai. Kamu sudah memegang perjalanan sambungan berikutnya."
+                )
+            } else {
+                CourierNextAction(
+                    type = CourierNextActionType.NONE,
+                    label = "Tidak ada aksi",
+                    helperText = "Perjalanan ini sudah selesai."
+                )
+            }
+            CourierStage.CANCELLED -> CourierNextAction(
+                type = CourierNextActionType.NONE,
+                label = "Tidak ada aksi",
+                helperText = "Perjalanan ini dibatalkan."
+            )
+            CourierStage.FAILED, CourierStage.CANCEL_REQUESTED -> CourierNextAction(
+                type = CourierNextActionType.CONTACT_SUPPORT,
+                label = "Hubungi Operasional",
+                helperText = "Status ini perlu tindak lanjut tim operasional."
+            )
+            else -> CourierNextAction(
+                type = CourierNextActionType.NAVIGATE_TO_PICKUP,
+                label = "Navigasi ke Titik Jemput",
+                helperText = "Datang ke titik jemput untuk mulai perjalanan."
+            )
+        }
+
+        val title = when (stage) {
+            CourierStage.PENDING_OFFER -> "Tawaran perjalanan baru"
+            CourierStage.GOING_TO_PICKUP, CourierStage.ASSIGNED -> "Menuju titik jemput"
+            CourierStage.PICKUP_PIN_REQUIRED -> "Minta PIN naik"
+            CourierStage.PICKUP_PIN_LOCKED -> "PIN terkunci"
+            CourierStage.IN_TRANSIT -> "Dalam perjalanan"
+            CourierStage.DELIVERED -> "Perjalanan selesai"
+            CourierStage.CANCELLED -> "Perjalanan dibatalkan"
+            CourierStage.FAILED -> "Perjalanan bermasalah"
+            CourierStage.CANCEL_REQUESTED -> "Pembatalan diproses"
+            else -> "Perjalanan"
+        }
+
+        val instruction = when (stage) {
+            CourierStage.PENDING_OFFER -> "Periksa jarak jemput, perkiraan tarif, dan area tujuan sebelum menerima."
+            CourierStage.GOING_TO_PICKUP, CourierStage.ASSIGNED -> "Ikuti navigasi ke titik jemput, lalu konfirmasi tiba."
+            CourierStage.PICKUP_PIN_REQUIRED -> "Cocokkan identitas penumpang, lalu masukkan PIN naik untuk memulai perjalanan."
+            CourierStage.PICKUP_PIN_LOCKED -> "Percobaan PIN habis. Operasional harus membuka kunci sebelum perjalanan bisa dimulai."
+            CourierStage.IN_TRANSIT -> "Antar penumpang ke tujuan, lalu selesaikan perjalanan."
+            CourierStage.DELIVERED -> "Perjalanan sudah tercatat selesai."
+            CourierStage.CANCELLED -> "Perjalanan tidak lagi aktif."
+            else -> "Ikuti arahan operasional untuk menyelesaikan status ini."
+        }
+
+        val targetIsPickup = stage in setOf(
+            CourierStage.PENDING_OFFER,
+            CourierStage.ASSIGNED,
+            CourierStage.GOING_TO_PICKUP,
+            CourierStage.PICKUP_PIN_REQUIRED,
+            CourierStage.PICKUP_PIN_LOCKED
+        )
+
+        return CourierFlowState(
+            stage = stage,
+            title = title,
+            instruction = instruction,
+            progressLabels = listOf("Jemput", "PIN naik", "Perjalanan", "Selesai"),
+            activeAddress = if (targetIsPickup) pickupAddress else dropAddress,
+            activeAddressLabel = if (targetIsPickup) "Titik jemput" else "Tujuan",
+            targetIsPickup = targetIsPickup,
+            // A ride has no parcel artefacts. These stay true so the shared UI
+            // never renders a scan/photo requirement for a passenger trip.
+            faceVerifiedForPickup = true,
+            pickupScanDone = true,
+            pickupPhotoDone = true,
+            pickupDone = stage !in setOf(
+                CourierStage.PENDING_OFFER,
+                CourierStage.ASSIGNED,
+                CourierStage.GOING_TO_PICKUP,
+                CourierStage.PICKUP_PIN_REQUIRED,
+                CourierStage.PICKUP_PIN_LOCKED
+            ),
+            deliveryDone = stage == CourierStage.DELIVERED,
+            nextAction = nextAction,
+            secondaryAction = null
         )
     }
 }

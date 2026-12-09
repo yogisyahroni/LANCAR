@@ -24,6 +24,8 @@ import com.tembus.courier.data.model.CourierTrainingCompleteRequest
 import com.tembus.courier.data.model.DutyStatusRequest
 import com.tembus.courier.data.model.MapsProviderConfig
 import com.tembus.courier.data.model.Order
+import com.tembus.courier.domain.RideAcceptFailure
+import com.tembus.courier.domain.RideOfferPolicy
 import com.tembus.courier.data.model.OrderStatusTransition
 import com.tembus.courier.data.model.StatusUpdateRequest
 import com.tembus.courier.data.model.TripShareRequest
@@ -32,6 +34,7 @@ import com.tembus.courier.data.model.SosTriggerRequest
 import com.tembus.courier.data.model.SosTriggerResponse
 import com.tembus.courier.data.model.SecurityLogRequest
 import com.tembus.courier.data.repository.OrderRepository
+import com.tembus.courier.data.repository.ServerStatusRejection
 import com.tembus.courier.data.repository.ServiceReportProofDraftStore
 import com.tembus.courier.data.repository.ServiceReportProofUploader
 import com.tembus.courier.worker.OrderSyncWorker
@@ -607,14 +610,33 @@ class OrderViewModel @Inject constructor(
         }
     }
 
+    /**
+     * RH-027: the last accept outcome, so the ride offer card can word a lost race
+     * as information instead of an error banner.
+     */
+    private val _rideOfferFailure = MutableStateFlow<RideAcceptFailure?>(null)
+    val rideOfferFailure: StateFlow<RideAcceptFailure?> = _rideOfferFailure.asStateFlow()
+
+    fun clearRideOfferFailure() {
+        _rideOfferFailure.update { null }
+    }
+
     fun acceptOffer(order: Order, onAccepted: (Order) -> Unit = {}) {
         viewModelScope.launch {
+            _rideOfferFailure.update { null }
             val result = orderRepository.acceptOnDemandOffer(order)
             result.onSuccess { accepted ->
                 _offers.update { offers -> offers.filterNot { it.orderId == accepted.orderId } }
                 onAccepted(accepted)
             }.onFailure { e ->
-                _error.update { e.message ?: "Gagal menerima pekerjaan" }
+                val status = (e as? ServerStatusRejection)?.httpStatus
+                val failure = RideOfferPolicy.classifyAcceptError(code = null, httpStatus = status)
+                _rideOfferFailure.update { failure }
+                // A lost race is normal marketplace behaviour: it must not raise a
+                // red banner on top of the offer card that already explains it.
+                if (!RideOfferPolicy.isNeutralOutcome(failure)) {
+                    _error.update { e.message ?: "Gagal menerima pekerjaan" }
+                }
             }
         }
     }

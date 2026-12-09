@@ -209,7 +209,13 @@ internal fun runCourierNextAction(
     onUpdateStatus: (String) -> Unit,
     onStartDelivery: (String) -> Unit,
     onChatClick: () -> Unit,
-    onReportFailedDelivery: () -> Unit = {}
+    onReportFailedDelivery: () -> Unit = {},
+    // Ride-hailing (RH-028). Defaulted so every existing call site keeps
+    // compiling, and a ride action never silently does nothing: the defaults
+    // still route the driver somewhere useful.
+    onVerifyBoardingPin: () -> Unit = {},
+    onCompleteRide: () -> Unit = {},
+    onViewReservedTrip: () -> Unit = {}
 ) {
     when (flowState.nextAction.type) {
         CourierNextActionType.VERIFY_FACE_PICKUP -> onVerifyFace()
@@ -224,6 +230,9 @@ internal fun runCourierNextAction(
         CourierNextActionType.CAPTURE_DELIVERY_PROOF -> onCapturePod()
         CourierNextActionType.REPORT_FAILED_DELIVERY -> onReportFailedDelivery()
         CourierNextActionType.CONTACT_SUPPORT -> onChatClick()
+        CourierNextActionType.VERIFY_BOARDING_PIN -> onVerifyBoardingPin()
+        CourierNextActionType.COMPLETE_RIDE -> onCompleteRide()
+        CourierNextActionType.VIEW_RESERVED_TRIP -> onViewReservedTrip()
         CourierNextActionType.ACCEPT_OFFER,
         CourierNextActionType.COMPLETE_DELIVERY,
         CourierNextActionType.NONE -> Unit
@@ -245,5 +254,8 @@ internal fun courierActionIcon(type: CourierNextActionType): androidx.compose.ui
         CourierNextActionType.REPORT_FAILED_DELIVERY -> Icons.Default.AssignmentLate
         CourierNextActionType.CONTACT_SUPPORT -> Icons.AutoMirrored.Filled.Chat
         CourierNextActionType.NONE -> Icons.Default.CheckCircle
+        CourierNextActionType.VERIFY_BOARDING_PIN -> Icons.Default.Lock
+        CourierNextActionType.COMPLETE_RIDE -> Icons.Default.Flag
+        CourierNextActionType.VIEW_RESERVED_TRIP -> Icons.Default.List
     }
 }

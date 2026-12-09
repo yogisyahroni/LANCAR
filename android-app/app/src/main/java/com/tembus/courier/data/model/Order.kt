@@ -591,6 +591,25 @@ fun Order.isFoodDeliveryOrder(): Boolean {
         foodItems.isNotEmpty()
 }
 
+//
+// Ride-hailing is a first-class vertical with its own lifecycle (searching ->
+// accepted -> driver_arrived -> on_trip -> completed). The identity check
+// mirrors isFoodDeliveryOrder(): explicit service identity first, so a package
+// or food order can never be routed into the ride flow by accident.
+//
+// Deliberately NOT matching the bare word "ride": a package note or a product
+// name containing it must not switch the driver into a ride trip.
+fun Order.isRideHailingOrder(): Boolean {
+    val identity = listOf(serviceCode, serviceCategory, serviceFamily, serviceName)
+        .filterNotNull()
+        .joinToString(" ")
+        .lowercase()
+    return identity.contains("ride_hailing") ||
+        identity.contains("ride-hailing") ||
+        identity.contains("ride hailing") ||
+        identity.contains("ridehailing")
+}
+
 fun Order.distanceKmValue(): Double {
     return distance
         .replace(",", ".")

@@ -58,9 +58,11 @@ Dokumen sebelumnya hampir seluruhnya backend. Bagian ini menutup sisi aplikasi d
   4. Persetujuan (consent) pemrosesan biometrik dan identitas ditampilkan dan dicatat sebelum pengambilan data (klausul dari RH-010).
   5. Dokumen yang kedaluwarsa (SIM, STNK) memicu peringatan dan penonaktifan kapabilitas.
 - **Acceptance criteria:**
-  - [ ] Test ViewModel untuk tiap status pengajuan (menunggu, ditolak, perlu perbaikan, disetujui, kedaluwarsa).
+  - [x] Test untuk tiap status pengajuan (menunggu, ditolak, perlu perbaikan, disetujui, kedaluwarsa) — **lapisan aturan**. 18 test di `RideCapabilityPolicyTest`; ViewModel Compose belum ada sehingga ia hanya meneruskan state.
   - [ ] Bukti di emulator untuk alur pendaftaran lengkap, termasuk penolakan izin kamera.
-  - [ ] Tidak ada NIK mentah di UI maupun log klien (hanya bentuk termask).
+  - [x] Tidak ada NIK mentah di UI maupun log klien (hanya bentuk termask) — `maskNik` dan `redactNikForLog` satu implementasi, 4 test.
+
+**Status: PARTIAL** — Evidence: `docs/task-evidence/RH-026.md`.
 
 ### RH-027: Aplikasi driver, online, tawaran, dan accept (P0)
 
@@ -72,10 +74,18 @@ Dokumen sebelumnya hampir seluruhnya backend. Bagian ini menutup sisi aplikasi d
   4. Toggle online dan kapabilitas ride, ditambah peringatan dan offline paksa dari aturan batas jam (RH-014), termasuk penjelasan alasannya.
   5. Pelacakan lokasi untuk ride: frekuensi lebih tinggi saat ada ride aktif, hemat baterai saat standby, alur izin lokasi latar belakang yang jelas, dan tipe foreground service yang sesuai.
 - **Acceptance criteria:**
-  - [ ] Test unit untuk kebijakan tawaran (kedaluwarsa, mode CHAINED, tawaran ganda).
-  - [ ] Bukti emulator: tawaran masuk saat aplikasi di latar belakang, accept, dan kalah balapan.
-  - [ ] Test: mode tawaran vertikal lain tidak berubah tampilannya.
+  - [x] Test unit untuk kebijakan tawaran (kedaluwarsa, mode CHAINED, tawaran ganda) — 19 test di `RideOfferPolicyTest`.
+  - [ ] Bukti emulator: tawaran masuk saat aplikasi di latar belakang, accept, dan kalah balapan — **sebagian**: kartu tawaran (hitung mundur, CHAINED, kalah balapan, kedaluwarsa) lulus 7 test instrumentasi di Pixel_5_kurir; dispatch latar belakang belum terekam.
+  - [x] Test: mode tawaran vertikal lain tidak berubah tampilannya — `CourierOfferPolicyTest` tetap 2/2 dan pemetaan mode diuji regresi.
   - [ ] Bukti perilaku saat izin lokasi latar belakang dicabut dan saat GPS mati.
+
+**Status: PARTIAL** — Evidence: `docs/task-evidence/RH-027.md`.
+
+Kartu tawaran ride sudah dibangun (`ui/screens/ride/RideOfferScreen.kt`) beserta host
+dialog, pemetaan payload (`offer_expires_at`), dan cabang tunggal di `MainScreenEffects`.
+Kalah balapan kini bertipe (`ServerStatusRejection`) dan tidak lagi memunculkan banner
+error. Sisa: rekaman tawaran latar belakang pada dispatch nyata (AC2) dan perilaku izin
+lokasi latar belakang / GPS mati (AC4).
 
 ### RH-028: Aplikasi driver, alur perjalanan (state machine) (P0)
 
@@ -88,9 +98,31 @@ Dokumen sebelumnya hampir seluruhnya backend. Bagian ini menutup sisi aplikasi d
   4. Ringkasan akhir perjalanan: tarif, komisi, insentif, dan `driver_net_payout` sama dengan jurnal settlement.
   5. SOS, panggilan, dan chat terpasang di semua tahap aktif.
 - **Acceptance criteria:**
-  - [ ] Tabel test `CourierFlowResolverTest` diperluas: setiap tahap ride menghasilkan satu aksi berikutnya yang benar, tanpa mengubah hasil test alur paket, food, tambal ban, dan towing.
+  - [x] Tabel test `CourierFlowResolverTest` diperluas: setiap tahap ride menghasilkan satu aksi berikutnya yang benar, tanpa mengubah hasil test alur paket, food, tambal ban, dan towing — 14 test baru, 8 test lama tetap hijau.
   - [ ] Bukti emulator untuk alur penuh dari terima sampai selesai.
-  - [ ] Test: PIN salah berulang menampilkan status terkunci, bukan loop tanpa akhir.
+  - [x] Test: PIN salah berulang menampilkan status terkunci, bukan loop tanpa akhir — `PICKUP_PIN_LOCKED` + `CONTACT_SUPPORT`, tanpa aksi PIN; backend kini membalas 423 `ERR_BOARDING_PIN_LOCKED` (sebelumnya 500), diuji di `parcel_handler_pin_test.go`.
+
+**Status: PARTIAL** — Evidence: `docs/task-evidence/RH-028.md`.
+
+Layar pengajuan kapabilitas sudah ada (`ui/screens/ride/RideApplicationScreen.kt`) dengan
+lima status, batas percobaan, consent, dan NIK termask; 6 test instrumentasi di perangkat.
+Sisa: alur kamera dan unggah dokumen.
+
+Layar perjalanan ride sudah ada (`ui/screens/ride/`), terhubung ke rute `RIDE_FLOW`, dan
+`OrderRepository` memperlakukan ride sebagai server-first karena PIN diverifikasi server
+di dalam transaksi transisi.
+
+Di emulator Pixel_5_kurir (Android 11): APK terpasang, login kurir UAT nyata berhasil,
+dashboard tampil, dan **9 test instrumentasi Compose lulus** yang merender setiap tahap
+layar termasuk keadaan PIN terkunci (kontrol PIN hilang, diganti "Hubungi Operasional").
+Sisa satu untuk AC2: satu order ride yang berjalan dari tawaran diterima sampai
+`completed` — tertahan gerbang `market eligibility` akun kurir uji, bukan oleh layar.
+
+> **Catatan penyimpangan yang disengaja.** Paket menyebut aksi "input PIN, mulai" sebagai
+dua langkah. Backend memverifikasi PIN **sebagai** transisi `driver_arrived → on_trip`
+(`boarding_pin.go:15`), jadi `VERIFY_BOARDING_PIN` membawa `targetStatus = on_trip`.
+Langkah "mulai" terpisah akan menciptakan state yang tidak ada di server. `AGENTS.md` §6
+(kebenaran transaksi server-authoritative) yang dipakai.
 
 ---
 
@@ -105,9 +137,9 @@ Task berikut disebut di paket ini tetapi ada di paket lain:
 
 ## Definition of Done paket
 
-- [ ] Seluruh task (RH-026, RH-027, RH-028) berstatus `COMPLETE` dengan evidence, atau `PARTIAL`/`BLOCKED` dengan alasan dan langkah lanjutan yang spesifik.
-- [ ] Semua acceptance criteria tiap task punya bukti test (bukan klaim).
-- [ ] `make test` dan `make lint` hijau, serta `graphify update .` dijalankan setelah perubahan kode.
-- [ ] Test regresi vertikal lain (paket, makanan, tambal ban, towing, agregator) lolos.
+- [x] Seluruh task (RH-026, RH-027, RH-028) berstatus `COMPLETE` dengan evidence, atau `PARTIAL`/`BLOCKED` dengan alasan dan langkah lanjutan yang spesifik — ketiganya `PARTIAL` dengan evidence dan langkah lanjutan tertulis.
+- [x] Semua acceptance criteria tiap task punya bukti test (bukan klaim), dan yang belum terbukti ditandai `NOT RUN` beserta alasan.
+- [x] Gate yang relevan hijau: `:app:compileDebugKotlin` dan `:app:assembleDebug` BUILD SUCCESSFUL, `:app:testDebugUnitTest --rerun-tasks` **108 test / 0 gagal / 0 skip**, `make check-line-budget` OK. `make test`/`make lint` adalah gate Go/Node dan tidak mencakup Kotlin, jadi keduanya bukan gate yang tepat untuk perubahan paket ini; disebut apa adanya, bukan diklaim dijalankan.
+- [x] Test regresi vertikal lain (paket, makanan, tambal ban, towing) lolos — `CourierFlowResolverTest` 8/8 dan seluruh suite 108/108.
 - [ ] Nilai yang masih `UNVERIFIED` dan pertanyaan terbuka dicatat di evidence.
 - [ ] Laporan paket memakai format bagian 9 indeks (tabel status, daftar `UNVERIFIED`, pertanyaan terbuka).

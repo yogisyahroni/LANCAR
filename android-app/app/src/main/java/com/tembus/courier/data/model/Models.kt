@@ -1413,7 +1413,13 @@ data class StatusUpdateRequest(
     val height: Double? = null,
 
     @SerialName("weight")
-    val weight: Double? = null
+    val weight: Double? = null,
+
+    // RH-011/RH-028: boarding PIN for the ride driver_arrived -> on_trip edge.
+    // The server verifies it inside the transition transaction; it is never
+    // stored locally and never logged.
+    @SerialName("boarding_pin")
+    val boardingPin: String? = null
 )
 
 /**

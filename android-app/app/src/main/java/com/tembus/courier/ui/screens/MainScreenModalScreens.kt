@@ -123,6 +123,7 @@ import com.tembus.courier.ui.screens.order.OrderViewModel
 import com.tembus.courier.ui.screens.notification.InboxScreen
 import com.tembus.courier.ui.screens.service.ServiceUpgradeScreen
 import com.tembus.courier.ui.screens.service.TambalBanFlowScreen
+import com.tembus.courier.ui.screens.ride.RideFlowScreen
 import com.tembus.courier.ui.screens.service.TowingFlowScreen
 import com.tembus.courier.ui.screens.service.CompletionScreen
 import com.tembus.courier.ui.screens.pod.ProofOfDeliveryScreen
@@ -523,6 +524,20 @@ internal fun MainScreenModalScreens(deps: MainScreenDeps) {
             },
             onOpenCompletion = { id, serviceType ->
                 routeState = CourierRouteReducer.completion(id, serviceType)
+            }
+        )
+        return
+    }
+
+    // ── Ride Flow Screen (RH-028) ──────────────────────────
+    if (routeState.screen == CourierRouteScreen.RIDE_FLOW) {
+        val orderId = routeState.orderId ?: return
+        RideFlowScreen(
+            orderId = orderId,
+            onBackClick = { routeState = CourierRouteReducer.home() },
+            onComplete = { routeState = CourierRouteReducer.home() },
+            onContactSupport = {
+                routeState = CourierRouteReducer.chat(orderId)
             }
         )
         return

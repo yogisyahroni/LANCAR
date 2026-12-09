@@ -129,6 +129,10 @@ internal fun MainScreenContent(
                             } else {
                                 CourierRouteReducer.tambalBanFlow(order.orderId)
                             }
+                        } else if (order.isRideHailingOrder()) {
+                            // Ride has its own screen because it needs the boarding PIN
+                            // gate; the parcel detail screen has no PIN step.
+                            routeState = CourierRouteReducer.rideFlow(order.orderId)
                         } else {
                             onOpenOrderDetail(order)
                         }
