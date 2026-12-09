@@ -23,14 +23,15 @@ tags:
 # Sesi sebelumnya bisa meninggalkan layar ride; kembali ke beranda dulu.
 - runFlow:
     when:
-      visible: "Pesan ride"
+      visible: "Pesan ride|Mencari driver terdekat"
     commands:
       - pressKey: back
       - waitForAnimationToEnd:
           timeout: 5000
+# Build debug di emulator bisa butuh ~45 detik sampai frame pertama tampil.
 - extendedWaitUntil:
     visible: "Layanan Utama"
-    timeout: 25000
+    timeout: 90000
 
 # Masuk bila sesi belum ada (kredensial dari env Maestro).
 - runFlow:
@@ -51,37 +52,42 @@ tags:
 - assertVisible: "Titik jemput"
 - takeScreenshot: ride-booking-01-home
 
-# C1/C2: titik jemput dan tujuan.
+# C1/C2: titik jemput dan tujuan. Koordinat hanya dari geocode server: ketik
+# alamat, lalu tekan ikon cari di field itu.
 - tapOn: "Titik jemput"
-- waitForAnimationToEnd:
-    timeout: 5000
-- tapOn: "Lokasi saat ini"
-- waitForAnimationToEnd:
-    timeout: 5000
-- tapOn: "Mau ke mana?"
-- waitForAnimationToEnd:
-    timeout: 8000
-- tapOn:
-    index: 0
-- waitForAnimationToEnd:
-    timeout: 5000
-- takeScreenshot: ride-booking-02-locations
+- inputText: "Jl. Sudirman Jakarta"
+- hideKeyboard
+- tapOn: "Cari Titik jemput"
+- extendedWaitUntil:
+    visible: "Koordinat siap"
+    timeout: 20000
+- takeScreenshot: ride-booking-02-pickup
 
-# C3: kelas dan tarif dari quote server.
-- tapOn:
-    id: "ride-find-services"
-    optional: true
-- assertVisible: "Pilih layanan"
-- assertVisible:
-    text: "Rp.*"
+- tapOn: "Mau ke mana?"
+- inputText: "Jl. Thamrin Jakarta"
+- hideKeyboard
+- tapOn: "Cari Mau ke mana?"
+# Begitu kedua titik punya koordinat, server memuat kelas dan layar pilih
+# layanan terbuka otomatis (RideHomeScreen LaunchedEffect).
+- extendedWaitUntil:
+    visible: "Pilih layanan"
+    timeout: 25000
 - takeScreenshot: ride-booking-03-classes
-- tapOn:
-    index: 0
+# C3: kartu kelas berasal dari server; ketuk kelas motor pertama.
+- tapOn: "RH_MOTOR.*"
+- extendedWaitUntil:
+    visible: "Konfirmasi pesanan"
+    timeout: 15000
 
 # C4: konfirmasi, rincian tarif transparan, tanpa label kompensasi jemput.
-- assertVisible: "Konfirmasi pesanan"
-- assertVisible: "Tarif dasar"
+# Quote server tiba setelah layar konfirmasi terbuka, jadi tunggu baris tarif.
+- extendedWaitUntil:
+    visible: "Tarif dasar"
+    timeout: 20000
 - assertVisible: "Tarif jarak"
+- assertVisible: "Total"
+- assertVisible:
+    text: "Rp.*"
 - assertNotVisible: "kompensasi jemput"
 - takeScreenshot: ride-booking-04-confirm
 - tapOn: "Pesan sekarang"
@@ -89,5 +95,7 @@ tags:
     timeout: 15000
 
 # C5: pencarian driver dimulai.
-- assertVisible: "Mencari driver terdekat"
+- extendedWaitUntil:
+    visible: "Mencari driver terdekat"
+    timeout: 40000
 - takeScreenshot: ride-booking-05-searching

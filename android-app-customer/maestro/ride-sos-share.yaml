@@ -32,14 +32,24 @@ tags:
           timeout: 15000
 
 # Buka layar perjalanan aktif.
+- extendedWaitUntil:
+    visible: "Aktivitas"
+    timeout: 90000
 - tapOn: "Aktivitas"
 - waitForAnimationToEnd:
     timeout: 8000
-- tapOn:
-    text: ".*ride.*"
-    optional: true
+# Order ride aktif tampil di kartu "PESANAN AKTIF" sebagai "TEMBUS Ride" (RH-024).
+- extendedWaitUntil:
+    visible: "TEMBUS Ride"
+    timeout: 20000
+- takeScreenshot: ride-sos-00-activity
+# Kartu aktif punya aksi langsung ke layar perjalanan.
+- tapOn: "Lacak Pesanan"
 - waitForAnimationToEnd:
-    timeout: 8000
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "Buka Safety Center"
+    timeout: 30000
 
 # Safety Center selalu terjangkau dari layar perjalanan.
 - tapOn: "Buka Safety Center"
@@ -64,9 +74,21 @@ tags:
       visible: "Konfirmasi SOS"
     commands:
       - tapOn: "Batal"
+# Panel Safety Center tetap terbuka setelah SOS terkirim; tutup dulu sebelum share trip.
+- runFlow:
+    when:
+      visible: "Tutup"
+    commands:
+      - tapOn: "Tutup"
+- waitForAnimationToEnd:
+    timeout: 8000
 
 # Share trip: tautan dibuat server dan dibagikan lewat intent.
+- extendedWaitUntil:
+    visible: "Buka Safety Center"
+    timeout: 20000
 - tapOn: "Buka Safety Center"
+- assertVisible: "Safety Center"
 - tapOn: "Buat link status"
 - waitForAnimationToEnd:
     timeout: 10000

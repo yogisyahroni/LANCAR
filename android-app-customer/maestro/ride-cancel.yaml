@@ -1,7 +1,9 @@
 # RH-024 AC3 + RH-025 AC3 (paket 06): pembatalan ride (C12).
 #
 # Prasyarat: sama dengan ride-booking.yaml (backend uji, flag menyala, akun
-# berada di geofence) sampai layar pencarian driver terbuka.
+# berada di geofence). Flow ini memesan ride dulu, lalu membatalkannya dari
+# layar pencarian driver supaya tidak bergantung pada order aktif yang sudah
+# tersedia di server.
 #
 # Jalankan:
 #   maestro test android-app-customer/maestro/ride-cancel.yaml
@@ -13,43 +15,14 @@ tags:
   - cancellation
 
 ---
-- launchApp
-- waitForAnimationToEnd:
-    timeout: 8000
-
-- runFlow:
-    when:
-      visible: "Masuk"
-    commands:
-      - tapOn: "Email"
-      - inputText: ${MAESTRO_RIDE_EMAIL}
-      - tapOn: "Password"
-      - inputText: ${MAESTRO_RIDE_PASSWORD}
-      - tapOn: "Masuk"
-      - waitForAnimationToEnd:
-          timeout: 15000
-
-# Buka order ride aktif (dipulihkan dari server setelah login).
-- tapOn: "Aktivitas"
-- waitForAnimationToEnd:
-    timeout: 8000
-- tapOn:
-    text: ".*ride.*"
-    optional: true
-- waitForAnimationToEnd:
-    timeout: 8000
+# Sampai layar "Mencari driver terdekat".
+- runFlow: ride-booking.yaml
 
 # Masuk ke layar pembatalan.
-- runFlow:
-    when:
-      visible: "Batalkan pencarian"
-    commands:
-      - tapOn: "Batalkan pencarian"
-- runFlow:
-    when:
-      visible: "Batalkan perjalanan"
-    commands:
-      - tapOn: "Batalkan perjalanan"
+- extendedWaitUntil:
+    visible: "Batalkan pencarian"
+    timeout: 40000
+- tapOn: "Batalkan pencarian"
 - waitForAnimationToEnd:
     timeout: 5000
 
