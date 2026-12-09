@@ -13,6 +13,17 @@ describe('canonical order contract', () => {
     expect(normalizeServiceCategory({ model: 'unknown_future_model' })).toBeNull();
   });
 
+  it('keeps ride-hailing orders on their canonical category', () => {
+    expect(normalizeServiceCategory({ service_category: 'ride_hailing', model: 'ride_hailing' })).toBe('ride_hailing');
+    expect(normalizeServiceCategory({ model: 'ride_hailing' })).toBe('ride_hailing');
+    expect(normalizeServiceCategory({ model: 'can_ride' })).toBe('ride_hailing');
+
+    const result = withCanonicalOrderContract({ id: 'order-ride', model: 'ride_hailing', status: 'accepted' });
+    expect(result.service_category).toBe('ride_hailing');
+    expect(result.order_contract.service.category).toBe('ride_hailing');
+    expect(result.order_contract.service.degraded).toBe(false);
+  });
+
   it('builds typed metadata only from persisted order facts', () => {
     const contract = toCanonicalOrderContract({
       id: 'order-1',

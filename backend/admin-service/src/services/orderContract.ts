@@ -6,6 +6,7 @@ export const CANONICAL_SERVICE_CATEGORIES = [
   'tambal_ban',
   'aggregator',
   'towing',
+  'ride_hailing',
 ] as const;
 
 export type CanonicalServiceCategory = typeof CANONICAL_SERVICE_CATEGORIES[number];
@@ -84,6 +85,7 @@ export const normalizeServiceCategory = (row: Record<string, any>): CanonicalSer
   if (raw === 'towing') return 'towing';
   if (raw === 'aggregator') return 'aggregator';
   if (raw === 'package_on_demand' || raw === 'on_demand' || raw === 'network') return 'package_on_demand';
+  if (raw === 'ride_hailing' || raw === 'ride' || raw === 'ride-hailing' || raw === 'can_ride') return 'ride_hailing';
 
   const subtype = clean(row.service_sub_type)?.toLowerCase();
   if (subtype === 'food_delivery') return 'food';
@@ -93,7 +95,11 @@ export const normalizeServiceCategory = (row: Record<string, any>): CanonicalSer
 
   // Legacy p2p/two-leg orders are known parcel orders. Unknown models remain
   // degraded instead of being assigned a made-up service category.
-  if (['p2p', 'two_legs', 'three_legs', 'hub_and_spoke'].includes(clean(row.model)?.toLowerCase() || '')) {
+  const model = clean(row.model)?.toLowerCase() || '';
+  if (['ride_hailing', 'ride', 'ride-hailing', 'can_ride'].includes(model)) {
+    return 'ride_hailing';
+  }
+  if (['p2p', 'two_legs', 'three_legs', 'hub_and_spoke'].includes(model)) {
     return 'package_on_demand';
   }
   return null;
@@ -176,7 +182,7 @@ export const toCanonicalOrderContract = (row: Record<string, any>): CanonicalOrd
       service_code: clean(row.service_code),
       service_sub_type: clean(row.service_sub_type),
       metadata: buildOrderServiceMetadata(row, category),
-      degraded: category === null || (category !== 'package_on_demand' && !clean(row.service_sub_type) && !clean(row.service_code)),
+      degraded: category === null || (category !== 'package_on_demand' && category !== 'ride_hailing' && !clean(row.service_sub_type) && !clean(row.service_code)),
     },
     order_state: { status: clean(row.status), state_version: stateVersion },
     money_state: {
