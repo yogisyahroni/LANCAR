@@ -1,0 +1,27 @@
+{
+  "drivers": 100,
+  "interval_seconds": 3,
+  "duration": "40s",
+  "reconnect_vus": 10,
+  "ingest_ok": 1897,
+  "ingest_fail": 0,
+  "http_reqs": 2280,
+  "req_per_second": 27.7,
+  "iterations": 2280,
+  "dropped_iterations": 0,
+  "latency_ms": {
+    "p50": 42.6,
+    "p95": 130.3,
+    "p99": 279,
+    "max": 575.9
+  },
+  "ingest_latency_ms": {
+    "p50": 42.9,
+    "p95": 128.5,
+    "p99": 260.4,
+    "max": 575
+  },
+  "failed_rate": 0,
+  "checks_rate": 1,
+  "vus_max": 110
+}

@@ -2,6 +2,8 @@ package repository
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
@@ -79,12 +81,23 @@ func (r *PostgresTrackingRepo) SaveGPSLog(ctx context.Context, courierID uuid.UU
 	return err
 }
 
-func (r *PostgresTrackingRepo) UpdateCourierLocation(ctx context.Context, courierID uuid.UUID, loc domain.GPSLocation) error {
+// UpdateCourierLocation refreshes the live position and presence heartbeat, and
+// returns the courier_profiles.id it resolved so the caller can write the same
+// id into the Redis proximity index that dispatch reads. Ingest arrives with
+// users.id, dispatch is keyed by courier_profiles.id, and this is the only place
+// that knows both.
+func (r *PostgresTrackingRepo) UpdateCourierLocation(ctx context.Context, courierID uuid.UUID, loc domain.GPSLocation) (string, error) {
 	// Mobile sessions carry users.id as courierID; courier_profiles is keyed by
 	// user_id in this platform. The accepted location is also the courier
 	// presence heartbeat. Without refreshing courier_availability_state here,
 	// an on-duty courier can become unavailable after the 120s stale window even
 	// though the mobile app is still sending valid GPS samples.
+	// The heartbeat is a separate data-modifying CTE so the final SELECT can
+	// return the profile id even when the courier has no availability row yet.
+	// Reading RETURNING off the heartbeat UPDATE would silently yield no id in
+	// that case, and the live index would stay empty for exactly the drivers who
+	// are newly online. PostgreSQL always executes a data-modifying CTE once,
+	// referenced or not.
 	query := `
 		WITH updated_profile AS (
 			UPDATE courier_profiles
@@ -100,7 +113,8 @@ func (r *PostgresTrackingRepo) UpdateCourierLocation(ctx context.Context, courie
 			    updated_at = NOW()
 			WHERE user_id = $1
 			RETURNING id
-		)
+		),
+		heartbeat AS (
 		UPDATE courier_availability_state cas
 		SET heartbeat_at = NOW(),
 		    latitude = $3,
@@ -127,9 +141,20 @@ func (r *PostgresTrackingRepo) UpdateCourierLocation(ctx context.Context, courie
 		    updated_at = NOW()
 		FROM updated_profile
 		WHERE cas.courier_id = updated_profile.id
+	)
+	SELECT id FROM updated_profile
 	`
-	_, err := r.db.ExecContext(ctx, query, courierID, loc.Longitude, loc.Latitude)
-	return err
+	var profileID string
+	err := r.db.QueryRowContext(ctx, query, courierID, loc.Longitude, loc.Latitude).Scan(&profileID)
+	if errors.Is(err, sql.ErrNoRows) {
+		// This session has no courier profile row. The fix is still valid; there
+		// is simply no courier id to put in the index.
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return profileID, nil
 }
 
 func (r *PostgresTrackingRepo) GetLatestLocation(ctx context.Context, courierID uuid.UUID) (*domain.GPSLocation, error) {

@@ -29,7 +29,10 @@ func (a *app) phaseServices() {
 	go a.communicationDeliveryWorker.Start(context.Background())
 	a.antiFakeRepo = repository.NewPostgresAntiFakeGPSRepo(sqlx.NewDb(a.db, "postgres"))
 	a.antiFakeSvc = service.NewAntiFakeGPSService(a.antiFakeRepo, a.eb)
-	a.trackingSvc = service.NewTrackingService(a.trackingRepo, a.pgRepo, a.pgRepo, a.eb, a.datalakePub, a.antiFakeSvc)
+	// a.redisRepo is the live proximity index writer: ingest puts
+	// courier_profiles.id + coordinates into the Redis GEO set that
+	// order_matching_assign_service reads through FindNearbyCouriers.
+	a.trackingSvc = service.NewTrackingService(a.trackingRepo, a.pgRepo, a.pgRepo, a.eb, a.datalakePub, a.antiFakeSvc, a.redisRepo)
 	a.sosSvc = service.NewSosService(a.sosRepo, a.notificationSvc)
 
 	// Services

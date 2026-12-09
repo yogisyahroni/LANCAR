@@ -54,9 +54,30 @@ Dokumen sebelumnya hampir seluruhnya backend. Bagian ini menutup sisi aplikasi d
   - Deteksi mock location dan loncatan koordinat sebagai sinyal. Hasilnya menurunkan kelayakan insentif, bukan menggagalkan order diam-diam.
   - Rate limit pembuatan order dan accept per akun.
 - **Acceptance criteria:**
-  - [ ] Hasil load test terdokumentasi (throughput, latensi p95, penggunaan memori).
-  - [ ] Test: lompatan lokasi tidak masuk akal tidak memicu insentif.
-  - [ ] Test: koneksi putus-sambung berulang tidak menambah listener/goroutine (cek leak).
+  - [x] Hasil load test terdokumentasi (throughput, latensi p95, penggunaan memori).
+  - [x] Test: lompatan lokasi tidak masuk akal tidak memicu insentif.
+  - [x] Test: koneksi putus-sambung berulang tidak menambah listener/goroutine (cek leak).
+
+**Status: COMPLETE** — Evidence: `docs/task-evidence/RH-007.md` (2026-12-10).
+
+Yang dikerjakan:
+
+1. **Gate insentif berbasis integritas GPS** (`incentive_integrity.go` + 9 test). Pelanggaran
+   GPS segar menurunkan kelayakan insentif tanpa menggagalkan order; masa berlaku gate
+   30 menit dengan alasan tertulis.
+2. **Test kebocoran reconnect** (`websocket_leak_test.go`): 40 siklus putus-sambung,
+   `clients/rooms` kembali 0, goroutine kembali baseline, event bus tetap 3 subscription.
+3. **Load test** (`scripts/load/ride-gps-ingest.k6.js`) dengan hasil terdokumentasi.
+4. **Defect Redis GEO ditutup.** Sebelumnya ingest tidak pernah menulis ke
+   `courier_locations`, sedangkan `order_matching_assign_service.go:278` memakai
+   `FindNearbyCouriers` sebagai satu-satunya sumber kandidat dispatch — jadi dispatch
+   selalu mendapat himpunan kosong. Sekarang ingest menulis member =
+   `courier_profiles.id`, dan roundtrip dibuktikan lewat HTTP ingest nyata
+   (`abea1fcc-…` muncul di `GEOSEARCH`, `users.id` tidak).
+
+Catatan performa yang tetap terbuka (release follow-up, bukan penghalang task): pada
+beban 200 driver p95 ingest 476,9 ms menembus target engineering 400 ms. Pada 100 driver
+p95 128,5 ms dengan 0 kegagalan. Tiga penyebab yang sudah dinamai ada di evidence §4.
 
 ### RH-008: Feature flag, shadow mode, dan rollout
 

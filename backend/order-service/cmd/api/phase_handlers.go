@@ -75,7 +75,9 @@ func (a *app) phaseHandlers() {
 	a.roadsideSettlementSourceRepo = repository.NewRoadsideSettlementSourceRepository(a.db)
 	a.availabilityRepo = repository.NewAvailabilityRepository(a.db)
 	a.rideDispatchRepo = repository.NewPostgresRideDispatchRepo(sqlx.NewDb(a.db, "postgres"), sqlx.NewDb(a.readDB, "postgres"))
-	a.rideDispatchSvc = service.NewRideDispatchService(a.rideDispatchRepo, a.ridePricingRepo, a.rideVehicleRepo, a.availabilityRepo, a.pgRepo, a.pgRepo)
+	// a.antiFakeRepo enables the RH-007 incentive gate: a driver with a recent GPS
+	// integrity violation keeps the offer but loses the pickup incentive.
+	a.rideDispatchSvc = service.NewRideDispatchService(a.rideDispatchRepo, a.ridePricingRepo, a.rideVehicleRepo, a.availabilityRepo, a.pgRepo, a.pgRepo, a.antiFakeRepo)
 	a.serviceReportRepo = repository.NewServiceReportRepository(a.db)
 	a.settlementSvc = service.NewSettlementService(a.settlementRepo)
 	a.roadsideSettlementSvc = service.NewRoadsideSettlementService(a.roadsideSettlementSourceRepo, a.settlementRepo)

@@ -20,10 +20,13 @@ type TrackingServiceImpl struct {
 	eventBus          domain.EventBus
 	datalakePub       domain.GPSDatalakePublisher
 	antiFake          domain.AntiFakeGPSService
+	liveIndex         domain.LiveCourierIndex
 	rideSafetyEnabled bool
 }
 
-func NewTrackingService(repo domain.TrackingRepository, orderRepo domain.OrderRepository, eventRepo domain.OrderEventRepository, eventBus domain.EventBus, datalakePub domain.GPSDatalakePublisher, antiFake domain.AntiFakeGPSService) domain.TrackingService {
+// NewTrackingService wires the ingest pipeline. liveIndex may be nil; that
+// disables only the Redis proximity index, not ingest itself.
+func NewTrackingService(repo domain.TrackingRepository, orderRepo domain.OrderRepository, eventRepo domain.OrderEventRepository, eventBus domain.EventBus, datalakePub domain.GPSDatalakePublisher, antiFake domain.AntiFakeGPSService, liveIndex domain.LiveCourierIndex) domain.TrackingService {
 	// RH-011: the ride safety monitor is on by default and can be disabled
 	// with RIDE_SAFETY_MONITOR=off for incident rollback.
 	rideSafetyEnabled := strings.ToLower(strings.TrimSpace(os.Getenv("RIDE_SAFETY_MONITOR"))) != "off"
@@ -34,7 +37,29 @@ func NewTrackingService(repo domain.TrackingRepository, orderRepo domain.OrderRe
 		eventBus:          eventBus,
 		datalakePub:       datalakePub,
 		antiFake:          antiFake,
+		liveIndex:         liveIndex,
 		rideSafetyEnabled: rideSafetyEnabled,
+	}
+}
+
+// indexLivePosition writes the accepted fix into the proximity index that
+// dispatch reads through FindNearbyCouriers (RH-007 §5).
+//
+// Best-effort by contract: a Redis outage must not drop a fix that already
+// reached the database, the event bus and the datalake. The next sample rewrites
+// the entry anyway, so losing one write is recoverable while losing the fix is
+// not.
+//
+// courierProfileID is courier_profiles.id, not the users.id the mobile session
+// carries: dispatch resolves candidates from that id space
+// (FindCouriersByCapability selects `cp.id as courier_id` and
+// GetAvailabilityState is keyed by it).
+func (s *TrackingServiceImpl) indexLivePosition(ctx context.Context, courierProfileID string, loc domain.GPSLocation) {
+	if s.liveIndex == nil || courierProfileID == "" {
+		return
+	}
+	if err := s.liveIndex.UpdateCourierLocation(ctx, courierProfileID, loc.Latitude, loc.Longitude); err != nil {
+		fmt.Printf("[TrackingService] WARN: live position index failed for courier %s: %v\n", courierProfileID, err)
 	}
 }
 
@@ -77,10 +102,13 @@ func (s *TrackingServiceImpl) UpdateLocation(ctx context.Context, req domain.Cou
 
 	s.enforceIntegrity(ctx, req.CourierID, telemetry, req.Location, "")
 
-	// 2. Update current location in profile
-	if err := s.repo.UpdateCourierLocation(ctx, req.CourierID, req.Location); err != nil {
+	// 2. Update current location in profile, then publish it to the proximity
+	// index that dispatch reads. The index write cannot fail this call.
+	profileID, err := s.repo.UpdateCourierLocation(ctx, req.CourierID, req.Location)
+	if err != nil {
 		return fmt.Errorf("failed to update courier location: %w", err)
 	}
+	s.indexLivePosition(ctx, profileID, req.Location)
 
 	// 3. Real PostGIS Geofencing Check via ST_Contains
 	// Queries whether the courier's lat/lng point falls within their assigned zone polygon.
@@ -223,9 +251,14 @@ func (s *TrackingServiceImpl) SyncLocations(ctx context.Context, req domain.Cour
 	// 2. Perform heavy state updates ONLY for the single latest point
 
 	// A. Update current location in primary courier profile
-	if err := s.repo.UpdateCourierLocation(ctx, req.CourierID, *latestLoc); err != nil {
-		fmt.Printf("[TrackingService] Sync WARN: failed updating courier profile map: %v\n", err)
+	profileID, profileErr := s.repo.UpdateCourierLocation(ctx, req.CourierID, *latestLoc)
+	if profileErr != nil {
+		fmt.Printf("[TrackingService] Sync WARN: failed updating courier profile map: %v\n", profileErr)
+
 	}
+	// A2. Index the same fix for proximity search. Same best-effort contract as
+	// the single-fix path.
+	s.indexLivePosition(ctx, profileID, *latestLoc)
 
 	// B. Run spatial analysis geofencing check for latest position
 	geofenceResult, geoErr := s.repo.CheckGeofence(ctx, req.CourierID, latestLoc.Latitude, latestLoc.Longitude)

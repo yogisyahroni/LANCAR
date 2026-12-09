@@ -24,9 +24,15 @@ type rideDispatchServiceImpl struct {
 	availability domain.AvailabilityRepository
 	orderRepo    domain.OrderRepository
 	pricingRepo  domain.PricingRepository
+	// integrity is optional. When it is wired, a driver carrying a recent GPS
+	// integrity violation keeps the offer but loses the pickup incentive
+	// (RH-007). A nil repository leaves pricing exactly as it was, so non-ride
+	// verticals and existing unit tests are unaffected.
+	integrity domain.AntiFakeGPSRepository
 }
 
-// NewRideDispatchService wires the RH-005 offer snapshot service.
+// NewRideDispatchService wires the RH-005 offer snapshot service. integrity may
+// be nil; that disables only the RH-007 incentive gate, not dispatch itself.
 func NewRideDispatchService(
 	repo domain.RideDispatchRepository,
 	pricing domain.RidePricingRepository,
@@ -34,6 +40,7 @@ func NewRideDispatchService(
 	availability domain.AvailabilityRepository,
 	orderRepo domain.OrderRepository,
 	pricingRepo domain.PricingRepository,
+	integrity domain.AntiFakeGPSRepository,
 ) domain.RideDispatchService {
 	return &rideDispatchServiceImpl{
 		repo:         repo,
@@ -42,8 +49,14 @@ func NewRideDispatchService(
 		availability: availability,
 		orderRepo:    orderRepo,
 		pricingRepo:  pricingRepo,
+		integrity:    integrity,
 	}
 }
+
+// incentiveIntegrityLookupLimit bounds the audit rows read per offer. Only the
+// newest violation decides the gate, so a small window is enough and keeps the
+// dispatch path from pulling a driver's whole violation history.
+const incentiveIntegrityLookupLimit = 5
 
 // BuildOfferSnapshot prices one offer and persists it. The fare comes from the
 // order created against a server quote, the policy from the current version, and
@@ -102,13 +115,32 @@ func (s *rideDispatchServiceImpl) BuildOfferSnapshot(ctx context.Context, order 
 		return nil, err
 	}
 
+	// RH-007: an implausible or mocked location must reduce incentive
+	// eligibility, never fail the order silently. The fare, the commission and
+	// the order itself are untouched; only the subsidy is withheld.
+	incentiveEligibility := s.incentiveEligibility(ctx, driverID, now)
+	if !incentiveEligibility.Eligible {
+		decision.PickupIncentiveEligible = false
+		log.Printf("[RideDispatch] pickup incentive withheld order=%s driver=%s offer_seq=%d risk_level=%s risk_score=%.2f violation=%s reason=%q",
+			order.ID, driverID, offerSeq, incentiveEligibility.RiskLevel, incentiveEligibility.RiskScore,
+			incentiveEligibility.ViolationID, incentiveEligibility.Reason)
+	}
+
+	maxSubsidyIDR := policy.MaxSubsidyPerOrderIDR
+	if !decision.PickupIncentiveEligible {
+		// A zero cap is the load-bearing part: ComputePickupIncentive already
+		// caps the gross subsidy by it, so no incentive can be funded from
+		// either commission or promo budget.
+		maxSubsidyIDR = 0
+	}
+
 	incentive, err := domain.ComputePickupIncentive(domain.PickupIncentiveInput{
 		Mode:                     decision.Mode,
 		FareIDR:                  fare,
 		CommissionRateBPS:        policy.CommissionRateBPS(vehicleType),
 		CommissionFloorRateBPS:   policy.CommissionFloorRateBPS,
 		CommissionFloorAmountIDR: policy.CommissionFloorAmountIDR,
-		MaxSubsidyPerOrderIDR:    policy.MaxSubsidyPerOrderIDR,
+		MaxSubsidyPerOrderIDR:    maxSubsidyIDR,
 		PickupDistanceM:          decision.DistanceM,
 		IncentiveThresholdM:      int64(policy.PickupThresholdM),
 		IncentiveRatePerKMIDR:    policy.PickupIncentiveRatePerKMIDR,
@@ -128,7 +160,7 @@ func (s *rideDispatchServiceImpl) BuildOfferSnapshot(ctx context.Context, order 
 		FareIDR:                    fare,
 		CommissionRateBPS:          policy.CommissionRateBPS(vehicleType),
 		CommissionFloorIDR:         incentive.CommissionFloorIDR,
-		MaxSubsidyIDR:              policy.MaxSubsidyPerOrderIDR,
+		MaxSubsidyIDR:              maxSubsidyIDR,
 		PickupIncentiveIDR:         incentive.IncentiveFromCommissionIDR + incentive.IncentiveFromPromoIDR,
 		IncentiveFromCommissionIDR: incentive.IncentiveFromCommissionIDR,
 		IncentiveFromPromoIDR:      incentive.IncentiveFromPromoIDR,
@@ -157,6 +189,22 @@ func (s *rideDispatchServiceImpl) BuildOfferSnapshot(ctx context.Context, order 
 		return nil, err
 	}
 	return s.repo.CreateOfferSnapshot(ctx, snapshot)
+}
+
+// incentiveEligibility applies the RH-007 gate. A read failure is treated as
+// eligible: withholding an incentive because the audit table is unreachable
+// would penalise an honest driver for an outage, and the violation is still
+// recorded whenever the write path recovers.
+func (s *rideDispatchServiceImpl) incentiveEligibility(ctx context.Context, driverID uuid.UUID, now time.Time) domain.IncentiveEligibility {
+	if s.integrity == nil {
+		return domain.IncentiveEligibility{Eligible: true, Reason: "integrity gate not wired"}
+	}
+	violations, err := s.integrity.GetRecentViolations(ctx, driverID, incentiveIntegrityLookupLimit)
+	if err != nil {
+		log.Printf("[RideDispatch] integrity lookup failed driver=%s: %v", driverID, err)
+		return domain.IncentiveEligibility{Eligible: true, Reason: "integrity lookup failed"}
+	}
+	return domain.EvaluateIncentiveEligibility(violations, now)
 }
 
 // FinalizeOfferSnapshot marks the winning driver's offer final.

@@ -148,9 +148,23 @@ func rideDispatchOrder(t *testing.T, bandID uuid.UUID) *domain.Order {
 
 func newRideDispatchService(t *testing.T, pricing *rideDispatchPricingStub, availability *rideDispatchAvailabilityStub, orderRepo *rideDispatchOrderStub) (domain.RideDispatchService, *rideDispatchRepoStub) {
 	t.Helper()
+	return newRideDispatchServiceWithIntegrity(t, pricing, availability, orderRepo, nil)
+}
+
+// newRideDispatchServiceWithIntegrity is the RH-007 variant: the integrity repo
+// gates the pickup incentive, so a driver with a recent GPS violation cannot be
+// paid a subsidy for a gamed location.
+func newRideDispatchServiceWithIntegrity(
+	t *testing.T,
+	pricing *rideDispatchPricingStub,
+	availability *rideDispatchAvailabilityStub,
+	orderRepo *rideDispatchOrderStub,
+	integrity domain.AntiFakeGPSRepository,
+) (domain.RideDispatchService, *rideDispatchRepoStub) {
+	t.Helper()
 	vehicles := &rideVehicleStub{rules: rideRules()}
 	repo := &rideDispatchRepoStub{}
-	svc := service.NewRideDispatchService(repo, pricing, vehicles, availability, orderRepo, nil)
+	svc := service.NewRideDispatchService(repo, pricing, vehicles, availability, orderRepo, nil, integrity)
 	return svc, repo
 }
 
@@ -354,5 +368,142 @@ func TestBuildOfferSnapshot_LocksDistanceAtOfferTime(t *testing.T) {
 		stored.PlatformCommissionIDR != first.PlatformCommissionIDR ||
 		stored.DriverNetPayoutIDR != first.DriverNetPayoutIDR {
 		t.Fatalf("offer #1 changed after the driver moved: %+v", stored)
+	}
+}
+
+// --- RH-007: location integrity gates the pickup incentive -------------------
+
+type rideIntegrityStub struct {
+	domain.AntiFakeGPSRepository
+	violations []domain.GPSViolationEvent
+	err        error
+	queries    int
+}
+
+func (s *rideIntegrityStub) GetRecentViolations(context.Context, uuid.UUID, int) ([]domain.GPSViolationEvent, error) {
+	s.queries++
+	return s.violations, s.err
+}
+
+// TestBuildOfferSnapshot_LocationJumpWithholdsIncentive is RH-007 AC2: an
+// implausible location must not pay a pickup incentive. The order itself keeps
+// flowing so the passenger is never punished for the driver's sample.
+func TestBuildOfferSnapshot_LocationJumpWithholdsIncentive(t *testing.T) {
+	order := rideDispatchOrder(t, uuid.New())
+	pricing := &rideDispatchPricingStub{
+		policy: rideDispatchPolicy(),
+		promo:  &domain.RidePromoBudget{BudgetIDR: 10000},
+	}
+	availability := &rideDispatchAvailabilityStub{
+		state:      &domain.CourierAvailabilityState{Latitude: -6.21, Longitude: 106.81},
+		distanceKM: 3.0,
+	}
+	integrity := &rideIntegrityStub{violations: []domain.GPSViolationEvent{{
+		ID:        uuid.New(),
+		RiskScore: 0.7,
+		RiskLevel: domain.RiskLevelFakeGPSDetected,
+		CreatedAt: time.Now().Add(-time.Minute),
+	}}}
+	svc, _ := newRideDispatchServiceWithIntegrity(t, pricing, availability, &rideDispatchOrderStub{}, integrity)
+
+	snapshot, err := svc.BuildOfferSnapshot(context.Background(), order, uuid.New(), 1)
+	if err != nil {
+		t.Fatalf("BuildOfferSnapshot() error = %v", err)
+	}
+	if integrity.queries != 1 {
+		t.Fatalf("integrity lookups = %d, want 1", integrity.queries)
+	}
+
+	// The order is still offered with the same mode and fare: the signal reduces
+	// eligibility, it does not fail the order silently.
+	if snapshot.DispatchMode != domain.DispatchModeThresholdPickup {
+		t.Fatalf("dispatch mode = %q, want the offer to keep flowing as %q",
+			snapshot.DispatchMode, domain.DispatchModeThresholdPickup)
+	}
+	if snapshot.FareIDR != 30000 {
+		t.Fatalf("fare = %d, want 30000 unchanged by the integrity gate", snapshot.FareIDR)
+	}
+	// The commission returns to its full rate (8% of 30.000 = 2.400) because a
+	// pickup incentive is funded by giving part of that commission back. With no
+	// subsidy allowed there is nothing to give back, and the platform is not
+	// silently charging the driver more than the published rate.
+	if snapshot.PlatformCommissionIDR != 2400 {
+		t.Fatalf("commission = %d, want the full 2400 rate when no incentive is funded",
+			snapshot.PlatformCommissionIDR)
+	}
+
+	// ...but no subsidy is funded, from either source.
+	if snapshot.PickupIncentiveIDR != 0 {
+		t.Fatalf("pickup incentive = %d, want 0 for a driver with a fresh violation", snapshot.PickupIncentiveIDR)
+	}
+	if snapshot.IncentiveFromCommissionIDR != 0 || snapshot.IncentiveFromPromoIDR != 0 {
+		t.Fatalf("incentive split = %d/%d, want 0/0",
+			snapshot.IncentiveFromCommissionIDR, snapshot.IncentiveFromPromoIDR)
+	}
+	if snapshot.MaxSubsidyIDR != 0 {
+		t.Fatalf("subsidy cap = %d, want 0 while the gate is closed", snapshot.MaxSubsidyIDR)
+	}
+	if snapshot.DriverNetPayoutIDR != 27600 {
+		t.Fatalf("driver net = %d, want 27600 (fare 30000 - full commission 2400, no promo)", snapshot.DriverNetPayoutIDR)
+	}
+	if snapshot.FundingSource != domain.RideFundingNone {
+		t.Fatalf("funding source = %q, want %q", snapshot.FundingSource, domain.RideFundingNone)
+	}
+}
+
+// TestBuildOfferSnapshot_ExpiredViolationRestoresIncentive proves the gate has a
+// window instead of becoming a permanent penalty: the same driver regains the
+// incentive once the violation is older than domain.IncentiveIntegrityWindow.
+func TestBuildOfferSnapshot_ExpiredViolationRestoresIncentive(t *testing.T) {
+	order := rideDispatchOrder(t, uuid.New())
+	pricing := &rideDispatchPricingStub{
+		policy: rideDispatchPolicy(),
+		promo:  &domain.RidePromoBudget{BudgetIDR: 10000},
+	}
+	availability := &rideDispatchAvailabilityStub{
+		state:      &domain.CourierAvailabilityState{Latitude: -6.21, Longitude: 106.81},
+		distanceKM: 3.0,
+	}
+	integrity := &rideIntegrityStub{violations: []domain.GPSViolationEvent{{
+		ID:        uuid.New(),
+		RiskScore: 0.7,
+		RiskLevel: domain.RiskLevelFakeGPSDetected,
+		CreatedAt: time.Now().Add(-domain.IncentiveIntegrityWindow - time.Minute),
+	}}}
+	svc, _ := newRideDispatchServiceWithIntegrity(t, pricing, availability, &rideDispatchOrderStub{}, integrity)
+
+	snapshot, err := svc.BuildOfferSnapshot(context.Background(), order, uuid.New(), 1)
+	if err != nil {
+		t.Fatalf("BuildOfferSnapshot() error = %v", err)
+	}
+	if snapshot.PickupIncentiveIDR != 1500 {
+		t.Fatalf("pickup incentive = %d, want 1500 once the violation aged out", snapshot.PickupIncentiveIDR)
+	}
+	if snapshot.DriverNetPayoutIDR != 29100 {
+		t.Fatalf("driver net = %d, want 29100", snapshot.DriverNetPayoutIDR)
+	}
+}
+
+// TestBuildOfferSnapshot_IntegrityReadFailureStaysEligible records the decision
+// that an outage in the audit table must not withhold an honest driver's pay.
+func TestBuildOfferSnapshot_IntegrityReadFailureStaysEligible(t *testing.T) {
+	order := rideDispatchOrder(t, uuid.New())
+	pricing := &rideDispatchPricingStub{
+		policy: rideDispatchPolicy(),
+		promo:  &domain.RidePromoBudget{BudgetIDR: 10000},
+	}
+	availability := &rideDispatchAvailabilityStub{
+		state:      &domain.CourierAvailabilityState{Latitude: -6.21, Longitude: 106.81},
+		distanceKM: 3.0,
+	}
+	integrity := &rideIntegrityStub{err: errors.New("audit table unavailable")}
+	svc, _ := newRideDispatchServiceWithIntegrity(t, pricing, availability, &rideDispatchOrderStub{}, integrity)
+
+	snapshot, err := svc.BuildOfferSnapshot(context.Background(), order, uuid.New(), 1)
+	if err != nil {
+		t.Fatalf("BuildOfferSnapshot() error = %v", err)
+	}
+	if snapshot.PickupIncentiveIDR != 1500 {
+		t.Fatalf("pickup incentive = %d, want 1500 when the integrity read fails", snapshot.PickupIncentiveIDR)
 	}
 }

@@ -137,9 +137,28 @@ type GeofenceCheckResult struct {
 	AssignedZoneID   *string `db:"zone_id"`
 }
 
+// LiveCourierIndex is the real-time proximity index that dispatch candidate
+// discovery reads through FindNearbyCouriers.
+//
+// Members are courier_profiles.id, the same id space as
+// FindCouriersByCapability (`cp.id as courier_id`) and GetAvailabilityState.
+// Ingest must use that id, not the users.id carried by the mobile session.
+//
+// Writing is best-effort: a Redis failure must never cost a GPS fix, so callers
+// log and continue. Without a writer the index stays empty and matching finds no
+// candidate at all, which is the defect RH-007 §5 recorded.
+type LiveCourierIndex interface {
+	UpdateCourierLocation(ctx context.Context, courierID string, lat, lng float64) error
+}
+
 type TrackingRepository interface {
 	SaveGPSLog(ctx context.Context, courierID uuid.UUID, orderID *uuid.UUID, loc GPSLocation, isSpoofed bool, telemetry *GPSIntegrityTelemetry) error
-	UpdateCourierLocation(ctx context.Context, courierID uuid.UUID, loc GPSLocation) error
+	// UpdateCourierLocation refreshes the live position and presence heartbeat,
+	// and returns the courier_profiles.id it resolved. The id is returned
+	// because ingest carries users.id while the live index and dispatch are
+	// keyed by courier_profiles.id. An empty id with a nil error means the
+	// session has no courier profile yet, which is not an ingest failure.
+	UpdateCourierLocation(ctx context.Context, courierID uuid.UUID, loc GPSLocation) (string, error)
 	GetLatestLocation(ctx context.Context, courierID uuid.UUID) (*GPSLocation, error)
 	GetIdleCouriers(ctx context.Context, thresholdMinutes int) ([]uuid.UUID, error)
 	SetCourierOffline(ctx context.Context, courierID uuid.UUID) error
