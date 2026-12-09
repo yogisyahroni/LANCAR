@@ -63,3 +63,46 @@ Screenshot + dump: `docs/ux-audit-runtime/` (di-commit `065cf56b`).
 ## Push 2 — bukti QA runtime
 
 - `065cf56b` docs(ux): QA runtime emulator
+
+## Perbaikan `Create Combined Release` (2026-12-09)
+
+Akar masalah: job `create-release` menuntut `tembus-merchant-release.apk/.aab`
+tanpa syarat, sedangkan `prepare-build-matrix` hanya membangun app yang berubah.
+Nama release juga hardcode "Courier, Customer & Merchant", dan pattern unduh
+artifact `*-android-*` ikut menarik artifact symbols internal ke aset publik.
+
+Perubahan:
+
+- `.github/workflows/android-apps.yml`
+  - `prepare-build-matrix` mengekspos output `selected` (slug dipisah koma) dan
+    `app_names` untuk judul release.
+  - `create-release` memakai `needs: [build-android, prepare-build-matrix]` dan
+    guard `has_builds == 'true'`, sehingga tidak ada release kosong.
+  - Pattern unduh menjadi `*-android-[0-9]*` agar artifact
+    `tembus-<app>-android-symbols-<run>` tidak masuk aset publik.
+  - Verifikasi aset memanggil `scripts/mobile/verify_release_assets.py` untuk app
+    yang benar-benar dibangun; minimal satu app wajib terpilih.
+- `scripts/mobile/verify_release_assets.py` (baru) dan
+  `scripts/mobile/test_release_asset_gate.py` (baru, contract test).
+- Gate kontrak test dijalankan di job `mobile-performance-policy`.
+- `scripts/mobile/validate_mobile_release_contract.py` mendaftarkan kedua script
+  baru sebagai artifact gate wajib.
+
+Verifikasi lokal:
+
+```
+python scripts/mobile/test_release_asset_gate.py
+release asset gate contract PASS
+exit=0
+
+python scripts/mobile/test_performance_gate.py ; perf_exit=0
+python scripts/mobile/validate_mobile_static_contracts.py
+MOBILE STATIC CONTRACT PASS: startup, location, workers, network, offline cache and update boundaries verified
+
+python scripts/mobile/validate_mobile_release_contract.py
+MOBILE RELEASE CONTRACT PASS: courier/customer/merchant modules wired
+```
+
+Kasus yang diuji contract test: customer-only dengan aset customer = lolos;
+courier+customer dengan aset courier hilang = gagal; seleksi kosong = gagal;
+slug tidak dikenal = gagal; file 0 byte = dianggap hilang.

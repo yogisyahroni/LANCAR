@@ -60,6 +60,8 @@ def main() -> int:
         ROOT / "docs/release/mobile-compatibility-matrix.md",
         ROOT / "docs/release/mobile-update-policy.md",
         ROOT / "scripts/mobile/verify_release_aab.py",
+        ROOT / "scripts/mobile/verify_release_assets.py",
+        ROOT / "scripts/mobile/test_release_asset_gate.py",
         ROOT / "scripts/mobile/record_artifact_inventory.py",
         ROOT / "scripts/mobile/run_compatibility_smoke.py",
         ROOT / "scripts/mobile/rollout_policy.json",

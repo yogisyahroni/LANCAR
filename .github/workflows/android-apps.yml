@@ -54,6 +54,9 @@ jobs:
       - name: Run fail-closed percentile gate contract
         run: python scripts/mobile/test_performance_gate.py
 
+      - name: Run combined release asset gate contract
+        run: python scripts/mobile/test_release_asset_gate.py
+
   # Industry-standard monorepo pattern: detect which apps are affected by the
   # pushed paths and rebuild only those. Shared infrastructure (mobile scripts,
   # this workflow) rebuilds every app so app artifacts can never drift apart.
@@ -97,6 +100,8 @@ jobs:
     outputs:
       matrix: ${{ steps.set.outputs.matrix }}
       has_builds: ${{ steps.set.outputs.has_builds }}
+      selected: ${{ steps.set.outputs.selected }}
+      app_names: ${{ steps.set.outputs.app_names }}
     steps:
       - name: Select affected apps
         id: set
@@ -155,6 +160,8 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write("matrix=" + json.dumps(matrix, separators=(",", ":")) + "\n")
               out.write("has_builds=" + ("true" if selected else "false") + "\n")
+              out.write("selected=" + (",".join(selected) if selected else "") + "\n")
+              out.write("app_names=" + ", ".join(entries[app]["app_name"] for app in selected) + "\n")
 
   build-android:
     name: Build ${{ matrix.app_name }}
@@ -722,49 +729,42 @@ jobs:
 
   create-release:
     name: Create Combined Release
-    needs: build-android
-    if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+    needs: [build-android, prepare-build-matrix]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging' && needs.prepare-build-matrix.outputs.has_builds == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
-          pattern: '*-android-*'
+          # Symbols are restricted CI-only artifacts; keep them out of the
+          # public release asset set.
+          pattern: '*-android-[0-9]*'
           path: release-assets
           merge-multiple: true
 
-      - name: Verify Merchant release asset
-        shell: bash
+      - name: Verify release assets for built apps
+        env:
+          SELECTED_APPS: ${{ needs.prepare-build-matrix.outputs.selected }}
         run: |
-          set -euo pipefail
-
-          required_assets=(
-            "release-assets/tembus-merchant-release.apk"
-            "release-assets/tembus-merchant-release.aab"
-          )
-          for asset in "${required_assets[@]}"; do
-            if [[ ! -s "${asset}" ]]; then
-              echo "Missing required Merchant release asset: ${asset}" >&2
-              find release-assets -maxdepth 1 -type f -printf '%f\n' | sort >&2
-              exit 1
-            fi
-          done
-
-          printf 'Merchant release assets:\n'
-          printf ' - %s\n' "${required_assets[@]}"
+          python scripts/mobile/verify_release_assets.py \
+            --selected-apps "${SELECTED_APPS}" \
+            --assets-dir release-assets
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: "v1.0.${{ github.run_number }}"
-          name: "Release v1.0.${{ github.run_number }} (Courier, Customer & Merchant)"
+          name: "Release v1.0.${{ github.run_number }} (${{ needs.prepare-build-matrix.outputs.app_names }})"
           files: release-assets/*
           draft: false
           prerelease: true
           body: |
-            Automated Staging Build for Courier, Customer and Merchant
+            Automated Staging Build for ${{ needs.prepare-build-matrix.outputs.app_names }}
             - Build Number: ${{ github.run_number }}
             - Branch: ${{ github.ref_name }}
             - Commit: ${{ github.sha }}
