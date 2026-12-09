@@ -58,7 +58,6 @@ fun RideSearchingScreen(
     orderId: String,
     onBackClick: () -> Unit,
     onCancelConfirmed: (reasonId: String) -> Unit,
-    onDriverFound: () -> Unit,
     onNoDriver: () -> Unit,
     stage: RideFlowResolver.RideStage = RideFlowResolver.RideStage.SEARCHING,
     cancellationTerms: RideCancellationPolicy.Terms? = null,

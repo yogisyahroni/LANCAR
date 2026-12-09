@@ -555,9 +555,14 @@ fun TrackingScreen(
                                 },
                             )
                         }
+                        // Tutup tinggal di kolom yang sama. Sebagai dismissButton dia
+                        // bertabrakan dengan kolom aksi yang tinggi pada AlertDialog.
+                        TextButton(
+                            onClick = { safetyCenterOpen = false },
+                            enabled = !uiState.safetyActionPending,
+                        ) { Text("Tutup") }
                     }
                 },
-                dismissButton = { TextButton(onClick = { safetyCenterOpen = false }, enabled = !uiState.safetyActionPending) { Text("Tutup") } }
             )
         }
 

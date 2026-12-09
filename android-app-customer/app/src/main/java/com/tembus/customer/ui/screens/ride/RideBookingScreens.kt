@@ -285,11 +285,6 @@ fun RideClassSelectScreen(
                                     text = formatRupiah(quote.totalPriceIdr),
                                     style = MaterialTheme.typography.titleMedium,
                                 )
-                                Text(
-                                    text = CustomerTextCatalog.translate("Tarif tidak dapat dihitung"),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
                             }
                         }
                     }
@@ -317,9 +312,9 @@ fun RideConfirmScreen(
         nowMillis = System.currentTimeMillis(),
     )
 
-    androidx.compose.runtime.LaunchedEffect(uiState.state, viewModel.orderCreated) {
-        val created = viewModel.consumeCreatedOrder()
-        if (created != null && created.orderId.isNotBlank()) onBooked(created.orderId)
+    androidx.compose.runtime.LaunchedEffect(uiState.createdOrderId) {
+        val orderId = viewModel.consumeCreatedOrderId()
+        if (!orderId.isNullOrBlank()) onBooked(orderId)
     }
 
     Column(

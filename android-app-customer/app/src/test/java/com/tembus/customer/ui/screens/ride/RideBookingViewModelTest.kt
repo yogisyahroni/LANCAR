@@ -121,9 +121,15 @@ class RideBookingViewModelTest {
         vm.confirmBooking()
         dispatcher.scheduler.advanceUntilIdle()
         assertEquals(1, repo.createCalls)
-        assertEquals("order-1", vm.consumeCreatedOrder()?.orderId)
+        assertEquals("order-1", vm.uiState.value.createdOrderId)
         // Event funnel konfirmasi terkirim sekali.
         assertTrue(funnelEvents.contains(RideFunnelTelemetry.CONFIRMED))
+
+        // Id dikonsumsi sekali agar layar konfirmasi yang dibuka lagi tidak
+        // langsung melempar ke order lama.
+        assertEquals("order-1", vm.consumeCreatedOrderId())
+        assertNull(vm.uiState.value.createdOrderId)
+        assertNull(vm.consumeCreatedOrderId())
     }
 
     @Test

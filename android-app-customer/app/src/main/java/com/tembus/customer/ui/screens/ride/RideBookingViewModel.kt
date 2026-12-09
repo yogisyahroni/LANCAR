@@ -54,6 +54,10 @@ class RideBookingViewModel @Inject constructor(
         val pickupSearching: Boolean = false,
         val dropoffSearching: Boolean = false,
         val locationError: String? = null,
+        // Order yang baru dibuat server. Disimpan di state (bukan field biasa)
+        // supaya layar konfirmasi benar-benar ter-recompose lalu pindah ke
+        // tahap pencarian driver.
+        val createdOrderId: String? = null,
     ) {
         val inRideGeofence: Boolean get() = quote != null || classes.isNotEmpty()
     }
@@ -267,9 +271,9 @@ class RideBookingViewModel @Inject constructor(
                         state = RideBookingPolicy.BookingState.SUBMITTING,
                         idempotencyKey = null,
                         errorMessage = null,
+                        createdOrderId = created.orderId,
                     )
                 }
-                _orderCreated = created
             }.onFailure { error ->
                 funnel.record(
                     RideFunnelTelemetry.ERROR,
@@ -288,13 +292,12 @@ class RideBookingViewModel @Inject constructor(
         }
     }
 
-    private var _orderCreated: com.tembus.customer.data.model.RideOrderCreated? = null
-    val orderCreated: com.tembus.customer.data.model.RideOrderCreated? get() = _orderCreated
-
-    fun consumeCreatedOrder(): com.tembus.customer.data.model.RideOrderCreated? {
-        val created = _orderCreated
-        _orderCreated = null
-        return created
+    // Order yang sudah dibuat hanya boleh memicu navigasi sekali. ViewModel
+    // dipakai bersama sepanjang alur booking, jadi id-nya wajib dikonsumsi.
+    fun consumeCreatedOrderId(): String? {
+        val orderId = _uiState.value.createdOrderId ?: return null
+        _uiState.update(_uiState.value) { it.copy(createdOrderId = null) }
+        return orderId
     }
 
     private inline fun MutableStateFlow<UiState>.update(

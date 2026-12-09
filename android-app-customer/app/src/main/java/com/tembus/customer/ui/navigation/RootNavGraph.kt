@@ -116,6 +116,7 @@ import com.tembus.customer.ui.screens.ride.RideConfirmScreen
 import com.tembus.customer.ui.screens.ride.RideEmergencyContactsScreen
 import com.tembus.customer.ui.screens.ride.RideHomeScreen
 import com.tembus.customer.ui.screens.ride.RideSearchingScreen
+import com.tembus.customer.ui.screens.ride.RideFlowResolver
 import com.tembus.customer.ui.screens.ride.RideStageViewModel
 import com.tembus.customer.ui.screens.service.ServiceBookingScreen
 import com.tembus.customer.ui.screens.service.ServiceCategoryScreen
@@ -722,11 +723,27 @@ fun RootNavGraph(
             }
             composable(Screen.RideSearching.route) { entry ->
                 val orderId = entry.arguments?.getString("orderId").orEmpty()
-                // RH-025 C12: pembatalan memakai key idempoten per percobaan dan
-                // status dari server; layar hanya menampilkan hasilnya.
-                val cancelViewModel: RideStageViewModel = hiltViewModel()
-                val cancelState by cancelViewModel.cancelState.collectAsState()
+                // RH-024 C5/C6: satu ViewModel memegang stage server, dipakai
+                // bersama untuk perpindahan layar dan pembatalan (RH-025 C12).
+                val stageViewModel: RideStageViewModel = hiltViewModel()
+                val state by stageViewModel.uiState.collectAsState()
+                val cancelState by stageViewModel.cancelState.collectAsState()
                 val isOnline by rememberNetworkAvailable()
+                LaunchedEffect(orderId) { stageViewModel.start(orderId) }
+                LaunchedEffect(state.stage) {
+                    val route = when (state.stage) {
+                        RideFlowResolver.RideStage.DRIVER_FOUND,
+                        RideFlowResolver.RideStage.WAITING_ARRIVAL,
+                        RideFlowResolver.RideStage.ARRIVED,
+                        -> Screen.RideDriverFound.createRoute(orderId)
+                        RideFlowResolver.RideStage.ON_TRIP -> Screen.Tracking.createRoute(orderId)
+                        RideFlowResolver.RideStage.COMPLETE -> Screen.RideComplete.createRoute(orderId)
+                        else -> null
+                    }
+                    if (route != null) {
+                        navController.navigate(route) { popUpTo(Screen.RideHome.route) }
+                    }
+                }
                 LaunchedEffect(cancelState.cancelled) {
                     if (cancelState.cancelled) {
                         navController.popBackStack(Screen.RideHome.route, inclusive = true)
@@ -735,15 +752,11 @@ fun RootNavGraph(
                 RideSearchingScreen(
                     orderId = orderId,
                     onBackClick = { navController.popBackStack() },
-                    onCancelConfirmed = { reasonId -> cancelViewModel.cancelRide(orderId, reasonId) },
-                    onDriverFound = {
-                        navController.navigate(Screen.RideDriverFound.createRoute(orderId)) {
-                            popUpTo(Screen.RideHome.route)
-                        }
-                    },
+                    onCancelConfirmed = { reasonId -> stageViewModel.cancelRide(orderId, reasonId) },
                     onNoDriver = {
                         navController.popBackStack(Screen.RideHome.route, inclusive = true)
                     },
+                    stage = state.stage,
                     cancelSubmitting = cancelState.submitting,
                     cancelError = cancelState.errorMessage,
                     isOnline = isOnline,
