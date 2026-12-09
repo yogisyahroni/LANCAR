@@ -72,11 +72,11 @@ Ditemukan pada commit `8f0371c`. Repo punya analisis parity (`docs/industry-pari
   6. **PIN naik:** PIN 4 digit dibuat saat booking, driver wajib memasukkannya saat jemput. Transisi `driver_arrived` ke `on_trip` hanya lewat `TransitionOrder`. Batas percobaan, idempotent, PIN tidak ditulis ke log.
   7. Aplikasi customer Android: layar safety, tombol SOS, dan share trip.
 - **Acceptance criteria:**
-  - [ ] Test: PIN salah berulang dikunci dan dilaporkan sebagai sinyal.
-  - [ ] Test: tautan share trip tidak bisa dipakai setelah trip selesai atau token dicabut.
+  - [x] Test: PIN salah berulang dikunci dan dilaporkan sebagai sinyal. — `TestPostgresRideBoardingPINGate` (PASS) + 2 test policy PIN; output di `docs/task-evidence/RH-011.md` update 2026-12-09.
+  - [x] Test: tautan share trip tidak bisa dipakai setelah trip selesai atau token dicabut. — `TestPostgresRideShareTokenExpiresOnCompletion` (PASS) + filter baca `revoked_at IS NULL AND expires_at > NOW()`.
   - [x] Test: SOS ganda dengan idempotency key sama membuat satu insiden.
-  - [ ] Test: penumpang tidak bisa memicu atau membaca insiden milik akun lain (IDOR).
-  - [ ] Test: alert melenceng rute terpicu pada trace sintetis dan tidak terpicu pada rute normal.
+  - [x] Test: penumpang tidak bisa memicu atau membaca insiden milik akun lain (IDOR): `safetyCustomerIdor.test.ts` 4 test PASS.
+  - [x] Test: alert melenceng rute terpicu pada trace sintetis dan tidak terpicu pada rute normal: 6 test `ride_safety_monitor_test.go` PASS.
 
 ### RH-012: Masked call dan chat (P0 untuk ride-hailing)
 
@@ -147,8 +147,8 @@ Task berikut disebut di paket ini tetapi ada di paket lain:
 ## Definition of Done paket
 
 - [x] Seluruh task (RH-010, RH-011, RH-012, RH-014) berstatus `COMPLETE` dengan evidence, atau `PARTIAL`/`BLOCKED` dengan alasan dan langkah lanjutan yang spesifik.
-- [ ] Semua acceptance criteria tiap task punya bukti test (bukan klaim).
-- [ ] `make test` dan `make lint` hijau, serta `graphify update .` dijalankan setelah perubahan kode.
-- [ ] Test regresi vertikal lain (paket, makanan, tambal ban, towing, agregator) lolos.
+- [ ] Semua acceptance criteria tiap task punya bukti test (bukan klaim): RH-011 (5/5) dan RH-014 (3/3) sudah hijau dengan output nyata. Dua yang masih terbuka: RH-010 baris 60 (dispatch exclusion, DB-gated di mesin ini) dan RH-012 bukti TURN seluler (keputusan pemilik 2026-12-07, dilacak di `docs/DEVICE_TEST_BACKLOG.md` 1.1-1.4).
+- [ ] `make test` dan `make lint` hijau, serta `graphify update .` dijalankan setelah perubahan kode: `graphify update --no-description --no-label` dijalankan. `make test` belum hijau di mesin Windows karena `Makefile:92` memanggil `npm test` di admin-service dan `npm` tidak ada di PATH proses (Error 127); suite yang sama dijalankan langsung per paket dan PASS.
+- [ ] Test regresi vertikal lain (paket, makanan, tambal ban, towing, agregator) lolos: belum dijalankan pada perubahan berbasis dokumen ini.
 - [x] Nilai yang masih `UNVERIFIED` dan pertanyaan terbuka dicatat di evidence.
 - [x] Laporan paket memakai format bagian 9 indeks (tabel status, daftar `UNVERIFIED`, pertanyaan terbuka).
