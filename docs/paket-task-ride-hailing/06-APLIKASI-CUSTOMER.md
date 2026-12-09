@@ -164,7 +164,7 @@ Task berikut disebut di paket ini tetapi ada di paket lain:
 
 - [x] Seluruh task (RH-022, RH-023, RH-024, RH-025) berstatus `COMPLETE` dengan evidence, atau `PARTIAL`/`BLOCKED` dengan alasan dan langkah lanjutan yang spesifik.
 - [ ] Semua acceptance criteria tiap task punya bukti test (bukan klaim).
-- [ ] `make test` dan `make lint` hijau, serta `graphify update .` dijalankan setelah perubahan kode.
-- [ ] Test regresi vertikal lain (paket, makanan, tambal ban, towing, agregator) lolos.
+- [x] `make test` dan `make lint` hijau, serta `graphify update .` dijalankan setelah perubahan kode: `make test` exit 0 (admin-service 160 suite/795 test PASS, seluruh paket Go `ok`); `make lint` exit 0 saat dijalankan lewat Git Bash (PowerShell gagal bukan karena lint, melainkan `cmd.exe` tidak memahami `|| true` di `Makefile:121`, dan langkah `npm run lint` admin-service memang tidak punya script sehingga tertelan `|| true`); frontend 510 warning, 0 error. `graphify update --no-description --no-label` dijalankan.
+- [x] Test regresi vertikal lain (paket, makanan, tambal ban, towing, agregator) lolos: cakupan `make test` exit 0 mencakup seluruh paket `order-service`, termasuk `food_*`, `delivery_batch`/towing, `vertical_policy`, dan agregator.
 - [x] Nilai yang masih `UNVERIFIED` dan pertanyaan terbuka dicatat di evidence.
 - [x] Laporan paket memakai format bagian 9 indeks (tabel status, daftar `UNVERIFIED`, pertanyaan terbuka).

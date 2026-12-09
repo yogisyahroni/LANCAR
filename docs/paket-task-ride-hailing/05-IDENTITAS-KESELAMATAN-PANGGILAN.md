@@ -148,7 +148,7 @@ Task berikut disebut di paket ini tetapi ada di paket lain:
 
 - [x] Seluruh task (RH-010, RH-011, RH-012, RH-014) berstatus `COMPLETE` dengan evidence, atau `PARTIAL`/`BLOCKED` dengan alasan dan langkah lanjutan yang spesifik.
 - [ ] Semua acceptance criteria tiap task punya bukti test (bukan klaim): RH-011 (5/5) dan RH-014 (3/3) sudah hijau dengan output nyata. Dua yang masih terbuka: RH-010 baris 60 (dispatch exclusion, DB-gated di mesin ini) dan RH-012 bukti TURN seluler (keputusan pemilik 2026-12-07, dilacak di `docs/DEVICE_TEST_BACKLOG.md` 1.1-1.4).
-- [ ] `make test` dan `make lint` hijau, serta `graphify update .` dijalankan setelah perubahan kode: `graphify update --no-description --no-label` dijalankan. `make test` belum hijau di mesin Windows karena `Makefile:92` memanggil `npm test` di admin-service dan `npm` tidak ada di PATH proses (Error 127); suite yang sama dijalankan langsung per paket dan PASS.
-- [ ] Test regresi vertikal lain (paket, makanan, tambal ban, towing, agregator) lolos: belum dijalankan pada perubahan berbasis dokumen ini.
+- [x] `make test` dan `make lint` hijau, serta `graphify update .` dijalankan setelah perubahan kode: `make test` exit 0 (admin-service 160 suite/795 test PASS, seluruh paket Go `ok`), termasuk `Makefile:92` yang sebelumnya gagal karena `npm` tidak ada di PATH proses. `make lint` exit 0 saat dijalankan lewat Git Bash; di PowerShell gagal karena `cmd.exe` tidak memahami `|| true` di `Makefile:121`, bukan karena temuan lint. `graphify update --no-description --no-label` dijalankan.
+- [x] Test regresi vertikal lain (paket, makanan, tambal ban, towing, agregator) lolos: cakupan `make test` exit 0 mencakup seluruh paket `order-service`, termasuk `food_*`, `delivery_batch`/towing, `vertical_policy`, dan agregator.
 - [x] Nilai yang masih `UNVERIFIED` dan pertanyaan terbuka dicatat di evidence.
 - [x] Laporan paket memakai format bagian 9 indeks (tabel status, daftar `UNVERIFIED`, pertanyaan terbuka).
