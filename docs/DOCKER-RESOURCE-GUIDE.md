@@ -86,8 +86,7 @@ Saya audit `docker-compose.prod.yml` + `.github/workflows/production.yml`. Hasil
 
 ### Celah yang masih ada (2 item, bukan 11)
 
-1. **`developer-platform-service` dan `landing-page` tidak ada di matriks CI** (`grep` = 0). Konsekuensi: image GHCR-nya tidak pernah dibuat, jadi dua service ini masih memakai default `tembus/*:production` yang harus di-build di server — satu-satunya sisa praktik lama, dan satu-satunya sumber build cache di production.
-   - Perbaikan: tambahkan dua service itu ke matriks build/push di `production.yml`, lalu tambahkan ke loop rolling update.
+1. ~~`developer-platform-service` dan `landing-page` tidak ada di matriks CI~~ — **SUDAH DIPERBAIKI (2026-12-09)**: keduanya kini punya step *Build and Push* (dengan `cache-from/to: type=gha`), masuk matriks SBOM `container-security` (12 entri), dan masuk loop rolling update + env `DEVELOPER_PLATFORM_IMAGE`/`LANDING_PAGE_IMAGE` di deploy.
 2. **Deploy memakai `docker-compose` (v1)** sementara mesin lokal sudah v2. v1 sudah deprecated dan tidak menerima perbaikan; cepat atau lambat akan patah. Migrasi: ganti `docker-compose` → `docker compose` di script deploy (perilaku hampir identik, `--scale` masih didukung).
 
 ### Prinsip yang perlu dipegang (sudah dijalankan repo ini)
@@ -179,7 +178,7 @@ Alternatif permanen: pindahkan disk image ke **E:** (§2) sehingga C: tidak pern
 
 ### Production
 - [x] Semua service punya `image:` dari registry (sudah, overridable via env)
-- [ ] CI mem-push image bertag SHA untuk **semua** service (kurang: developer-platform-service, landing-page)
+- [x] CI mem-push image bertag SHA untuk semua service (2026-12-09)
 - [x] Deploy = `up -d` dengan env `*_IMAGE` (sudah; pertimbangkan migrasi `docker-compose` v1 → `docker compose` v2)
 - [x] Log rotation aktif (anchor `x-logging`)
 - [ ] Resource limit (opsional) + healthcheck (sudah ada di prod)
@@ -210,3 +209,13 @@ docker volume inspect <nama>
 ```
 
 > Aturan emas: **buang cache sesering yang kamu mau, jangan pernah buang volume tanpa tahu isinya**.
+
+---
+
+## 9. Catatan audit 2026-12-09 (staging)
+
+Saat audit ditemukan: `staging.yml` **push** image ke GHCR (`:staging`, `:staging-<sha>`) untuk 12 service, tetapi deploy staging memakai `docker-compose.yml` (dev) yang **hanya punya `build:`** dan tidak punya `image:` — kecuali `merchant-web` yang di-export lewat `MERCHANT_WEB_IMAGE`. Artinya staging **masih build di server** dan image hasil CI sebagian tidak terpakai.
+
+Rekomendasi (belum dikerjakan, perlu uji di host staging): tambahkan `image:` + env override ke service di `docker-compose.yml` (pola sama dengan `docker-compose.prod.yml`), lalu export `*_IMAGE` di `staging.yml` untuk semua service, sehingga deploy staging = pull.
+
+Catatan: `landing-page` juga belum ada di `staging.yml` (0 kemunculan) — tambahkan bila service itu dijalankan di staging.

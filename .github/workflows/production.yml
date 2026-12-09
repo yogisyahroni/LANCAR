@@ -574,6 +574,10 @@ jobs:
             context: ./frontend
           - image: admin-dashboard
             context: ./admin-dashboard
+          - image: developer-platform-service
+            context: ./backend/developer-platform-service
+          - image: landing-page
+            context: ./landing-page
     steps:
       - uses: actions/checkout@v4
 
@@ -830,6 +834,30 @@ jobs:
           tags: |
             ghcr.io/${{ env.REPO_LOWER }}/admin-dashboard:${{ github.sha }}
 
+      - name: Build and Push Developer Platform Service
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend/developer-platform-service
+          file: ./backend/developer-platform-service/Dockerfile
+          pull: true
+          push: true
+          cache-from: type=gha,scope=developer-platform-prod
+          cache-to: type=gha,mode=max,scope=developer-platform-prod
+          tags: |
+            ghcr.io/${{ env.REPO_LOWER }}/developer-platform-service:${{ github.sha }}
+
+      - name: Build and Push Landing Page
+        uses: docker/build-push-action@v5
+        with:
+          context: ./landing-page
+          file: ./landing-page/Dockerfile
+          pull: true
+          push: true
+          cache-from: type=gha,scope=landing-page-prod
+          cache-to: type=gha,mode=max,scope=landing-page-prod
+          tags: |
+            ghcr.io/${{ env.REPO_LOWER }}/landing-page:${{ github.sha }}
+
   # ═══════════════════════════════════════════════════════════
   # PHASE 5: DEPLOY TO PRODUCTION (requires manual approval)
   # ═══════════════════════════════════════════════════════════
@@ -1031,9 +1059,11 @@ jobs:
            export API_GATEWAY_IMAGE="ghcr.io/${REPO_LOWER_LC}/api-gateway:${SHA}"
            export MERCHANT_WEB_IMAGE="ghcr.io/${REPO_LOWER_LC}/merchant-web:${SHA}"
            export FRONTEND_IMAGE="ghcr.io/${REPO_LOWER_LC}/frontend:${SHA}"
+           export DEVELOPER_PLATFORM_IMAGE="ghcr.io/${REPO_LOWER_LC}/developer-platform-service:${SHA}"
+           export LANDING_PAGE_IMAGE="ghcr.io/${REPO_LOWER_LC}/landing-page:${SHA}"
            export ADMIN_DASHBOARD_IMAGE="ghcr.io/${REPO_LOWER_LC}/admin-dashboard:${SHA}"
 
-          for svc in auth-service routing-service admin-service order-service datalake-worker payment-service api-gateway merchant-web frontend admin-dashboard; do
+          for svc in auth-service routing-service admin-service order-service datalake-worker payment-service api-gateway merchant-web frontend admin-dashboard developer-platform-service landing-page; do
             echo "  ↻ Rolling update for \${svc}..."
             
             # Find the old container ID
