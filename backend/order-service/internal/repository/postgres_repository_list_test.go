@@ -30,12 +30,14 @@ func TestListByUserIDNormalizesLegacyNullablePricingColumns(t *testing.T) {
 		"volumetric_surcharge_minor", "dynamic_price_minor", "discount_minor", "insurance_premium_minor",
 		"platform_fee_minor", "promo_subsidy_minor", "total_price_minor", "dpp_minor", "ppn_minor",
 		"tax_rule_version", "tax_jurisdiction",
+		"service_category", "service_sub_type",
 	}).AddRow(
 		"order-1", "ORD-1", "user-1", "motor", "searching",
 		-6.2, 106.8, "pickup", -6.3, 106.9, "dropoff",
 		0, 0, 0, 0, "", "",
 		0, 0, 0, 0, 0, "", createdAt, "", 0, "", createdAt, createdAt,
 		"IDR", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", "",
+		"", "",
 	)
 
 	// Keep the expectation tied to the exact null-normalization contract that
