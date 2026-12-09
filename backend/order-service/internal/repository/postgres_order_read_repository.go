@@ -267,7 +267,8 @@ func (r *postgresRepo) ListByUserID(ctx context.Context, userID string, filter m
 				COALESCE(currency_code, 'IDR'), COALESCE(currency_minor_unit, 0), COALESCE(base_price_minor, 0), COALESCE(distance_fee_minor, 0),
 				COALESCE(volumetric_surcharge_minor, 0), COALESCE(dynamic_price_minor, 0), COALESCE(discount_minor, 0), COALESCE(insurance_premium_minor, 0),
 				COALESCE(platform_fee_minor, 0), COALESCE(promo_subsidy_minor, 0), COALESCE(total_price_minor, 0), COALESCE(dpp_minor, 0), COALESCE(ppn_minor, 0),
-				COALESCE(tax_rule_version, ''), COALESCE(tax_jurisdiction, '')
+				COALESCE(tax_rule_version, ''), COALESCE(tax_jurisdiction, ''),
+				COALESCE(service_category, ''), COALESCE(service_sub_type, '')
 				FROM orders WHERE customer_id = $1 ORDER BY created_at DESC`
 
 	rows, err := r.readDB.QueryContext(ctx, query, userID)
@@ -291,6 +292,7 @@ func (r *postgresRepo) ListByUserID(ctx context.Context, userID string, filter m
 			&o.VolumetricSurchargeMinor, &o.DynamicPriceMinor, &o.DiscountMinor, &o.InsurancePremiumMinor,
 			&o.PlatformFeeMinor, &o.PromoSubsidyMinor, &o.TotalPriceMinor, &o.DPPMinor, &o.PPNMinor,
 			&o.TaxRuleVersion, &o.TaxJurisdiction,
+			&o.ServiceCategory, &o.ServiceSubType,
 		)
 		if err != nil {
 			return nil, err

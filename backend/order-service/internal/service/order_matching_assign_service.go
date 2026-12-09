@@ -185,6 +185,24 @@ func (s *orderServiceImpl) AcceptOrder(ctx context.Context, orderID string, cour
 	return nil
 }
 
+// providerSearchCatalogCode returns the delivery service catalog code that owns
+// dispatch configuration for this order. Ride orders carry the canonical
+// category "ride_hailing" in model, while the admin-managed catalog row for
+// ride dispatch is keyed "can_ride".
+func providerSearchCatalogCode(order *domain.Order) string {
+	code := strings.TrimSpace(order.ServiceCode)
+	if code == "" {
+		code = strings.TrimSpace(order.ServiceSubType)
+	}
+	if code == "" {
+		code = strings.TrimSpace(order.Model)
+	}
+	if code == string(domain.CanonicalRideHailing) {
+		return "can_ride"
+	}
+	return code
+}
+
 func (s *orderServiceImpl) FindAndAssignCourier(ctx context.Context, orderID string) error {
 	order, err := s.orderRepo.GetByID(ctx, orderID)
 	if err != nil {
@@ -218,13 +236,7 @@ func (s *orderServiceImpl) FindAndAssignCourier(ctx context.Context, orderID str
 	if s.pricingRepo == nil {
 		return fmt.Errorf("provider search configuration repository is unavailable")
 	}
-	serviceCode := strings.TrimSpace(order.ServiceCode)
-	if serviceCode == "" {
-		serviceCode = strings.TrimSpace(order.ServiceSubType)
-	}
-	if serviceCode == "" {
-		serviceCode = strings.TrimSpace(order.Model)
-	}
+	serviceCode := providerSearchCatalogCode(order)
 	serviceProduct, err := s.pricingRepo.GetDeliveryServiceByCode(ctx, serviceCode)
 	if err != nil {
 		return fmt.Errorf("load provider search configuration for %s: %w", serviceCode, err)

@@ -66,6 +66,27 @@ func TestMatchingCapabilityCode_UsesPersistedOrderContract(t *testing.T) {
 	}
 }
 
+func TestProviderSearchCatalogCode_MapsRideToAdminCatalogRow(t *testing.T) {
+	tests := []struct {
+		name  string
+		order *domain.Order
+		want  string
+	}{
+		{name: "ride model maps to can_ride", order: &domain.Order{Model: "ride_hailing"}, want: "can_ride"},
+		{name: "ride service code maps to can_ride", order: &domain.Order{ServiceCode: "ride_hailing"}, want: "can_ride"},
+		{name: "food keeps its own catalog code", order: &domain.Order{ServiceSubType: "food_delivery"}, want: "food_delivery"},
+		{name: "explicit code wins", order: &domain.Order{ServiceCode: "can_ride", Model: "ride_hailing"}, want: "can_ride"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := providerSearchCatalogCode(tt.order); got != tt.want {
+				t.Fatalf("providerSearchCatalogCode() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestFilterEligibleDispatchCouriers_RejectsBusyAndKeepsConditional(t *testing.T) {
 	order := &domain.Order{
 		ID:             "order-1",

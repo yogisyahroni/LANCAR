@@ -163,7 +163,7 @@ func (s *orderServiceImpl) scoreCouriers(ctx context.Context, courierIDs []strin
 	if s.marketplaceIntelligence != nil {
 		policy = s.marketplaceIntelligence.Policy(ctx)
 	}
-	serviceProduct, productErr := s.pricingRepo.GetDeliveryServiceByCode(ctx, order.Model)
+	serviceProduct, productErr := s.pricingRepo.GetDeliveryServiceByCode(ctx, providerSearchCatalogCode(order))
 	if productErr != nil {
 		serviceProduct = nil
 	}
