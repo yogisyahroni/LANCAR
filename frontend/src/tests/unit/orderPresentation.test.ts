@@ -46,6 +46,12 @@ describe("customer order service presentation", () => {
       .toBe("Tambal Ban");
   });
 
+  it("keeps ride-hailing orders labelled as TEMBUS Ride", () => {
+    expect(getOrderServicePresentation({ service_category: "ride_hailing", model: "ride_hailing" }).kind).toBe("ride");
+    expect(getOrderServicePresentation({ service_category: "ride_hailing" }).label).toBe("TEMBUS Ride");
+    expect(getOrderServicePresentation({ model: "can_ride" }).kind).toBe("ride");
+  });
+
   it("keeps legacy server model names on the canonical service mapping", () => {
     expect(getOrderServicePresentation({ model: "instant" }).kind).toBe("instant");
     expect(getOrderServicePresentation({ model: "food" }).kind).toBe("food");

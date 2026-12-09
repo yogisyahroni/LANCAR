@@ -14,6 +14,7 @@ export type CustomerServiceIconKey =
   | "food"
   | "tire"
   | "towing"
+  | "ride"
   | "aggregator"
   | "service"
   | "unknown";
@@ -36,6 +37,8 @@ export function getCustomerServiceIcon(key: CustomerServiceIconKey, label = ""):
     case "tire":
       return Wrench;
     case "towing":
+      return CarFront;
+    case "ride":
       return CarFront;
     case "aggregator":
       return Truck;
@@ -67,6 +70,9 @@ export function getCustomerServiceIconForService(service: CustomerServiceDescrip
   }
   if (signal.includes("tire") || signal.includes("tambal") || signal.includes("ban")) {
     return getCustomerServiceIcon("tire");
+  }
+  if (category === "ride_hailing" || signal.includes("ride_hailing") || code.startsWith("ride")) {
+    return getCustomerServiceIcon("ride");
   }
   if (
     category === "package_on_demand" ||

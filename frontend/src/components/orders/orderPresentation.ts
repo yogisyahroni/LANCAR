@@ -23,7 +23,7 @@ export type OrderPresentationInput = {
 };
 
 export type OrderServicePresentation = {
-  kind: "instant" | "aggregator" | "food" | "service" | "unknown";
+  kind: "instant" | "aggregator" | "food" | "service" | "ride" | "unknown";
   label: string;
   description: string;
   firstMileLabel?: string;
@@ -68,6 +68,15 @@ export function getOrderServicePresentation(order: OrderPresentationInput): Orde
     code.includes("food")
   ) {
     return { kind: "food", label: "Food delivery", description: "Pengantaran merchant oleh LANCAR" };
+  }
+
+  if (
+    category === "ride_hailing" ||
+    category === "ride" ||
+    model === "ride_hailing" ||
+    model === "can_ride"
+  ) {
+    return { kind: "ride", label: "TEMBUS Ride", description: "Ojek dan taksi online LANCAR" };
   }
 
   if (

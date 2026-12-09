@@ -24,6 +24,8 @@ describe("customer service icon contract", () => {
     expect(getCustomerServiceIconForService({ code: "tembus_aggregator", service_category: "aggregator" })).toBe(Truck);
     expect(getCustomerServiceIconForService({ name: "Towing" })).toBe(CarFront);
     expect(getCustomerServiceIconForService({ name: "Bantuan Tambal Ban" })).toBe(Wrench);
+    expect(getCustomerServiceIconForService({ code: "ride_hailing", service_category: "ride_hailing" })).toBe(CarFront);
+    expect(getCustomerServiceIconForService({ service_category: "ride_hailing" })).toBe(CarFront);
     expect(getCustomerServiceIconForService({ code: "future_service" })).toBe(CircleHelp);
   });
 });

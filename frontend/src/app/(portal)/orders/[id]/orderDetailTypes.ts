@@ -19,7 +19,7 @@ export interface CarrierEvent {
   received_at: string;
 }
 
-export type CanonicalServiceCategory = 'package_on_demand' | 'food' | 'tambal_ban' | 'aggregator' | 'towing';
+export type CanonicalServiceCategory = 'package_on_demand' | 'food' | 'tambal_ban' | 'aggregator' | 'towing' | 'ride_hailing';
 
 export interface OrderServiceMetadata {
   parcel?: {
