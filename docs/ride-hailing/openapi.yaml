@@ -49,7 +49,7 @@ tags:
   - name: SafetyCustomer
     description: Pusat keselamatan customer, kontak darurat, insiden, SOS, dan berbagi perjalanan.
   - name: Realtime
-    description: Kanal WebSocket event order.
+    description: Kanal realtime Socket.IO event order.
 security:
   - BearerAuth: []
 paths:
@@ -1296,27 +1296,61 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
-  /ws:
+  /socket.io/:
+    servers:
+      - url: https://api.bawain.my.id
+        description: Production. Socket.IO diproksikan pada root, bukan di bawah `/api/v1`.
+      - url: https://staging-api.bawain.my.id
+        description: Staging. Socket.IO diproksikan pada root, bukan di bawah `/api/v1`.
     get:
       tags: [Realtime]
-      summary: Kanal WebSocket event order
+      summary: Kanal realtime Socket.IO event order
       description: |
-        Klien membuka koneksi WebSocket dengan token. Setiap pesan event memakai
-        skema berversi: `event_id` (UUID), `event_version` (string numerik),
-        `event_type`, `created_at` (RFC3339Nano), dan payload order. Klien wajib
-        mengabaikan event dengan `event_version` yang sudah pernah diproses untuk
-        order yang sama.
+        Kanal realtime customer dan driver adalah Socket.IO, diproksikan
+        `api-gateway` pada root path `/socket.io` (upgrade WebSocket atau long
+        polling). Handshake memakai query standar Engine.IO (`EIO=4`,
+        `transport`) dan autentikasi memakai Bearer token.
+
+        Setiap pesan event memakai skema berversi `RealtimeEvent`: `event_id`
+        (UUID), `event_version` (string numerik), `event_type`, `created_at`
+        (RFC3339Nano), dan payload order. Klien wajib mengabaikan event dengan
+        `event_version` yang sudah pernah diproses untuk order yang sama.
+
+        Kontrak OpenAPI 3.0 tidak bisa mendeskripsikan semantik event secara
+        penuh; bagian ini mendokumentasikan handshake HTTP-nya. Payload event
+        didefinisikan di schema `RealtimeEvent`.
       operationId: connectOrderRealtime
       parameters:
         - $ref: '#/components/parameters/CorrelationID'
-        - name: token
+        - name: EIO
           in: query
           required: true
+          description: Versi protokol Engine.IO. Nilai saat ini `4`.
+          schema:
+            type: string
+            enum: ['4']
+        - name: transport
+          in: query
+          required: true
+          description: Transport Socket.IO. `websocket` untuk kanal utama, `polling` untuk fallback.
+          schema:
+            type: string
+            enum: [websocket, polling]
+        - name: t
+          in: query
+          required: false
+          description: Cache buster yang dikirim klien Socket.IO.
           schema:
             type: string
       responses:
         '101':
           description: Protokol ditingkatkan ke WebSocket.
+        '200':
+          description: Handshake polling berhasil, body berisi paket pembuka Engine.IO.
+          content:
+            text/plain:
+              schema:
+                type: string
         '401':
           $ref: '#/components/responses/Unauthorized'
 

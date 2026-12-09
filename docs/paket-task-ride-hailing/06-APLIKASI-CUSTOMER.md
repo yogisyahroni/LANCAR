@@ -23,7 +23,7 @@ Bila kolom "Keputusan" kosong, pakai default dan tandai `UNVERIFIED` di evidence
 
 | # | Pertanyaan | Default sementara | Keputusan |
 |---|---|---|---|
-| 2.19 | Sumber desain UX ride-hailing | Belum ada desain di repo. Agent menyusun spesifikasi alur dan state (RH-020) dan menunggu persetujuan pemilik sebelum membuat UI. Visual mengikuti `DESIGN.md` dan design system yang ada | |
+| 2.19 | Sumber desain UX ride-hailing | Belum ada desain di repo. Agent menyusun spesifikasi alur dan state (RH-020) dan menunggu persetujuan pemilik sebelum membuat UI. Visual mengikuti `DESIGN.md` dan design system yang ada | Disetujui pemilik proyek 2026-12-09 dengan catatan parameter ekonomi wajib dinamis via admin dan kontrak mengikuti best practice standar industri global. RH-020 COMPLETE. |
 | 2.20 | Cakupan platform | Android customer, Android driver, dan admin dashboard. Web customer hanya memastikan tidak rusak (RH-031). Tidak ada klien iOS di repo ini, jadi di luar lingkup | |
 | 2.21 | Versi aplikasi minimum dan persentase rilis bertahap | Versi minimum diset setelah RH-032. Rilis bertahap mulai dari jalur internal testing, lalu persentase kecil | |
 | 2.22 | Tujuan perjalanan ditampilkan ke driver sebelum accept | Tampilkan jarak dan area saja, alamat lengkap setelah accept. Putuskan sesuai praktik dan kebijakan privasi | |
@@ -154,7 +154,7 @@ Task berikut disebut di paket ini tetapi ada di paket lain:
 1. Aktifkan flag `ride_hailing` untuk satu market/zona uji agar tiga flow Maestro
    yang sudah ditulis bisa dieksekusi (`ride-booking`, `ride-cancel`,
    `ride-sos-share`).
-2. Putuskan kontrak realtime (`/api/v1/ws` vs Socket.IO) — lihat RH-020.
+2. ~~Putuskan kontrak realtime (`/api/v1/ws` vs Socket.IO)~~ Sudah diputuskan pemilik proyek 2026-12-09: kontrak memakai kanal Socket.IO di path gateway `/socket.io/` (kode tidak berubah). Lihat RH-020.
 3. Konfirmasi angka biaya batal (keputusan 2.9) supaya dialog C12 bisa
    menampilkan nominal dari server, bukan hanya kalimat kebijakan.
 

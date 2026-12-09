@@ -4,7 +4,7 @@
  *
  * Yang dibuktikan:
  *  1. setiap operasi yang didokumentasikan punya registrasi route di backend
- *     (admin-service atau order-service) — tidak ada endpoint fiktif di kontrak,
+ *     (admin-service atau order-service) - tidak ada endpoint fiktif di kontrak,
  *  2. setiap operasi tulis customer/courier memakai middleware idempotency,
  *  3. setiap drift yang sudah diketahui tercatat eksplisit di
  *     DOCUMENTED_EXCEPTIONS; drift BARU akan menggagalkan test ini.
@@ -106,11 +106,10 @@ const hasIdempotency = (registration: Registration): boolean =>
  * menghapus alasan berarti membuka kembali gap.
  */
 const DOCUMENTED_EXCEPTIONS: Record<string, string> = {
-  'get /api/v1/ws':
-    'Kanal realtime yang benar-benar dipakai klien adalah Socket.IO di gateway ' +
-    '(`/socket.io` -> admin-service), sedangkan order-service mengekspos `/ws` internal. ' +
-    'Kontrak `openapi.yaml` masih menulis `/api/v1/ws`; perbaikan kontrak menunggu ' +
-    'persetujuan pemilik karena RH-020 masih BLOCKED. Dicatat di evidence RH-021.',
+  'get /api/v1/socket.io/':
+    'Kanal realtime yang dipakai klien adalah Socket.IO, diproksikan gateway pada root `/socket.io` ' +
+    '(bukan di bawah `/api/v1`), sehingga tidak punya registrasi route `/api/v1`. Kontrak ' +
+    '`openapi.yaml` sudah memakai path `/socket.io/` dengan path-level server gateway. Dicatat di evidence RH-020 dan RH-021.',
 };
 
 const documentedOperations: Array<{ method: string; route: string; key: string }> = [];

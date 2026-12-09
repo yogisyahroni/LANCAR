@@ -35,7 +35,7 @@ Kerjakan PAKET <NN> dari repo LANCAR (branch dasar: staging).
 | 01 | `01-PERBAIKAN-AUDIT-INTI.md` | Perbaikan Audit Inti (Fase A dan B) | AUD-001, AUD-002, AUD-003, AUD-004, AUD-005, AUD-006 | Closed Beta. RH-003 dan seterusnya di paket 02 menunggu AUD-001 sampai AUD-003. | |
 | 02 | `02-FONDASI-RIDE-BACKEND.md` | Fondasi Ride Backend: konfigurasi, katalog, vertikal, tarif (Fase C dan D) | RH-001, RH-002, RH-003, RH-004, RH-013 | Closed Beta. Paket 03, 04, dan 05 bergantung pada paket ini. | |
 | 03 | `03-DISPATCH-DAN-LEDGER.md` | Dispatch, Snapshot Tawaran, dan Ledger (Fase E) | RH-005, RH-006 | Closed Beta. Paket 07 (tawaran driver) dan 09 (shadow mode) bergantung pada paket ini. | |
-| 04 | `04-SPEC-UX-API-DAN-ENDPOINT-MOBILE.md` | Spesifikasi UX, Kontrak API, dan Endpoint Mobile (Fase F) | RH-020, RH-021 | Closed Beta. Paket 06, 07, dan 08 menunggu persetujuan pemilik atas RH-020. | |
+| 04 | `04-SPEC-UX-API-DAN-ENDPOINT-MOBILE.md` | Spesifikasi UX, Kontrak API, dan Endpoint Mobile (Fase F) | RH-020, RH-021 | Closed Beta. RH-020 sudah disetujui pemilik proyek 2026-12-09, jadi paket 06, 07, dan 08 tidak lagi menunggu persetujuan RH-020. | |
 | 05 | `05-IDENTITAS-KESELAMATAN-PANGGILAN.md` | Identitas Driver, Keselamatan Penumpang, Panggilan, Batas Jam (Fase G) | RH-010, RH-011, RH-012, RH-014 | Closed Beta. Paket 06 (RH-025), 07 (RH-026, RH-028), dan 08 (RH-030) bergantung pada paket ini. | |
 | 06 | `06-APLIKASI-CUSTOMER.md` | Aplikasi Customer Android (Fase H) | RH-022, RH-023, RH-024, RH-025 | Closed Beta. | |
 | 07 | `07-APLIKASI-DRIVER.md` | Aplikasi Driver Android (Fase I) | RH-026, RH-027, RH-028 | Closed Beta. | |
@@ -124,7 +124,7 @@ Agent: bila kolom "Keputusan" kosong, pakai **Default** dan tandai `UNVERIFIED` 
 | 2.16 | Batas jam online/mengemudi dan jeda wajib | Konfigurasi dengan default konservatif bertanda `UNVERIFIED` (tidak ada angka regulasi yang diverifikasi) | |
 | 2.17 | Produk asuransi penumpang dan jaminan pengemudi | Placeholder konfigurasi, skema dan nominal dari legal dan penyedia asuransi | |
 | 2.18 | Rekaman audio perjalanan, preferensi gender, fitur aksesibilitas kendaraan | Tidak ada kode sebelum memo keputusan legal dan privasi disetujui | |
-| 2.19 | Sumber desain UX ride-hailing | Belum ada desain di repo. Agent menyusun spesifikasi alur dan state (RH-020) dan menunggu persetujuan pemilik sebelum membuat UI. Visual mengikuti `DESIGN.md` dan design system yang ada | |
+| 2.19 | Sumber desain UX ride-hailing | Belum ada desain di repo. Agent menyusun spesifikasi alur dan state (RH-020) dan menunggu persetujuan pemilik sebelum membuat UI. Visual mengikuti `DESIGN.md` dan design system yang ada | Disetujui pemilik proyek 2026-12-09 dengan catatan parameter ekonomi wajib dinamis via admin dan kontrak mengikuti best practice standar industri global. RH-020 COMPLETE. |
 | 2.20 | Cakupan platform | Android customer, Android driver, dan admin dashboard. Web customer hanya memastikan tidak rusak (RH-031). Tidak ada klien iOS di repo ini, jadi di luar lingkup | |
 | 2.21 | Versi aplikasi minimum dan persentase rilis bertahap | Versi minimum diset setelah RH-032. Rilis bertahap mulai dari jalur internal testing, lalu persentase kecil | |
 | 2.22 | Tujuan perjalanan ditampilkan ke driver sebelum accept | Tampilkan jarak dan area saja, alamat lengkap setelah accept. Putuskan sesuai praktik dan kebijakan privasi | |

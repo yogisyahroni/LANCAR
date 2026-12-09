@@ -15,7 +15,7 @@
 
 Kontrak domain dari RH-003 dan RH-004 (paket 02) sudah stabil. RH-021 memerlukan RH-005 dan RH-006 (paket 03) untuk jalur tawaran dan settlement.
 
-**Blocker untuk:** Closed Beta. Paket 06, 07, dan 08 menunggu persetujuan pemilik atas RH-020.
+**Blocker untuk:** Closed Beta. Paket 06, 07, dan 08 tidak lagi menunggu persetujuan RH-020 karena sudah disetujui pemilik proyek 2026-12-09. Closed Beta tetap menunggu seluruh task paket 04 sampai 08.
 
 ## Keputusan terkait (dari bagian 2 indeks)
 
@@ -23,7 +23,7 @@ Bila kolom "Keputusan" kosong, pakai default dan tandai `UNVERIFIED` di evidence
 
 | # | Pertanyaan | Default sementara | Keputusan |
 |---|---|---|---|
-| 2.19 | Sumber desain UX ride-hailing | Belum ada desain di repo. Agent menyusun spesifikasi alur dan state (RH-020) dan menunggu persetujuan pemilik sebelum membuat UI. Visual mengikuti `DESIGN.md` dan design system yang ada | Pemilik meminta spesifikasi mengikuti alur standar global (Gojek/Grab) dan menambahkan safety customer. Revisi diterapkan 2026-12-07. Persetujuan final belum |
+| 2.19 | Sumber desain UX ride-hailing | Belum ada desain di repo. Agent menyusun spesifikasi alur dan state (RH-020) dan menunggu persetujuan pemilik sebelum membuat UI. Visual mengikuti `DESIGN.md` dan design system yang ada | Pemilik meminta spesifikasi mengikuti alur standar global (Gojek/Grab) dan menambahkan safety customer. Revisi diterapkan 2026-12-07. Disetujui pemilik proyek 2026-12-09 dengan catatan parameter ekonomi wajib dinamis via admin dan kontrak mengikuti best practice standar industri global |
 | 2.20 | Cakupan platform | Android customer, Android driver, dan admin dashboard. Web customer hanya memastikan tidak rusak (RH-031). Tidak ada klien iOS di repo ini, jadi di luar lingkup | |
 | 2.21 | Versi aplikasi minimum dan persentase rilis bertahap | Versi minimum diset setelah RH-032. Rilis bertahap mulai dari jalur internal testing, lalu persentase kecil | |
 | 2.22 | Tujuan perjalanan ditampilkan ke driver sebelum accept | Tampilkan jarak dan area saja, alamat lengkap setelah accept. Putuskan sesuai praktik dan kebijakan privasi | |
@@ -64,7 +64,7 @@ Dokumen sebelumnya hampir seluruhnya backend. Bagian ini menutup sisi aplikasi d
 - **Acceptance criteria:**
   - [x] Setiap layar dan state punya baris di spesifikasi, tanpa layar yang hanya ada di kode.
   - [x] Kontrak lolos linter OpenAPI dan tipe TypeScript dihasilkan tanpa kesalahan.
-  - [ ] Persetujuan pemilik tercatat di evidence (siapa dan kapan).
+  - [x] Persetujuan pemilik tercatat di evidence (siapa dan kapan). Pemilik proyek (akun repo `yogisyahroni`), 2026-12-09, lihat `docs/task-evidence/RH-020.md`.
 
 ### RH-021: Endpoint mobile ride-hailing, routing gateway, dan realtime (P0)
 
@@ -93,46 +93,39 @@ Task berikut disebut di paket ini tetapi ada di paket lain:
 
 ---
 
-## Status paket (bagian 9 indeks) - 2026-12-08
+## Status paket (bagian 9 indeks) - 2026-12-09
 
 | Task | Status | Evidence | Catatan |
 | --- | --- | --- | --- |
-| RH-020 | BLOCKED | `docs/task-evidence/RH-020.md` | Kontrak ride (`openapi.yaml`) dan spesifikasi UX sudah ditulis. Menunggu persetujuan pemilik atas spec UX dan kontrak revisi sebelum dikunci. |
-| RH-021 | COMPLETE | `docs/task-evidence/RH-021.md` | Endpoint ride memakai route generik (tanpa jalur ganda), idempotensi tulis, realtime, dan format error terbukti. Update 2026-12-08: AC1 contract test `openapi.yaml` PASS (41 operasi, 1 drift `/ws` tercatat), AC3 IDOR PASS, celah idempotensi `customer/orders/:id/cancel` ditutup, lima route `couriers/sos/*` ber-idempotency, **push FCM event ride** (`ride_offer`, `ride_driver_found`, `ride_driver_arrived`, `ride_trip_started`, `ride_trip_completed`, `ride_cancelled`) dan **rate limit per akun** (`RIDE_ACCOUNT_RATE_LIMIT_PER_MINUTE`) selesai beserta sisi kliennya. Sisa: keputusan pemilik atas kontrak `/ws` (drift tercatat di RH-020). |
+| RH-020 | COMPLETE | `docs/task-evidence/RH-020.md` | Kontrak ride (`openapi.yaml`) dan spesifikasi UX disetujui pemilik proyek 2026-12-09. Kontrak realtime disesuaikan ke Socket.IO `/socket.io` sesuai best practice standar industri global. Tipe TypeScript diregenerasi, linter OpenAPI dan typecheck exit 0. |
+| RH-021 | COMPLETE | `docs/task-evidence/RH-021.md` | Endpoint ride memakai route generik (tanpa jalur ganda), idempotensi tulis, realtime, dan format error terbukti. Contract test `openapi.yaml` PASS dengan satu exception drift terdokumentasi (`get /api/v1/socket.io/`, path gateway root), AC3 IDOR PASS, celah idempotensi `customer/orders/:id/cancel` ditutup, lima route `couriers/sos/*` ber-idempotency, push FCM event ride (`ride_offer`, `ride_driver_found`, `ride_driver_arrived`, `ride_trip_started`, `ride_trip_completed`, `ride_cancelled`) dan rate limit per akun (`RIDE_ACCOUNT_RATE_LIMIT_PER_MINUTE`) selesai beserta sisi kliennya. |
 
 ### UNVERIFIED
 
 - Harga dan kontrak face-compare Verihubs, angka regulasi batas jam (lihat paket 05).
-- Perilaku push FCM event ride belum diikat ke `order_matching_ride_service.go`.
+- Angka awal parameter ekonomi ride dan biaya asuransi driver. Nilainya dinamis via admin, angka final menunggu keputusan pemilik.
 
 ### Pertanyaan terbuka
 
-- Persetujuan pemilik atas `docs/ride-hailing/ux-spec.md` dan kontrak `docs/ride-hailing/openapi.yaml` (AC RH-020 poin 3).
 - Batas rate limit per akun di gateway versus limiter IP yang ada.
 
 ### Acceptance criteria yang masih terbuka
 
-- RH-020: persetujuan pemilik spec UX dan kontrak revisi.
-- RH-021: tidak ada acceptance criteria terbuka. Sisa satu keputusan pemilik:
-  kontrak realtime `/api/v1/ws` vs Socket.IO (drift tercatat, RH-020 BLOCKED).
+- Tidak ada. RH-020 dan RH-021 seluruh acceptance criteria terbukti.
 
-### Catatan update 2026-12-08
+### Catatan update 2026-12-09
 
-- AC1 dan AC3 RH-021 ditutup dengan bukti nyata: lihat bagian "Update 2026-12-08"
-  di `docs/task-evidence/RH-021.md`.
-- Contract test menemukan satu drift kontrak: `GET /api/v1/ws` didokumentasikan,
-  tetapi kanal realtime yang dipakai klien adalah Socket.IO di gateway. Perbaikan
-  menunggu persetujuan pemilik karena RH-020 masih BLOCKED.
-- Temuan silang: `POST /api/v1/customer/orders/:id/cancel` tidak punya proteksi
-  idempotensi dan lima route `couriers/sos/*` juga tidak. Keduanya sudah ditutup
-  bersama sisi kliennya (customer untuk cancel, driver untuk SOS).
+- Persetujuan RH-020 poin 3 dicatat di `docs/task-evidence/RH-020.md`: pemilik proyek (akun repo `yogisyahroni`), 2026-12-09, dengan catatan semua parameter ekonomi wajib dapat diatur di admin tanpa nilai fixed dan `openapi.yaml` mengikuti best practice standar industri global.
+- Drift kontrak realtime diselesaikan dengan opsi yang mengikuti best practice industri: kanal yang dipakai klien adalah Socket.IO, jadi kontrak diubah dari `GET /api/v1/ws` menjadi path gateway `/socket.io/` dengan dokumentasi handshake Engine.IO (`EIO=4`, `transport`, Bearer token). Kode gateway dan klien tidak berubah.
+- Exception drift di `backend/admin-service/src/contracts/rideOpenapiContract.test.ts` diperbarui ke kunci `get /api/v1/socket.io/` dengan alasan path gateway root. Test contract tetap 4/4 PASS.
+- Temuan silang: `POST /api/v1/customer/orders/:id/cancel` tidak punya proteksi idempotensi dan lima route `couriers/sos/*` juga tidak. Keduanya sudah ditutup bersama sisi kliennya (customer untuk cancel, driver untuk SOS).
 
 ---
 
 ## Definition of Done paket
 
 - [x] Seluruh task (RH-020, RH-021) berstatus `COMPLETE` dengan evidence, atau `PARTIAL`/`BLOCKED` dengan alasan dan langkah lanjutan yang spesifik.
-- [ ] Semua acceptance criteria tiap task punya bukti test (bukan klaim).
+- [x] Semua acceptance criteria tiap task punya bukti test (bukan klaim). RH-021: contract test, idempotensi, IDOR, dan regresi otomatis. RH-020: AC1 lewat hitung baris spesifikasi yang dijalankan di evidence, AC2 lewat `swagger-cli validate` dan `tsc --noEmit` exit 0, AC3 berupa persetujuan pemilik 2026-12-09 yang dikutip (keputusan manusia, bukan test).
 - [x] `make test` dan `make lint` hijau, serta `graphify update .` dijalankan setelah perubahan kode: `make test` exit 0 (admin-service 160 suite/795 test PASS, seluruh paket Go `ok`); `make lint` exit 0 saat dijalankan lewat Git Bash (PowerShell gagal bukan karena lint, melainkan `cmd.exe` tidak memahami `|| true` di `Makefile:121`, dan langkah `npm run lint` admin-service memang tidak punya script sehingga tertelan `|| true`); frontend 510 warning, 0 error. `graphify update --no-description --no-label` dijalankan.
 - [x] Test regresi vertikal lain (paket, makanan, tambal ban, towing, agregator) lolos: cakupan `make test` exit 0 mencakup seluruh paket `order-service`, termasuk `food_*`, `delivery_batch`/towing, `vertical_policy`, dan agregator.
 - [x] Nilai yang masih `UNVERIFIED` dan pertanyaan terbuka dicatat di evidence.

@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/ride/service-classes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Active ride service classes for the pickup zone (RH-022/023)
+         * @description Public, rate-limited surface for the customer ride class selector. Returns the active service classes with per-zone availability derived from the versioned rules and regulated tariff bands. Clients must not hard-code class codes.
+         */
+        get: operations["listRideServiceClasses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/pricing/estimate": {
         parameters: {
             query?: never;
@@ -583,7 +603,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/ws": {
+    "/socket.io/": {
         parameters: {
             query?: never;
             header?: never;
@@ -591,12 +611,20 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Kanal WebSocket event order
-         * @description Klien membuka koneksi WebSocket dengan token. Setiap pesan event memakai
-         *     skema berversi: `event_id` (UUID), `event_version` (string numerik),
-         *     `event_type`, `created_at` (RFC3339Nano), dan payload order. Klien wajib
-         *     mengabaikan event dengan `event_version` yang sudah pernah diproses untuk
-         *     order yang sama.
+         * Kanal realtime Socket.IO event order
+         * @description Kanal realtime customer dan driver adalah Socket.IO, diproksikan
+         *     `api-gateway` pada root path `/socket.io` (upgrade WebSocket atau long
+         *     polling). Handshake memakai query standar Engine.IO (`EIO=4`,
+         *     `transport`) dan autentikasi memakai Bearer token.
+         *
+         *     Setiap pesan event memakai skema berversi `RealtimeEvent`: `event_id`
+         *     (UUID), `event_version` (string numerik), `event_type`, `created_at`
+         *     (RFC3339Nano), dan payload order. Klien wajib mengabaikan event dengan
+         *     `event_version` yang sudah pernah diproses untuk order yang sama.
+         *
+         *     Kontrak OpenAPI 3.0 tidak bisa mendeskripsikan semantik event secara
+         *     penuh; bagian ini mendokumentasikan handshake HTTP-nya. Payload event
+         *     didefinisikan di schema `RealtimeEvent`.
          */
         get: operations["connectOrderRealtime"];
         put?: never;
@@ -831,6 +859,19 @@ export interface components {
              *     keputusan pemilik dicatat.
              */
             service_class?: string;
+        };
+        RideServiceClassOption: {
+            service_class: string;
+            vehicle_type: string;
+            position_pct: number;
+            available_for_zone: boolean;
+            /** @description tariff_band_missing_for_zone | tariff_band_not_effective */
+            unavailable_reason?: string;
+        };
+        RideServiceClassesResponse: {
+            /** @description Empty when no pickup coordinates were supplied: every class is unavailable. */
+            zone_code: string;
+            classes: components["schemas"]["RideServiceClassOption"][];
         };
         PricingEstimateResponse: {
             estimate_id: string;
@@ -1529,6 +1570,49 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listRideServiceClasses: {
+        parameters: {
+            query?: {
+                pickup_lat?: number;
+                pickup_lng?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active classes with availability. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data?: components["schemas"]["RideServiceClassesResponse"];
+                    };
+                };
+            };
+            /** @description Pickup outside any ride zone. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Ride classes not configured. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     estimateRidePrice: {
         parameters: {
             query?: never;
@@ -2626,7 +2710,12 @@ export interface operations {
     connectOrderRealtime: {
         parameters: {
             query: {
-                token: string;
+                /** @description Versi protokol Engine.IO. Nilai saat ini `4`. */
+                EIO: "4";
+                /** @description Transport Socket.IO. `websocket` untuk kanal utama, `polling` untuk fallback. */
+                transport: "websocket" | "polling";
+                /** @description Cache buster yang dikirim klien Socket.IO. */
+                t?: string;
             };
             header?: {
                 /** @description ID korelasi opsional. Server membuat sendiri bila kosong dan selalu mengembalikannya. */
@@ -2643,6 +2732,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Handshake polling berhasil, body berisi paket pembuka Engine.IO. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
             };
             401: components["responses"]["Unauthorized"];
         };

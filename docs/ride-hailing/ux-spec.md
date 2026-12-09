@@ -2,7 +2,7 @@
 
 Dokumen ini adalah sumber kebenaran alur dan state ride-hailing untuk RH-021 sampai RH-028. Setiap layar dan state yang akan diimplementasikan wajib punya baris di sini. Tidak boleh ada layar yang hanya muncul di kode.
 
-Status: revisi 2026-12-07 mengikuti arahan pemilik (alur standar global Gojek/Grab, parameter tarif dan insentif dinamis via admin, biaya asuransi driver dinamis via admin, SOS customer dengan kontak darurat WhatsApp). Menunggu persetujuan pemilik untuk AC RH-020 poin 3. Keputusan 2.20 sampai 2.22 masih `UNVERIFIED` dan dicatat di bagian 12.
+Status: revisi 2026-12-07 mengikuti arahan pemilik (alur standar global Gojek/Grab, parameter tarif dan insentif dinamis via admin, biaya asuransi driver dinamis via admin, SOS customer dengan kontak darurat WhatsApp). Disetujui pemilik proyek pada 2026-12-09 untuk AC RH-020 poin 3, dengan catatan: semua parameter ekonomi wajib dapat diatur di admin tanpa nilai fixed, dan kontrak API mengikuti best practice standar industri global. Keputusan 2.20 sampai 2.23 masih `UNVERIFIED` dan dicatat di bagian 12.
 
 ## 1. Lingkup dan prinsip
 
@@ -106,6 +106,8 @@ Catatan C20: server menyimpan nomor kontak darurat sebagai ciphertext dan hanya 
 | Versi aplikasi di bawah minimum | Endpoint ride tidak muncul di respons lama, entry disembunyikan | RH-032 |
 
 ## 7. Skema event realtime
+
+Transport: Socket.IO di gateway pada root path `/socket.io` (bukan di bawah `/api/v1`), memakai query Engine.IO `EIO=4` dan Bearer token. Kontrak handshake ada di `docs/ride-hailing/openapi.yaml` path `/socket.io/`.
 
 Envelope yang dikirim server (sumber: `normalizeRealtimeEvent`, `push_service.go`):
 
