@@ -1,0 +1,38 @@
+{
+  "mcpServers": {
+    "chrome-devtools": { "enabled": true, "description": "QA UI web: screenshot, console, network, Lighthouse (frontend/merchant-web/admin-dashboard)" },
+    "automatalabs-playwright-server": { "enabled": true, "description": "Otomasi browser untuk E2E web" },
+    "filesystem": { "enabled": true, "description": "Akses file terstruktur (alternatif tool read/ls bawaan)" },
+    "fetch": { "enabled": true, "description": "HTTP fetch untuk debug endpoint publik" },
+    "bitbucket": { "enabled": true, "description": "Repo/PR (bila mirror Bitbucket dipakai)" },
+    "stitch": { "enabled": true, "description": "Generate screen & design system (kerja UI/desain)" },
+    "memory": { "enabled": true, "description": "Catatan lintas sesi" },
+    "mermaid": { "enabled": true, "description": "Diagram arsitektur/alur untuk dokumentasi" },
+
+    "rea": { "enabled": false, "description": "229 tool reverse engineering — berat, tidak dipakai di LANCAR" },
+    "ios-simulator": { "enabled": false, "description": "Tidak dipakai (target Android)" },
+    "DevBox": { "enabled": false, "description": "Microsoft Dev Box — tidak dipakai" },
+    "arxiv-mcp-server": { "enabled": false, "description": "Riset akademik — tidak dipakai" },
+    "node_repl": { "enabled": false, "description": "Tumpang tindih dengan codemode" },
+    "browsermcp": { "enabled": false, "description": "Tumpang tindih dengan chrome-devtools" },
+    "playwright-server": { "enabled": false, "description": "Duplikat automatalabs-playwright-server" },
+    "deepgraph-nextjs": { "enabled": false, "description": "Code-graph berat, tidak dipakai" },
+    "deepgraph-react": { "enabled": false, "description": "Code-graph berat, tidak dipakai" },
+    "deepgraph-typescript": { "enabled": false, "description": "Code-graph berat, tidak dipakai" },
+    "deepgraph-vue": { "enabled": false, "description": "Code-graph berat, tidak dipakai" },
+    "devplan": { "enabled": false, "description": "Tidak dipakai" },
+    "figma-dev-mode": { "enabled": false, "description": "Butuh Figma desktop aktif" },
+    "webflow": { "enabled": false, "description": "Tidak dipakai" },
+    "pulumi": { "enabled": false, "description": "IaC tidak dipakai (deploy pakai compose + GH Actions)" },
+    "terraform": { "enabled": false, "description": "IaC tidak dipakai" },
+    "huggingface": { "enabled": false, "description": "Butuh token, tidak dipakai" },
+    "n8n-mcp": { "enabled": false, "description": "Butuh instance n8n" },
+    "MongoDB": { "enabled": false, "description": "Stack LANCAR memakai PostgreSQL" },
+    "mongodb-official": { "enabled": false, "description": "Stack LANCAR memakai PostgreSQL" },
+    "Neon": { "enabled": false, "description": "Butuh kredensial Neon" },
+    "Railway": { "enabled": false, "description": "Tidak dipakai" },
+    "memex": { "enabled": false, "description": "Tidak dipakai" },
+    "trace-mcp": { "enabled": false, "description": "Gagal konek saat uji awal" },
+    "sentry": { "enabled": false, "description": "Butuh SENTRY_TOKEN; aktifkan bila observability dipakai" }
+  }
+}
