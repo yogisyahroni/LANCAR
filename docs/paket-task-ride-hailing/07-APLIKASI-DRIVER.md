@@ -77,7 +77,7 @@ Dokumen sebelumnya hampir seluruhnya backend. Bagian ini menutup sisi aplikasi d
   - [x] Test unit untuk kebijakan tawaran (kedaluwarsa, mode CHAINED, tawaran ganda) — 19 test di `RideOfferPolicyTest`.
   - [ ] Bukti emulator: tawaran masuk saat aplikasi di latar belakang, accept, dan kalah balapan — **sebagian**: kartu tawaran (hitung mundur, CHAINED, kalah balapan, kedaluwarsa) lulus 7 test instrumentasi di Pixel_5_kurir; dispatch latar belakang belum terekam.
   - [x] Test: mode tawaran vertikal lain tidak berubah tampilannya — `CourierOfferPolicyTest` tetap 2/2 dan pemetaan mode diuji regresi.
-  - [ ] Bukti perilaku saat izin lokasi latar belakang dicabut dan saat GPS mati.
+  - [~] Bukti perilaku saat izin lokasi latar belakang dicabut dan saat GPS mati. **Sebagian:** cabang izin dicabut dibuktikan `RideLocationGateTest` (2/2 lulus di Pixel_5_kurir, `BUILD SUCCESSFUL in 46s`); cabang GPS perangkat dimatikan belum dijalankan.
 
 **Status: PARTIAL** — Evidence: `docs/task-evidence/RH-027.md`.
 
@@ -99,7 +99,7 @@ lokasi latar belakang / GPS mati (AC4).
   5. SOS, panggilan, dan chat terpasang di semua tahap aktif.
 - **Acceptance criteria:**
   - [x] Tabel test `CourierFlowResolverTest` diperluas: setiap tahap ride menghasilkan satu aksi berikutnya yang benar, tanpa mengubah hasil test alur paket, food, tambal ban, dan towing — 14 test baru, 8 test lama tetap hijau.
-  - [ ] Bukti emulator untuk alur penuh dari terima sampai selesai.
+  - [ ] Bukti emulator untuk alur penuh dari terima sampai selesai. Rintangan sebelumnya (gerbang `market eligibility`) sudah diverifikasi terbuka: `courier_market_eligibility` mengembalikan `is_eligible=t, reason_codes={}` setelah `scripts/ops/ride-courier-harness.sql`. Yang belum: rekaman satu order nyata dengan dua pihak aktif.
   - [x] Test: PIN salah berulang menampilkan status terkunci, bukan loop tanpa akhir — `PICKUP_PIN_LOCKED` + `CONTACT_SUPPORT`, tanpa aksi PIN; backend kini membalas 423 `ERR_BOARDING_PIN_LOCKED` (sebelumnya 500), diuji di `parcel_handler_pin_test.go`.
 
 **Status: PARTIAL** — Evidence: `docs/task-evidence/RH-028.md`.

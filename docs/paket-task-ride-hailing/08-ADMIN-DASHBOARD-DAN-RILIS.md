@@ -63,10 +63,14 @@ Dokumen sebelumnya hampir seluruhnya backend. Bagian ini menutup sisi aplikasi d
   11. **Rilis:** versi minimum aplikasi di `AppVersionPolicy` dan `MobileReleasePolicies`.
   12. **Hak akses:** izin baru mengikuti konstanta permission yang ada, dan setiap perubahan konfigurasi tercatat di `AuditLogs`.
 - **Acceptance criteria:**
-  - [ ] Test Playwright untuk tiap alur utama (ubah tarif ditolak jika di luar rentang, setujui dan tolak pengajuan driver, tangani SOS).
-  - [ ] Test: pengguna tanpa izin tidak bisa membuka halaman atau memanggil API-nya.
-  - [ ] Regresi visual halaman yang disentuh diperbarui dengan alasan.
-  - [ ] Semua perubahan konfigurasi menulis `AuditLogs` (siapa, kapan, sebelum, sesudah).
+  - [~] Test Playwright untuk tiap alur utama. **Sebagian:** rentang tarif dan komisi ditutup oleh `admin-dashboard/e2e/ride-pricing.spec.ts` (9 test lulus, termasuk batas komisi motor 800 bps). Alur setujui/tolak pengajuan driver dan penanganan SOS belum punya spec sendiri.
+  - [x] Test: pengguna tanpa izin tidak bisa membuka halaman atau memanggil API-nya. Empat peran diuji (`super_admin`, `finance_admin`, `cs_agent`, `merchant_admin`); `merchant_admin` ditolak dan dialihkan ke `/dashboard`. `GET /api/v1/admin/ride/pricing` tanpa token membalas 401.
+  - [ ] Regresi visual halaman yang disentuh diperbarui dengan alasan. `visual-regression.spec.ts` masih hanya memotret `/login` dan `/dashboard`; baseline `/ride-pricing` belum dibuat.
+  - [x] Semua perubahan konfigurasi menulis `AuditLogs` (siapa, kapan, sebelum, sesudah). `ride_pricing_config_audit` bersifat append-only (trigger menolak UPDATE/DELETE), setiap tulis mewajibkan alasan (`ERR_RIDE_CHANGE_REASON_REQUIRED`), dan 13 test handler membuktikannya.
+
+  **Status: PARTIAL** — Evidence: `docs/task-evidence/RH-030.md`.
+
+  Catatan implementasi: konsol ada di `admin-dashboard/src/pages/RidePricing.tsx` (route `/ride-pricing`), dengan API `/api/v1/admin/ride/pricing`, `/tariff-bands`, dan `/promo-budget`. Otorisasi ditambahkan di dua lapis setelah ditemukan bahwa seluruh `/api/v1/admin/ride/*` sebelumnya hanya memeriksa autentikasi, bukan peran.
 
 ### RH-032: Kompatibilitas versi, rilis, dan kebijakan toko aplikasi (P0)
 
