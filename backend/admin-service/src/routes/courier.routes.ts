@@ -47,6 +47,8 @@ courierRoutes.post('/api/v1/courier/offers/:id/accept', requireMobileOrWebAuth, 
 courierRoutes.post('/api/v1/courier/offers/:id/reject', requireMobileOrWebAuth, courierOfferRateLimiter, requireIdempotencyKey('courier.offer.reject'), (req, res) => controllers.rejectMobileCourierOffer(req, res));
 courierRoutes.patch('/api/v1/courier/duty', requireMobileOrWebAuth, (req, res) => controllers.updateMobileCourierDuty(req, res));
 courierRoutes.post('/api/v1/courier/face/verify', requireMobileOrWebAuth, courierFaceRateLimiter, requireIdempotencyKey('courier.face.verify'), ...secureUploadSingle('photo', 'evidenceImage'), (req, res) => controllers.verifyMobileCourierFace(req, res));
+// RH-026: identity documents for an existing courier (ride application).
+courierRoutes.post('/api/v1/courier/identity/documents', requireMobileOrWebAuth, courierProofRateLimiter, ...secureUploadSingle('photo', 'evidenceImage'), (req, res) => controllers.uploadCourierIdentityDocument(req, res));
 courierRoutes.post('/api/v1/courier/safety-events', requireMobileOrWebAuth, (req, res) => controllers.createMobileCourierSafetyEvent(req, res));
 courierRoutes.post('/api/v1/courier/safety-events/photo', requireMobileOrWebAuth, ...secureUploadSingle('photo', 'evidenceImage'), (req, res) => controllers.createMobileCourierSafetyEvent(req, res));
 courierRoutes.post('/api/v1/courier/trip-share', requireMobileOrWebAuth, (req, res) => controllers.createMobileCourierTripShare(req, res));

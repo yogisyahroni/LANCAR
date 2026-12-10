@@ -14,6 +14,7 @@ import com.tembus.courier.data.model.CourierMarketEligibilityData
 import com.tembus.courier.data.model.CourierCapabilityProfile
 import com.tembus.courier.data.model.CourierCapabilityUpgradeRequest
 import com.tembus.courier.data.model.CourierCapabilityEvidenceUploadData
+import com.tembus.courier.data.model.CourierIdentityDocumentUploadData
 import com.tembus.courier.data.model.CourierServiceCapability
 import com.tembus.courier.data.model.CourierHotspot
 import com.tembus.courier.data.model.CourierEarningsLedger
@@ -249,6 +250,13 @@ interface TEMBUSApiService {
 
     @GET("api/v1/courier/capabilities")
     suspend fun getCourierCapabilities(): Response<ApiResponse<CourierCapabilityProfile>>
+
+    @Multipart
+    @POST("api/v1/courier/identity/documents")
+    suspend fun uploadCourierIdentityDocument(
+        @Part("doc_type") docType: RequestBody,
+        @Part photo: MultipartBody.Part
+    ): Response<ApiResponse<CourierIdentityDocumentUploadData>>
 
     @Multipart
     @POST("api/v1/courier/capabilities/evidence")

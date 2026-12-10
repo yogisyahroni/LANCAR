@@ -13,6 +13,7 @@ enum class CourierRouteScreen {
     TAMBAL_BAN_FLOW,
     TOWING_FLOW,
     RIDE_FLOW,
+    IDENTITY_VERIFICATION,
     COMPLETION
 }
 
@@ -43,6 +44,11 @@ object CourierRouteReducer {
 
     fun rideFlow(orderId: String): CourierRouteState =
         CourierRouteState(screen = CourierRouteScreen.RIDE_FLOW, orderId = orderId)
+
+    // RH-026: identity capture lives on its own screen so the application card
+    // stays a summary and the camera flow can be backed out of independently.
+    fun identityVerification(): CourierRouteState =
+        CourierRouteState(screen = CourierRouteScreen.IDENTITY_VERIFICATION)
 
     fun completion(orderId: String, serviceType: String): CourierRouteState =
         CourierRouteState(screen = CourierRouteScreen.COMPLETION, orderId = orderId, serviceType = serviceType)

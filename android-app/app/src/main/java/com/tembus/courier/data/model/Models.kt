@@ -1541,6 +1541,22 @@ data class CourierCapabilityEvidenceUploadData(
     @SerialName("storage_key") val storageKey: String,
 )
 
+/**
+ * RH-026: answer to POST /api/v1/courier/identity/documents.
+ *
+ * The server returns the review state rather than a boolean "done", because the
+ * document is only accepted for review at this point; a human still verifies it.
+ */
+@Serializable
+data class CourierIdentityDocumentUploadData(
+    @SerialName("document_id") val documentId: String? = null,
+    @SerialName("doc_type") val docType: String,
+    @SerialName("document_status") val documentStatus: String,
+    @SerialName("file_url") val fileUrl: String,
+    @SerialName("storage_key") val storageKey: String? = null,
+    @SerialName("identity_review_required") val identityReviewRequired: Boolean = false
+)
+
 @Serializable
   data class CourierCapabilityUpgradeRequest(
       @SerialName("service_code") val serviceCode: String,

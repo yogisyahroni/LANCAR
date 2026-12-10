@@ -149,7 +149,8 @@ internal fun MainScreenTabContent(
                     onClearCache = profileParams.onClearCache,
                     onUpdateCapacity = profileParams.onUpdateCapacity,
                     onRequestServiceUpgrade = profileParams.onRequestServiceUpgrade,
-                    onUpdateRadius = profileParams.onUpdateRadius
+                    onUpdateRadius = profileParams.onUpdateRadius,
+                    onOpenIdentityVerification = profileParams.onOpenIdentityVerification
                 )
             }
         }

@@ -180,7 +180,8 @@ internal fun ProfileContent(
     onClearCache: () -> Unit,
     onUpdateCapacity: (Double?, Int?) -> Unit,
     onRequestServiceUpgrade: () -> Unit,
-    onUpdateRadius: (Int) -> Unit = {}
+    onUpdateRadius: (Int) -> Unit = {},
+    onOpenIdentityVerification: () -> Unit = {}
 ) {
     var showDiagnostics by remember { mutableStateOf(false) }
     var showResetLocalDataDialog by remember { mutableStateOf(false) }
@@ -934,6 +935,15 @@ internal fun ProfileContent(
                     Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Daftar Layanan Tambahan")
+                }
+                OutlinedButton(
+                    onClick = onOpenIdentityVerification,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Icon(Icons.Default.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Verifikasi Identitas Driver Ride")
                 }
             }
         }
