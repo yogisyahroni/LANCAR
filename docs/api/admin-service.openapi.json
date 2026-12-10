@@ -11565,6 +11565,31 @@
         "x-source-controller": "unregisterDeviceToken"
       }
     },
+    "/api/v1/courier/identity/documents": {
+      "post": {
+        "operationId": "uploadCourierIdentityDocument",
+        "tags": [
+          "courier"
+        ],
+        "security": [
+          {
+            "adminSession": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "customerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Unmodelled response. Status and body are decided by the controller; see x-source-controller."
+          }
+        },
+        "x-source-controller": "uploadCourierIdentityDocument"
+      }
+    },
     "/api/v1/courier/market-change-requests": {
       "post": {
         "operationId": "createMobileCourierMarketChangeRequest",

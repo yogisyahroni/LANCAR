@@ -393,6 +393,7 @@ export type ApiPath =
   | '/api/v1/courier/face/verify'
   | '/api/v1/courier/fcm/register'
   | '/api/v1/courier/fcm/unregister'
+  | '/api/v1/courier/identity/documents'
   | '/api/v1/courier/market-change-requests'
   | '/api/v1/courier/market-eligibility'
   | '/api/v1/courier/offers'
@@ -1058,6 +1059,7 @@ export type ApiOperationId =
   | 'verifyMobileCourierFace'
   | 'registerDeviceToken_api_v1_courier_fcm_register'
   | 'unregisterDeviceToken'
+  | 'uploadCourierIdentityDocument'
   | 'createMobileCourierMarketChangeRequest'
   | 'getMobileCourierMarketEligibility'
   | 'getMobileCourierOffers'
@@ -1666,6 +1668,7 @@ export type ApiPathMethods = {
   '/api/v1/courier/face/verify': 'post';
   '/api/v1/courier/fcm/register': 'post';
   '/api/v1/courier/fcm/unregister': 'post';
+  '/api/v1/courier/identity/documents': 'post';
   '/api/v1/courier/market-change-requests': 'post';
   '/api/v1/courier/market-eligibility': 'get';
   '/api/v1/courier/offers': 'get';
