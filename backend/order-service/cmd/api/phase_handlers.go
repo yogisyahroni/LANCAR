@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 
 	"tembus/order-service/internal/domain"
@@ -78,7 +79,16 @@ func (a *app) phaseHandlers() {
 	a.rideDispatchRepo = repository.NewPostgresRideDispatchRepo(sqlx.NewDb(a.db, "postgres"), sqlx.NewDb(a.readDB, "postgres"))
 	// a.antiFakeRepo enables the RH-007 incentive gate: a driver with a recent GPS
 	// integrity violation keeps the offer but loses the pickup incentive.
-	a.rideDispatchSvc = service.NewRideDispatchService(a.rideDispatchRepo, a.ridePricingRepo, a.rideVehicleRepo, a.availabilityRepo, a.pgRepo, a.pgRepo, a.antiFakeRepo)
+	// RH-008: shadow mode is opt-in through its own flag. When the flag is on,
+	// every offer also records what dispatch would have paid, into a table that
+	// cannot book money. When it is off, no recorder is wired and the dispatch
+	// path behaves exactly as it did before this task.
+	shadowEnabled, _ := a.flagReader.IsFeatureFlagEnabled(context.Background(), "ride_shadow_mode", false)
+	var shadowRecorder domain.ShadowRecorder
+	if shadowEnabled {
+		shadowRecorder = repository.NewPostgresRideShadowRepository(a.db)
+	}
+	a.rideDispatchSvc = service.NewRideDispatchServiceWithShadow(a.rideDispatchRepo, a.ridePricingRepo, a.rideVehicleRepo, a.availabilityRepo, a.pgRepo, a.pgRepo, a.antiFakeRepo, shadowRecorder)
 	a.serviceReportRepo = repository.NewServiceReportRepository(a.db)
 	a.settlementSvc = service.NewSettlementService(a.settlementRepo)
 	a.roadsideSettlementSvc = service.NewRoadsideSettlementService(a.roadsideSettlementSourceRepo, a.settlementRepo)

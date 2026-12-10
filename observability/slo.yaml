@@ -86,3 +86,57 @@ groups:
         annotations:
           summary: "P95 critical service melewati 750ms"
           description: "Service {{ $labels.service_name }} melewati latency SLO; cek saturation, dependency breaker, dan backpressure."
+
+  # RH-008: shadow mode untuk ride-hailing.
+  #
+  # Aturan penting: alert di bawah hanya menyala bila shadow mode memang
+  # menghasilkan baris. Seri ini hanya muncul setelah proses order-service
+  # menulis rekaman shadow, jadi `sum(...) > 0` menjadi penjaga agar rollout
+  # yang mematikan shadow tidak memicu alarm palsu soal "tidak ada data".
+  #
+  # Shadow bersifat diagnostik. Tidak satu pun alert di sini boleh lebih tinggi
+  # dari warning, karena shadow tidak pernah memengaruhi uang atau dispatch:
+  # mempage seseorang di tengah malam untuk masalah diagnostik akan membuat
+  # tim mematikan shadow, dan justru kehilangan sinyalnya.
+  - name: tembus-ride-shadow
+    rules:
+      - alert: TembusRideShadowMismatchRate
+        expr: |
+          (
+            sum(rate(tembus_order_ride_shadow_mismatches_total[15m]))
+            /
+            clamp_min(sum(rate(tembus_order_ride_shadow_records_total[15m])), 1e-9)
+          ) > 0.05
+          and on()
+          sum(rate(tembus_order_ride_shadow_records_total[15m])) > 0.01
+        for: 20m
+        labels:
+          severity: warning
+          slo: ride-shadow-agreement
+        annotations:
+          summary: "Lebih dari 5% shadow ride tidak cocok dengan jalur hidup"
+          description: "Selisih di atas 5% selama 20 menit biasanya berarti perubahan tarif, komisi, atau insentif yang belum disengaja. Periksa ride_shadow_records untuk payout_delta_idr terbesar sebelum memperluas rollout."
+
+      - alert: TembusRideShadowPayoutDeltaSpike
+        expr: |
+          sum(increase(tembus_order_ride_shadow_payout_delta_abs_idr_total[15m])) > 500000
+          and on()
+          sum(rate(tembus_order_ride_shadow_records_total[15m])) > 0.01
+        for: 15m
+        labels:
+          severity: warning
+          slo: ride-shadow-magnitude
+        annotations:
+          summary: "Akumulasi selisih payout shadow melewati Rp500.000 dalam 15 menit"
+          description: "Banyak selisih kecil dan sedikit selisih besar punya arti berbeda. Yang ini menghitung besaran rupiah, bukan jumlah kejadian."
+
+      - alert: TembusRideShadowWriteFailures
+        expr: |
+          sum(rate(tembus_order_ride_shadow_failures_total[15m])) > 0.05
+        for: 15m
+        labels:
+          severity: warning
+          slo: ride-shadow-writability
+        annotations:
+          summary: "Shadow ride gagal ditulis"
+          description: "Jalur hidup tetap berjalan, jadi ini bukan insiden pelanggan. Tetapi selama shadow tidak dapat menulis, rollout tidak punya bukti dan tahap berikutnya harus ditahan."

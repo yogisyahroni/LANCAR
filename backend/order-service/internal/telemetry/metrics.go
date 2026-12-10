@@ -25,6 +25,14 @@ type Metrics struct {
 	dispatchAvailabilityErrors       atomic.Int64
 	dispatchAvailabilityMissingState atomic.Int64
 
+	// RH-008 shadow mode. These exist so the rollout question ("would the new
+	// settlement have paid the same?") is answerable from a dashboard instead
+	// of a SQL session on the shadow table.
+	shadowRecordsWritten  atomic.Int64
+	shadowRecordsFailed   atomic.Int64
+	shadowRecordsMismatch atomic.Int64
+	shadowPayoutDeltaAbs  atomic.Int64
+
 	slaMu          sync.RWMutex
 	slaSamples     []SLASample
 	slaBreaches    map[string]int64
@@ -42,6 +50,26 @@ type SLASample struct {
 var defaultMetrics = &Metrics{slaBreaches: map[string]int64{}}
 
 func Default() *Metrics { return defaultMetrics }
+
+// RecordShadowRecord counts one shadow row that reached the table.
+func (m *Metrics) RecordShadowRecord() { m.shadowRecordsWritten.Add(1) }
+
+// RecordShadowFailure counts a shadow run that could not be written or
+// computed. It is a soft signal, never an alert on the order path: shadow is
+// diagnostic and must not page anyone at 3am for a diagnostic.
+func (m *Metrics) RecordShadowFailure() { m.shadowRecordsFailed.Add(1) }
+
+// RecordShadowMismatch counts a comparison whose deltas were non-zero. The
+// absolute payout delta is accumulated too, so a dashboard can tell "10 offers
+// off by Rp100" from "1 offer off by Rp50.000".
+func (m *Metrics) RecordShadowMismatch(payoutDeltaIDR int64) {
+	m.shadowRecordsMismatch.Add(1)
+	delta := payoutDeltaIDR
+	if delta < 0 {
+		delta = -delta
+	}
+	m.shadowPayoutDeltaAbs.Add(delta)
+}
 
 func (m *Metrics) RecordQuoteCacheHit()       { m.quoteCacheHits.Add(1) }
 func (m *Metrics) RecordQuoteCacheMiss()      { m.quoteCacheMisses.Add(1) }
@@ -108,6 +136,21 @@ func (m *Metrics) render() string {
 	appendSeries("tembus_order_quote_cache_hit_ratio", "Hits divided by hits plus misses since process start.", "gauge", fmt.Sprintf("%.4f", hitRatio))
 	appendSeries("tembus_order_dispatch_availability_errors_total", "Dispatch candidate exclusions caused by an availability state read failure (fail-closed).", "counter", fmt.Sprint(m.dispatchAvailabilityErrors.Load()))
 	appendSeries("tembus_order_dispatch_availability_missing_state_total", "Dispatch candidate exclusions because the courier has no availability state row (fail-closed).", "counter", fmt.Sprint(m.dispatchAvailabilityMissingState.Load()))
+
+	// RH-008. The mismatch ratio is derived here rather than in a PromQL rule
+	// so a dashboard cannot divide by zero and draw a flat line during a period
+	// when shadow mode was simply off.
+	shadowWritten := m.shadowRecordsWritten.Load()
+	shadowMismatch := m.shadowRecordsMismatch.Load()
+	shadowMismatchRatio := 0.0
+	if shadowWritten > 0 {
+		shadowMismatchRatio = float64(shadowMismatch) / float64(shadowWritten)
+	}
+	appendSeries("tembus_order_ride_shadow_records_total", "RH-008 shadow records written since process start.", "counter", fmt.Sprint(shadowWritten))
+	appendSeries("tembus_order_ride_shadow_failures_total", "RH-008 shadow runs that could not be computed or written. Never fails the live path.", "counter", fmt.Sprint(m.shadowRecordsFailed.Load()))
+	appendSeries("tembus_order_ride_shadow_mismatches_total", "RH-008 shadow comparisons whose deltas were non-zero.", "counter", fmt.Sprint(shadowMismatch))
+	appendSeries("tembus_order_ride_shadow_mismatch_ratio", "Mismatches divided by records written since process start.", "gauge", fmt.Sprintf("%.4f", shadowMismatchRatio))
+	appendSeries("tembus_order_ride_shadow_payout_delta_abs_idr_total", "Sum of absolute payout deltas seen by shadow mode, in rupiah.", "counter", fmt.Sprint(m.shadowPayoutDeltaAbs.Load()))
 
 	m.slaMu.RLock()
 	samples := append([]SLASample(nil), m.slaSamples...)

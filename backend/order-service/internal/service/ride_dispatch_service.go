@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"tembus/order-service/internal/domain"
+	"tembus/order-service/internal/telemetry"
 
 	"github.com/google/uuid"
 )
@@ -29,6 +30,11 @@ type rideDispatchServiceImpl struct {
 	// (RH-007). A nil repository leaves pricing exactly as it was, so non-ride
 	// verticals and existing unit tests are unaffected.
 	integrity domain.AntiFakeGPSRepository
+	// shadow is optional and wired only when the ride_shadow_mode flag is on.
+	// A nil recorder means shadow mode is off, which is the shipped default.
+	// Every call site treats a shadow error as a log line, never as a dispatch
+	// failure: the whole point of shadow is that it cannot change the outcome.
+	shadow domain.ShadowRecorder
 }
 
 // NewRideDispatchService wires the RH-005 offer snapshot service. integrity may
@@ -50,6 +56,35 @@ func NewRideDispatchService(
 		orderRepo:    orderRepo,
 		pricingRepo:  pricingRepo,
 		integrity:    integrity,
+	}
+}
+
+// NewRideDispatchServiceWithShadow is NewRideDispatchService plus the RH-008
+// shadow recorder. It exists as a second constructor rather than an eighth
+// argument so the existing call sites and their tests keep compiling, and so
+// "shadow is off" stays the default instead of something a caller has to
+// remember to pass nil for.
+//
+// A nil recorder is valid and means shadow mode is disabled.
+func NewRideDispatchServiceWithShadow(
+	repo domain.RideDispatchRepository,
+	pricing domain.RidePricingRepository,
+	vehicles domain.RideVehicleRepository,
+	availability domain.AvailabilityRepository,
+	orderRepo domain.OrderRepository,
+	pricingRepo domain.PricingRepository,
+	integrity domain.AntiFakeGPSRepository,
+	shadow domain.ShadowRecorder,
+) domain.RideDispatchService {
+	return &rideDispatchServiceImpl{
+		repo:         repo,
+		pricing:      pricing,
+		vehicles:     vehicles,
+		availability: availability,
+		orderRepo:    orderRepo,
+		pricingRepo:  pricingRepo,
+		integrity:    integrity,
+		shadow:       shadow,
 	}
 }
 
@@ -188,7 +223,89 @@ func (s *rideDispatchServiceImpl) BuildOfferSnapshot(ctx context.Context, order 
 	if err := snapshot.Validate(); err != nil {
 		return nil, err
 	}
-	return s.repo.CreateOfferSnapshot(ctx, snapshot)
+	saved, err := s.repo.CreateOfferSnapshot(ctx, snapshot)
+	if err != nil {
+		return nil, err
+	}
+
+	// RH-008: record what dispatch would have decided, after the live offer is
+	// already durable. Ordering matters: a shadow row must never exist for an
+	// offer that failed to save, and a shadow failure must never fail an offer
+	// that did save. Both are guaranteed by placing the call here and by
+	// discarding its error.
+	s.recordDispatchShadow(ctx, order, driverID, offerSeq, fare, vehicleType, policy, decision, incentive, maxSubsidyIDR, now)
+
+	return saved, nil
+}
+
+// recordDispatchShadow writes the RH-008 comparison row. It returns nothing on
+// purpose: there is no error path back into dispatch. A broken shadow table is
+// an observability problem, never a reason to refuse a driver a trip.
+func (s *rideDispatchServiceImpl) recordDispatchShadow(
+	ctx context.Context,
+	order *domain.Order,
+	driverID uuid.UUID,
+	offerSeq int,
+	fare int64,
+	vehicleType string,
+	policy *domain.RidePricingPolicy,
+	decision domain.DispatchModeDecision,
+	incentive domain.PickupIncentiveResult,
+	maxSubsidyIDR int64,
+	now time.Time,
+) {
+	if s.shadow == nil {
+		return
+	}
+	// The shadow run must be fed the policy cap, not the live cap that RH-007
+	// may have zeroed. Feeding it the zeroed value would make the shadow agree
+	// with the live path by construction and hide the very withholding it
+	// should surface.
+	shadowPolicy := *policy
+	shadowPolicy.MaxSubsidyPerOrderIDR = policy.MaxSubsidyPerOrderIDR
+
+	record, err := domain.BuildDispatchShadowRecord(domain.DispatchShadowInput{
+		Order:                   order,
+		DriverID:                driverID,
+		OfferSeq:                offerSeq,
+		FareIDR:                 fare,
+		VehicleType:             vehicleType,
+		Policy:                  &shadowPolicy,
+		LiveDecision:            decision,
+		LiveIncentive:           incentive,
+		PromoBudgetAvailableIDR: s.promoBudgetAvailable(ctx, now),
+	}, now)
+	if err != nil {
+		telemetry.Default().RecordShadowFailure()
+		log.Printf("[RideShadow] build failed order=%s driver=%s offer_seq=%d: %v", order.ID, driverID, offerSeq, err)
+		return
+	}
+	// The distance basis is what makes a CHAINED delta explainable later: the
+	// same payout means different things when measured from a live GPS fix
+	// versus the tail of an active trip.
+	record.TariffBandID = string(decision.DistanceBasis)
+	if maxSubsidyIDR == 0 && policy.MaxSubsidyPerOrderIDR > 0 {
+		record.Reason = "live subsidy capped by RH-007 integrity gate"
+	}
+	if err := record.Validate(); err != nil {
+		telemetry.Default().RecordShadowFailure()
+		log.Printf("[RideShadow] invalid record order=%s: %v", order.ID, err)
+		return
+	}
+	if err := s.shadow.RecordShadow(ctx, record); err != nil {
+		telemetry.Default().RecordShadowFailure()
+		log.Printf("[RideShadow] write failed order=%s offer_seq=%d: %v", order.ID, offerSeq, err)
+		return
+	}
+	// Only a written record counts as a comparison. Counting it before the
+	// write would let a broken table inflate the denominator and quietly
+	// improve the mismatch ratio.
+	telemetry.Default().RecordShadowRecord()
+	if !record.ShadowMatches() && record.PayoutDeltaIDR != nil {
+		telemetry.Default().RecordShadowMismatch(*record.PayoutDeltaIDR)
+		log.Printf("[RideShadow] mismatch order=%s driver=%s offer_seq=%d payout_delta=%d incentive_delta=%v reason=%q",
+			order.ID, driverID, offerSeq, *record.PayoutDeltaIDR, record.IncentiveDeltaIDR, record.Reason)
+	}
 }
 
 // incentiveEligibility applies the RH-007 gate. A read failure is treated as
