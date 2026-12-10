@@ -94,8 +94,11 @@ func TestPostgresRideBoardingPINGate(t *testing.T) {
 		t.Fatalf("missing PIN must be rejected with ErrBoardingPINRequired, got %v", err)
 	}
 
-	// 2) Two wrong PINs: invalid but not locked.
-	for i := 0; i < 2; i++ {
+	// 2) Wrong PINs below the limit: invalid but not locked. The count follows
+	// domain.DefaultBoardingPINMaxAttempts so tuning the policy does not leave
+	// this test describing the old number.
+	limit := domain.DefaultBoardingPINMaxAttempts
+	for i := 0; i < limit-1; i++ {
 		if err := transition(domain.StatusOnTrip, "0000"); !isBoardingPINError(err, domain.ErrBoardingPINInvalid) {
 			t.Fatalf("wrong PIN attempt %d must be ErrBoardingPINInvalid, got %v", i+1, err)
 		}
@@ -104,13 +107,13 @@ func TestPostgresRideBoardingPINGate(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `SELECT boarding_pin_attempts FROM orders WHERE id = $1`, orderID).Scan(&attempts); err != nil {
 		t.Fatalf("read attempts: %v", err)
 	}
-	if attempts != 2 {
-		t.Fatalf("two failed attempts must be counted, got %d", attempts)
+	if attempts != limit-1 {
+		t.Fatalf("%d failed attempts must be counted, got %d", limit-1, attempts)
 	}
 
-	// 3) Third wrong PIN: locked, signal recorded.
+	// 3) The wrong PIN that reaches the limit locks the edge, signal recorded.
 	if err := transition(domain.StatusOnTrip, "0000"); !isBoardingPINError(err, domain.ErrBoardingPINLocked) {
-		t.Fatalf("third wrong PIN must lock, got %v", err)
+		t.Fatalf("wrong PIN reaching the %d attempt limit must lock, got %v", limit, err)
 	}
 	var lockedUntil sql.NullTime
 	if err := db.QueryRowContext(ctx, `SELECT boarding_pin_locked_until FROM orders WHERE id = $1`, orderID).Scan(&lockedUntil); err != nil {

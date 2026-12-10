@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.tembus.courier.domain.CourierNextActionType
 import com.tembus.courier.domain.CourierStage
 import com.tembus.courier.domain.RideBoardingPinFailure
+import com.tembus.courier.domain.RideBoardingPinPolicy
 import com.tembus.courier.ui.screens.ride.RideFlowContent
 import com.tembus.courier.ui.screens.ride.RideFlowUiState
 import org.junit.Assert.assertTrue
@@ -121,7 +122,11 @@ class RideFlowContentTest {
                 )
             )
         }
-        rule.onNodeWithText("PIN tidak cocok. Sisa kesempatan: 3.").assertIsDisplayed()
+        // Follows the policy constant so tuning MAX_ATTEMPTS (now 5, matching the
+        // backend DefaultBoardingPINMaxAttempts) does not leave this test
+        // describing the old number.
+        val remaining = RideBoardingPinPolicy.MAX_ATTEMPTS
+        rule.onNodeWithText("PIN tidak cocok. Sisa kesempatan: $remaining.").assertIsDisplayed()
     }
 
     @Test
