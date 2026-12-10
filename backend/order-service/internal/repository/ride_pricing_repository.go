@@ -190,6 +190,19 @@ func (r *PostgresRidePricingRepo) UpsertTariffBand(ctx context.Context, band dom
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	// The audit row is the only record of what a band used to be. Capture the
+	// previous row before the upsert overwrites it, otherwise "before" is lost
+	// the moment the write succeeds.
+	var previousConfig []byte
+	previousQuery := `
+		SELECT to_jsonb(b) FROM ride_tariff_bands b
+		WHERE b.vehicle_type = $1 AND b.zone_code = $2 AND b.effective_from = $3
+	`
+	if err := tx.QueryRowxContext(ctx, previousQuery, band.VehicleType, band.ZoneCode, band.EffectiveFrom).
+		Scan(&previousConfig); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+
 	query := `
 		INSERT INTO ride_tariff_bands (
 			vehicle_type, zone_code, min_per_km_idr, max_per_km_idr,
@@ -224,10 +237,14 @@ func (r *PostgresRidePricingRepo) UpsertTariffBand(ctx context.Context, band dom
 		return nil, err
 	}
 	auditQuery := `
-		INSERT INTO ride_pricing_config_audit (entity, action, actor_id, reason, new_config)
-		VALUES ('tariff_band', 'upsert', $1, $2, $3::jsonb)
+		INSERT INTO ride_pricing_config_audit (entity, action, actor_id, reason, previous_config, new_config)
+		VALUES ('tariff_band', 'upsert', $1, $2, $3, $4::jsonb)
 	`
-	if _, err := tx.ExecContext(ctx, auditQuery, actorID, reason, newConfig); err != nil {
+	var previousArg interface{}
+	if previousConfig != nil {
+		previousArg = string(previousConfig)
+	}
+	if _, err := tx.ExecContext(ctx, auditQuery, actorID, reason, previousArg, newConfig); err != nil {
 		return nil, err
 	}
 
@@ -302,6 +319,50 @@ func (r *PostgresRidePricingRepo) SetPromoBudget(ctx context.Context, month time
 		return nil, err
 	}
 	return &saved, nil
+}
+
+// ListTariffBands mengembalikan band yang berlaku pada satu waktu. Band yang
+// sudah tidak berlaku tetap tersimpan untuk audit, jadi filter dilakukan di
+// SQL (dan diuji lewat ApplicableTariffBands untuk jalur tanpa database).
+func (r *PostgresRidePricingRepo) ListTariffBands(ctx context.Context, at time.Time) ([]domain.RideTariffBand, error) {
+	query := `
+		SELECT id, vehicle_type, zone_code, min_per_km_idr, max_per_km_idr,
+		       min_fare_first_4km_idr_min, min_fare_first_4km_idr_max,
+		       effective_from, effective_to, source_ref, verified_by, verified_at,
+		       is_fixture, created_at, updated_at
+		FROM ride_tariff_bands
+		WHERE effective_from <= $1
+		  AND (effective_to IS NULL OR effective_to > $1)
+		ORDER BY vehicle_type, zone_code
+	`
+	bands := []domain.RideTariffBand{}
+	if err := r.replicaDB.SelectContext(ctx, &bands, query, at); err != nil {
+		return nil, err
+	}
+	return bands, nil
+}
+
+// RecentConfigAudit membaca jejak audit konfigurasi terbaru. Tabelnya
+// append-only, jadi tidak ada jalur tulis di sini secara sengaja.
+func (r *PostgresRidePricingRepo) RecentConfigAudit(ctx context.Context, limit int) ([]domain.RidePricingConfigAudit, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	query := `
+		SELECT id, entity, action, actor_id, reason, previous_version, new_version,
+		       previous_config, new_config, created_at
+		FROM ride_pricing_config_audit
+		ORDER BY created_at DESC
+		LIMIT $1
+	`
+	rows := []domain.RidePricingConfigAudit{}
+	if err := r.replicaDB.SelectContext(ctx, &rows, query, limit); err != nil {
+		return nil, err
+	}
+	return rows, nil
 }
 
 func monthOf(t time.Time) time.Time {

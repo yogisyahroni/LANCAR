@@ -20,6 +20,7 @@ import MerchantPerformance from './pages/MerchantPerformance' // FOOD-BIKE-051
 import DriverWalletHold from './pages/DriverWalletHold' // FOOD-BIKE-054
 import CourierPublicRegistration from './pages/CourierPublicRegistration'
 import PricingConfig from './pages/PricingConfig'
+import RidePricing from './pages/RidePricing'
 import EconomicsControlPlane from './pages/EconomicsControlPlane'
 import Disputes from './pages/Disputes'
 import Cases from './pages/Cases'
@@ -260,6 +261,14 @@ function App() {
                 <PricingConfig />
               </ProtectedRoute>
             } 
+          />
+          <Route
+            path="/ride-pricing"
+            element={
+              <ProtectedRoute allowedRoles={['super_admin', 'admin', 'ops_admin', 'finance_admin', 'finance', 'cs_agent']}>
+                <RidePricing />
+              </ProtectedRoute>
+            }
           />
           <Route
             path="/economics"

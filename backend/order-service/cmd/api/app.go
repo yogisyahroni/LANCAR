@@ -123,6 +123,7 @@ type app struct {
 	reservationHandler            *handler.ReservationHandler
 	adminHandler                  *handler.AdminHandler
 	rideVehicleAdminHandler       *handler.RideVehicleAdminHandler
+	ridePricingAdminHandler       *handler.RidePricingAdminHandler
 	rideServiceClassesHandler     *handler.RideServiceClassesHandler
 	wsHandler                     *handler.WSHandler
 	paymentHandler                *handler.PaymentHandler

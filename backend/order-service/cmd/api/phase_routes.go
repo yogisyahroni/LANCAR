@@ -18,6 +18,13 @@ import (
 	_ "tembus/order-service/internal/handler/docs"
 )
 
+// RH-030: roles that may read and change the ride price configuration. The
+// read set includes the roles that need to see a price to do their job (support
+// and finance), while publishing a price stays with the roles that own the
+// economics. These lists are the authorisation contract for /api/v1/admin/ride.
+var rideAdminReadRoles = []string{"super_admin", "admin", "ops_admin", "finance_admin", "finance", "cs_agent"}
+var rideAdminWriteRoles = []string{"super_admin", "ops_admin", "finance_admin"}
+
 // phaseRoutes mirrors the matching span of the original straight-line main.
 func (a *app) phaseRoutes() {
 	// Routes
@@ -474,10 +481,23 @@ func (a *app) phaseRoutes() {
 	a.mux.HandleFunc("/api/v1/admin/pricing/simulate", middleware.BaseChain(middleware.AuthMiddleware(a.adminHandler.SimulatePrice)))
 
 	// RH-002: katalog kendaraan ride dan verifikasi kelas layanan tanpa deploy.
-	a.mux.HandleFunc("GET /api/v1/admin/ride/vehicle-catalog", middleware.BaseChain(middleware.AuthMiddleware(a.rideVehicleAdminHandler.ListCatalogModels)))
-	a.mux.HandleFunc("POST /api/v1/admin/ride/vehicle-catalog", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "ride.vehicle_catalog.create", a.rideVehicleAdminHandler.CreateCatalogModel))))
-	a.mux.HandleFunc("POST /api/v1/admin/ride/vehicles/{id}/service-class", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "ride.vehicle.class.override", a.rideVehicleAdminHandler.OverrideServiceClass))))
-	a.mux.HandleFunc("POST /api/v1/admin/ride/vehicles/{id}/verification", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "ride.vehicle.verification", a.rideVehicleAdminHandler.SetVerificationStatus))))
+	// RH-030: seluruh permukaan /api/v1/admin/ride digerbangi peran, bukan hanya
+	// autentikasi. Sebelum ini token kurir/customer yang sah cukup untuk memanggil
+	// endpoint admin (AC2 paket 08 menuntut penolakan untuk pengguna tanpa izin).
+	rideAdminRead := middleware.RequireRoles(rideAdminReadRoles...)
+	rideAdminWrite := middleware.RequireRoles(rideAdminWriteRoles...)
+	a.mux.HandleFunc("GET /api/v1/admin/ride/vehicle-catalog", middleware.BaseChain(middleware.AuthMiddleware(rideAdminRead(a.rideVehicleAdminHandler.ListCatalogModels))))
+	a.mux.HandleFunc("POST /api/v1/admin/ride/vehicle-catalog", middleware.BaseChain(middleware.AuthMiddleware(rideAdminWrite(middleware.RequireIdempotencyKey(a.writeDB, "ride.vehicle_catalog.create", a.rideVehicleAdminHandler.CreateCatalogModel)))))
+	a.mux.HandleFunc("POST /api/v1/admin/ride/vehicles/{id}/service-class", middleware.BaseChain(middleware.AuthMiddleware(rideAdminWrite(middleware.RequireIdempotencyKey(a.writeDB, "ride.vehicle.class.override", a.rideVehicleAdminHandler.OverrideServiceClass)))))
+	a.mux.HandleFunc("POST /api/v1/admin/ride/vehicles/{id}/verification", middleware.BaseChain(middleware.AuthMiddleware(rideAdminWrite(middleware.RequireIdempotencyKey(a.writeDB, "ride.vehicle.verification", a.rideVehicleAdminHandler.SetVerificationStatus)))))
+
+	// RH-030: konfigurasi tarif, komisi, dan anggaran promo ride yang ber-versi.
+	// Write memakai idempotency key agar klik ganda tidak menerbitkan dua versi
+	// harga yang berbeda.
+	a.mux.HandleFunc("GET /api/v1/admin/ride/pricing", middleware.BaseChain(middleware.AuthMiddleware(rideAdminRead(a.ridePricingAdminHandler.GetConfig))))
+	a.mux.HandleFunc("PUT /api/v1/admin/ride/pricing", middleware.BaseChain(middleware.AuthMiddleware(rideAdminWrite(middleware.RequireIdempotencyKey(a.writeDB, "ride.pricing.publish", a.ridePricingAdminHandler.PublishPolicy)))))
+	a.mux.HandleFunc("PUT /api/v1/admin/ride/tariff-bands", middleware.BaseChain(middleware.AuthMiddleware(rideAdminWrite(middleware.RequireIdempotencyKey(a.writeDB, "ride.tariff_band.upsert", a.ridePricingAdminHandler.UpsertTariffBand)))))
+	a.mux.HandleFunc("PUT /api/v1/admin/ride/promo-budget", middleware.BaseChain(middleware.AuthMiddleware(rideAdminWrite(middleware.RequireIdempotencyKey(a.writeDB, "ride.promo_budget.set", a.ridePricingAdminHandler.SetPromoBudget)))))
 
 	// Analytics Routes
 	a.mux.HandleFunc("/api/v1/admin/analytics/dashboard", middleware.BaseChain(middleware.AuthMiddleware(a.analyticsHandler.GetDashboardMetrics)))
