@@ -93,9 +93,13 @@ p95 128,5 ms dengan 0 kegagalan. Tiga penyebab yang sudah dinamai ada di evidenc
   3. `THRESHOLD_PICKUP`.
   4. Perluasan geofence dan kelas, hanya setelah metrik stabil.
 - **Acceptance criteria:**
-  - [ ] Test: flag mati, jalur ride-hailing tidak dapat dipanggil dan tidak ada efek samping ke vertikal lain.
-  - [ ] Test: mode shadow tidak menulis jurnal atau mengubah saldo.
-  - [ ] Dashboard dan alert dasar tersedia dan teruji.
+  - [x] Test: flag mati, jalur ride-hailing tidak dapat dipanggil dan tidak ada efek samping ke vertikal lain. `TestRideFlagOff_RejectsRideQuote`, `TestRideFlagOff_DoesNotAffectOtherVerticals` (harga parsel dibandingkan dengan flag on dan off, harus identik).
+  - [x] Test: mode shadow tidak menulis jurnal atau mengubah saldo. `TestRideShadowRecordWritesNoJournalAndNoBalanceChange` menghitung `ledger_journals` dan `ledger_entries` sebelum dan sesudah menulis baris shadow terhadap PostgreSQL nyata; jumlahnya tidak berubah. Trigger append-only menolak UPDATE dan DELETE.
+  - [~] Dashboard dan alert dasar tersedia dan teruji. **Sebagian:** 5 metrik shadow terekspos dan 3 alert lolos `promtool check rules` (SUCCESS, 11 rules). Dashboard Grafana belum dibuat, jadi AC ini belum penuh.
+
+  **Status: PARTIAL** — Evidence: `docs/task-evidence/RH-008.md`.
+
+  Sisa lingkup yang belum: dashboard Grafana, gerbang geofence zona beta per tahap rollout, dan pengukuran biaya tulis tabel shadow pada trafik puncak (butuh RH-007).
 
 ### RH-033: QA, E2E, dan evidence mobile (P0)
 
