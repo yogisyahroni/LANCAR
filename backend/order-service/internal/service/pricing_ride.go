@@ -44,7 +44,7 @@ func (s *pricingServiceImpl) computeRideEstimate(
 	}
 	serviceClass := strings.ToUpper(strings.TrimSpace(req.ServiceClass))
 	if serviceClass == "" {
-		return nil, fmt.Errorf("ride quote requires service_class")
+		return nil, domain.ErrRideServiceClassRequired
 	}
 
 	rules, err := s.rideVehicleRepo.CurrentServiceClassRules(ctx)
@@ -59,7 +59,9 @@ func (s *pricingServiceImpl) computeRideEstimate(
 		}
 	}
 	if rule == nil {
-		return nil, fmt.Errorf("ride service_class %q is not configured", serviceClass)
+		// Wrapped so the log keeps the rejected code while callers can match the
+		// sentinel with errors.Is.
+		return nil, fmt.Errorf("ride service_class %q: %w", serviceClass, domain.ErrRideServiceClassUnavailable)
 	}
 
 	zoneCode, err := resolveRideZoneCode(ctx, s.pricingRepo, req.PickupLat, req.PickupLng)

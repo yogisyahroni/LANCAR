@@ -94,3 +94,56 @@ func indexOf(haystack, needle string) int {
 	}
 	return -1
 }
+
+// Point 5 of the ride review: a ride quote the caller can fix must not answer 500.
+// A stale service class is a client condition, and mapping it to 500 both told the
+// app to retry forever and counted the mistake as an outage.
+func TestWriteRideQuoteClientErrorMapsClientConditions(t *testing.T) {
+	cases := []struct {
+		name       string
+		err        error
+		wantCode   string
+		wantStatus int
+	}{
+		{"class missing", domain.ErrRideServiceClassRequired, "ERR_RIDE_CLASS_REQUIRED", http.StatusBadRequest},
+		{
+			"stale class",
+			fmt.Errorf("ride service_class %q: %w", "RH_MOTOR_HEMAT", domain.ErrRideServiceClassUnavailable),
+			"ERR_RIDE_CLASS_UNAVAILABLE",
+			http.StatusNotFound,
+		},
+		{"zone", domain.ErrRideZoneUnresolved, "ERR_RIDE_ZONE_UNAVAILABLE", http.StatusUnprocessableEntity},
+		{"tariff", domain.ErrRideTariffUnavailable, "ERR_RIDE_TARIFF_UNAVAILABLE", http.StatusServiceUnavailable},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/pricing/estimate", nil)
+			rec := httptest.NewRecorder()
+			if !writeRideQuoteClientError(rec, req, tc.err) {
+				t.Fatalf("expected %v to be handled as a client condition", tc.err)
+			}
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d", rec.Code, tc.wantStatus)
+			}
+			var body middleware.ErrorResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("decode body: %v", err)
+			}
+			if body.Code != tc.wantCode {
+				t.Fatalf("code = %q, want %q", body.Code, tc.wantCode)
+			}
+		})
+	}
+}
+
+func TestWriteRideQuoteClientErrorLeavesRealFailuresAlone(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/pricing/estimate", nil)
+	rec := httptest.NewRecorder()
+	if writeRideQuoteClientError(rec, req, fmt.Errorf("database is down")) {
+		t.Fatal("an infrastructure failure must stay a 500")
+	}
+	if rec.Body.Len() != 0 {
+		t.Fatalf("expected no body, got %q", rec.Body.String())
+	}
+}

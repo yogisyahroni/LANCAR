@@ -25,8 +25,13 @@ object RideBoardingPinPolicy {
     /** Matches `GenerateBoardingPIN`: exactly four digits. */
     const val PIN_LENGTH = 4
 
-    /** Attempts before the server locks the edge. Mirrors `DefaultBoardingPINMaxAttempts`. */
-    const val MAX_ATTEMPTS = 3
+    /**
+     * Attempts before the server locks the edge. Mirrors
+     * `DefaultBoardingPINMaxAttempts` in the backend: five, because a four-digit PIN
+     * read out loud in traffic is regularly misheard once, and three would leave an
+     * honest passenger waiting on support after two typos.
+     */
+    const val MAX_ATTEMPTS = 5
 
     fun fromHttpStatus(status: Int): RideBoardingPinFailure = when (status) {
         400 -> RideBoardingPinFailure.REQUIRED

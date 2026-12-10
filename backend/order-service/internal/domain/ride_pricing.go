@@ -45,6 +45,18 @@ var (
 	// ErrRideClassesUnavailable (paket 06): the customer ride class selector
 	// cannot be served (repository not wired or rules unreadable).
 	ErrRideClassesUnavailable = errors.New("ride service classes are not configured")
+
+	// ErrRideServiceClassUnavailable is returned when the quote names a service
+	// class that no active rule claims. This is a client-facing answer (the class
+	// list changed, or the caller sent a stale code), not a server fault: mapping
+	// it to 500 told the app to retry a request that can never succeed and counted
+	// a stale client as an outage.
+	ErrRideServiceClassUnavailable = errors.New("ride service class is not available")
+
+	// ErrRideServiceClassRequired is returned when a ride quote arrives without a
+	// service class. Ride pricing cannot pick a tariff band without one, and
+	// guessing would price the wrong vehicle.
+	ErrRideServiceClassRequired = errors.New("ride quote requires a service class")
 	// ErrRideZoneUnresolved is returned when the pickup coordinates fall
 	// outside every configured ride zone.
 	ErrRideZoneUnresolved = errors.New("pickup location is outside any ride zone")

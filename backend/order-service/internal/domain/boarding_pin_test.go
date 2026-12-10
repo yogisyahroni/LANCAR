@@ -147,14 +147,16 @@ func TestBoardingPINAttemptPolicyLocksAfterLimitAndSignals(t *testing.T) {
 
 func TestBoardingPINAttemptPolicyFailSafeConfig(t *testing.T) {
 	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
-	// maxAttempts<=0 must not disable the lock (fail-safe).
+	// maxAttempts<=0 must not disable the lock (fail-safe). The assertions follow
+	// DefaultBoardingPINMaxAttempts so tuning the policy does not silently turn
+	// this test into a description of the old number.
 	s := EvaluateBoardingPINAttempt(1, nil, now, 0)
 	if !s.Allowed || s.NewAttempts != 2 {
 		t.Fatalf("fallback attempts must keep counting: %+v", s)
 	}
-	lock := EvaluateBoardingPINAttempt(2, nil, now, 0)
+	lock := EvaluateBoardingPINAttempt(DefaultBoardingPINMaxAttempts-1, nil, now, 0)
 	if !lock.ShouldLock {
-		t.Fatal("maxAttempts<=0 must still lock at the default limit")
+		t.Fatalf("maxAttempts<=0 must still lock at the default limit of %d", DefaultBoardingPINMaxAttempts)
 	}
 }
 

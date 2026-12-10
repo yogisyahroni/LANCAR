@@ -79,8 +79,11 @@ class RideBoardingPinPolicyTest {
     fun `a wrong PIN stays retryable and counts down the attempts`() {
         assertTrue(RideBoardingPinPolicy.canRetry(RideBoardingPinFailure.INVALID))
         assertFalse(RideBoardingPinPolicy.isTerminal(RideBoardingPinFailure.INVALID))
+        // Follows MAX_ATTEMPTS so tuning the policy does not turn this into a
+        // description of the old number.
         assertTrue(
-            RideBoardingPinPolicy.message(RideBoardingPinFailure.INVALID, attemptsUsed = 1).contains("Sisa kesempatan: 2")
+            RideBoardingPinPolicy.message(RideBoardingPinFailure.INVALID, attemptsUsed = 1)
+                .contains("Sisa kesempatan: ${RideBoardingPinPolicy.MAX_ATTEMPTS - 1}")
         )
         assertTrue(
             RideBoardingPinPolicy.message(RideBoardingPinFailure.INVALID, attemptsUsed = 3).contains("tidak cocok")

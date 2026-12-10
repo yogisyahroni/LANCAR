@@ -79,8 +79,8 @@ const upsertUser = async (client: PoolClient, account: UATAccount, passwordHash:
   return inserted.rows[0].id;
 };
 
-const upsertCourierProfile = async (client: PoolClient, account: UATAccount, userId: string) => {
-  if (account.role !== 'courier') return;
+const upsertCourierProfile = async (client: PoolClient, account: UATAccount, userId: string): Promise<string> => {
+  if (account.role !== 'courier') return '';
   const profileResult = await client.query<{ id: string }>(
     `INSERT INTO courier_profiles (
        user_id, vehicle_type, vehicle_plate, vehicle_cc, verification_status,
@@ -149,6 +149,79 @@ const upsertCourierProfile = async (client: PoolClient, account: UATAccount, use
        updated_at = NOW()`,
     [profileId, serviceCode, price, account.allowsTowing ? 50_000 : 10_000, account.allowsTowing ? 500_000 : 150_000, account.allowsTowing ? 5_000 : 0, account.allowsTowing ? 10_000 : 0, account.allowsTowing ? 10_000 : 0, account.allowsTowing ? 0 : 10_000],
   );
+  return profileId;
+};
+
+/**
+ * Market verification for the UAT couriers.
+ *
+ * Without this row `courier_market_eligibility()` returns is_eligible=false with
+ * reason `market_verification_missing`, so the mobile app refuses to show server
+ * orders and blocks duty-online. The three long-standing seed couriers have such a
+ * row; the UAT allowlist accounts were added later without one, which made the
+ * whole UAT environment look broken while the gate itself was working correctly.
+ *
+ * The status is 'approved' on purpose: these are test accounts in a non-production
+ * environment, and the caller is already guarded by requireOptIn(). checked_policy
+ * version is copied from the market config so a policy bump forces re-verification
+ * instead of silently inheriting an old approval.
+ */
+const upsertMarketVerification = async (client: PoolClient, account: UATAccount, profileId: string) => {
+  if (account.role !== 'courier') return;
+  const result = await client.query(
+    `INSERT INTO courier_market_verifications (
+       courier_profile_id, market_code, status,
+       vehicle_eligible, documents_eligible, tax_eligible, payout_eligible,
+       checked_policy_version, verified_at, expires_at,
+       evidence_metadata, created_at, updated_at
+     )
+     SELECT $1, cfg.market_code, 'approved',
+            TRUE, TRUE, TRUE, TRUE,
+            cfg.policy_version, NOW(), NULL,
+            jsonb_build_object('source', 'uat_seed_allowlist', 'email', $2::text),
+            NOW(), NOW()
+     FROM courier_market_configs cfg
+     WHERE cfg.market_code = $3
+     ON CONFLICT (courier_profile_id, market_code) DO UPDATE SET
+       status = 'approved',
+       vehicle_eligible = TRUE,
+       documents_eligible = TRUE,
+       tax_eligible = TRUE,
+       payout_eligible = TRUE,
+       checked_policy_version = EXCLUDED.checked_policy_version,
+       verified_at = NOW(),
+       expires_at = NULL,
+       evidence_metadata = EXCLUDED.evidence_metadata,
+       updated_at = NOW()
+     RETURNING id`,
+    [profileId, account.email, 'id'],
+  );
+  if (!result.rows[0]?.id) {
+    throw new Error(
+      `market verification not seeded for ${account.email}: no courier_market_configs row for market 'id'`,
+    );
+  }
+};
+
+/**
+ * Profile-photo fields required before a courier may go on duty.
+ *
+ * PATCH /api/v1/courier/duty refuses with ERR_PHOTO_REQUIRED unless both
+ * users.photo_url and users.profile_photo_locked_at are set (the basecamp photo
+ * session). The UAT accounts were seeded without them, so duty-online was blocked
+ * even after the market gate passed.
+ *
+ * The value is an obvious placeholder on purpose: it must never look like a real
+ * basecamp capture, and it only exists in an environment guarded by requireOptIn().
+ */
+const seedDutyPrerequisites = async (client: PoolClient, userId: string) => {
+  await client.query(
+    `UPDATE users
+        SET photo_url = COALESCE(NULLIF(photo_url, ''), $2),
+            profile_photo_locked_at = COALESCE(profile_photo_locked_at, NOW())
+      WHERE id = $1`,
+    [userId, 'https://uat.invalid/uat-courier-profile-placeholder.png'],
+  );
 };
 
 const seedCustomerCredit = async (client: PoolClient, userId: string, email: string) => {
@@ -213,7 +286,9 @@ const main = async () => {
       if (account.role === 'courier') {
         const courierPinHash = await bcrypt.hash(password, 12);
         await client.query(`UPDATE users SET pin_hash = $1 WHERE id = $2`, [courierPinHash, userId]);
-        await upsertCourierProfile(client, account, userId);
+        const profileId = await upsertCourierProfile(client, account, userId);
+        await upsertMarketVerification(client, account, profileId);
+        await seedDutyPrerequisites(client, userId);
       } else {
         await seedCustomerCredit(client, userId, account.email);
       }

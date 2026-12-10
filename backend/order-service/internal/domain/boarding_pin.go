@@ -29,10 +29,23 @@ type boardingPINError struct{ msg string }
 func (e *boardingPINError) Error() string { return e.msg }
 
 const (
-	// DefaultBoardingPINMaxAttempts adalah batas percobaan (UNVERIFIED, keputusan
-	// 2.15 dipakai sebagai acuan: 3 percobaan lalu review/lock).
-	DefaultBoardingPINMaxAttempts = 3
+	// DefaultBoardingPINMaxAttempts adalah batas percobaan sebelum edge
+	// driver_arrived -> on_trip dikunci.
+	//
+	// 5 percobaan, bukan 3. PIN hanya 4 angka (10.000 kemungkinan) dan dibacakan
+	// penumpang di jalan yang berisik, jadi salah dengar satu angka adalah
+	// kejadian normal; dengan 3 percobaan dua kali salah ketik sudah membuat
+	// perjalanan menunggu operasional. Lima percobaan menahan tebakan pada
+	// 0,05% ruang PIN per jendela (sejalan dengan anjuran lockout OWASP untuk
+	// rahasia berentropi rendah) sambil memberi ruang untuk salah ketik.
+	DefaultBoardingPINMaxAttempts = 5
 	// DefaultBoardingPINLockMinutes kunci sementara setelah batas terlampaui.
+	//
+	// 15 menit memberi laju tebakan maksimum 20/jam; menutup seluruh 10.000
+	// kemungkinan butuh ratusan jam, dan setiap penguncian menulis baris
+	// ride_boarding_pin_events yang terlihat operasional. Kuncinya juga tidak
+	// permanen: penumpang yang sah bisa mencoba lagi setelah jendela lewat atau
+	// meminta bantuan.
 	DefaultBoardingPINLockMinutes = 15
 )
 

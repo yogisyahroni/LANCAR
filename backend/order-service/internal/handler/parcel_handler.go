@@ -34,6 +34,9 @@ func (h *OrderHandler) Estimate(w http.ResponseWriter, r *http.Request) {
 			middleware.WriteError(w, http.StatusServiceUnavailable, modelErr.MessageID, modelErr.UserMsg, correlationID)
 			return
 		}
+		if writeRideQuoteClientError(w, r, err) {
+			return
+		}
 		userSafeError(w, r, err, http.StatusInternalServerError)
 		return
 	}
@@ -348,6 +351,33 @@ func (h *OrderHandler) AcceptOrder(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"status": "accepted", "order_id": orderID})
+}
+
+// writeRideQuoteClientError maps ride quote rejections the caller can act on onto
+// 4xx. Before this, a stale service class came back as 500, which told the app to
+// retry something that can never succeed and counted a client bug as an outage.
+// It reports whether the error was handled.
+func writeRideQuoteClientError(w http.ResponseWriter, r *http.Request, err error) bool {
+	correlationID := middleware.GetCorrelationID(r.Context())
+	switch {
+	case errors.Is(err, domain.ErrRideServiceClassRequired):
+		middleware.WriteError(w, http.StatusBadRequest, "ERR_RIDE_CLASS_REQUIRED",
+			"Pilih kelas layanan ride terlebih dahulu.", correlationID)
+		return true
+	case errors.Is(err, domain.ErrRideServiceClassUnavailable):
+		middleware.WriteError(w, http.StatusNotFound, "ERR_RIDE_CLASS_UNAVAILABLE",
+			"Kelas layanan ini tidak tersedia. Muat ulang daftar kelas lalu coba lagi.", correlationID)
+		return true
+	case errors.Is(err, domain.ErrRideZoneUnresolved):
+		middleware.WriteError(w, http.StatusUnprocessableEntity, "ERR_RIDE_ZONE_UNAVAILABLE",
+			"Lokasi jemput berada di luar area layanan ride.", correlationID)
+		return true
+	case errors.Is(err, domain.ErrRideTariffUnavailable):
+		middleware.WriteError(w, http.StatusServiceUnavailable, "ERR_RIDE_TARIFF_UNAVAILABLE",
+			"Tarif untuk kendaraan ini belum tersedia di area tersebut.", correlationID)
+		return true
+	}
+	return false
 }
 
 // writeBoardingPINGateError maps the three boarding-PIN gate outcomes onto the
