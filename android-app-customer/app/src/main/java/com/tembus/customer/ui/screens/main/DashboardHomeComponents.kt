@@ -1,5 +1,6 @@
 package com.tembus.customer.ui.screens.main
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -587,10 +588,10 @@ internal fun TembusHomeServiceGrid(
         // Tambal | Towing | Lainnya. Ambil Paket tetap tersedia lewat
         // universal search/secondary entry, bukan menggantikan aggregator.
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TembusHomeServiceTile("Kirim Paket", Icons.Default.Send, TembusHomeServiceTone.Primary, onKirimClick, subtitle = "Instant & Sameday", modifier = Modifier.weight(1f))
-            TembusHomeServiceTile("Agregator", Icons.Default.LocalShipping, TembusHomeServiceTone.Primary, onAggregatorClick, subtitle = "Pick-up Driver", modifier = Modifier.weight(1f))
+            TembusHomeServiceTile("Kirim Paket", Icons.Default.Send, TembusHomeServiceTone.Primary, onKirimClick, subtitle = "Instant & Sameday", modifier = Modifier.weight(1f), imageRes = R.drawable.ic_3d_kirim_paket)
+            TembusHomeServiceTile("Agregator", Icons.Default.LocalShipping, TembusHomeServiceTone.Primary, onAggregatorClick, subtitle = "Pick-up Driver", modifier = Modifier.weight(1f), imageRes = R.drawable.ic_3d_agregator)
             if (showFood) {
-                TembusHomeServiceTile(TembusServiceIcons.Food.label, TembusServiceIcons.Food.icon, TembusHomeServiceTone.Food, onFoodClick, modifier = Modifier.weight(1f))
+                TembusHomeServiceTile(TembusServiceIcons.Food.label, TembusServiceIcons.Food.icon, TembusHomeServiceTone.Food, onFoodClick, modifier = Modifier.weight(1f), imageRes = TembusServiceIcons.Food.imageRes)
             }
             if (showRide) {
                 TembusHomeServiceTile(
@@ -599,13 +600,14 @@ internal fun TembusHomeServiceGrid(
                     TembusHomeServiceTone.Primary,
                     onRideClick,
                     modifier = Modifier.weight(1f),
+                    imageRes = TembusServiceIcons.Ride.imageRes,
                 )
             }
         }
         Spacer(Modifier.height(10.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TembusHomeServiceTile(TembusServiceIcons.TambalBan.label, TembusServiceIcons.TambalBan.icon, TembusHomeServiceTone.Emergency, onTambalBanClick, badge = "24 Jam", emergency = true, subtitle = "Darurat Siaga", modifier = Modifier.weight(1f))
-            TembusHomeServiceTile(TembusServiceIcons.Towing.label, TembusServiceIcons.Towing.icon, TembusHomeServiceTone.Towing, onTowingClick, badge = "Cepat", emergency = true, subtitle = "Derek Motor/Mobil", modifier = Modifier.weight(1f))
+            TembusHomeServiceTile(TembusServiceIcons.TambalBan.label, TembusServiceIcons.TambalBan.icon, TembusHomeServiceTone.Emergency, onTambalBanClick, badge = "24 Jam", emergency = true, subtitle = "Darurat Siaga", modifier = Modifier.weight(1f), imageRes = TembusServiceIcons.TambalBan.imageRes)
+            TembusHomeServiceTile(TembusServiceIcons.Towing.label, TembusServiceIcons.Towing.icon, TembusHomeServiceTone.Towing, onTowingClick, badge = "Cepat", emergency = true, subtitle = "Derek Motor/Mobil", modifier = Modifier.weight(1f), imageRes = TembusServiceIcons.Towing.imageRes)
             // UX-SRC-3: tile ini membuka Universal Search. Label "Lainnya" menjanjikan
             // grid layanan tambahan yang tidak ada — di-rename "Cari" agar janji = isi.
             TembusHomeServiceTile("Cari", Icons.Default.Search, TembusHomeServiceTone.Secondary, onMoreClick, subtitle = "Semua layanan", modifier = Modifier.weight(1f))
@@ -623,6 +625,8 @@ internal fun TembusHomeServiceTile(
     onClick: () -> Unit,
     badge: String? = null,
     emergency: Boolean = false,
+    // Art 3D untuk tile layanan; null berarti pakai glyph `icon` (mis. Cari).
+    @DrawableRes imageRes: Int? = null,
     // UX-GLOB-3: subtitle eksplisit — fallback when(label) hanya untuk
     // pemanggil lama dan pecah saat label dilokalisasi.
     subtitle: String? = null,
@@ -658,11 +662,15 @@ internal fun TembusHomeServiceTile(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(RoundedCornerShape(11.dp))
-                    .background(bgColor)
+                    .background(if (imageRes == null) bgColor else Color.Transparent)
                     .align(Alignment.Center),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = label, tint = iconColor, modifier = Modifier.size(17.dp))
+                if (imageRes != null) {
+                    Image(painterResource(imageRes), contentDescription = label, modifier = Modifier.size(32.dp))
+                } else {
+                    Icon(icon, contentDescription = label, tint = iconColor, modifier = Modifier.size(17.dp))
+                }
             }
             if (badge != null) {
                 Box(

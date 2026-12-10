@@ -23,4 +23,16 @@ class ServiceIconsTest {
         assertEquals("Tambal Ban", TembusServiceIcons.TambalBan.label)
         assertEquals("Towing", TembusServiceIcons.Towing.label)
     }
+
+    @Test
+    fun largeSlotsCarryReal3dArtInsteadOfGlyphs() {
+        assertEquals(com.tembus.customer.R.drawable.ic_3d_food, TembusServiceIcons.Food.imageRes)
+        assertEquals(com.tembus.customer.R.drawable.ic_3d_ride_motor, TembusServiceIcons.Ride.imageRes)
+        assertEquals(com.tembus.customer.R.drawable.ic_3d_tambal_ban, TembusServiceIcons.TambalBan.imageRes)
+        assertEquals(com.tembus.customer.R.drawable.ic_3d_towing, TembusServiceIcons.Towing.imageRes)
+        assertEquals(com.tembus.customer.R.drawable.ic_3d_kirim_paket, TembusServiceIcons.PaketInstan.imageRes)
+        assertEquals(com.tembus.customer.R.drawable.ic_3d_ekspedisi, TembusServiceIcons.EkspedisiAntarKota.imageRes)
+        // Layanan tak dikenal tidak boleh meminjam art layanan lain.
+        assertEquals(null, TembusServiceIcons.Unknown.imageRes)
+    }
 }
