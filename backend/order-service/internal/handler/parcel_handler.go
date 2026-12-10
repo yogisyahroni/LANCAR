@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"os"
+	"strconv"
+	"strings"
 	"tembus/order-service/internal/domain"
 	"tembus/order-service/internal/middleware"
 	"tembus/order-service/pkg/utils"
@@ -187,6 +190,27 @@ func (h *OrderHandler) GetOrder(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// RH-032: the detail path is reachable by ID even when the list withheld the
+	// row, so the same gate applies here. Returning 404 rather than an empty body
+	// keeps it indistinguishable from "no such order", which is already the
+	// behaviour for ids the caller may not see.
+	if domain.IsRideOrder(order) {
+		compat := domain.RideClientGate{MinSupportedVersionCode: rideMinSupportedVersionCode()}.
+			Evaluate(domain.ParseClientVersion(r.Header.Get))
+		if !compat.AllowRide {
+			correlationID := middleware.GetCorrelationID(r.Context())
+			middleware.LogJSON("warn", "ride_order_withheld_from_legacy_client", middleware.StructuredFields{
+				"correlation_id": correlationID,
+				"order_id":       id,
+				"user_id":        userID,
+				"reason":         compat.Reason,
+				"app_version":    r.Header.Get("X-App-Version-Code"),
+			})
+			middleware.WriteError(w, http.StatusNotFound, "ERR_NOT_FOUND", "Order tidak ditemukan", correlationID)
+			return
+		}
+	}
+
 	// Never leak the sealed copy or the hash in any response.
 	order.BoardingPINEncrypted = nil
 	order.BoardingPINHash = ""
@@ -258,8 +282,39 @@ func (h *OrderHandler) ListOrders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// RH-032: a client that predates ride-hailing must not receive a ride row.
+	// Handing one over does not fail loudly; it reaches a screen that has no
+	// ride case, which is how an old build ends up rendering a parcel card for
+	// a person sitting in the car. Withheld rows are logged so support can tell
+	// "customer cannot see their ride" from "customer has no ride".
+	compat := domain.RideClientGate{MinSupportedVersionCode: rideMinSupportedVersionCode()}.
+		Evaluate(domain.ParseClientVersion(r.Header.Get))
+	visible, withheld := domain.FilterRideOrdersForClient(orders, compat)
+	if withheld > 0 {
+		log.Printf("[RH-032] withheld ride orders customer=%s withheld=%d reason=%s app_type=%q version=%q schema=%q correlation_id=%s",
+			userID, withheld, compat.Reason,
+			r.Header.Get("X-App-Type"), r.Header.Get("X-App-Version-Code"), r.Header.Get("X-App-Schema-Version"),
+			middleware.GetCorrelationID(r.Context()))
+	}
+
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(orders)
+	_ = json.NewEncoder(w).Encode(visible)
+}
+
+// rideMinSupportedVersionCode reads the same environment key the admin service
+// uses for client compatibility, so the two services cannot drift apart on
+// which build counts as old. Zero means no requirement, which is also what an
+// unpublished policy means.
+func rideMinSupportedVersionCode() int {
+	raw := strings.TrimSpace(os.Getenv("MOBILE_CUSTOMER_MIN_VERSION_CODE"))
+	if raw == "" {
+		return 0
+	}
+	parsed, err := strconv.Atoi(raw)
+	if err != nil || parsed < 0 {
+		return 0
+	}
+	return parsed
 }
 
 func (h *OrderHandler) PollOrderUpdates(w http.ResponseWriter, r *http.Request) {
