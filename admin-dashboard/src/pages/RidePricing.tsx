@@ -259,16 +259,16 @@ export default function RidePricing() {
         <h2 id="tariff-heading" className="flex items-center gap-2 text-sm font-black uppercase tracking-wide text-foreground-muted">
           <Bike size={16} aria-hidden="true" /> Band tarif berlaku
         </h2>
-        <div className="mt-4 overflow-x-auto">
+        <div role="region" aria-label="Band tarif ride yang berlaku" tabIndex={0} className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[720px] text-left text-sm">
             <thead className="text-xs uppercase tracking-wide text-foreground-muted">
               <tr>
-                <th className="py-2">Kendaraan</th>
-                <th className="py-2">Zona</th>
-                <th className="py-2">per km</th>
-                <th className="py-2">Min. 4 km pertama</th>
-                <th className="py-2">Sumber</th>
-                <th className="py-2">Berlaku</th>
+                <th scope="col" className="py-2">Kendaraan</th>
+                <th scope="col" className="py-2">Zona</th>
+                <th scope="col" className="py-2">per km</th>
+                <th scope="col" className="py-2">Min. 4 km pertama</th>
+                <th scope="col" className="py-2">Sumber</th>
+                <th scope="col" className="py-2">Berlaku</th>
               </tr>
             </thead>
             <tbody>
