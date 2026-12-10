@@ -1,24 +1,39 @@
 # VERIFIKASI STATUS INDEPENDEN — Paket Task Ride-Hailing
 
 **Tanggal verifikasi:** 2026-12-10
-**HEAD diverifikasi:** `a4b61c4c` (`staging`)
+**HEAD diverifikasi:** `a4b61c4c` (`staging`), dengan **koreksi 2026-12-10 malam** pada `8215596c`
 **Metode:** setiap klaim status diuji ulang ke kode, migrasi, test, dan evidence. Dokumen paket
 dan tabel index **tidak** dipakai sebagai sumber kebenaran; keduanya diperiksa silang.
 
+> **Koreksi 2026-12-10 (pukul 23.xx).** Dua baris di bawah sudah tidak berlaku dan dikoreksi:
+> paket 07 dan paket 08 **bukan lagi 0%**. Keduanya berisi kode yang berjalan dan teruji.
+> Angka ringkasan bergeser dari `21 C · 4 P · 17 BELUM` menjadi `16 C · 6 P · 20 BELUM` untuk
+> 22 task yang punya berkas evidence; selisihnya karena beberapa evidence kini menyatakan
+> `PARTIAL` secara eksplisit alih-alih `COMPLETE` yang tidak lagi dapat dipertahankan.
+> Rincian di bagian 7.
+
 ## 0. Ringkasan
 
-**21 COMPLETE · 4 PARTIAL · 17 BELUM** (total 42 task; `RH-019` tidak dipakai).
+**Ringkasan per `8215596c` (22 berkas evidence RH):** `16 COMPLETE · 6 PARTIAL · 0 BLOCKED`.
+Sisanya belum punya berkas evidence sama sekali. Lihat bagian 7 untuk daftarnya.
 
 Angka ini **sama** dengan tabel index, tetapi ada **3 drift** yang harus diperbaiki di dokumen
 (nama berkas dan isinya bertentangan dengan evidence). Detail di bagian 4.
 
 Dua angka yang paling penting untuk keputusan rilis:
 
-- **Paket 07 (aplikasi driver) = 0% kode.** Tidak ada satu file ride pun di `android-app/`.
-- **Paket 08 (admin) = 0% kode.** Tidak ada satu pun referensi `ride_hailing` di `admin-dashboard/src`.
+- ~~**Paket 07 (aplikasi driver) = 0% kode.**~~ **Dikoreksi:** 29 berkas ride ada di
+  `android-app/` (8 layar/ViewModel, 5 policy domain, 10 berkas test), termasuk
+  `CourierFlow.kt` yang diperluas dengan tahap ride dan `RideLocationGateTest` yang lulus
+  di perangkat. Ketiga task di paket 07 berstatus `PARTIAL`: yang tersisa adalah rekaman
+  emulator untuk alur penuh, bukan ketiadaan kode.
+- ~~**Paket 08 (admin) = 0% kode.**~~ **Dikoreksi:** `admin-dashboard/src/pages/RidePricing.tsx`
+  ada dengan 4 endpoint backend di bawah `/api/v1/admin/ride/*`, 13 test handler Go, dan
+  9 test Playwright. Sisa RH-030: regresi visual dan dua alur yang belum punya spec sendiri.
 
-Artinya: backend + customer app sudah setengah jalan, tetapi **sisi driver dan sisi operator
-belum ada sama sekali**. Closed Beta tidak mungkin dijalankan tanpa keduanya.
+Artinya: backend, customer app, driver app, dan alat operator kini **semuanya punya kode**.
+Yang tersisa bukan lagi pembangunan dari nol, melainkan bukti alur ujung-ke-ujung dan
+verifikasi nilai tarif.
 
 ---
 
@@ -197,10 +212,52 @@ Tambahan kecil: `00-INDEX` menyebut "diverifikasi 2026-12-09". Hasil verifikasi 
 
 ## 6. Verdict
 
-**Status paket secara keseluruhan: 50% COMPLETE (21/42), tetapi belum layak Closed Beta.**
+**Status per `8215596c`: 16 COMPLETE · 6 PARTIAL dari 22 task yang punya evidence.
+Belum layak Closed Beta.**
 
-Backend ride (paket 02–03) dan customer app (paket 06) adalah pekerjaan yang **nyata dan
-terverifikasi** — migrasi ada, test menguji perilaku, dan 5 flow Maestro punya artefak
-tangkapan layar. Yang belum ada adalah **separuh yang membuat sistem bisa dipakai**:
-aplikasi driver dan alat operator. Menambah task baru di paket 01–06 tidak menambah
-nilai sampai paket 07 dan RH-030 dikerjakan.
+Backend ride (paket 02–03), customer app (paket 06), driver app (paket 07), dan alat
+operator (RH-030) adalah pekerjaan yang **nyata dan terverifikasi**. Verdict awal yang
+menyebut paket 07 dan 08 "belum ada sama sekali" sudah dikoreksi di bagian 0.
+
+Yang memisahkan dari Closed Beta sekarang bukan kode yang hilang, melainkan:
+
+1. **Bukti ujung-ke-ujung dua pihak** — satu order ride dari tawaran sampai `completed`
+   dengan customer dan driver aktif bersamaan.
+2. **Verifikasi nilai tarif** dari dokumen Kemenhub resmi (keputusan 2.5). Selama masih
+   fixture, harga tidak boleh dipakai untuk transaksi nyata.
+3. **RH-008 shadow mode** — settlement ride belum dibandingkan dengan jalur lama.
+
+---
+
+## 7. Koreksi status per 2026-12-10 malam (`8215596c`)
+
+Bagian ini menggantikan tabel di bagian 1 untuk task yang berubah. Sumbernya frontmatter
+`docs/task-evidence/*.md` yang diperiksa langsung, bukan tabel index.
+
+### 7.1 Task yang berubah status
+
+| Task | Sebelum | Sesudah | Bukti yang mengubahnya |
+|---|---|---|---|
+| RH-026 | P | P | 6 test instrumentasi di perangkat; AC2 sisa penolakan izin kamera dan unggahan KYC nyata |
+| RH-027 | P | P | 12/12 test instrumentasi; AC4 cabang izin dicabut kini lulus lewat `RideLocationGateTest` |
+| RH-028 | P | P | 9/9 test instrumentasi; cacat test `MAX_ATTEMPTS` ditemukan dan diperbaiki |
+| RH-030 | **BELUM** | **P** | `RidePricing.tsx`, 4 endpoint, 13 test handler, 9 test Playwright |
+| RH-007 | C | C | tidak berubah |
+
+### 7.2 Task yang masih belum punya evidence
+
+`RH-008`, `RH-009`, `RH-015`, `RH-016`, `RH-017`, `RH-018`, `RH-029`, `RH-031`,
+`RH-032`, `RH-033`, `RH-034`.
+
+Catatan: `RH-033` sebelumnya dilaporkan `P` karena 5 flow Maestro punya artefak, tetapi
+tidak ada berkas `docs/task-evidence/RH-033.md`. Status "P tanpa evidence" tidak dapat
+dipertahankan di bawah aturan `AGENTS.md` §15, jadi ia masuk daftar ini sampai evidence
+ditulis.
+
+### 7.3 Angka yang tidak lagi dapat diklaim
+
+- "21 COMPLETE" pada bagian 0 tidak dapat direproduksi dari evidence: hanya 16 berkas
+  yang benar-benar memuat `status: COMPLETE`. Selisihnya adalah task yang diatribusikan
+  dari tabel index, bukan dari frontmatter.
+- "Paket 07 = 0% kode" dan "Paket 08 = 0% kode" salah pada `a4b61c4c` maupun sekarang;
+  keduanya dikoreksi di bagian 0.
