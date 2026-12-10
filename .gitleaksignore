@@ -12,7 +12,6 @@ e2fcf5df82dc65532043b532755e55ad82077e8e:docs/smtp_configuration_guide.md:aws-ac
 28415cc32ec5d35807ce2909c708f800b90c9ba5:android-app/app/google-services.json:generic-api-key:18
 98c4884611855e86947cd475b2162729d7803606:.agent/skills/k8s-manifest-generator/SKILL.md:private-key:215
 98c4884611855e86947cd475b2162729d7803606:.agent/skills/k8s-manifest-generator/SKILL.md:hashicorp-tf-password:207
-e2fcf5df82dc65532043b532755e55ad82077e8e:docs/smtp_configuration_guide.md:aws-access-token:41
 12d696cb5bdf4e14c2250d60b28328d42a8ae2c8:backend/admin-service/src/security/logRedaction.test.ts:jwt:6
 606b5576267e899af66ec7e4692c81af58bafdc2:backend/admin-service/src/controllers/analytics.controller.ts:generic-api-key:310
 da2ef4eb81a5fd1f7d038cf0a3f5f7720c5af88c:frontend/src/components/PushNotificationPrompt.tsx:generic-api-key:55
@@ -57,3 +56,18 @@ d77d30eaed58220a01c7c2b7261be2f8eba354dc:backend/order-service/internal/reposito
 6ef00ccf3533a01ed27d47f03f8ae880bb6d844b:backend/payment-service/internal/service/withdraw_security_test.go:generic-api-key:414
 6ef00ccf3533a01ed27d47f03f8ae880bb6d844b:backend/admin-service/src/controllers/wallet.controller.test.ts:generic-api-key:8
 6ef00ccf3533a01ed27d47f03f8ae880bb6d844b:backend/admin-service/src/controllers/wallet.controller.test.ts:generic-api-key:120
+# RH-009 secret audit (2026-12-11): six historical matches, each opened and read.
+# They are deterministic test identifiers, not credentials. Listed per-commit so a
+# real secret introduced later in any of these files is still reported.
+#
+#   RH-024.md            placeholder "<order-id>" inside a narrated journal line
+#   notification tests   constant "idem-1234567890" and "test-internal-key"
+#   couriersCapabilities default training_key "on_demand_safety_v1"
+#   idempotency_test.go  literal "key-panic-fixed"
+#   parity009/proof.txt  handover_token from a local dine-in e2e run
+62512d05656ee570c4fdeccfe1b1a830b22791a8:docs/task-evidence/RH-024.md:generic-api-key:481
+9e86de275ef952ab8fbc5d8056f400d36c9f9b8b:backend/notification-service/internal/domain/notification_test.go:generic-api-key:14
+9e86de275ef952ab8fbc5d8056f400d36c9f9b8b:backend/notification-service/internal/api/handler_test.go:generic-api-key:33
+d822a9c93b25c23471577b5e45bc0a68191beda1:backend/admin-service/src/controllers/couriersCapabilities.controller.ts:generic-api-key:454
+a50d57523a161c6d0f774cb162b882a043fe8350:backend/order-service/internal/middleware/idempotency_test.go:generic-api-key:201
+055410e10349c86aaffde5a07fdef6492c8b1e89:scripts/e2e/parity009/proof.txt:generic-api-key:47
