@@ -261,15 +261,18 @@ func TestRideEstimate_RejectsBadInput(t *testing.T) {
 
 	t.Run("empty service class", func(t *testing.T) {
 		_, err := serviceWith(ridePolicy(3, true), nil).EstimatePrice(context.Background(), rideRequest(""))
-		if err == nil || !strings.Contains(err.Error(), "service_class") {
-			t.Fatalf("err = %v, want service_class rejection", err)
+		// Bound to the sentinel, not to the wording: the handler maps this
+		// value to 400 ERR_RIDE_CLASS_REQUIRED, so a reworded message must not
+		// silently downgrade the answer to a 500.
+		if !errors.Is(err, domain.ErrRideServiceClassRequired) {
+			t.Fatalf("err = %v, want ErrRideServiceClassRequired", err)
 		}
 	})
 
 	t.Run("unknown service class", func(t *testing.T) {
 		_, err := serviceWith(ridePolicy(3, true), nil).EstimatePrice(context.Background(), rideRequest("RH_MOTOR_GHOST"))
-		if err == nil || !strings.Contains(err.Error(), "not configured") {
-			t.Fatalf("err = %v, want unknown class rejection", err)
+		if !errors.Is(err, domain.ErrRideServiceClassUnavailable) {
+			t.Fatalf("err = %v, want ErrRideServiceClassUnavailable", err)
 		}
 	})
 
