@@ -82,9 +82,13 @@ Dokumen sebelumnya hampir seluruhnya backend. Bagian ini menutup sisi aplikasi d
   4. **Rilis bertahap:** jalur internal testing, lalu persentase kecil, dengan kriteria lanjut atau berhenti dan rencana rollback lewat kill switch.
   5. Catatan rilis dan penomoran versi mengikuti pola tag yang ada.
 - **Acceptance criteria:**
-  - [ ] Test: klien versi lama menerima respons yang aman saat ada order ride di akun yang sama.
-  - [ ] Daftar deklarasi toko tercatat di evidence sebagai `owner_action_required` dengan langkah rinci.
-  - [ ] Rencana rilis bertahap dan rollback terdokumentasi dan sudah dilatih (simulasi kill switch).
+  - [x] Test: klien versi lama menerima respons yang aman saat ada order ride di akun yang sama. 12 test di `internal/domain/ride_client_gate_test.go` lulus. Sebelum perbaikan, `backend/order-service` tidak membaca satu pun header versi klien, sehingga `GET /api/v1/orders` mengirim order ride ke semua build. Sekarang daftar menyaring baris ride dan detail membalas 404.
+  - [~] Daftar deklarasi toko tercatat di evidence sebagai `owner_action_required` dengan langkah rinci. **Sebagian:** tujuh butir beserta alasan teknisnya sudah tercatat di `docs/task-evidence/RH-032.md` §1.1. Pengisian formulir Play Console tetap milik pemilik akun.
+  - [ ] Rencana rilis bertahap dan rollback terdokumentasi dan sudah dilatih (simulasi kill switch). Belum dijalankan; menuntut lingkungan staging yang mewakili produksi.
+
+  **Status: PARTIAL** — Evidence: `docs/task-evidence/RH-032.md`.
+
+  Catatan implementasi: gate bersifat gagal-tertutup dan **iners** sampai operator menyetel `MOBILE_CUSTOMER_MIN_VERSION_CODE` (keputusan 2.21). Angka minimum belum ditetapkan pemilik. Endpoint polling dan chat per order belum digerbangi; celah ini dicatat di evidence §6.3.
 
 ---
 
