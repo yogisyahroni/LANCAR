@@ -92,7 +92,7 @@ Dokumen sebelumnya hampir seluruhnya backend. Bagian ini menutup sisi aplikasi d
 - **Acceptance criteria:**
   - [x] Test unit kebijakan tracking ride dan event tidak berurutan.
   - [~] Test pemulihan setelah process death dan setelah offline lalu online. Process death: **PASS di emulator** (`maestro/ride-process-death.yaml`, state bertahan, tanpa crash); offline→online dicakup unit test `RideFlowAndRecoveryTest`. Pemulihan ride aktif (C16) menunggu order ride di backend uji.
-  - [ ] Flow Maestro untuk pencarian sampai selesai, serta pembatalan. Berkas `ride-booking.yaml` dan `ride-cancel.yaml` siap; eksekusi menunggu flag ride aktif.
+  - [~] Flow Maestro untuk pencarian sampai selesai, serta pembatalan. **Pembatalan PASS** di emulator (`maestro/ride-cancel.yaml`, run `2026-12-09_123204`, `MAESTRO_EXIT=0`); **booking PASS** (`ride-booking.yaml`, run `2026-12-09_120658`). Siklus `searching -> accepted -> driver_arrived -> on_trip -> completed` order `48e4bbed` (TMBSDB7C0E) dibuktikan lewat API dan DB pada 2026-12-10: setiap transisi HTTP 200, jurnal `settle:48e4bbed-...` seimbang (debit `unearned_revenue` 10700; kredit `courier_payable` 9844 + `platform_fee_revenue` 856), wallet driver 9844, 4 baris `order_events`. Yang belum: perjalanan yang sama dijalankan lewat UI aplikasi, karena tidak ada driver uji yang menerima order dari aplikasi pada lingkungan lokal.
   - [x] Angka tarif di layar selesai sama dengan nilai settlement di server. Bukti UI di emulator: layar menampilkan nilai server apa adanya (`RideSafetyA11yTest.rideCompleteShowsTheServerSettlementAmountUnchanged`).
 
 ### RH-025: Aplikasi customer, keselamatan, komunikasi, dan bantuan (P0)
@@ -107,7 +107,7 @@ Sisi klien dari RH-011, RH-012, dan RH-017.
 - **Acceptance criteria:**
   - [x] SOS ganda (tekan berulang atau koneksi buruk) menghasilkan satu insiden.
   - [x] Test: tidak ada nomor telepon pihak lain di layar maupun log klien.
-  - [ ] Flow Maestro untuk SOS (dengan backend uji) dan share trip. Berkas `ride-sos-share.yaml` siap; eksekusi menunggu backend uji dengan order ride aktif.
+  - [x] Flow Maestro untuk SOS (dengan backend uji) dan share trip. Bukti: `maestro/ride-sos-share.yaml` run `2026-12-09_132154`, `MAESTRO_EXIT=0` (36 command); `safety_incidents` 2 baris `OPEN`/`CRITICAL` untuk order `48e4bbed`, `safety_share_tokens` 1 baris aktif, idempotency `customer.sos.trigger` x2 dan `customer.safety_share.create` x1.
   - [x] Semua komponen safety bisa dioperasikan lewat pembaca layar. Bukti emulator: tombol SOS punya `CustomAccessibilityAction` + `contentDescription`, label status, target ≥48dp (`RideSafetyA11yTest`, PASS). Verifikasi bicara TalkBack manual tetap di `docs/DEVICE_TEST_BACKLOG.md` butir 3.5.
 
 ---
@@ -132,8 +132,8 @@ memuat hasil eksekusi, bukan rencana.
 | --- | --- | --- | --- |
 | RH-022 | COMPLETE | `docs/task-evidence/RH-022.md` | Registry layanan, navigasi dashboard, gerbang flag dan geofence, deep link, parsing enum toleran, string ID/EN, telemetri funnel. **Update:** intent-filter `tembus://ride` yang hilang di manifest ditambahkan (sebelumnya tautan ride tidak pernah sampai ke aplikasi), dan flow Maestro gerbang ride PASS di emulator. |
 | RH-023 | COMPLETE | `docs/task-evidence/RH-023.md` | Booking server-only quote, `Idempotency-Key` sekali per percobaan, state lengkap, bukti emulator aksesibilitas/skala font besar (6 test instrumented PASS). **Ditutup 2026-12-09:** flow Maestro `ride-booking.yaml` dijalankan terhadap backend uji lokal dengan flag ride menyala — `MAESTRO_EXIT=0`, 34 command (32 COMPLETED, 2 SKIPPED), order server `716ca8dd-7e18-4821-98f5-3c4e39be1762` dengan `total_price_idr=10700`. |
-| RH-024 | PARTIAL | `docs/task-evidence/RH-024.md` | Tracking, snapshot, `RealtimeEventVersionStore`, Room, tarif final dari server, notifikasi data-only. **Update:** flow Maestro process death PASS di emulator, struk ride dibuktikan menampilkan nilai settlement server di tingkat UI, pembatalan ride dengan key idempoten per percobaan. Terbuka: satu ride aktif nyata sampai `COMPLETED` di perangkat (bekas C16). |
-| RH-025 | COMPLETE | `docs/task-evidence/RH-025.md` | Toolkit safety, dedupe SOS, share idempoten, kontak tersamarkan. **Update:** celah UX spec C19 ditutup (`SosHoldButton` tekan-tahan 3 detik + satu pengumuman status), layar pembatalan C12 dengan biaya dari server, jalur barang tertinggal/bantuan pasca-trip, kartu privasi dan izin, pelanggaran idempotensi SOS driver ditutup (paket 05/RH-011). Flow Maestro `ride-sos-share.yaml` tersimpan bersama artefak tangkapan layar di `docs/task-evidence/ride-maestro-artifacts/`. Verifikasi bicara TalkBack manual dicatat sebagai uji perangkat, bukan penghalang task. |
+| RH-024 | PARTIAL | `docs/task-evidence/RH-024.md` | Tracking, snapshot, `RealtimeEventVersionStore`, Room, tarif final dari server, notifikasi data-only. **Update 2026-12-09:** flow Maestro process death PASS di emulator, struk ride dibuktikan menampilkan nilai settlement server di tingkat UI, pembatalan ride dengan key idempoten per percobaan. **Update 2026-12-10:** siklus penuh order `48e4bbed` sampai `COMPLETED` lolos di server (4 transisi HTTP 200, settlement seimbang, wallet driver terkredit), wiring `RideSearching` ke `RideStageViewModel` diperbaiki sehingga `DriverFound`/`Tracking`/`RideComplete` tercapai dari aplikasi. Terbuka: perjalanan yang sama dijalankan lewat UI aplikasi dengan driver uji yang menerima order dari aplikasi (C16), dan celah kepemilikan status ride di `courierOnlyStatuses` (dicatat sebagai FOLLOW_UP keamanan). |
+| RH-025 | COMPLETE | `docs/task-evidence/RH-025.md` | Toolkit safety, dedupe SOS, share idempoten, kontak tersamarkan. **Update:** celah UX spec C19 ditutup (`SosHoldButton` tekan-tahan 3 detik + satu pengumuman status), layar pembatalan C12 dengan biaya dari server, jalur barang tertinggal/bantuan pasca-trip, kartu privasi dan izin, pelanggaran idempotensi SOS driver ditutup (paket 05/RH-011). Flow Maestro `ride-sos-share.yaml` PASS 2026-12-09 (run `2026-12-09_132154`, 36 command) dan tersimpan bersama artefak tangkapan layar di `docs/task-evidence/ride-maestro-artifacts/`. Verifikasi bicara TalkBack manual dicatat sebagai uji perangkat, bukan penghalang task. |
 
 ### UNVERIFIED
 
@@ -150,9 +150,11 @@ memuat hasil eksekusi, bukan rencana.
 - RH-023: flow Maestro booking terhadap backend uji (butuh flag `ride_hailing`
   menyala, akun di dalam geofence, dan minimal satu kelas aktif).
 - RH-024: pemulihan ride aktif setelah process death (C16) dengan order nyata;
-  flow Maestro pencarian sampai selesai dan pembatalan terhadap backend uji.
-- RH-025: flow Maestro SOS + share trip terhadap backend uji; verifikasi bicara
-  TalkBack manual (`docs/DEVICE_TEST_BACKLOG.md` butir 3.5).
+  perjalanan lewat UI aplikasi dari pencarian sampai selesai (butuh driver uji
+  yang menerima order dari aplikasi). Siklus server-side sudah dibuktikan
+  2026-12-10 pada order `48e4bbed`.
+- RH-025: verifikasi bicara TalkBack manual (`docs/DEVICE_TEST_BACKLOG.md` butir
+  3.5). Flow Maestro SOS + share trip sudah PASS 2026-12-09.
 
 ### Apa yang perlu tindakan pemilik
 
