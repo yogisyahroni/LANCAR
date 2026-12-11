@@ -380,6 +380,14 @@ services:
       PG_READ_POOL_MAX: ${PG_READ_POOL_MAX:-25}
       PG_POOL_IDLE_MAX: ${PG_POOL_IDLE_MAX:-5}
       PG_POOL_LIFETIME_SECONDS: ${PG_POOL_LIFETIME_SECONDS:-300}
+      # LEG-2026-001 decision 4.2: nightly leg reconciliation sweep. Set
+      # LEG_RECONCILIATION_ALERT_USER_ID to an admin user id (from the users
+      # table) so dirty-row findings reach a human, not just the log.
+      LEG_RECONCILIATION_INTERVAL: ${LEG_RECONCILIATION_INTERVAL:-24h}
+      LEG_RECONCILIATION_ALERT_USER_ID: ${LEG_RECONCILIATION_ALERT_USER_ID:-}
+      # LEG-2026-001 decision 5: deprecated relay_score JSON alias window.
+      # Flip to "off" after installed Android clients have updated.
+      DEPRECATED_RELAY_SCORE_ALIAS: ${DEPRECATED_RELAY_SCORE_ALIAS:-on}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8083/health >/dev/null || exit 1"]
       interval: 10s

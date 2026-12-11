@@ -34,10 +34,12 @@ type CourierPerformanceStats struct {
 	CourierScore      float64   `json:"courier_score" db:"courier_score"`
 	// RelayScoreDeprecated mirrors CourierScore under the old JSON key for one
 	// release window (LEG-2026-001 decision 5): installed Android clients keep
-	// rendering until they learn the new name. Never persisted; copy it after
-	// every scan. Removing the alias is a separate, explicit step.
-	RelayScoreDeprecated float64 `json:"relay_score" db:"-"`
-	Tier                 string  `json:"tier" db:"tier"`
+	// rendering until they learn the new name. Never persisted. It is a pointer
+	// so the alias key disappears from responses entirely once
+	// DEPRECATED_RELAY_SCORE_ALIAS=off flips the window closed — no further
+	// code change needed. Copy it after every scan while the alias is on.
+	RelayScoreDeprecated *float64 `json:"relay_score,omitempty" db:"-"`
+	Tier                 string   `json:"tier" db:"tier"`
 	// FB-116: feedback rating terbaru dari customer (dengan komentar).
 	RecentRatings []CourierRatingComment `json:"recent_ratings,omitempty"`
 }

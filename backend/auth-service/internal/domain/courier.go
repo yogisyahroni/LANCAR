@@ -29,7 +29,7 @@ type CourierProfile struct {
 	// CourierScoreDeprecated mirrors CourierScore under the old JSON key for
 	// one release window (LEG-2026-001 decision 5). Never persisted; copy it
 	// after every scan. Removing the alias is a separate, explicit step.
-	CourierScoreDeprecated float64    `json:"relay_score" db:"-"`
+	CourierScoreDeprecated *float64   `json:"relay_score,omitempty" db:"-"`
 	IsVerified             bool       `json:"is_verified" db:"is_verified"`
 	LivenessVerified       bool       `json:"liveness_verified" db:"liveness_verified"`
 	VerifiedAt             *time.Time `json:"verified_at" db:"verified_at"`

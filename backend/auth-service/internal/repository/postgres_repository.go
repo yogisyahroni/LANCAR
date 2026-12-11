@@ -398,7 +398,10 @@ func scanCourierProfile(row *sql.Row) (*domain.CourierProfile, error) {
 		return nil, err
 	}
 	// Deprecated JSON alias (LEG-2026-001 decision 5).
-	p.CourierScoreDeprecated = p.CourierScore
+	if domain.DeprecatedCourierScoreAliasEnabled() {
+		score := p.CourierScore
+		p.CourierScoreDeprecated = &score
+	}
 	return p, nil
 }
 
@@ -599,7 +602,10 @@ func (r *postgresRepo) ListProfiles(ctx context.Context, limit, offset int) ([]*
 			return nil, err
 		}
 		// Deprecated JSON alias (LEG-2026-001 decision 5).
-		p.CourierScoreDeprecated = p.CourierScore
+		if domain.DeprecatedCourierScoreAliasEnabled() {
+			score := p.CourierScore
+			p.CourierScoreDeprecated = &score
+		}
 		profiles = append(profiles, p)
 	}
 	return profiles, nil

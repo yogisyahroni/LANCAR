@@ -91,8 +91,11 @@ func (r *courierPerformanceRepository) GetCourierPerformanceStats(ctx context.Co
 		return nil, fmt.Errorf("failed to fetch performance stats for courier %s: %w", courierID, err)
 	}
 	// Deprecated JSON alias (LEG-2026-001 decision 5): serve the old key
-	// alongside the new one for one release window.
-	stats.RelayScoreDeprecated = stats.CourierScore
+	// alongside the new one until the release window closes.
+	if domain.DeprecatedRelayScoreAliasEnabled() {
+		score := stats.CourierScore
+		stats.RelayScoreDeprecated = &score
+	}
 
 	// FB-116: feedback rating terbaru dengan komentar (top 5).
 	var ratings []domain.CourierRatingComment
@@ -294,7 +297,10 @@ func (r *courierPerformanceRepository) ListCourierPerformanceStats(ctx context.C
 			return nil, err
 		}
 		// Deprecated JSON alias (LEG-2026-001 decision 5).
-		s.RelayScoreDeprecated = s.CourierScore
+		if domain.DeprecatedRelayScoreAliasEnabled() {
+			score := s.CourierScore
+			s.RelayScoreDeprecated = &score
+		}
 		stats = append(stats, &s)
 	}
 

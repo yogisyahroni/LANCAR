@@ -782,6 +782,8 @@ services:
       # in-app alert whenever dirty legacy rows are found.
       LEG_RECONCILIATION_INTERVAL: ${LEG_RECONCILIATION_INTERVAL:-24h}
       LEG_RECONCILIATION_ALERT_USER_ID: ${LEG_RECONCILIATION_ALERT_USER_ID:-}
+      # LEG-2026-001 decision 5: deprecated relay_score JSON alias window.
+      DEPRECATED_RELAY_SCORE_ALIAS: ${DEPRECATED_RELAY_SCORE_ALIAS:-on}
       # Online model serving (ETA / dispatch ranking). Routed through the
       # gateway's internal API-key proxy so serving traffic takes the same
       # authenticated path as any other internal caller. A malformed or absent

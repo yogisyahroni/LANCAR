@@ -115,3 +115,27 @@ order yang sudah ada. Tanpa handler/service terpisah.
 5. K5 rename `relay_score` → `courier_score` — sekalian atau tugas terpisah?
 
 Estimasi K1–K3 + K5-wajib: ± 2 hari. K4.3 dan rename terpisah.
+
+## 5. Keputusan final (2026-12-11, semua dikerjakan dan terverifikasi)
+
+- **K1–K3** (legs = state, invarian DB 4 aturan, penulisan via boundary transisi):
+  diimplementasi (migration 20261211000003 + write-path decision 3) — lihat
+  `docs/task-evidence/LEG-2026-001.md`.
+- **K4.2**: job rekonsiliasi nightly + alert terimplementasi dan ter-wire
+  (`LEG_RECONCILIATION_INTERVAL`, `LEG_RECONCILIATION_ALERT_USER_ID`;
+  runbook: `docs/runbooks/leg-reconciliation-alert-and-score-alias.md`).
+- **K4.3**: audit historis dijalankan pada DB stack nyata. Disposisi sesuai
+  praktik industri (ledger append-only): **tanpa clawback, tanpa fabrikasi
+  state** — A (360.000 IDR / 18 order) dan B (220.000 IDR / 12 kredit)
+  direkam sebagai varians warisan yang diketahui dalam
+  `docs/audits/2026-12-11-leg-earnings-reconciliation.md`; pencegahan
+  ulangan terkirim sebagai decision 4.4 (guard DELETE leg).
+- **K4.4 (baru, dari temuan audit)**: guard penghapusan leg di bawah order
+  hidup — migration 20261211000005.
+- **K5**: rename `relay_score` → `courier_score` diterapkan lintas DB,
+  order-service, auth-service, admin-service TS, dan model Android dalam satu
+  push; JSON menyajikan `courier_score` otoritatif + `relay_score` alias
+  deprecated yang dikunci flag `DEPRECATED_RELAY_SCORE_ALIAS` (default `on`,
+  dimatikan jadi flip config — runbook idem). URL admin lama
+  `/admin/relay-score/override` menjadi alias deprecated yang terlog;
+  path otoritatif `/admin/courier-score/override`.

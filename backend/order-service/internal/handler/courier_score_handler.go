@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -21,6 +22,14 @@ type AdminOverrideScoreRequest struct {
 	CourierID uuid.UUID `json:"courier_id"`
 	NewScore  float64   `json:"new_score"`
 	Note      string    `json:"note"`
+}
+
+// AdminOverrideScoreDeprecatedPath serves the old /admin/relay-score/override
+// path for one release window (LEG-2026-001 decision 5). Every hit is logged
+// so remaining callers are visible before the alias is removed.
+func (h *CourierScoreHandler) AdminOverrideScoreDeprecatedPath(w http.ResponseWriter, r *http.Request) {
+	slog.WarnContext(r.Context(), "deprecated admin score override path hit; migrate callers to PUT /api/v1/admin/courier-score/override")
+	h.AdminOverrideScore(w, r)
 }
 
 func (h *CourierScoreHandler) AdminOverrideScore(w http.ResponseWriter, r *http.Request) {
