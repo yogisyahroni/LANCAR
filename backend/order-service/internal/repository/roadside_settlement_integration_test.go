@@ -65,9 +65,15 @@ func newRoadsideFixture(t *testing.T) roadsideFixture {
 		roadsideExec(t, db, `INSERT INTO users(id,phone_number,full_name,role) VALUES($1,$2,'Roadside integration fixture',$3)`, u.id, "+628"+strings.ReplaceAll(u.id, "-", "")[:12], u.role)
 	}
 	roadsideExec(t, db, `INSERT INTO courier_profiles(id,user_id,vehicle_type,vehicle_plate) VALUES($1,$2,'matic',$3)`, f.profile, f.courier, "TST"+f.profile[:8])
-	roadsideExec(t, db, `INSERT INTO orders(id,order_number,customer_id,model,status,pickup_location,pickup_address,dropoff_location,dropoff_address,base_price_idr,total_price_idr,ppn_idr,mdr_idr,service_category,service_sub_type,service_code,distance_fee_idr,pricing_snapshot)
- VALUES($1,$2,$3,'p2p','delivering',ST_SetSRID(ST_MakePoint(106.8,-6.2),4326),'test pickup',ST_SetSRID(ST_MakePoint(106.81,-6.21),4326),'test dropoff',50000,120000,0,0,'tambal_ban','tambal_ban_motor','tambal_ban_motor',20000,'{"insurance_fee_idr":5000}'::jsonb)`, f.order, "TIRE-"+f.order[:12], f.customer)
-	roadsideExec(t, db, `INSERT INTO order_legs(id,order_id,leg_number,courier_id,status,assigned_fee_idr) VALUES($1,$2,1,$3,'delivering',70000)`, f.leg, f.order, f.courier)
+	// LEG-2026-001: the deferred lifecycle trigger rejects an order insert at
+	// autocommit unless the leg lands in the same commit, so the pair rides in
+	// one statement via a data-modifying CTE.
+	roadsideExec(t, db, `WITH new_order AS (
+		INSERT INTO orders(id,order_number,customer_id,model,status,pickup_location,pickup_address,dropoff_location,dropoff_address,base_price_idr,total_price_idr,ppn_idr,mdr_idr,service_category,service_sub_type,service_code,distance_fee_idr,pricing_snapshot)
+		VALUES($1,$2,$3,'p2p','delivering',ST_SetSRID(ST_MakePoint(106.8,-6.2),4326),'test pickup',ST_SetSRID(ST_MakePoint(106.81,-6.21),4326),'test dropoff',50000,120000,0,0,'tambal_ban','tambal_ban_motor','tambal_ban_motor',20000,'{"insurance_fee_idr":5000}'::jsonb)
+		RETURNING id)
+	INSERT INTO order_legs(id,order_id,leg_number,courier_id,status,assigned_at,assigned_fee_idr)
+	SELECT $4,id,1,$5,'delivering',NOW(),70000 FROM new_order`, f.order, "TIRE-"+f.order[:12], f.customer, f.leg, f.courier)
 	// Payment begins pending and is verified through the authoritative repository.
 	roadsideExec(t, db, `INSERT INTO payments(id,order_id,payment_number,provider,method,status,amount_idr,mdr_amount_idr,ppn_amount_idr,weather_reserve_idr,net_operational_idr,provider_reference,expires_at)
  VALUES($1,$2,$3,'midtrans','qris','pending',120000,1200,1200,0,117600,$4,NOW()+INTERVAL '15 minutes')`, f.payment, f.order, "PAY"+f.payment[:12], "provider-"+f.payment)

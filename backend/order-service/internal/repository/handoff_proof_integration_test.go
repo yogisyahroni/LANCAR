@@ -276,9 +276,24 @@ func seedTestOrder(t *testing.T, ctx context.Context, repo *postgresRepo, model,
 	t.Cleanup(func() {
 		_, _ = repo.db.ExecContext(ctx, `DELETE FROM proof_verification_tokens WHERE order_id = $1`, orderID)
 		_, _ = repo.db.ExecContext(ctx, `DELETE FROM package_scans WHERE order_id = $1`, orderID)
+		_, _ = repo.db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
 		_, _ = repo.db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID)
 	})
-	if _, err := repo.db.ExecContext(ctx, `
+	// LEG-2026-001: a non-terminal order must own leg 1, and the deferred
+	// trigger judges the pair at commit, so both inserts share one tx.
+	// Active-work leg statuses also require a courier and assigned_at, so the
+	// fixture resolves a second real user to hold the leg. That lookup runs
+	// before the tx opens: this test db has MaxOpenConns(1), and a query on
+	// another connection while the tx holds the only one deadlocks.
+	var courierID string
+	if err := repo.db.QueryRowContext(ctx, `SELECT id FROM users WHERE id <> $1 ORDER BY id LIMIT 1`, customerID).Scan(&courierID); err != nil {
+		t.Fatalf("find fixture courier: %v", err)
+	}
+	tx, err := repo.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin fixture tx: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO orders (id, order_number, customer_id, model, status,
 			pickup_location, pickup_address, dropoff_location, dropoff_address,
 			base_price_idr, total_price_idr, ppn_idr, mdr_idr, service_category)
@@ -287,7 +302,17 @@ func seedTestOrder(t *testing.T, ctx context.Context, repo *postgresRepo, model,
 			ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff test',
 			100000, 100000, 0, 0, $6)`,
 		orderID, "proof-test-"+orderID[:12], customerID, model, status, serviceCategory); err != nil {
+		_ = tx.Rollback()
 		t.Fatalf("insert fixture order: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO order_legs (order_id, leg_number, status, courier_id, assigned_at, assigned_fee_idr)
+		VALUES ($1, 1, $2, $3, NOW(), 0)`, orderID, status, courierID); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("insert fixture leg: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit fixture: %v", err)
 	}
 	return orderID, customerID, actorID, serviceCategory
 }

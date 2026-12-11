@@ -65,9 +65,16 @@ func (r *postgresRepo) AssignCourier(ctx context.Context, orderID string, courie
 		}
 	}
 	if assigned == 0 {
+		// AUD-002 fallback: a courier that lost the race reads the order again
+		// to recognise its own win. The courier lives on the execution leg
+		// (LEG-2026-001), not on a nonexistent orders.courier_id column.
 		var currentStatus domain.OrderStatus
 		var currentCourier sql.NullString
-		if err := r.db.QueryRowContext(ctx, `SELECT status, courier_id::text FROM orders WHERE id = $1`, orderID).Scan(&currentStatus, &currentCourier); err == nil &&
+		if err := r.db.QueryRowContext(ctx, `
+			SELECT o.status, ol.courier_id::text
+			  FROM orders o
+			  LEFT JOIN order_legs ol ON ol.order_id = o.id AND ol.leg_number = 1
+			 WHERE o.id = $1`, orderID).Scan(&currentStatus, &currentCourier); err == nil &&
 			currentStatus == domain.StatusAssigned && currentCourier.Valid && currentCourier.String == courierID {
 			return nil
 		}
@@ -83,7 +90,22 @@ func (r *postgresRepo) SetDispatchExpiry(ctx context.Context, orderID string, ex
 }
 
 func (r *postgresRepo) GetActiveCourierOrder(ctx context.Context, courierID string) (string, error) {
-	query := `SELECT id FROM orders WHERE courier_id = $1 AND status IN ('assigned', 'picked_up', 'in_transit') LIMIT 1`
+	// LEG-2026-001: the courier lives on the execution leg, not on orders.
+	// The previous query read orders.courier_id — a column that does not
+	// exist — and its error was swallowed as "no chainable trip", so chain
+	// dispatch silently never saw an active order. An active order is any
+	// non-terminal order the courier's leg still holds; the terminal set is
+	// the same vocabulary the lifecycle trigger refuses.
+	query := `
+		SELECT ol.order_id::text
+		  FROM order_legs ol
+		  JOIN orders o ON o.id = ol.order_id
+		 WHERE ol.courier_id = $1
+		   AND ol.leg_number = 1
+		   AND o.status NOT IN (
+		       'delivered', 'cancelled', 'cancelled_by_customer', 'cancelled_by_driver',
+		       'cancelled_no_driver', 'no_courier_found', 'completed', 'rejected', 'failed')
+		 LIMIT 1`
 	var orderID string
 	err := r.readDB.QueryRowContext(ctx, query, courierID).Scan(&orderID)
 	if err == sql.ErrNoRows {

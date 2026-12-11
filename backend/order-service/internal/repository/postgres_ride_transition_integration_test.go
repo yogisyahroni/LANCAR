@@ -14,6 +14,29 @@ import (
 
 // RH-003: two ride drivers race for the same trip. Exactly one transition may
 // apply, the winner is persisted on the leg, and a winner retry replays.
+// insertFixtureOrderWithLeg writes the order and its execution leg inside one
+// transaction. The lifecycle invariant (LEG-2026-001) is a deferred trigger
+// judged at COMMIT, so two autocommit statements would be rejected mid-way —
+// the same lesson the production create path learned.
+func insertFixtureOrderWithLeg(t *testing.T, db *sql.DB, insertOrder func(*sql.Tx) error, insertLeg func(*sql.Tx) error) {
+	t.Helper()
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatalf("begin fixture transaction: %v", err)
+	}
+	if err := insertOrder(tx); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("insert order: %v", err)
+	}
+	if err := insertLeg(tx); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("insert leg: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit fixture: %v", err)
+	}
+}
+
 func TestPostgresRideTransitionConcurrentAcceptHasSingleWinner(t *testing.T) {
 	db := openRideTransitionTestDB(t)
 	ctx := context.Background()
@@ -41,23 +64,26 @@ func TestPostgresRideTransitionConcurrentAcceptHasSingleWinner(t *testing.T) {
 	drivers := users[1:]
 
 	orderID := uuid.NewString()
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO orders
-			(id, order_number, customer_id, model, status, pickup_location, pickup_address,
-			 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
-			 service_category)
-		VALUES ($1, $2, $3, 'p2p', 'searching',
-			ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup ride race',
-			ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff ride race',
-			100000, 100000, 0, 0, 'ride_hailing')`,
-		orderID, "ride-race-"+orderID[:12], customerID); err != nil {
-		t.Fatalf("insert ride order: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO order_legs (order_id, leg_number, status, assigned_fee_idr)
-		VALUES ($1, 1, 'searching', 10000)`, orderID); err != nil {
-		t.Fatalf("insert ride leg: %v", err)
-	}
+	insertFixtureOrderWithLeg(t, db,
+		func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, `
+				INSERT INTO orders
+					(id, order_number, customer_id, model, status, pickup_location, pickup_address,
+					 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
+					 service_category)
+				VALUES ($1, $2, $3, 'p2p', 'searching',
+					ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup ride race',
+					ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff ride race',
+					100000, 100000, 0, 0, 'ride_hailing')`,
+				orderID, "ride-race-"+orderID[:12], customerID)
+			return err
+		},
+		func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, `
+				INSERT INTO order_legs (order_id, leg_number, status, assigned_fee_idr)
+				VALUES ($1, 1, 'searching', 10000)`, orderID)
+			return err
+		})
 	defer func() {
 		_, _ = db.ExecContext(ctx, `DELETE FROM order_events WHERE order_id = $1`, orderID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
@@ -165,23 +191,26 @@ func TestPostgresRideTransitionStampsAssignedAtOnAccept(t *testing.T) {
 	}
 
 	orderID := uuid.NewString()
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO orders
-			(id, order_number, customer_id, model, status, pickup_location, pickup_address,
-			 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
-			 service_category)
-		VALUES ($1, $2, $3, 'p2p', 'searching',
-			ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup assigned_at stamp',
-			ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff assigned_at stamp',
-			100000, 100000, 0, 0, 'ride_hailing')`,
-		orderID, "ride-assigned-at-"+orderID[:12], customerID); err != nil {
-		t.Fatalf("insert ride order: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO order_legs (order_id, leg_number, status, assigned_fee_idr)
-		VALUES ($1, 1, 'searching', 10000)`, orderID); err != nil {
-		t.Fatalf("insert ride leg: %v", err)
-	}
+	insertFixtureOrderWithLeg(t, db,
+		func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, `
+				INSERT INTO orders
+					(id, order_number, customer_id, model, status, pickup_location, pickup_address,
+					 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
+					 service_category)
+				VALUES ($1, $2, $3, 'p2p', 'searching',
+					ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup assigned_at stamp',
+					ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff assigned_at stamp',
+					100000, 100000, 0, 0, 'ride_hailing')`,
+				orderID, "ride-assigned-at-"+orderID[:12], customerID)
+			return err
+		},
+		func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, `
+				INSERT INTO order_legs (order_id, leg_number, status, assigned_fee_idr)
+				VALUES ($1, 1, 'searching', 10000)`, orderID)
+			return err
+		})
 	defer func() {
 		_, _ = db.ExecContext(ctx, `DELETE FROM order_events WHERE order_id = $1`, orderID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
@@ -232,23 +261,26 @@ func TestPostgresRideTransitionCancelVersusStartTrip(t *testing.T) {
 	}
 
 	orderID := uuid.NewString()
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO orders
-			(id, order_number, customer_id, model, status, pickup_location, pickup_address,
-			 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
-			 service_category)
-		VALUES ($1, $2, $3, 'p2p', 'driver_arrived',
-			ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup ride cancel race',
-			ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff ride cancel race',
-			100000, 100000, 0, 0, 'ride_hailing')`,
-		orderID, "ride-cancel-race-"+orderID[:12], customerID); err != nil {
-		t.Fatalf("insert ride order: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO order_legs (order_id, leg_number, status, assigned_fee_idr, courier_id)
-		VALUES ($1, 1, 'assigned', 10000, $2::uuid)`, orderID, driverID); err != nil {
-		t.Fatalf("insert ride leg: %v", err)
-	}
+	insertFixtureOrderWithLeg(t, db,
+		func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, `
+				INSERT INTO orders
+					(id, order_number, customer_id, model, status, pickup_location, pickup_address,
+					 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
+					 service_category)
+				VALUES ($1, $2, $3, 'p2p', 'driver_arrived',
+					ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup ride cancel race',
+					ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff ride cancel race',
+					100000, 100000, 0, 0, 'ride_hailing')`,
+				orderID, "ride-cancel-race-"+orderID[:12], customerID)
+			return err
+		},
+		func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, `
+				INSERT INTO order_legs (order_id, leg_number, status, assigned_fee_idr, courier_id, assigned_at)
+				VALUES ($1, 1, 'assigned', 10000, $2::uuid, NOW())`, orderID, driverID)
+			return err
+		})
 	defer func() {
 		_, _ = db.ExecContext(ctx, `DELETE FROM order_events WHERE order_id = $1`, orderID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)

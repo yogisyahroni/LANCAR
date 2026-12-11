@@ -79,7 +79,8 @@ type DriverWeeklyPoints struct {
 
 // DriverIncentiveRepository — akses data untuk penalty & points.
 type DriverIncentiveRepository interface {
-	// ResolveCourierProfileID menerjemahkan users.id (orders.courier_id) ke courier_profiles.id.
+	// ResolveCourierProfileID menerjemahkan users.id (order_legs.courier_id dari
+	// leg eksekusi order) ke courier_profiles.id.
 	// Tanpa ini, FK driver_penalty_log.driver_id tidak akan cocok.
 	ResolveCourierProfileID(ctx context.Context, userID uuid.UUID) (uuid.UUID, error)
 

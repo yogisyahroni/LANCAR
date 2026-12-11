@@ -24,8 +24,8 @@ func NewDriverIncentiveRepository(db, readDB *sql.DB) domain.DriverIncentiveRepo
 	return &driverIncentiveRepo{db: db, readDB: readDB}
 }
 
-// ResolveCourierProfileID: orders.courier_id menyimpan users.id, sedangkan
-// driver_penalty_log.driver_id mengacu courier_profiles.id. Resolve wajib
+// ResolveCourierProfileID: order_legs.courier_id menyimpan users.id (LEG-2026-001),
+// sedangkan driver_penalty_log.driver_id mengacu courier_profiles.id. Resolve wajib
 // sebelum insert penalty/points.
 func (r *driverIncentiveRepo) ResolveCourierProfileID(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
 	var id uuid.UUID

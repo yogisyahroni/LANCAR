@@ -59,7 +59,8 @@ func (s *driverPenaltyService) RecordGhosting(ctx context.Context, driverUserID 
 		return nil, fmt.Errorf("violation type required")
 	}
 
-	// orders.courier_id = users.id → resolve ke courier_profiles.id (FK tabel penalty).
+	// users.id → courier_profiles.id (FK tabel penalty). Kini identitas kurir
+	// hidup di order_legs.courier_id (LEG-2026-001), bukan kolom orders.
 	driverProfileID, err := s.repo.ResolveCourierProfileID(ctx, driverUserID)
 	if err != nil {
 		return nil, fmt.Errorf("resolve courier profile: %w", err)

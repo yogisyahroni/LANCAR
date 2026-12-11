@@ -37,25 +37,33 @@ func TestDeliveryBatchRepositoryLifecycleAgainstLiveSchema(t *testing.T) {
 	}
 
 	orderIDs := []string{}
+	// LEG-2026-001: the lifecycle invariant requires every non-terminal order
+	// to own leg 1, so the fixture inserts the leg in the same statement as the
+	// order (a data-modifying CTE keeps the pair atomic).
 	insert := func(lat, lng float64, cost int64) string {
 		var id string
 		if err := db.QueryRowContext(ctx, `
-			INSERT INTO orders (
-				order_number, customer_id, model, status,
-				pickup_location, pickup_address, dropoff_location, dropoff_address,
-				base_price_idr, base_price_minor, total_price_idr, total_price_minor, ppn_idr, mdr_idr,
-				currency_code, currency_minor_unit, pickup_city,
-				weight, length, width, height, courier_payout_estimate_idr,
-				created_at, updated_at
-			) VALUES (
-				$1, $2::uuid, 'p2p', 'searching',
-				ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography, 'pickup',
-				ST_SetSRID(ST_MakePoint($5, $6), 4326)::geography, 'dropoff',
-				$7, $7, $7, $7, 0, 0,
-				'IDR', 0, 'Jakarta Pusat',
-				2, 20, 20, 20, 0,
-				NOW(), NOW()
-			) RETURNING id::text`,
+			WITH new_order AS (
+				INSERT INTO orders (
+					order_number, customer_id, model, status,
+					pickup_location, pickup_address, dropoff_location, dropoff_address,
+					base_price_idr, base_price_minor, total_price_idr, total_price_minor, ppn_idr, mdr_idr,
+					currency_code, currency_minor_unit, pickup_city,
+					weight, length, width, height, courier_payout_estimate_idr,
+					created_at, updated_at
+				) VALUES (
+					$1, $2::uuid, 'p2p', 'searching',
+					ST_SetSRID(ST_MakePoint($3, $4), 4326)::geography, 'pickup',
+					ST_SetSRID(ST_MakePoint($5, $6), 4326)::geography, 'dropoff',
+					$7, $7, $7, $7, 0, 0,
+					'IDR', 0, 'Jakarta Pusat',
+					2, 20, 20, 20, 0,
+					NOW(), NOW()
+				) RETURNING id
+			)
+			INSERT INTO order_legs (order_id, leg_number, status, assigned_fee_idr)
+			SELECT id, 1, 'searching', 0 FROM new_order
+			RETURNING order_id::text`,
 			"p3-"+uuid.NewString()[:12], customerID, lng, lat, lng+0.005, lat-0.005, cost,
 		).Scan(&id); err != nil {
 			t.Fatalf("insert fixture order: %v", err)
@@ -69,6 +77,7 @@ func TestDeliveryBatchRepositoryLifecycleAgainstLiveSchema(t *testing.T) {
 	defer func() {
 		for _, id := range orderIDs {
 			_, _ = db.Exec(`DELETE FROM delivery_batch_orders WHERE order_id = $1::uuid`, id)
+			_, _ = db.Exec(`DELETE FROM order_legs WHERE order_id = $1::uuid`, id)
 			_, _ = db.Exec(`DELETE FROM orders WHERE id = $1::uuid`, id)
 		}
 	}()

@@ -280,15 +280,25 @@ func (r *postgresRepo) transitionOrderTx(ctx context.Context, tx *sql.Tx, reques
 	result.StateVersion = stateVersion
 	result.Status = request.TargetStatus
 	if request.CourierID != "" {
-		if _, err := tx.ExecContext(ctx, `
+		// LEG-2026-001: the assignment must land on the execution leg. A missing
+		// leg row used to turn this UPDATE into a silent no-op — the accept
+		// reported success while the courier was recorded nowhere, which is how
+		// RH-017's live test caught accepted rides no one owned. Fail loudly
+		// instead: with the create-time leg this should be unreachable, so an
+		// error here means the data or the caller is wrong.
+		assignment, err := tx.ExecContext(ctx, `
 			UPDATE order_legs
 			   SET courier_id = $1,
 			       status = 'assigned',
 			       assigned_at = COALESCE(assigned_at, NOW()),
 			       updated_at = NOW()
 			 WHERE order_id = $2
-			   AND status NOT IN ('delivered', 'completed', 'cancelled', 'failed', 'rejected')`, request.CourierID, order.ID); err != nil {
+			   AND status NOT IN ('delivered', 'completed', 'cancelled', 'failed', 'rejected')`, request.CourierID, order.ID)
+		if err != nil {
 			return domain.OrderTransitionResult{}, fmt.Errorf("persist courier assignment: %w", err)
+		}
+		if affected, _ := assignment.RowsAffected(); affected == 0 {
+			return domain.OrderTransitionResult{}, fmt.Errorf("courier assignment has no execution leg to land on for order %s; refusing to report success without it", order.ID)
 		}
 	} else if request.ClearCourier {
 		if _, err := tx.ExecContext(ctx, `

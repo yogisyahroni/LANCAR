@@ -11,8 +11,45 @@ import (
 )
 
 // Order Repository Implementation
+//
+// Create persists the order and its execution leg inside one transaction.
+// The execution-leg lifecycle invariant (LEG-2026-001) is a DEFERRABLE
+// constraint trigger judged at COMMIT, so the order and its leg must land
+// together or the database rejects the whole create. Before the leg existed
+// here, every new order was born legless and the courier assignment later
+// had nowhere to land — the defect RH-017's live testing exposed.
 func (r *postgresRepo) Create(ctx context.Context, o *domain.Order) error {
-	return r.insertOrder(ctx, r.db, o)
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin order create: %w", err)
+	}
+	if err := r.insertOrder(ctx, tx, o); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if err := r.insertExecutionLeg(ctx, tx, o); err != nil {
+		_ = tx.Rollback()
+		return fmt.Errorf("create execution leg: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit order create: %w", err)
+	}
+	return nil
+}
+
+// insertExecutionLeg creates the order's single execution leg (LEG-2026-001,
+// owner decision 3: leg writes only happen at the transition boundary). Every
+// non-terminal order owns leg 1 from birth: the lifecycle trigger enforces its
+// existence at commit, and the courier assignment later lands on this row.
+// status 'pending' matches the schema default and courier_id stays NULL until
+// the accepting transition stamps it; ON CONFLICT keeps a retried create from
+// failing on its own row.
+func (r *postgresRepo) insertExecutionLeg(ctx context.Context, q execer, o *domain.Order) error {
+	_, err := q.ExecContext(ctx, `
+		INSERT INTO order_legs (order_id, leg_number, status, assigned_fee_idr)
+		VALUES ($1, 1, 'pending', 0)
+		ON CONFLICT (order_id, leg_number) DO NOTHING`, o.ID)
+	return err
 }
 
 // execer — interface minimal yang dipenuhi *sql.DB dan *sql.Tx,
@@ -63,7 +100,13 @@ func (r *postgresRepo) insertOrder(ctx context.Context, q execer, o *domain.Orde
 					$61, $62, $63, $64, $65, $66, $67, $68, $69
 					)`
 
-	mdrFixed := r.configRepo.GetIntConfig(ctx, "payment_mdr_fixed", 2500)
+	// payment_mdr_fixed defaults to the shipped 2500 when no config repository
+	// is wired; production always wires one, tests construct the repo without
+	// it. A nil check keeps both honest instead of panicking in the test path.
+	mdrFixed := 2500
+	if r.configRepo != nil {
+		mdrFixed = r.configRepo.GetIntConfig(ctx, "payment_mdr_fixed", 2500)
+	}
 	mdr := int64(mdrFixed)
 	if o.PromoSponsor == "" {
 		o.PromoSponsor = "platform"

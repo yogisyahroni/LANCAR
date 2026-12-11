@@ -53,21 +53,21 @@ func TestPostgresRideBoardingPINGate(t *testing.T) {
 		t.Fatalf("hash pin: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-		INSERT INTO orders
-			(id, order_number, customer_id, model, status, pickup_location, pickup_address,
-			 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
-			 service_category, boarding_pin_hash)
-		VALUES ($1, $2, $3, 'p2p', 'driver_arrived',
-			ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup pin test',
-			ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff pin test',
-			100000, 100000, 0, 0, 'ride_hailing', $4)`,
-		orderID, "ride-pin-"+orderID[:12], customerID, hash); err != nil {
-		t.Fatalf("insert ride order: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO order_legs (order_id, leg_number, status, courier_id, assigned_fee_idr)
-		VALUES ($1, 1, 'assigned', $2, 10000)`, orderID, driverID); err != nil {
-		t.Fatalf("insert ride leg: %v", err)
+		WITH new_order AS (
+			INSERT INTO orders
+				(id, order_number, customer_id, model, status, pickup_location, pickup_address,
+				 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
+				 service_category, boarding_pin_hash)
+			VALUES ($1, $2, $3, 'p2p', 'driver_arrived',
+				ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup pin test',
+				ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff pin test',
+				100000, 100000, 0, 0, 'ride_hailing', $4)
+			RETURNING id
+		)
+		INSERT INTO order_legs (order_id, leg_number, status, courier_id, assigned_at, assigned_fee_idr)
+		SELECT id, 1, 'assigned', $5, NOW(), 10000 FROM new_order`,
+		orderID, "ride-pin-"+orderID[:12], customerID, hash, driverID); err != nil {
+		t.Fatalf("insert ride order and leg: %v", err)
 	}
 	defer func() {
 		_, _ = db.ExecContext(ctx, `DELETE FROM ride_boarding_pin_events WHERE order_id = $1`, orderID)
@@ -171,21 +171,21 @@ func TestPostgresRideShareTokenExpiresOnCompletion(t *testing.T) {
 		t.Fatalf("seed users: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
-		INSERT INTO orders
-			(id, order_number, customer_id, model, status, pickup_location, pickup_address,
-			 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
-			 service_category)
-		VALUES ($1, $2, $3, 'p2p', 'on_trip',
-			ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup share test',
-			ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff share test',
-			100000, 100000, 0, 0, 'ride_hailing')`,
-		orderID, "ride-share-"+orderID[:12], customerID); err != nil {
-		t.Fatalf("insert ride order: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO order_legs (order_id, leg_number, status, courier_id, assigned_fee_idr)
-		VALUES ($1, 1, 'assigned', $2, 10000)`, orderID, driverID); err != nil {
-		t.Fatalf("insert ride leg: %v", err)
+		WITH new_order AS (
+			INSERT INTO orders
+				(id, order_number, customer_id, model, status, pickup_location, pickup_address,
+				 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
+				 service_category)
+			VALUES ($1, $2, $3, 'p2p', 'on_trip',
+				ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup share test',
+				ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff share test',
+				100000, 100000, 0, 0, 'ride_hailing')
+			RETURNING id
+		)
+		INSERT INTO order_legs (order_id, leg_number, status, courier_id, assigned_at, assigned_fee_idr)
+		SELECT id, 1, 'assigned', $4, NOW(), 10000 FROM new_order`,
+		orderID, "ride-share-"+orderID[:12], customerID, driverID); err != nil {
+		t.Fatalf("insert ride order and leg: %v", err)
 	}
 	// RH-006 gate: completion settles from a finalized offer snapshot, so the
 	// fixture must provide one (same shape as the settlement integration test).

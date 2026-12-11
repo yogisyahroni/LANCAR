@@ -77,21 +77,30 @@ func TestECON012ConcurrentIncentiveCompletionHasOneLiability(t *testing.T) {
 			 is_active, budget_idr, policy_version)
 		VALUES ($1, $2, 'ECON012 race campaign', 1, 50000, $3, $4, TRUE, 50000, 'econ012-v1')`,
 		campaignID, "econ012-"+campaignID.String()[:12], now.Add(-time.Minute), now.Add(time.Hour))
+	// LEG-2026-001: the deferred lifecycle trigger rejects the order insert at
+	// autocommit when the leg is not yet there, so the pair shares one tx.
 	for i := range orderIDs {
-		econ012Exec(t, db, `
-			INSERT INTO orders
-				(id, order_number, customer_id, merchant_id, model, status,
-				 pickup_location, pickup_address, dropoff_location, dropoff_address,
-				 base_price_idr, total_price_idr, ppn_idr, mdr_idr,
-				 service_category, service_code)
-			VALUES ($1, $2, $3, $4, 'p2p', 'assigned',
-				 ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup',
-				 ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff',
-				 100000, 100000, 0, 0, 'food', 'food_delivery')`,
-			orderIDs[i], "ECON012-"+orderIDs[i].String()[:12], customerID, merchantID)
-		econ012Exec(t, db, `
-			INSERT INTO order_legs (id, order_id, leg_number, courier_id, status, assigned_fee_idr)
-			VALUES ($1, $2, 1, $3, 'assigned', 24000)`, legIDs[i], orderIDs[i], courierID)
+		insertFixtureOrderWithLeg(t, db,
+			func(tx *sql.Tx) error {
+				_, err := tx.Exec(`
+					INSERT INTO orders
+						(id, order_number, customer_id, merchant_id, model, status,
+						 pickup_location, pickup_address, dropoff_location, dropoff_address,
+						 base_price_idr, total_price_idr, ppn_idr, mdr_idr,
+						 service_category, service_code)
+					VALUES ($1, $2, $3, $4, 'p2p', 'assigned',
+						 ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup',
+						 ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff',
+						 100000, 100000, 0, 0, 'food', 'food_delivery')`,
+					orderIDs[i], "ECON012-"+orderIDs[i].String()[:12], customerID, merchantID)
+				return err
+			},
+			func(tx *sql.Tx) error {
+				_, err := tx.Exec(`
+					INSERT INTO order_legs (id, order_id, leg_number, courier_id, status, assigned_at, assigned_fee_idr)
+					VALUES ($1, $2, 1, $3, 'assigned', NOW(), 24000)`, legIDs[i], orderIDs[i], courierID)
+				return err
+			})
 	}
 
 	// Two independent transactions finish separate orders for the same courier
@@ -161,19 +170,28 @@ func TestECON012CancellationCompensationCreditIsReplaySafe(t *testing.T) {
 	econ012Exec(t, db, `
 		INSERT INTO courier_profiles (id, user_id, vehicle_type, vehicle_plate, is_verified, tier)
 		VALUES ($1, $2, 'matic', $3, TRUE, 'gold')`, profileID, courierID, "E12"+profileID.String()[:7])
-	econ012Exec(t, db, `
-		INSERT INTO orders
-			(id, order_number, customer_id, model, status, pickup_location, pickup_address,
-			 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
-			 service_category, service_code)
-		VALUES ($1, $2, $3, 'p2p', 'assigned',
-			 ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup',
-			 ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff',
-			 100000, 100000, 0, 0, 'food', 'food_delivery')`,
-		orderID, "ECON012-CANCEL-"+orderID.String()[:8], customerID)
-	econ012Exec(t, db, `
-		INSERT INTO order_legs (id, order_id, leg_number, courier_id, status, assigned_fee_idr)
-		VALUES ($1, $2, 1, $3, 'assigned', 24000)`, legID, orderID, courierID)
+	// LEG-2026-001: order+leg pair shares one transaction so the deferred
+	// trigger sees a complete order at commit.
+	insertFixtureOrderWithLeg(t, db,
+		func(tx *sql.Tx) error {
+			_, err := tx.Exec(`
+				INSERT INTO orders
+					(id, order_number, customer_id, model, status, pickup_location, pickup_address,
+					 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
+					 service_category, service_code)
+				VALUES ($1, $2, $3, 'p2p', 'assigned',
+					 ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup',
+					 ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff',
+					 100000, 100000, 0, 0, 'food', 'food_delivery')`,
+				orderID, "ECON012-CANCEL-"+orderID.String()[:8], customerID)
+			return err
+		},
+		func(tx *sql.Tx) error {
+			_, err := tx.Exec(`
+				INSERT INTO order_legs (id, order_id, leg_number, courier_id, status, assigned_at, assigned_fee_idr)
+				VALUES ($1, $2, 1, $3, 'assigned', NOW(), 24000)`, legID, orderID, courierID)
+			return err
+		})
 
 	econ012Exec(t, db, `
 		UPDATE order_legs

@@ -17,6 +17,75 @@ import (
 // Run this test with TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL pointing at an
 // isolated PostgreSQL database. It is skipped by default so unit-only CI does
 // not silently claim database coverage.
+// insertTransitionFixture writes a fixture order and — when the order is
+// non-terminal — its execution leg in ONE statement. The deferred lifecycle
+// trigger (LEG-2026-001) judges the pair at commit, so autocommit halves fail.
+// Active-work leg statuses also require a courier and assigned_at, so the
+// helper resolves a second real user as the courier in that case.
+func insertTransitionFixture(t *testing.T, db *sql.DB, ctx context.Context, orderID, label, customerID, status, serviceCategory, legStatus string) {
+	t.Helper()
+	activeWork := map[string]bool{"assigned": true, "picked_up": true, "in_transit": true, "delivering": true, "handed_over": true}
+	if legStatus == "" {
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO orders
+				(id, order_number, customer_id, model, status, pickup_location, pickup_address,
+				 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
+				 service_category)
+			VALUES ($1, $2, $3, 'p2p', $4,
+				ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), $5,
+				ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), $6,
+				100000, 100000, 0, 0, $7)`,
+			orderID, label, customerID, status, "pickup "+label, "dropoff "+label, serviceCategory); err != nil {
+			t.Fatalf("insert fixture order: %v", err)
+		}
+		return
+	}
+	courierJoin := ""
+	if activeWork[legStatus] {
+		courierJoin = "courier"
+		var courierID string
+		if err := db.QueryRowContext(ctx, `SELECT id FROM users WHERE id <> $1 ORDER BY id LIMIT 1`, customerID).Scan(&courierID); err != nil {
+			t.Fatalf("find fixture courier: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, `
+			WITH new_order AS (
+				INSERT INTO orders
+					(id, order_number, customer_id, model, status, pickup_location, pickup_address,
+					 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
+					 service_category)
+				VALUES ($1, $2, $3, 'p2p', $4,
+					ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), $5,
+					ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), $6,
+					100000, 100000, 0, 0, $7)
+				RETURNING id
+			)
+			INSERT INTO order_legs (order_id, leg_number, status, courier_id, assigned_at, assigned_fee_idr)
+			SELECT id, 1, $8, $9::uuid, NOW(), 10000 FROM new_order`,
+			orderID, label, customerID, status, "pickup "+label, "dropoff "+label, serviceCategory, legStatus, courierID); err != nil {
+			t.Fatalf("insert fixture order and leg: %v", err)
+		}
+		return
+	}
+	if _, err := db.ExecContext(ctx, `
+		WITH new_order AS (
+			INSERT INTO orders
+				(id, order_number, customer_id, model, status, pickup_location, pickup_address,
+				 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
+				 service_category)
+			VALUES ($1, $2, $3, 'p2p', $4,
+				ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), $5,
+				ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), $6,
+				100000, 100000, 0, 0, $7)
+			RETURNING id
+		)
+		INSERT INTO order_legs (order_id, leg_number, status, assigned_fee_idr)
+		SELECT id, 1, $8, 10000 FROM new_order`,
+		orderID, label, customerID, status, "pickup "+label, "dropoff "+label, serviceCategory, legStatus); err != nil {
+		t.Fatalf("insert fixture order and leg: %v", err)
+	}
+	_ = courierJoin
+}
+
 func TestPostgresTransitionCommitsEffectsAndReplays(t *testing.T) {
 	dsn := os.Getenv("TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -37,21 +106,11 @@ func TestPostgresTransitionCommitsEffectsAndReplays(t *testing.T) {
 		t.Fatalf("find fixture customer: %v", err)
 	}
 	orderID := uuid.NewString()
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO orders
-			(id, order_number, customer_id, model, status, pickup_location, pickup_address,
-			 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
-			 service_category)
-		VALUES ($1, $2, $3, 'p2p', 'delivering',
-			ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup test',
-			ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff test',
-			100000, 100000, 0, 0, 'package_on_demand')`,
-		orderID, "transition-test-"+orderID[:12], customerID); err != nil {
-		t.Fatalf("insert fixture order: %v", err)
-	}
+	insertTransitionFixture(t, db, ctx, orderID, "transition-test-"+orderID[:12], customerID, "delivering", "package_on_demand", "delivering")
 	defer func() {
 		_, _ = db.ExecContext(ctx, `DELETE FROM order_events WHERE order_id = $1`, orderID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM package_scans WHERE order_id = $1`, orderID)
+		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID)
 	}()
 
@@ -147,20 +206,10 @@ func TestPostgresTransitionRejectsMissingDeliveryProof(t *testing.T) {
 		t.Fatalf("find fixture customer: %v", err)
 	}
 	orderID := uuid.NewString()
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO orders
-			(id, order_number, customer_id, model, status, pickup_location, pickup_address,
-			 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
-			 service_category)
-		VALUES ($1, $2, $3, 'p2p', 'delivering',
-			ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup test',
-			ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff test',
-			100000, 100000, 0, 0, 'package_on_demand')`,
-		orderID, "transition-proof-"+orderID[:12], customerID); err != nil {
-		t.Fatalf("insert fixture order: %v", err)
-	}
+	insertTransitionFixture(t, db, ctx, orderID, "transition-proof-"+orderID[:12], customerID, "delivering", "package_on_demand", "delivering")
 	defer func() {
 		_, _ = db.ExecContext(ctx, `DELETE FROM order_events WHERE order_id = $1`, orderID)
+		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID)
 	}()
 
@@ -206,19 +255,11 @@ func TestPostgresTransitionRequiresAdminReason(t *testing.T) {
 		t.Fatalf("find fixture customer: %v", err)
 	}
 	orderID := uuid.NewString()
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO orders
-			(id, order_number, customer_id, model, status, pickup_location, pickup_address,
-			 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
-			 service_category)
-		VALUES ($1, $2, $3, 'p2p', 'delivering',
-			ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup test',
-			ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff test',
-			100000, 100000, 0, 0, 'package_on_demand')`,
-		orderID, "transition-admin-"+orderID[:12], customerID); err != nil {
-		t.Fatalf("insert fixture order: %v", err)
-	}
-	defer func() { _, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID) }()
+	insertTransitionFixture(t, db, ctx, orderID, "transition-admin-"+orderID[:12], customerID, "delivering", "package_on_demand", "delivering")
+	defer func() {
+		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
+		_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID)
+	}()
 
 	_, err = NewPostgresRepository(db, db, nil).TransitionOrder(ctx, domain.OrderTransitionRequest{
 		OrderID:      orderID,
@@ -271,23 +312,7 @@ func TestPostgresAssignCourierAuditsCanonicalTransition(t *testing.T) {
 		t.Fatalf("find fixture courier: %v", err)
 	}
 	orderID := uuid.NewString()
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO orders
-			(id, order_number, customer_id, model, status, pickup_location, pickup_address,
-			 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
-			 service_category)
-		VALUES ($1, $2, $3, 'p2p', 'searching',
-			ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup assignment test',
-			ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff assignment test',
-			100000, 100000, 0, 0, 'package_on_demand')`,
-		orderID, "transition-assign-"+orderID[:12], courierID); err != nil {
-		t.Fatalf("insert fixture order: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO order_legs (order_id, leg_number, status, assigned_fee_idr)
-		VALUES ($1, 1, 'searching', 10000)`, orderID); err != nil {
-		t.Fatalf("insert assignment leg: %v", err)
-	}
+	insertTransitionFixture(t, db, ctx, orderID, "transition-assign-"+orderID[:12], courierID, "searching", "package_on_demand", "searching")
 	defer func() {
 		_, _ = db.ExecContext(ctx, `DELETE FROM order_events WHERE order_id = $1`, orderID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
@@ -374,23 +399,7 @@ func TestPostgresTransitionConcurrentAcceptHasSingleWinner(t *testing.T) {
 	couriers := users[1:]
 
 	orderID := uuid.NewString()
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO orders
-			(id, order_number, customer_id, model, status, pickup_location, pickup_address,
-			 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
-			 service_category)
-		VALUES ($1, $2, $3, 'p2p', 'searching',
-			ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup accept race',
-			ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff accept race',
-			100000, 100000, 0, 0, 'package_on_demand')`,
-		orderID, "transition-race-"+orderID[:12], customerID); err != nil {
-		t.Fatalf("insert fixture order: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, `
-		INSERT INTO order_legs (order_id, leg_number, status, assigned_fee_idr)
-		VALUES ($1, 1, 'searching', 10000)`, orderID); err != nil {
-		t.Fatalf("insert fixture leg: %v", err)
-	}
+	insertTransitionFixture(t, db, ctx, orderID, "transition-race-"+orderID[:12], customerID, "searching", "package_on_demand", "searching")
 	defer func() {
 		_, _ = db.ExecContext(ctx, `DELETE FROM order_events WHERE order_id = $1`, orderID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
@@ -506,7 +515,13 @@ func TestPostgresTransitionBatchRollsBackOnPartialFailure(t *testing.T) {
 	firstID := uuid.NewString()
 	secondID := uuid.NewString()
 	insert := func(orderID, status string) {
-		if _, err := db.ExecContext(ctx, `
+		// LEG-2026-001: order+leg share one transaction so the deferred trigger
+		// sees a complete pair at commit.
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin fixture tx: %v", err)
+		}
+		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO orders
 				(id, order_number, customer_id, model, status, pickup_location, pickup_address,
 				 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
@@ -516,12 +531,17 @@ func TestPostgresTransitionBatchRollsBackOnPartialFailure(t *testing.T) {
 				ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff batch rollback',
 				100000, 100000, 0, 0, 'package_on_demand', $5)`,
 			orderID, "transition-batch-"+orderID[:12], customerID, status, batchID); err != nil {
+			_ = tx.Rollback()
 			t.Fatalf("insert fixture order %s: %v", orderID, err)
 		}
-		if _, err := db.ExecContext(ctx, `
+		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO order_legs (order_id, leg_number, status, assigned_fee_idr)
 			VALUES ($1, 1, $2, 10000)`, orderID, status); err != nil {
+			_ = tx.Rollback()
 			t.Fatalf("insert fixture leg %s: %v", orderID, err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatalf("commit fixture %s: %v", orderID, err)
 		}
 	}
 	insert(firstID, "searching")
