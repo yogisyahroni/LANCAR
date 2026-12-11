@@ -169,7 +169,13 @@ type Order struct {
 	// ride cancellation free window from driver acceptance, not from order
 	// creation, so the rule needs this timestamp to be readable rather than
 	// recomputed from the status history.
-	AssignedAt           *time.Time `json:"assigned_at,omitempty" db:"assigned_at"`
+	AssignedAt *time.Time `json:"assigned_at,omitempty" db:"assigned_at"`
+	// DriverArrivedAt is when the driver marked arrival at the pickup point.
+	// RH-017 starts the passenger no-show wait clock here rather than at
+	// acceptance, so a driver stuck in traffic does not consume the passenger's
+	// patience. NULL means arrival was never marked, which the rule treats as a
+	// data defect rather than as an expired timer.
+	DriverArrivedAt      *time.Time `json:"driver_arrived_at,omitempty" db:"driver_arrived_at"`
 	PrepTimeMinutes      *int       `json:"prep_time_minutes,omitempty" db:"prep_time_minutes"`
 	FoodReadyAt          *time.Time `json:"food_ready_at,omitempty" db:"food_ready_at"`
 	FoodETAPredictedAt   *time.Time `json:"food_eta_predicted_at,omitempty" db:"food_eta_predicted_at"`

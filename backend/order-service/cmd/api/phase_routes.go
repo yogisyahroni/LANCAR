@@ -64,6 +64,11 @@ func (a *app) phaseRoutes() {
 	// field, and the rule is evaluated before any status write.
 	a.mux.HandleFunc("POST /api/v1/ride/orders/{id}/cancel",
 		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideCancelHandler.Cancel))))
+	// RH-017 (paket 10) scope item 1: the driver asks whether the passenger is a
+	// no-show. Behind auth because the caller is the assigned courier from the
+	// token, never a body field, and rate-limited like every other ride read.
+	a.mux.HandleFunc("POST /api/v1/ride/orders/{id}/no-show",
+		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideNoShowHandler.Check))))
 	a.mux.HandleFunc("/api/resi/render/{awb}", middleware.LimitByIP(a.rdb)(middleware.BaseChain(a.resiHandler.RenderResi)))
 
 	// Protected Routes (Wrapped in Auth + Base Middleware)

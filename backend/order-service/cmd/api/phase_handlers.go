@@ -62,6 +62,10 @@ func (a *app) phaseHandlers() {
 		return a.orderSvc.UpdateStatus(ctx, orderID, status)
 	}
 	a.rideCancelHandler = handler.NewRideCancelHandler(a.orderSvc, rideCancelChange)
+	// RH-017 (paket 10) scope item 1: the driver-facing no-show check reads the
+	// same order the cancellation path reads, so it shares the service rather
+	// than growing a second read path.
+	a.rideNoShowHandler = handler.NewRideNoShowHandler(a.orderSvc)
 	a.wsHandler = handler.NewWSHandler(a.eb)
 	a.paymentHandler = handler.NewPaymentHandler(a.paymentSvc)
 	a.payoutHandler = handler.NewPayoutHandler(a.payoutSvc)

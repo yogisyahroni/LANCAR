@@ -253,7 +253,8 @@ func (r *postgresRepo) transitionOrderTx(ctx context.Context, tx *sql.Tx, reques
 			       updated_at = $2,
 			       food_eta_actual_ready_at = CASE WHEN $4 = 'searching' AND service_sub_type = 'food_delivery' THEN COALESCE(food_eta_actual_ready_at, $2) ELSE food_eta_actual_ready_at END,
 			       picked_up_at = CASE WHEN $4 = 'picked_up' AND service_sub_type = 'food_delivery' THEN COALESCE(picked_up_at, $2) ELSE picked_up_at END,
-			       delivered_at = CASE WHEN $4 = 'delivered' AND service_sub_type = 'food_delivery' THEN COALESCE(delivered_at, $2) ELSE delivered_at END
+			       delivered_at = CASE WHEN $4 = 'delivered' AND service_sub_type = 'food_delivery' THEN COALESCE(delivered_at, $2) ELSE delivered_at END,
+			       driver_arrived_at = CASE WHEN $4 = 'driver_arrived' THEN COALESCE(driver_arrived_at, $2) ELSE driver_arrived_at END
 			 WHERE id = $3
 			RETURNING state_version`
 		statusUpdateArgs = []any{request.TargetStatus, time.Now().UTC(), order.ID, string(request.TargetStatus)}
@@ -264,7 +265,8 @@ func (r *postgresRepo) transitionOrderTx(ctx context.Context, tx *sql.Tx, reques
 			       updated_at = $2,
 			       food_eta_actual_ready_at = CASE WHEN $4 = 'searching' AND service_sub_type = 'food_delivery' THEN COALESCE(food_eta_actual_ready_at, $2) ELSE food_eta_actual_ready_at END,
 			       picked_up_at = CASE WHEN $4 = 'picked_up' AND service_sub_type = 'food_delivery' THEN COALESCE(picked_up_at, $2) ELSE picked_up_at END,
-			       delivered_at = CASE WHEN $4 = 'delivered' AND service_sub_type = 'food_delivery' THEN COALESCE(delivered_at, $2) ELSE delivered_at END
+			       delivered_at = CASE WHEN $4 = 'delivered' AND service_sub_type = 'food_delivery' THEN COALESCE(delivered_at, $2) ELSE delivered_at END,
+			       driver_arrived_at = CASE WHEN $4 = 'driver_arrived' THEN COALESCE(driver_arrived_at, $2) ELSE driver_arrived_at END
 			 WHERE id = $3
 			RETURNING state_version`
 		statusUpdateArgs = []any{request.TargetStatus, time.Now().UTC(), order.ID, string(request.TargetStatus)}
