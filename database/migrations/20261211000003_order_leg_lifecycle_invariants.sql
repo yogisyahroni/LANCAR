@@ -1,5 +1,5 @@
 -- +goose Up
--- COURIER-2026-006 (owner decisions 1-4, 2026-12-11): order_legs becomes the
+-- LEG-2026-001 (owner decisions 1-4, 2026-12-11): order_legs becomes the
 -- enforced single execution leg per order. The lifecycle defects this closes
 -- were proven live in RH-017 testing: accepts that persisted no courier, legs
 -- without assignment timestamps, and 133 active orders born without a leg.

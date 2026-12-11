@@ -1,5 +1,5 @@
 -- +goose Up
--- COURIER-2026-006 (owner decision 5, 2026-12-11): the relay chain is a
+-- LEG-2026-001 (owner decision 5, 2026-12-11): the relay chain is a
 -- cancelled design and the score that outlived it is a courier quality score.
 -- Renaming the column and the history table makes the schema say what the
 -- data is instead of carrying a dead feature's name.
