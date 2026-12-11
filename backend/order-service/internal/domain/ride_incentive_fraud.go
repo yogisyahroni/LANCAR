@@ -1,0 +1,221 @@
+package domain
+
+import "time"
+
+// RH-016: ride-hailing anti-fraud rules.
+//
+// The delivery vertical already guards promo abuse, but ride incentives carry a
+// distinct attack surface: the subsidy is paid per accepted offer, so the
+// cheapest way to farm it is to complete many very short trips, or to run the
+// same customer/driver pair over and over. Neither pattern is visible to the
+// existing GPS integrity gate (RH-007), which only looks at whether a single
+// location sample was plausible.
+//
+// Two constraints shape the design and are deliberately enforced here rather
+// than left to callers:
+//
+//   - A suspicion must never block the order. The ride still happens, the
+//     customer is still served; only the subsidy is withheld. A false positive
+//     therefore costs the platform a review, not a stranded passenger.
+//   - No account is suspended by this rule, ever. RH-016 restricts suspension to
+//     a human reviewer, so the strongest outcome available here is HOLD plus a
+//     flag for operations.
+//
+// Pure: no clock, no IO, no repository. The caller supplies the observation
+// window and `now`, so every branch is deterministic under test.
+
+// Fraud detection thresholds. These are intentionally named constants so an
+// operator can see the exact line between "normal" and "suspicious" without
+// reading the algorithm, and so a policy change is a one-line review.
+const (
+	// RideFraudShortTripMetres is the distance below which a trip is counted as
+	// a candidate for incentive farming.
+	RideFraudShortTripMetres int64 = 500
+
+	// RideFraudShortTripRepeat is how many short trips inside the window turn a
+	// coincidence into a pattern.
+	RideFraudShortTripRepeat = 3
+
+	// RideFraudPairRepeat is how many trips between the identical customer and
+	// driver pair inside the window suggest a staged arrangement.
+	RideFraudPairRepeat = 3
+
+	// RideFraudWindow is how far back the rules look.
+	RideFraudWindow = 24 * time.Hour
+)
+
+// RideFraudSignal names one reason a trip was judged suspicious. The vocabulary
+// is closed so a reviewer sees a stable code rather than free text.
+type RideFraudSignal string
+
+const (
+	// RideFraudSignalShortTripRepeat: many very short trips by one driver.
+	RideFraudSignalShortTripRepeat RideFraudSignal = "short_trip_repeat"
+	// RideFraudSignalSamePairRepeat: the same customer/driver pair repeatedly.
+	RideFraudSignalSamePairRepeat RideFraudSignal = "same_pair_repeat"
+	// RideFraudSignalGPSIntegrityOnIncentive: an implausible location sample on a
+	// trip that pays a pickup incentive — the highest-value place to spoof.
+	RideFraudSignalGPSIntegrityOnIncentive RideFraudSignal = "gps_integrity_on_incentive"
+	// RideFraudSignalPickupHarvest: offers accepted only to collect the pickup
+	// subsidy, inferred from repeatedly collecting it on tiny trips.
+	RideFraudSignalPickupHarvest RideFraudSignal = "pickup_incentive_harvest"
+)
+
+// RideFraudAction is the only decision vocabulary this rule exposes.
+//
+// There is no "SUSPEND": RH-016 requires a human reviewer for that, so a rule
+// that could emit it would be a governance hole.
+type RideFraudAction string
+
+const (
+	// RideFraudActionAllow: no pattern found, pay the incentive normally.
+	RideFraudActionAllow RideFraudAction = "ALLOW"
+	// RideFraudActionHold: withhold the subsidy pending review. The ride itself
+	// proceeds unchanged and nothing is deducted from the driver.
+	RideFraudActionHold RideFraudAction = "HOLD"
+)
+
+// RideTripObservation is one completed or in-flight ride, reduced to only the
+// facts the rules need. Deliberately no coordinates, no phone numbers, and no
+// customer identity beyond the id needed to detect a repeating pair.
+type RideTripObservation struct {
+	OrderID              string
+	CustomerID           string
+	DriverID             string
+	DistanceMetres       int64
+	HadPickupIncentive   bool
+	GPSIntegrityViolated bool
+	OccurredAt           time.Time
+}
+
+// RideFraudAssessment is the outcome for one trip. It is returned whether or not
+// the rule fired, so a caller can log the reason instead of inferring one from a
+// zeroed amount.
+type RideFraudAssessment struct {
+	Action   RideFraudAction
+	Signals  []RideFraudSignal
+	Reasons  []string
+	// HoldIncentive reports whether the subsidy must not be booked for this trip.
+	// True exactly when Action is HOLD.
+	HoldIncentive bool
+	// BlockOrder is always false. It exists so a future caller cannot quietly
+	// start treating a fraud hold as a reason to refuse the ride, and so the test
+	// asserting that can read like the requirement it enforces.
+	BlockOrder bool
+	// RequiresHumanReview is true whenever an incentive was held: releasing it is
+	// a human decision, not an automatic one.
+	RequiresHumanReview bool
+}
+
+// AssessRideIncentiveFraud decides whether the subsidy on `current` should be
+// withheld, given the driver's recent history.
+//
+// Rules, all evaluated and all reported (a trip can trip several at once):
+//
+//  1. GPS integrity violation on a trip that pays a pickup incentive -> HOLD.
+//     Spoofing is most valuable exactly where the subsidy is paid.
+//  2. >= RideFraudShortTripRepeat short trips by the same driver in the window
+//     -> HOLD, plus the harvest signal when those trips also collected the
+//     incentive.
+//  3. >= RideFraudPairRepeat trips between the identical customer/driver pair in
+//     the window -> HOLD (staged pairing).
+//
+// Observations in the future are ignored: a skewed clock must not be a way to
+// poison another driver's history, and must not be a way to outrun the window.
+func AssessRideIncentiveFraud(history []RideTripObservation, current RideTripObservation, now time.Time) RideFraudAssessment {
+	assessment := RideFraudAssessment{Action: RideFraudActionAllow}
+
+	addSignal := func(signal RideFraudSignal, reason string) {
+		assessment.Signals = append(assessment.Signals, signal)
+		assessment.Reasons = append(assessment.Reasons, reason)
+	}
+
+	// Rule 1: spoofed location on an incentivised trip.
+	if current.HadPickupIncentive && current.GPSIntegrityViolated {
+		addSignal(RideFraudSignalGPSIntegrityOnIncentive,
+			"implausible location sample on a trip paying a pickup incentive")
+	}
+
+	var shortTrips, incentiveShortTrips, samePair int
+	for i := range history {
+		prior := history[i]
+		if prior.OrderID == current.OrderID {
+			// The caller may pass the current trip back in; never count it twice.
+			continue
+		}
+		if prior.OccurredAt.After(now) {
+			continue
+		}
+		if now.Sub(prior.OccurredAt) > RideFraudWindow {
+			continue
+		}
+		if prior.DistanceMetres > 0 && prior.DistanceMetres <= RideFraudShortTripMetres {
+			shortTrips++
+			if prior.HadPickupIncentive {
+				incentiveShortTrips++
+			}
+		}
+		if prior.CustomerID != "" && prior.CustomerID == current.CustomerID &&
+			prior.DriverID != "" && prior.DriverID == current.DriverID {
+			samePair++
+		}
+	}
+
+	// The current trip counts toward its own pattern: three suspicious trips is
+	// the threshold, and the third one is the one being assessed.
+	if current.DistanceMetres > 0 && current.DistanceMetres <= RideFraudShortTripMetres {
+		shortTrips++
+		if current.HadPickupIncentive {
+			incentiveShortTrips++
+		}
+	}
+	if current.CustomerID != "" && current.DriverID != "" {
+		samePair++
+	}
+
+	// Rule 2: repeated very short trips.
+	if shortTrips >= RideFraudShortTripRepeat {
+		addSignal(RideFraudSignalShortTripRepeat,
+			"repeated very short trips by the same driver inside the fraud window")
+		// The harvest signal is the intersection of "short" and "paid": that is
+		// what distinguishes farming the pickup subsidy from a driver who simply
+		// works a dense neighbourhood.
+		if incentiveShortTrips >= RideFraudShortTripRepeat {
+			addSignal(RideFraudSignalPickupHarvest,
+				"pickup incentive collected on repeated very short trips")
+		}
+	}
+
+	// Rule 3: the same pair over and over.
+	if samePair >= RideFraudPairRepeat {
+		addSignal(RideFraudSignalSamePairRepeat,
+			"the same customer and driver pair completed repeated trips inside the fraud window")
+	}
+
+	if len(assessment.Signals) > 0 {
+		assessment.Action = RideFraudActionHold
+		assessment.HoldIncentive = true
+		// Releasing a held subsidy is a human call, never automatic.
+		assessment.RequiresHumanReview = true
+	}
+	// Explicit rather than merely defaulted: RH-016 forbids this rule from
+	// stopping a ride, and this line is what the test asserts against.
+	assessment.BlockOrder = false
+	return assessment
+}
+
+// RideIncentiveBookableIDR returns the incentive amount that may be written to
+// the settlement journal.
+//
+// A held incentive must not reach the ledger at all — RH-016 AC3 — so this is
+// the single place that decides it, rather than each caller re-deriving "if held
+// then zero" and one of them forgetting.
+func RideIncentiveBookableIDR(assessment RideFraudAssessment, grossIncentiveIDR int64) int64 {
+	if grossIncentiveIDR <= 0 {
+		return 0
+	}
+	if assessment.HoldIncentive {
+		return 0
+	}
+	return grossIncentiveIDR
+}
