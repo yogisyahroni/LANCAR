@@ -2,9 +2,11 @@ package main
 
 import (
 	"log"
+	"os"
 
 	"context"
 	notificationinfra "tembus/order-service/internal/infrastructure/notification"
+	"tembus/order-service/internal/repository"
 	"tembus/order-service/internal/service"
 	"tembus/order-service/internal/worker"
 	"time"
@@ -49,6 +51,17 @@ func (a *app) phaseWorkers() {
 	a.scheduledOrderWorker.Start()
 	a.ghostDetectWorker = worker.NewGhostDetectionWorker(a.pgRepo, a.penaltySvc) // FOOD-BIKE-066
 	go a.ghostDetectWorker.Start(context.Background())
+
+	// LEG-2026-001 decision 4.2: nightly sweep for rows the lifecycle
+	// triggers cannot see (orders without legs, active-work legs without a
+	// courier, leg/order status drift). Read-only against the replica.
+	legReconSvc := service.NewLegReconciliationService(
+		repository.NewLegReconciliationRepo(a.readDB),
+		a.notificationSvc,
+		os.Getenv("LEG_RECONCILIATION_ALERT_USER_ID"),
+	)
+	legReconWorker := worker.NewLegReconciliationWorker(legReconSvc)
+	legReconWorker.Start()
 
 	// LAUNCH-6: Data retention cleanup worker
 	worker.StartCleanupWorker(a.db)

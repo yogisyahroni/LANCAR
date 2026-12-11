@@ -777,6 +777,11 @@ services:
       RATE_LIMIT_ORDER_CREATE_MAX: ${RATE_LIMIT_ORDER_CREATE_MAX:-50}
       RATE_LIMIT_ORDER_CREATE_WINDOW_SECONDS: ${RATE_LIMIT_ORDER_CREATE_WINDOW_SECONDS:-300}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?INTERNAL_API_KEY must be supplied by the deployment secret manager}
+      # LEG-2026-001 decision 4.2: nightly leg reconciliation. Empty alert user
+      # keeps the sweep log-only; set it to an admin user id to receive an
+      # in-app alert whenever dirty legacy rows are found.
+      LEG_RECONCILIATION_INTERVAL: ${LEG_RECONCILIATION_INTERVAL:-24h}
+      LEG_RECONCILIATION_ALERT_USER_ID: ${LEG_RECONCILIATION_ALERT_USER_ID:-}
       # Online model serving (ETA / dispatch ranking). Routed through the
       # gateway's internal API-key proxy so serving traffic takes the same
       # authenticated path as any other internal caller. A malformed or absent
