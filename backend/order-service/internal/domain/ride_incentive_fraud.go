@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // RH-016: ride-hailing anti-fraud rules.
 //
@@ -218,4 +221,73 @@ func RideIncentiveBookableIDR(assessment RideFraudAssessment, grossIncentiveIDR 
 		return 0
 	}
 	return grossIncentiveIDR
+}
+
+// RideSettlementAmounts is the money split a completed ride journals. It is the
+// snapshot's own numbers, not a recomputation, so the app, the snapshot and the
+// journal cannot drift apart.
+type RideSettlementAmounts struct {
+	FareIDR               int64
+	CommissionIDR         int64
+	DriverPayoutIDR       int64
+	IncentiveFromPromoIDR int64
+}
+
+// BuildRideSettlementLegs turns one settlement into balanced ledger entries.
+//
+// The held case is the reason this is a function rather than four inline
+// appends. RH-016 AC3 says a withheld incentive must not reach the journal, and
+// the naive way to honour that — book the expense and net it off elsewhere —
+// would leave an incentive line in the ledger and therefore in every report that
+// reads it. When the incentive is held the leg is simply absent and the payout
+// drops with it, so the journal describes what actually moved: the driver was
+// paid the fare minus commission, and no subsidy was booked.
+//
+// The caller must pass amounts that already agree: fare - commission equals the
+// paid payout in the held case, and fare - commission + promo equals it
+// otherwise. A mismatch is an error rather than a silently unbalanced journal.
+func BuildRideSettlementLegs(amounts RideSettlementAmounts, holdIncentive bool) ([]LedgerEntry, error) {
+	if amounts.FareIDR <= 0 {
+		return nil, fmt.Errorf("ride settlement fare must be positive")
+	}
+	if amounts.CommissionIDR < 0 || amounts.DriverPayoutIDR < 0 || amounts.IncentiveFromPromoIDR < 0 {
+		return nil, fmt.Errorf("ride settlement amounts cannot be negative")
+	}
+
+	expectedPayout := amounts.FareIDR - amounts.CommissionIDR
+	if !holdIncentive {
+		expectedPayout += amounts.IncentiveFromPromoIDR
+	}
+	if amounts.DriverPayoutIDR != expectedPayout {
+		return nil, fmt.Errorf(
+			"ride settlement payout %d does not match fare %d - commission %d (+ incentive %d held=%t) = %d",
+			amounts.DriverPayoutIDR, amounts.FareIDR, amounts.CommissionIDR,
+			amounts.IncentiveFromPromoIDR, holdIncentive, expectedPayout)
+	}
+
+	legs := make([]LedgerEntry, 0, 4)
+	add := func(account string, debit, credit int64) {
+		if debit == 0 && credit == 0 {
+			return
+		}
+		legs = append(legs, LedgerEntry{
+			AccountName: account,
+			Currency:    "IDR",
+			DebitIDR:    debit,
+			DebitMinor:  debit,
+			CreditIDR:   credit,
+			CreditMinor: credit,
+		})
+	}
+	add("unearned_revenue", amounts.FareIDR, 0)
+	if !holdIncentive {
+		add("pickup_incentive_expense", amounts.IncentiveFromPromoIDR, 0)
+	}
+	add("courier_payable", 0, amounts.DriverPayoutIDR)
+	add("platform_fee_revenue", 0, amounts.CommissionIDR)
+
+	if err := ValidateLedgerEntries(legs); err != nil {
+		return nil, fmt.Errorf("ride settlement legs: %w", err)
+	}
+	return legs, nil
 }
