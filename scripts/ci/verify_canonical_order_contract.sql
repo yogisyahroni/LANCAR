@@ -73,6 +73,12 @@ BEGIN
 END
 $$;
 
+-- Cleanup order matters: order_legs.order_id references orders without a
+-- cascade (orders are never hard-deleted in production), and the execution-leg
+-- lifecycle backfill creates leg 1 for every non-terminal order. Remove the
+-- child rows first so the fixture teardown stays valid.
+DELETE FROM order_legs
+ WHERE order_id IN (SELECT id FROM orders WHERE order_number LIKE 'ci-canonical-%');
 DELETE FROM orders WHERE order_number LIKE 'ci-canonical-%';
 DELETE FROM users WHERE phone_number = '+629999000001';
 

@@ -52,6 +52,14 @@ ALTER TABLE order_legs
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION enforce_order_leg_lifecycle() RETURNS trigger AS $fn$
 BEGIN
+  -- A deferred event whose row was deleted later in the same transaction is
+  -- vacuous: the order no longer exists at COMMIT, so there is nothing left
+  -- to protect. Without this guard the CI canonical-contract script (update
+  -- status, then delete legs, then delete orders) fails at COMMIT on a row
+  -- that is already gone.
+  IF NOT EXISTS (SELECT 1 FROM orders WHERE id = NEW.id) THEN
+    RETURN NULL;
+  END IF;
   IF NEW.status IN (
       'delivered', 'cancelled', 'cancelled_by_customer', 'cancelled_by_driver',
       'cancelled_no_driver', 'no_courier_found', 'completed', 'rejected', 'failed'
