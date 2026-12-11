@@ -372,7 +372,7 @@ func (r *postgresRepo) GetAuditLogs(ctx context.Context, limit, offset int) ([]*
 
 // Courier Repository Implementation
 func (r *postgresRepo) CreateProfile(ctx context.Context, p *domain.CourierProfile) error {
-	query := `INSERT INTO courier_profiles (user_id, vehicle_type, vehicle_plate, status, relay_score, created_at, updated_at) 
+	query := `INSERT INTO courier_profiles (user_id, vehicle_type, vehicle_plate, status, courier_score, created_at, updated_at) 
 			  VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`
 	return r.db.QueryRowContext(ctx, query, p.UserID, p.VehicleType, p.VehiclePlate, p.Status, 100.0, time.Now(), time.Now()).Scan(&p.ID)
 }
@@ -385,18 +385,20 @@ func (r *postgresRepo) GetProfileByIdentityHash(ctx context.Context, nikHash str
 	return scanCourierProfile(r.readDB.QueryRowContext(ctx, courierProfileSelect+` WHERE nik_hash = $1`, nikHash))
 }
 
-const courierProfileSelect = `SELECT id, user_id, vehicle_type, vehicle_plate, current_zone_id, status, onboarding_status, verification_status, relay_score, is_verified, verified_at, created_at, updated_at, nik_hash, identity_verification_attempts, identity_review_required, identity_verified_at, identity_verification_cache
+const courierProfileSelect = `SELECT id, user_id, vehicle_type, vehicle_plate, current_zone_id, status, onboarding_status, verification_status, courier_score, is_verified, verified_at, created_at, updated_at, nik_hash, identity_verification_attempts, identity_review_required, identity_verified_at, identity_verification_cache
 	FROM courier_profiles`
 
 func scanCourierProfile(row *sql.Row) (*domain.CourierProfile, error) {
 	p := &domain.CourierProfile{}
 	err := row.Scan(
-		&p.ID, &p.UserID, &p.VehicleType, &p.VehiclePlate, &p.CurrentZoneID, &p.Status, &p.OnboardingStatus, &p.VerificationStatus, &p.RelayScore, &p.IsVerified, &p.VerifiedAt, &p.CreatedAt, &p.UpdatedAt,
+		&p.ID, &p.UserID, &p.VehicleType, &p.VehiclePlate, &p.CurrentZoneID, &p.Status, &p.OnboardingStatus, &p.VerificationStatus, &p.CourierScore, &p.IsVerified, &p.VerifiedAt, &p.CreatedAt, &p.UpdatedAt,
 		&p.NIKHash, &p.IdentityVerificationAttempts, &p.IdentityReviewRequired, &p.IdentityVerifiedAt, &p.IdentityVerificationCache,
 	)
 	if err != nil {
 		return nil, err
 	}
+	// Deprecated JSON alias (LEG-2026-001 decision 5).
+	p.CourierScoreDeprecated = p.CourierScore
 	return p, nil
 }
 
@@ -580,7 +582,7 @@ func (r *postgresRepo) CanAccessPrivateCourierDocument(ctx context.Context, user
 }
 
 func (r *postgresRepo) ListProfiles(ctx context.Context, limit, offset int) ([]*domain.CourierProfile, error) {
-	query := `SELECT id, user_id, vehicle_type, vehicle_plate, current_zone_id, status, onboarding_status, verification_status, relay_score, is_verified, verified_at, created_at, updated_at
+	query := `SELECT id, user_id, vehicle_type, vehicle_plate, current_zone_id, status, onboarding_status, verification_status, courier_score, is_verified, verified_at, created_at, updated_at
 			  FROM courier_profiles ORDER BY created_at DESC LIMIT $1 OFFSET $2`
 	rows, err := r.db.QueryContext(ctx, query, limit, offset)
 	if err != nil {
@@ -592,10 +594,12 @@ func (r *postgresRepo) ListProfiles(ctx context.Context, limit, offset int) ([]*
 	for rows.Next() {
 		p := &domain.CourierProfile{}
 		if err := rows.Scan(
-			&p.ID, &p.UserID, &p.VehicleType, &p.VehiclePlate, &p.CurrentZoneID, &p.Status, &p.OnboardingStatus, &p.VerificationStatus, &p.RelayScore, &p.IsVerified, &p.VerifiedAt, &p.CreatedAt, &p.UpdatedAt,
+			&p.ID, &p.UserID, &p.VehicleType, &p.VehiclePlate, &p.CurrentZoneID, &p.Status, &p.OnboardingStatus, &p.VerificationStatus, &p.CourierScore, &p.IsVerified, &p.VerifiedAt, &p.CreatedAt, &p.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
+		// Deprecated JSON alias (LEG-2026-001 decision 5).
+		p.CourierScoreDeprecated = p.CourierScore
 		profiles = append(profiles, p)
 	}
 	return profiles, nil

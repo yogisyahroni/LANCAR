@@ -38,7 +38,7 @@ func TestScoreDispatchCandidateUsesOperationalFeaturesAndConstraints(t *testing.
 		ActiveWorkload:             0,
 		AcceptanceRate:             95,
 		CompletionRate:             98,
-		RelayScore:                 4.8,
+		CourierScore:               4.8,
 		AverageRating:              4.9,
 		CapabilityFit:              1,
 		VehicleFit:                 1,

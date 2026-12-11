@@ -9,12 +9,12 @@ import (
 	"tembus/order-service/internal/middleware"
 )
 
-type RelayHandler struct {
-	relayScoreSvc domain.RelayScoreService
+type CourierScoreHandler struct {
+	courierScoreSvc domain.CourierScoreService
 }
 
-func NewRelayHandler(relayScoreSvc domain.RelayScoreService) *RelayHandler {
-	return &RelayHandler{relayScoreSvc: relayScoreSvc}
+func NewCourierScoreHandler(courierScoreSvc domain.CourierScoreService) *CourierScoreHandler {
+	return &CourierScoreHandler{courierScoreSvc: courierScoreSvc}
 }
 
 type AdminOverrideScoreRequest struct {
@@ -23,7 +23,7 @@ type AdminOverrideScoreRequest struct {
 	Note      string    `json:"note"`
 }
 
-func (h *RelayHandler) AdminOverrideScore(w http.ResponseWriter, r *http.Request) {
+func (h *CourierScoreHandler) AdminOverrideScore(w http.ResponseWriter, r *http.Request) {
 	// Assume admin ID is from auth header for this mock
 	adminIDStr := r.Header.Get("X-User-ID")
 	if adminIDStr == "" {
@@ -43,7 +43,7 @@ func (h *RelayHandler) AdminOverrideScore(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	err = h.relayScoreSvc.AdminOverrideScore(r.Context(), req.CourierID, req.NewScore, adminID, req.Note)
+	err = h.courierScoreSvc.AdminOverrideScore(r.Context(), req.CourierID, req.NewScore, adminID, req.Note)
 	if err != nil {
 		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", "Internal server error", middleware.GetCorrelationID(r.Context()))
 		return
@@ -60,7 +60,7 @@ type AdminOverrideTierRequest struct {
 	Note    string `json:"note"`
 }
 
-func (h *RelayHandler) AdminOverrideTier(w http.ResponseWriter, r *http.Request) {
+func (h *CourierScoreHandler) AdminOverrideTier(w http.ResponseWriter, r *http.Request) {
 	adminIDStr := r.Header.Get("X-User-ID")
 	if adminIDStr == "" {
 		middleware.WriteError(w, http.StatusUnauthorized, "ERR_UNAUTHORIZED", "Unauthorized", middleware.GetCorrelationID(r.Context()))
@@ -86,7 +86,7 @@ func (h *RelayHandler) AdminOverrideTier(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	err = h.relayScoreSvc.AdminOverrideTier(r.Context(), courierID, req.NewTier, adminID, req.Note)
+	err = h.courierScoreSvc.AdminOverrideTier(r.Context(), courierID, req.NewTier, adminID, req.Note)
 	if err != nil {
 		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
 		return
@@ -98,7 +98,7 @@ func (h *RelayHandler) AdminOverrideTier(w http.ResponseWriter, r *http.Request)
 	})
 }
 
-func (h *RelayHandler) ListCourierPerformance(w http.ResponseWriter, r *http.Request) {
+func (h *CourierScoreHandler) ListCourierPerformance(w http.ResponseWriter, r *http.Request) {
 	adminIDStr := r.Header.Get("X-User-ID")
 	if adminIDStr == "" {
 		middleware.WriteError(w, http.StatusUnauthorized, "ERR_UNAUTHORIZED", "Unauthorized", middleware.GetCorrelationID(r.Context()))
@@ -109,7 +109,7 @@ func (h *RelayHandler) ListCourierPerformance(w http.ResponseWriter, r *http.Req
 	offset := 0
 	search := r.URL.Query().Get("search")
 
-	stats, err := h.relayScoreSvc.ListCourierPerformanceStats(r.Context(), limit, offset, search)
+	stats, err := h.courierScoreSvc.ListCourierPerformanceStats(r.Context(), limit, offset, search)
 	if err != nil {
 		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
 		return

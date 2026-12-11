@@ -11,11 +11,19 @@ data class CourierPerformanceStats(
     @SerialName("docs_complete_pct") val docsCompletePct: Double,
     @SerialName("avg_partner_rating") val avgPartnerRating: Double,
     @SerialName("complaint_ratio_pct") val complaintRatioPct: Double,
-    @SerialName("relay_score") val relayScore: Double,
+    // LEG-2026-001 decision 5: the authoritative key is courier_score; the
+    // server still sends the old relay_score as a deprecated alias for one
+    // release window, so accept both and prefer the new one.
+    @SerialName("courier_score") val courierScore: Double? = null,
+    @SerialName("relay_score") val relayScore: Double? = null,
     @SerialName("tier") val tier: String,
     // FB-116: feedback rating terbaru dengan komentar dari customer.
     @SerialName("recent_ratings") val recentRatings: List<CourierRatingComment> = emptyList()
-)
+) {
+    /** Skor kinerja kurir, dari kunci baru atau alias deprecated. */
+    val score: Double
+        get() = courierScore ?: relayScore ?: 0.0
+}
 
 @Serializable
 data class CourierRatingComment(

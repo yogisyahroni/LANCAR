@@ -261,7 +261,7 @@ func (s *orderServiceImpl) scoreCouriers(ctx context.Context, courierIDs []strin
 			ActiveWorkload:             activeWorkload,
 			AcceptanceRate:             stats.AcceptanceRatePct,
 			CompletionRate:             stats.CompletionRatePct,
-			RelayScore:                 stats.RelayScore,
+			CourierScore:               stats.CourierScore,
 			AverageRating:              stats.AvgRating,
 			CapabilityFit:              1,
 			VehicleFit:                 vehicleFit,

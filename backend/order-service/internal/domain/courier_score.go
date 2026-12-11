@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 )
 
-type RelayScoreHistory struct {
+type CourierScoreHistory struct {
 	ID           uuid.UUID  `json:"id" db:"id"`
 	CourierID    uuid.UUID  `json:"courier_id" db:"courier_id"`
 	ScoreBefore  float64    `json:"score_before" db:"score_before"`
@@ -22,7 +22,7 @@ type RelayScoreHistory struct {
 }
 
 // CourierPerformanceStats holds real-time performance metrics fetched from courier_profiles.
-// These are updated by analytics workers and used in relay score calculation.
+// These are updated by analytics workers and used in courier score calculation.
 type CourierPerformanceStats struct {
 	CourierID         uuid.UUID `json:"courier_id" db:"id"`
 	CourierName       string    `json:"courier_name" db:"courier_name"`
@@ -31,8 +31,13 @@ type CourierPerformanceStats struct {
 	DocsCompletePct   float64   `json:"docs_complete_pct" db:"docs_complete_pct"`
 	AvgPartnerRating  float64   `json:"avg_partner_rating" db:"avg_partner_rating"`
 	ComplaintRatioPct float64   `json:"complaint_ratio_pct" db:"complaint_ratio_pct"`
-	RelayScore        float64   `json:"relay_score" db:"relay_score"`
-	Tier              string    `json:"tier" db:"tier"`
+	CourierScore      float64   `json:"courier_score" db:"courier_score"`
+	// RelayScoreDeprecated mirrors CourierScore under the old JSON key for one
+	// release window (LEG-2026-001 decision 5): installed Android clients keep
+	// rendering until they learn the new name. Never persisted; copy it after
+	// every scan. Removing the alias is a separate, explicit step.
+	RelayScoreDeprecated float64 `json:"relay_score" db:"-"`
+	Tier                 string  `json:"tier" db:"tier"`
 	// FB-116: feedback rating terbaru dari customer (dengan komentar).
 	RecentRatings []CourierRatingComment `json:"recent_ratings,omitempty"`
 }
@@ -48,7 +53,7 @@ type CourierRatingComment struct {
 // for a specific pickup point. All values are read from operational DB state.
 type CourierDispatchScoreStats struct {
 	CourierID           uuid.UUID `json:"courier_id" db:"id"`
-	RelayScore          float64   `json:"relay_score" db:"relay_score"`
+	CourierScore        float64   `json:"courier_score" db:"courier_score"`
 	AcceptanceRatePct   float64   `json:"acceptance_rate_pct" db:"acceptance_rate_pct"`
 	DistanceMeters      float64   `json:"distance_meters" db:"distance_meters"`
 	MaxWeightCapacityKg *float64  `json:"max_weight_capacity_kg" db:"max_weight_capacity_kg"`
@@ -77,9 +82,9 @@ type RelayMatch struct {
 	TargetETAs []time.Time
 }
 
-type RelayRepository interface {
-	RecordScoreHistory(ctx context.Context, history *RelayScoreHistory) error
-	GetScoreHistory(ctx context.Context, courierID uuid.UUID, limit int) ([]RelayScoreHistory, error)
+type CourierPerformanceRepository interface {
+	RecordScoreHistory(ctx context.Context, history *CourierScoreHistory) error
+	GetScoreHistory(ctx context.Context, courierID uuid.UUID, limit int) ([]CourierScoreHistory, error)
 
 	// GetCourierPerformanceStats fetches real performance metrics from courier_profiles
 	// for accurate relay score calculation.
@@ -90,8 +95,8 @@ type RelayRepository interface {
 	// metrics for matching. Missing profile/location data must fail closed.
 	GetCourierDispatchScoreStats(ctx context.Context, courierID uuid.UUID, pickupLat float64, pickupLng float64) (*CourierDispatchScoreStats, error)
 
-	// UpdateCourierRelayScore persists the newly calculated score and tier to courier_profiles.
-	UpdateCourierRelayScore(ctx context.Context, courierID uuid.UUID, newScore float64, newTier string) error
+	// UpdateCourierScore persists the newly calculated score and tier to courier_profiles.
+	UpdateCourierScore(ctx context.Context, courierID uuid.UUID, newScore float64, newTier string) error
 	UpdateCourierTier(ctx context.Context, courierID uuid.UUID, newTier string) error
 
 	// GetCourierBankInfo fetches bank account details for payout disbursement.
@@ -105,7 +110,7 @@ type RelayRepository interface {
 	ReleaseMatchLock(ctx context.Context, orderID uuid.UUID) error
 }
 
-type RelayScoreService interface {
+type CourierScoreService interface {
 	CalculateScore(ctx context.Context, courierID uuid.UUID, reason string, orderID *uuid.UUID) error
 	AdminOverrideScore(ctx context.Context, courierID uuid.UUID, newScore float64, adminID uuid.UUID, note string) error
 	AdminOverrideTier(ctx context.Context, courierID uuid.UUID, newTier string, adminID uuid.UUID, note string) error

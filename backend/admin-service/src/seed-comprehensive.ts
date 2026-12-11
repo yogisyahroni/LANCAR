@@ -54,7 +54,7 @@ const runSeed = async () => {
       await client.query(`
         INSERT INTO courier_profiles (
           id, user_id, vehicle_type, tier, is_online, 
-          current_location, status, onboarding_status, verification_status, market_code, onboarding_checklist, vehicle_plate, relay_score,
+          current_location, status, onboarding_status, verification_status, market_code, onboarding_checklist, vehicle_plate, courier_score,
           acceptance_rate_pct, completion_rate_pct, ontime_rate_pct,
           is_verified, verified_at
         )

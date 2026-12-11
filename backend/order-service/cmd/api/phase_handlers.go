@@ -76,7 +76,7 @@ func (a *app) phaseHandlers() {
 	a.notificationHandler = handler.NewNotificationHandler(a.notificationSvc, a.pgRepo, a.notifRepo)
 	a.communicationHandler = handler.NewCommunicationHandler(a.communicationRepo, os.Getenv("INTERNAL_API_KEY"))
 	a.insuranceHandler = handler.NewInsuranceHandler(a.insuranceSvc)
-	a.relayHandler = handler.NewRelayHandler(a.relayScoreSvc)
+	a.courierScoreHandler = handler.NewCourierScoreHandler(a.courierScoreSvc)
 	a.analyticsHandler = handler.NewAnalyticsHandler(a.analyticsSvc)
 	a.paymentLinkHandler = handler.NewPaymentLinkHandler(a.paymentLinkSvc, a.configRepo)
 	a.carrierHandoffHandler = handler.NewCarrierHandoffHandler(a.carrierHandoffSvc)

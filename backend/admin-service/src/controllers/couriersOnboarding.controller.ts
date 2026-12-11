@@ -868,7 +868,7 @@ export const getAllCouriers = async (req: Request, res: Response) => {
         cp.vehicle_type,
         cp.vehicle_plate,
         cp.vehicle_cc,
-        cp.relay_score as avg_rating,
+        cp.courier_score as avg_rating,
         cp.verification_status,
         cp.onboarding_status,
         cp.market_code,
@@ -971,7 +971,7 @@ export const getCourierById = async (req: Request, res: Response): Promise<void>
     const courierRes = await readDb.query(`
       SELECT 
         cp.*,
-        cp.relay_score as avg_rating,
+        cp.courier_score as avg_rating,
         u.full_name, 
         u.email, 
         u.phone_number, 

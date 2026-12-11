@@ -41,7 +41,7 @@ type app struct {
 	refundRepo                    *repository.PostgresRefundRepo
 	slaRepo                       *repository.PostgresSLARepo
 	insuranceRepo                 domain.InsuranceRepository
-	relayRepo                     domain.RelayRepository
+	relayRepo                     domain.CourierPerformanceRepository
 	analyticsRepo                 repository.AnalyticsRepository
 	paymentLinkRepo               domain.PaymentLinkRepository
 	resiTemplateRepo              domain.ResiTemplateRepository
@@ -96,7 +96,7 @@ type app struct {
 	refundSvc                     domain.RefundService
 	slaSvc                        domain.SLAService
 	insuranceSvc                  domain.InsuranceService
-	relayScoreSvc                 domain.RelayScoreService
+	courierScoreSvc               domain.CourierScoreService
 	analyticsSvc                  service.AnalyticsService
 	awbClient                     *infrastructure.IntegrationGatewayClient
 	carrierHandoffRepo            domain.CarrierHandoffRepository
@@ -138,7 +138,7 @@ type app struct {
 	notificationHandler           *handler.NotificationHandler
 	communicationHandler          *handler.CommunicationHandler
 	insuranceHandler              *handler.InsuranceHandler
-	relayHandler                  *handler.RelayHandler
+	courierScoreHandler           *handler.CourierScoreHandler
 	analyticsHandler              *handler.AnalyticsHandler
 	paymentLinkHandler            *handler.PaymentLinkHandler
 	carrierHandoffHandler         *handler.CarrierHandoffHandler

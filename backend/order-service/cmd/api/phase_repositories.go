@@ -30,7 +30,7 @@ func (a *app) phaseRepositories() {
 	a.refundRepo = repository.NewPostgresRefundRepo(sqlx.NewDb(a.db, "postgres"), sqlx.NewDb(a.readDB, "postgres"))
 	a.slaRepo = repository.NewPostgresSLARepo(sqlx.NewDb(a.db, "postgres"), sqlx.NewDb(a.readDB, "postgres"))
 	a.insuranceRepo = repository.NewInsuranceRepository(sqlx.NewDb(a.db, "postgres"))
-	a.relayRepo = repository.NewRelayRepository(sqlx.NewDb(a.db, "postgres"), a.rdb)
+	a.relayRepo = repository.NewCourierPerformanceRepository(sqlx.NewDb(a.db, "postgres"), a.rdb)
 	a.analyticsRepo = repository.NewAnalyticsRepository(sqlx.NewDb(a.readDB, "postgres")) // Analytics uses read replica
 	a.paymentLinkRepo = repository.NewPaymentLinkRepository(a.db)
 	a.resiTemplateRepo = repository.NewResiTemplateRepository(a.db)

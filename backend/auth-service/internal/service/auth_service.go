@@ -25,16 +25,16 @@ import (
 )
 
 type AuthService struct {
-	userRepo        domain.UserRepository
-	authRepo        domain.AuthRepository
-	sessionRepo     domain.SessionRepository
-	courierRepo     domain.CourierRepository
-	auditRepo       domain.AuditRepository
-	deviceFpRepo    domain.DeviceFingerprintRepository
-	livenessService LivenessService
-	ktpService      KTPVerificationService
-	storageService  StorageService
-	emailService    EmailService
+	userRepo         domain.UserRepository
+	authRepo         domain.AuthRepository
+	sessionRepo      domain.SessionRepository
+	courierRepo      domain.CourierRepository
+	auditRepo        domain.AuditRepository
+	deviceFpRepo     domain.DeviceFingerprintRepository
+	livenessService  LivenessService
+	ktpService       KTPVerificationService
+	storageService   StorageService
+	emailService     EmailService
 	faceMatchService FaceMatchService
 	nikHashPepper    string
 }
@@ -1061,7 +1061,7 @@ func (s *AuthService) RegisterCourier(ctx context.Context, userID string, vehicl
 		VehicleType:  vehicleType,
 		VehiclePlate: vehiclePlate,
 		Status:       domain.CourierStatusPending,
-		RelayScore:   100.0,
+		CourierScore: 100.0,
 		CreatedAt:    time.Now(),
 		UpdatedAt:    time.Now(),
 	}

@@ -10,12 +10,12 @@ import (
 	"tembus/order-service/internal/domain"
 )
 
-type relayScoreService struct {
-	relayRepo domain.RelayRepository
+type courierScoreService struct {
+	relayRepo domain.CourierPerformanceRepository
 }
 
-func NewRelayScoreService(relayRepo domain.RelayRepository) domain.RelayScoreService {
-	return &relayScoreService{
+func NewCourierScoreService(relayRepo domain.CourierPerformanceRepository) domain.CourierScoreService {
+	return &courierScoreService{
 		relayRepo: relayRepo,
 	}
 }
@@ -28,7 +28,7 @@ func NewRelayScoreService(relayRepo domain.RelayRepository) domain.RelayScoreSer
 //   - Documentation completion : 30%
 //   - Avg partner rating (normalized) : 20%
 //   - Complaint absence ratio : 10%
-func (s *relayScoreService) CalculateScore(ctx context.Context, courierID uuid.UUID, reason string, orderID *uuid.UUID) error {
+func (s *courierScoreService) CalculateScore(ctx context.Context, courierID uuid.UUID, reason string, orderID *uuid.UUID) error {
 	// 1. Fetch actual performance stats from courier_profiles
 	stats, err := s.relayRepo.GetCourierPerformanceStats(ctx, courierID)
 	if err != nil {
@@ -66,7 +66,7 @@ func (s *relayScoreService) CalculateScore(ctx context.Context, courierID uuid.U
 	}
 	newScore = math.Round(newScore*100) / 100
 
-	currentScore := stats.RelayScore
+	currentScore := stats.CourierScore
 	currentTier := stats.Tier
 
 	// 4. No-op if score hasn't changed
@@ -88,7 +88,7 @@ func (s *relayScoreService) CalculateScore(ctx context.Context, courierID uuid.U
 	}
 
 	// 6. Persist score history for audit trail
-	history := &domain.RelayScoreHistory{
+	history := &domain.CourierScoreHistory{
 		CourierID:    courierID,
 		ScoreBefore:  currentScore,
 		ScoreAfter:   newScore,
@@ -103,7 +103,7 @@ func (s *relayScoreService) CalculateScore(ctx context.Context, courierID uuid.U
 	}
 
 	// 7. Persist new score and tier to courier_profiles
-	if err := s.relayRepo.UpdateCourierRelayScore(ctx, courierID, newScore, newTier); err != nil {
+	if err := s.relayRepo.UpdateCourierScore(ctx, courierID, newScore, newTier); err != nil {
 		return fmt.Errorf("failed to update courier relay score: %w", err)
 	}
 
@@ -114,14 +114,14 @@ func (s *relayScoreService) CalculateScore(ctx context.Context, courierID uuid.U
 	// admin dashboard via log aggregation (Loki). Event Redis Pub/Sub akan
 	// ditambahkan saat Redis-based notifikasi admin sudah diimplementasikan.
 	if newScore < 3.0 {
-		slog.WarnContext(ctx, "[relay_score] kurir mendekati batas suspend otomatis",
+		slog.WarnContext(ctx, "[courier_score] kurir mendekati batas suspend otomatis",
 			"courier_id", courierID,
 			"new_score", newScore,
 			"threshold", 3.0,
 			"action_required", "courier:suspend_flag",
 		)
 	} else if newScore < 3.5 {
-		slog.WarnContext(ctx, "[relay_score] kurir disarankan untuk pelatihan ulang",
+		slog.WarnContext(ctx, "[courier_score] kurir disarankan untuk pelatihan ulang",
 			"courier_id", courierID,
 			"new_score", newScore,
 			"threshold", 3.5,
@@ -133,14 +133,14 @@ func (s *relayScoreService) CalculateScore(ctx context.Context, courierID uuid.U
 }
 
 // AdminOverrideScore allows a super_admin to manually set a courier's relay score with an audit note.
-func (s *relayScoreService) AdminOverrideScore(ctx context.Context, courierID uuid.UUID, newScore float64, adminID uuid.UUID, note string) error {
+func (s *courierScoreService) AdminOverrideScore(ctx context.Context, courierID uuid.UUID, newScore float64, adminID uuid.UUID, note string) error {
 	// 1. Fetch current score and tier from DB (not hardcoded)
 	stats, err := s.relayRepo.GetCourierPerformanceStats(ctx, courierID)
 	if err != nil {
 		return fmt.Errorf("failed to fetch current courier stats for override: %w", err)
 	}
 
-	currentScore := stats.RelayScore
+	currentScore := stats.CourierScore
 	currentTier := stats.Tier
 
 	newTier, tierChanged := s.CheckTierPromotion(ctx, courierID, newScore)
@@ -154,7 +154,7 @@ func (s *relayScoreService) AdminOverrideScore(ctx context.Context, courierID uu
 		tierAfter = &newTier
 	}
 
-	history := &domain.RelayScoreHistory{
+	history := &domain.CourierScoreHistory{
 		CourierID:    courierID,
 		ScoreBefore:  currentScore,
 		ScoreAfter:   newScore,
@@ -169,14 +169,14 @@ func (s *relayScoreService) AdminOverrideScore(ctx context.Context, courierID uu
 		return fmt.Errorf("failed to record admin override history: %w", err)
 	}
 
-	if err := s.relayRepo.UpdateCourierRelayScore(ctx, courierID, newScore, newTier); err != nil {
+	if err := s.relayRepo.UpdateCourierScore(ctx, courierID, newScore, newTier); err != nil {
 		return fmt.Errorf("failed to persist admin override score: %w", err)
 	}
 
 	return nil
 }
 
-func (s *relayScoreService) AdminOverrideTier(ctx context.Context, courierID uuid.UUID, newTier string, adminID uuid.UUID, note string) error {
+func (s *courierScoreService) AdminOverrideTier(ctx context.Context, courierID uuid.UUID, newTier string, adminID uuid.UUID, note string) error {
 	err := s.relayRepo.UpdateCourierTier(ctx, courierID, newTier)
 	if err != nil {
 		return err
@@ -184,13 +184,13 @@ func (s *relayScoreService) AdminOverrideTier(ctx context.Context, courierID uui
 	return nil
 }
 
-func (s *relayScoreService) ListCourierPerformanceStats(ctx context.Context, limit, offset int, search string) ([]*domain.CourierPerformanceStats, error) {
+func (s *courierScoreService) ListCourierPerformanceStats(ctx context.Context, limit, offset int, search string) ([]*domain.CourierPerformanceStats, error) {
 	return s.relayRepo.ListCourierPerformanceStats(ctx, limit, offset, search)
 }
 
 // CheckTierPromotion determines the new tier based on score thresholds and compares it
 // with the courier's current tier from the database.
-func (s *relayScoreService) CheckTierPromotion(ctx context.Context, courierID uuid.UUID, newScore float64) (string, bool) {
+func (s *courierScoreService) CheckTierPromotion(ctx context.Context, courierID uuid.UUID, newScore float64) (string, bool) {
 	// Determine new tier from score thresholds
 	newTier := "standart"
 	if newScore >= 4.8 {

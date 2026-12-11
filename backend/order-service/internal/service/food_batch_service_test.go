@@ -90,10 +90,10 @@ func (s *stubQueue) Close() error { return nil }
 
 type stubRelay struct{}
 
-func (s *stubRelay) RecordScoreHistory(ctx context.Context, history *domain.RelayScoreHistory) error {
+func (s *stubRelay) RecordScoreHistory(ctx context.Context, history *domain.CourierScoreHistory) error {
 	return nil
 }
-func (s *stubRelay) GetScoreHistory(ctx context.Context, courierID uuid.UUID, limit int) ([]domain.RelayScoreHistory, error) {
+func (s *stubRelay) GetScoreHistory(ctx context.Context, courierID uuid.UUID, limit int) ([]domain.CourierScoreHistory, error) {
 	return nil, nil
 }
 func (s *stubRelay) GetCourierPerformanceStats(ctx context.Context, courierID uuid.UUID) (*domain.CourierPerformanceStats, error) {
@@ -112,7 +112,7 @@ func (s *stubRelay) GetCourierIDForOrderLeg(ctx context.Context, orderLegID uuid
 func (s *stubRelay) GetCourierDispatchScoreStats(ctx context.Context, courierID uuid.UUID, pickupLat float64, pickupLng float64) (*domain.CourierDispatchScoreStats, error) {
 	return nil, nil
 }
-func (s *stubRelay) UpdateCourierRelayScore(ctx context.Context, courierID uuid.UUID, newScore float64, newTier string) error {
+func (s *stubRelay) UpdateCourierScore(ctx context.Context, courierID uuid.UUID, newScore float64, newTier string) error {
 	return nil
 }
 func (s *stubRelay) ListCourierPerformanceStats(ctx context.Context, limit, offset int, search string) ([]*domain.CourierPerformanceStats, error) {

@@ -356,9 +356,9 @@ func (a *app) phaseRoutes() {
 	// Insurance & Relay Score Routes
 	a.mux.HandleFunc("/api/v1/insurance/enroll-bpjs", middleware.BaseChain(middleware.AuthMiddleware(a.insuranceHandler.EnrollBPJSTK))) // Insurance & Relay Score Routes
 	a.mux.HandleFunc("/api/v1/insurance/orders/", middleware.BaseChain(middleware.AuthMiddleware(a.insuranceHandler.HandleOrderClaim)))
-	a.mux.HandleFunc("GET /api/v1/admin/couriers/performance", middleware.BaseChain(middleware.AuthMiddleware(a.relayHandler.ListCourierPerformance)))
-	a.mux.HandleFunc("PUT /api/v1/admin/couriers/{id}/tier", middleware.BaseChain(middleware.AuthMiddleware(a.relayHandler.AdminOverrideTier)))
-	a.mux.HandleFunc("/api/v1/admin/relay-score/override", middleware.BaseChain(middleware.AuthMiddleware(a.relayHandler.AdminOverrideScore)))
+	a.mux.HandleFunc("GET /api/v1/admin/couriers/performance", middleware.BaseChain(middleware.AuthMiddleware(a.courierScoreHandler.ListCourierPerformance)))
+	a.mux.HandleFunc("PUT /api/v1/admin/couriers/{id}/tier", middleware.BaseChain(middleware.AuthMiddleware(a.courierScoreHandler.AdminOverrideTier)))
+	a.mux.HandleFunc("/api/v1/admin/relay-score/override", middleware.BaseChain(middleware.AuthMiddleware(a.courierScoreHandler.AdminOverrideScore)))
 
 	// Courier Payout Routes
 	a.mux.HandleFunc("/api/v1/couriers/me/performance", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.GetCourierPerformance)))

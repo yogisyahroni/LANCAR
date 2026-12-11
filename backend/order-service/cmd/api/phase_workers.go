@@ -67,7 +67,7 @@ func (a *app) phaseWorkers() {
 	worker.StartCleanupWorker(a.db)
 
 	if a.tq != nil {
-		taskWorker := worker.NewTaskWorker(a.tq, a.pgRepo, a.notificationSvc, a.notifRepo, a.insuranceSvc, a.relayScoreSvc, a.analyticsSvc)
+		taskWorker := worker.NewTaskWorker(a.tq, a.pgRepo, a.notificationSvc, a.notifRepo, a.insuranceSvc, a.courierScoreSvc, a.analyticsSvc)
 		// 💬 Chat service untuk auto-message sistem (mis. "Kurir sudah tiba")
 		taskWorker.SetChatService(a.chatSvc)
 		taskWorker.SetNotificationDeliveryProvider(notificationinfra.NewHTTPDeliveryProvider(a.notifRepo))

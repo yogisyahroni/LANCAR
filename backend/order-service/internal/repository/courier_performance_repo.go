@@ -13,21 +13,21 @@ import (
 	"tembus/order-service/internal/domain"
 )
 
-type relayRepository struct {
+type courierPerformanceRepository struct {
 	db    *sqlx.DB
 	redis *redis.Client
 }
 
-func NewRelayRepository(db *sqlx.DB, redis *redis.Client) domain.RelayRepository {
-	return &relayRepository{
+func NewCourierPerformanceRepository(db *sqlx.DB, redis *redis.Client) domain.CourierPerformanceRepository {
+	return &courierPerformanceRepository{
 		db:    db,
 		redis: redis,
 	}
 }
 
-func (r *relayRepository) RecordScoreHistory(ctx context.Context, history *domain.RelayScoreHistory) error {
+func (r *courierPerformanceRepository) RecordScoreHistory(ctx context.Context, history *domain.CourierScoreHistory) error {
 	query := `
-		INSERT INTO relay_score_history (
+		INSERT INTO courier_score_history (
 			courier_id, score_before, score_after, change_reason, 
 			order_id, admin_id, admin_note, tier_before, tier_after
 		) VALUES (
@@ -50,10 +50,10 @@ func (r *relayRepository) RecordScoreHistory(ctx context.Context, history *domai
 	return nil
 }
 
-func (r *relayRepository) GetScoreHistory(ctx context.Context, courierID uuid.UUID, limit int) ([]domain.RelayScoreHistory, error) {
-	var histories []domain.RelayScoreHistory
+func (r *courierPerformanceRepository) GetScoreHistory(ctx context.Context, courierID uuid.UUID, limit int) ([]domain.CourierScoreHistory, error) {
+	var histories []domain.CourierScoreHistory
 	query := `
-		SELECT * FROM relay_score_history 
+		SELECT * FROM courier_score_history 
 		WHERE courier_id = $1 
 		ORDER BY calculated_at DESC 
 		LIMIT $2
@@ -69,7 +69,7 @@ func (r *relayRepository) GetScoreHistory(ctx context.Context, courierID uuid.UU
 
 // GetCourierPerformanceStats fetches real performance metrics from courier_profiles
 // for relay score calculation. This replaces hardcoded mock values.
-func (r *relayRepository) GetCourierPerformanceStats(ctx context.Context, courierID uuid.UUID) (*domain.CourierPerformanceStats, error) {
+func (r *courierPerformanceRepository) GetCourierPerformanceStats(ctx context.Context, courierID uuid.UUID) (*domain.CourierPerformanceStats, error) {
 	var stats domain.CourierPerformanceStats
 	query := `
 		SELECT 
@@ -80,7 +80,7 @@ func (r *relayRepository) GetCourierPerformanceStats(ctx context.Context, courie
 			COALESCE(cp.docs_complete_pct, 100.0)     AS docs_complete_pct,
 			COALESCE(cp.avg_partner_rating, 5.00)     AS avg_partner_rating,
 			COALESCE(cp.complaint_ratio_pct, 0.0)     AS complaint_ratio_pct,
-			COALESCE(cp.relay_score, 5.00)            AS relay_score,
+			COALESCE(cp.courier_score, 5.00)            AS courier_score,
 			COALESCE(cp.tier, 'standart')             AS tier
 		FROM courier_profiles cp
 		LEFT JOIN users u ON cp.user_id = u.id OR cp.id = u.id
@@ -90,6 +90,9 @@ func (r *relayRepository) GetCourierPerformanceStats(ctx context.Context, courie
 	if err := r.db.GetContext(ctx, &stats, query, courierID); err != nil {
 		return nil, fmt.Errorf("failed to fetch performance stats for courier %s: %w", courierID, err)
 	}
+	// Deprecated JSON alias (LEG-2026-001 decision 5): serve the old key
+	// alongside the new one for one release window.
+	stats.RelayScoreDeprecated = stats.CourierScore
 
 	// FB-116: feedback rating terbaru dengan komentar (top 5).
 	var ratings []domain.CourierRatingComment
@@ -107,12 +110,12 @@ func (r *relayRepository) GetCourierPerformanceStats(ctx context.Context, courie
 	return &stats, nil
 }
 
-func (r *relayRepository) GetCourierDispatchScoreStats(ctx context.Context, courierID uuid.UUID, pickupLat float64, pickupLng float64) (*domain.CourierDispatchScoreStats, error) {
+func (r *courierPerformanceRepository) GetCourierDispatchScoreStats(ctx context.Context, courierID uuid.UUID, pickupLat float64, pickupLng float64) (*domain.CourierDispatchScoreStats, error) {
 	var stats domain.CourierDispatchScoreStats
 	query := `
 		SELECT
 			cp.id,
-			cp.relay_score::float8 AS relay_score,
+			cp.courier_score::float8 AS courier_score,
 			cp.acceptance_rate_pct::float8 AS acceptance_rate_pct,
 			cp.completion_rate_pct::float8 AS completion_rate_pct,
 			COALESCE(cp.vehicle_type, '') AS vehicle_type,
@@ -136,7 +139,7 @@ func (r *relayRepository) GetCourierDispatchScoreStats(ctx context.Context, cour
 		  AND cp.onboarding_status = 'ACTIVE'
 		  AND courier_profile_documents_eligible(cp.id)
 		  AND cp.current_location IS NOT NULL
-		  AND cp.relay_score IS NOT NULL
+		  AND cp.courier_score IS NOT NULL
 		  AND cp.acceptance_rate_pct IS NOT NULL
 		LIMIT 1
 	`
@@ -151,12 +154,12 @@ func (r *relayRepository) GetCourierDispatchScoreStats(ctx context.Context, cour
 	return &stats, nil
 }
 
-// UpdateCourierRelayScore persists the newly calculated score and tier to courier_profiles.
-func (r *relayRepository) UpdateCourierRelayScore(ctx context.Context, courierID uuid.UUID, newScore float64, newTier string) error {
+// UpdateCourierScore persists the newly calculated score and tier to courier_profiles.
+func (r *courierPerformanceRepository) UpdateCourierScore(ctx context.Context, courierID uuid.UUID, newScore float64, newTier string) error {
 	query := `
 		UPDATE courier_profiles
 		SET 
-			relay_score              = $1,
+			courier_score              = $1,
 			tier                     = $2,
 			last_score_calculated_at = NOW(),
 			updated_at               = NOW()
@@ -179,7 +182,7 @@ func (r *relayRepository) UpdateCourierRelayScore(ctx context.Context, courierID
 	return nil
 }
 
-func (r *relayRepository) UpdateCourierTier(ctx context.Context, courierID uuid.UUID, newTier string) error {
+func (r *courierPerformanceRepository) UpdateCourierTier(ctx context.Context, courierID uuid.UUID, newTier string) error {
 	query := `
 		UPDATE courier_profiles
 		SET tier = $1,
@@ -206,7 +209,7 @@ func (r *relayRepository) UpdateCourierTier(ctx context.Context, courierID uuid.
 
 // GetCourierBankInfo fetches bank account details for payout disbursement.
 // Returns nil fields when bank info has not been completed by the courier.
-func (r *relayRepository) GetCourierBankInfo(ctx context.Context, courierID uuid.UUID) (*domain.CourierBankInfo, error) {
+func (r *courierPerformanceRepository) GetCourierBankInfo(ctx context.Context, courierID uuid.UUID) (*domain.CourierBankInfo, error) {
 	var info domain.CourierBankInfo
 	query := `
 		SELECT 
@@ -227,7 +230,7 @@ func (r *relayRepository) GetCourierBankInfo(ctx context.Context, courierID uuid
 
 // GetCourierIDForOrderLeg returns the courier_id assigned to the given order_leg.
 // Used by CalculateOrderLegPayout to resolve the correct courier.
-func (r *relayRepository) GetCourierIDForOrderLeg(ctx context.Context, orderLegID uuid.UUID) (uuid.UUID, error) {
+func (r *courierPerformanceRepository) GetCourierIDForOrderLeg(ctx context.Context, orderLegID uuid.UUID) (uuid.UUID, error) {
 	var courierID uuid.UUID
 	query := `
 		SELECT courier_id
@@ -243,7 +246,7 @@ func (r *relayRepository) GetCourierIDForOrderLeg(ctx context.Context, orderLegI
 }
 
 // AcquireMatchLock attempts to acquire a distributed lock in Redis for atomic matching
-func (r *relayRepository) AcquireMatchLock(ctx context.Context, orderID uuid.UUID, ttl time.Duration) (bool, error) {
+func (r *courierPerformanceRepository) AcquireMatchLock(ctx context.Context, orderID uuid.UUID, ttl time.Duration) (bool, error) {
 	key := fmt.Sprintf("lock:relay:match:%s", orderID.String())
 
 	// SetNX (SET if Not eXists) is atomic
@@ -255,7 +258,7 @@ func (r *relayRepository) AcquireMatchLock(ctx context.Context, orderID uuid.UUI
 	return success, nil
 }
 
-func (r *relayRepository) ReleaseMatchLock(ctx context.Context, orderID uuid.UUID) error {
+func (r *courierPerformanceRepository) ReleaseMatchLock(ctx context.Context, orderID uuid.UUID) error {
 	key := fmt.Sprintf("lock:relay:match:%s", orderID.String())
 
 	err := r.redis.Del(ctx, key).Err()
@@ -266,15 +269,15 @@ func (r *relayRepository) ReleaseMatchLock(ctx context.Context, orderID uuid.UUI
 	return nil
 }
 
-func (r *relayRepository) ListCourierPerformanceStats(ctx context.Context, limit, offset int, search string) ([]*domain.CourierPerformanceStats, error) {
+func (r *courierPerformanceRepository) ListCourierPerformanceStats(ctx context.Context, limit, offset int, search string) ([]*domain.CourierPerformanceStats, error) {
 	var query string
 	var args []interface{}
 
 	if search != "" {
-		query = "SELECT cp.id, COALESCE(u.full_name, 'Courier ' || LEFT(cp.id::text, 8)) as courier_name, cp.ontime_deliveries_count, cp.total_deliveries_count, cp.docs_complete_pct, cp.avg_partner_rating, cp.complaint_ratio_pct, cp.relay_score, cp.tier FROM courier_profiles cp LEFT JOIN users u ON cp.user_id = u.id OR cp.id = u.id WHERE cp.tier ILIKE $1 OR u.full_name ILIKE $1 OR cp.id::text ILIKE $1 LIMIT $2 OFFSET $3"
+		query = "SELECT cp.id, COALESCE(u.full_name, 'Courier ' || LEFT(cp.id::text, 8)) as courier_name, cp.ontime_deliveries_count, cp.total_deliveries_count, cp.docs_complete_pct, cp.avg_partner_rating, cp.complaint_ratio_pct, cp.courier_score, cp.tier FROM courier_profiles cp LEFT JOIN users u ON cp.user_id = u.id OR cp.id = u.id WHERE cp.tier ILIKE $1 OR u.full_name ILIKE $1 OR cp.id::text ILIKE $1 LIMIT $2 OFFSET $3"
 		args = []interface{}{"%" + search + "%", limit, offset}
 	} else {
-		query = "SELECT cp.id, COALESCE(u.full_name, 'Courier ' || LEFT(cp.id::text, 8)) as courier_name, cp.ontime_deliveries_count, cp.total_deliveries_count, cp.docs_complete_pct, cp.avg_partner_rating, cp.complaint_ratio_pct, cp.relay_score, cp.tier FROM courier_profiles cp LEFT JOIN users u ON cp.user_id = u.id OR cp.id = u.id LIMIT $1 OFFSET $2"
+		query = "SELECT cp.id, COALESCE(u.full_name, 'Courier ' || LEFT(cp.id::text, 8)) as courier_name, cp.ontime_deliveries_count, cp.total_deliveries_count, cp.docs_complete_pct, cp.avg_partner_rating, cp.complaint_ratio_pct, cp.courier_score, cp.tier FROM courier_profiles cp LEFT JOIN users u ON cp.user_id = u.id OR cp.id = u.id LIMIT $1 OFFSET $2"
 		args = []interface{}{limit, offset}
 	}
 
@@ -287,9 +290,11 @@ func (r *relayRepository) ListCourierPerformanceStats(ctx context.Context, limit
 	stats := []*domain.CourierPerformanceStats{}
 	for rows.Next() {
 		var s domain.CourierPerformanceStats
-		if err := rows.Scan(&s.CourierID, &s.CourierName, &s.OntimeDeliveries, &s.TotalDeliveries, &s.DocsCompletePct, &s.AvgPartnerRating, &s.ComplaintRatioPct, &s.RelayScore, &s.Tier); err != nil {
+		if err := rows.Scan(&s.CourierID, &s.CourierName, &s.OntimeDeliveries, &s.TotalDeliveries, &s.DocsCompletePct, &s.AvgPartnerRating, &s.ComplaintRatioPct, &s.CourierScore, &s.Tier); err != nil {
 			return nil, err
 		}
+		// Deprecated JSON alias (LEG-2026-001 decision 5).
+		s.RelayScoreDeprecated = s.CourierScore
 		stats = append(stats, &s)
 	}
 

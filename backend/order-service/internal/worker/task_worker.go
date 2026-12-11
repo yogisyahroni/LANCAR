@@ -22,7 +22,7 @@ type TaskWorker struct {
 	notifRepo        domain.NotificationRepository
 	deliveryProvider NotificationDeliveryProvider
 	insuranceSvc     domain.InsuranceService
-	relayScoreSvc    domain.RelayScoreService
+	courierScoreSvc  domain.CourierScoreService
 	analyticsSvc     service.AnalyticsService
 	chatSvc          service.ChatService
 }
@@ -31,14 +31,14 @@ type NotificationDeliveryProvider interface {
 	Deliver(ctx context.Context, notificationID uuid.UUID, channel domain.NotificationChannel) error
 }
 
-func NewTaskWorker(q queue.Queue, or domain.OrderRepository, ns domain.NotificationService, nr domain.NotificationRepository, is domain.InsuranceService, rs domain.RelayScoreService, as service.AnalyticsService) *TaskWorker {
+func NewTaskWorker(q queue.Queue, or domain.OrderRepository, ns domain.NotificationService, nr domain.NotificationRepository, is domain.InsuranceService, rs domain.CourierScoreService, as service.AnalyticsService) *TaskWorker {
 	return &TaskWorker{
 		queue:           q,
 		orderRepo:       or,
 		notificationSvc: ns,
 		notifRepo:       nr,
 		insuranceSvc:    is,
-		relayScoreSvc:   rs,
+		courierScoreSvc: rs,
 		analyticsSvc:    as,
 	}
 }
@@ -86,7 +86,7 @@ func (w *TaskWorker) runDailySchedulers(ctx context.Context) {
 				}
 			}
 
-			if w.relayScoreSvc != nil {
+			if w.courierScoreSvc != nil {
 				log.Println("[TaskWorker] Daily relay score job is awaiting courier batch repository wiring")
 			}
 

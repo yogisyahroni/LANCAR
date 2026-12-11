@@ -10,18 +10,18 @@ func (r *postgresRepo) GetCourierInfo(ctx context.Context, courierID string) (*d
 	query := `
 		SELECT 
 			u.id, u.full_name, COALESCE(u.photo_url, ''),
-			COALESCE(cp.vehicle_type, ''), COALESCE(cp.vehicle_plate, ''), COALESCE(cp.relay_score, 0)
+			COALESCE(cp.vehicle_type, ''), COALESCE(cp.vehicle_plate, ''), COALESCE(cp.courier_score, 0)
 		FROM users u
 		LEFT JOIN courier_profiles cp ON u.id = cp.user_id
 		WHERE u.id = $1
 	`
 	info := &domain.CourierInfo{}
 	var fullName, photoURL, vehicleType, vehiclePlate string
-	var relayScore float64
+	var courierScore float64
 	var id string
 
 	err := r.readDB.QueryRowContext(ctx, query, courierID).Scan(
-		&id, &fullName, &photoURL, &vehicleType, &vehiclePlate, &relayScore,
+		&id, &fullName, &photoURL, &vehicleType, &vehiclePlate, &courierScore,
 	)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -38,7 +38,7 @@ func (r *postgresRepo) GetCourierInfo(ctx context.Context, courierID string) (*d
 	}
 	info.VehicleType = vehicleType
 	info.VehiclePlate = vehiclePlate
-	info.AvgPartnerRating = relayScore
+	info.AvgPartnerRating = courierScore
 
 	return info, nil
 }

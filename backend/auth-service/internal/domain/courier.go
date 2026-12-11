@@ -25,12 +25,16 @@ type CourierProfile struct {
 	Status             CourierStatus `json:"status" db:"status"`
 	OnboardingStatus   string        `json:"onboarding_status" db:"onboarding_status"`
 	VerificationStatus string        `json:"verification_status" db:"verification_status"`
-	RelayScore         float64       `json:"relay_score" db:"relay_score"`
-	IsVerified         bool          `json:"is_verified" db:"is_verified"`
-	LivenessVerified   bool          `json:"liveness_verified" db:"liveness_verified"`
-	VerifiedAt         *time.Time    `json:"verified_at" db:"verified_at"`
-	CreatedAt          time.Time     `json:"created_at" db:"created_at"`
-	UpdatedAt          time.Time     `json:"updated_at" db:"updated_at"`
+	CourierScore       float64       `json:"courier_score" db:"courier_score"`
+	// CourierScoreDeprecated mirrors CourierScore under the old JSON key for
+	// one release window (LEG-2026-001 decision 5). Never persisted; copy it
+	// after every scan. Removing the alias is a separate, explicit step.
+	CourierScoreDeprecated float64    `json:"relay_score" db:"-"`
+	IsVerified             bool       `json:"is_verified" db:"is_verified"`
+	LivenessVerified       bool       `json:"liveness_verified" db:"liveness_verified"`
+	VerifiedAt             *time.Time `json:"verified_at" db:"verified_at"`
+	CreatedAt              time.Time  `json:"created_at" db:"created_at"`
+	UpdatedAt              time.Time  `json:"updated_at" db:"updated_at"`
 
 	// Identity gate (RH-010). The raw NIK never leaves memory: only its HMAC is
 	// persisted, and the verdict cache holds vendor metadata without images.

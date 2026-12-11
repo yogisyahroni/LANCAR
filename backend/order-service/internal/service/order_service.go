@@ -13,7 +13,7 @@ type orderServiceRepoDeps struct {
 	eventRepo        domain.OrderEventRepository
 	redisRepo        domain.RedisRepository
 	pricingRepo      domain.PricingRepository
-	relayRepo        domain.RelayRepository
+	relayRepo        domain.CourierPerformanceRepository
 	availabilityRepo domain.AvailabilityRepository
 	configRepo       domain.ConfigRepository
 	ledgerRepo       domain.FinanceLedgerRepository
@@ -67,7 +67,7 @@ func (s *orderServiceImpl) SetCanonicalEventPublisher(publisher domain.Canonical
 	}
 }
 
-func NewOrderService(o domain.OrderRepository, er domain.OrderEventRepository, r domain.RedisRepository, p domain.PricingRepository, relayRepo domain.RelayRepository, eb domain.EventBus, tq queue.Queue, f featureflags.FlagReader, ns domain.NotificationService, cr domain.ConfigRepository, lr domain.FinanceLedgerRepository, ts domain.TaxService) domain.OrderService {
+func NewOrderService(o domain.OrderRepository, er domain.OrderEventRepository, r domain.RedisRepository, p domain.PricingRepository, relayRepo domain.CourierPerformanceRepository, eb domain.EventBus, tq queue.Queue, f featureflags.FlagReader, ns domain.NotificationService, cr domain.ConfigRepository, lr domain.FinanceLedgerRepository, ts domain.TaxService) domain.OrderService {
 	return &orderServiceImpl{
 		orderServiceRepoDeps: orderServiceRepoDeps{
 			orderRepo:   o,

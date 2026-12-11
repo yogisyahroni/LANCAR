@@ -15,7 +15,7 @@ import (
 type payoutService struct {
 	repo       domain.PayoutRepository
 	gateway    domain.PayoutGateway
-	relayRepo  domain.RelayRepository // for courier bank info and order leg lookups
+	relayRepo  domain.CourierPerformanceRepository // for courier bank info and order leg lookups
 	taxRepo    domain.TaxRepository
 	configRepo domain.ConfigRepository
 	ledgerRepo domain.FinanceLedgerRepository
@@ -24,7 +24,7 @@ type payoutService struct {
 func NewPayoutService(
 	repo domain.PayoutRepository,
 	gateway domain.PayoutGateway,
-	relayRepo domain.RelayRepository,
+	relayRepo domain.CourierPerformanceRepository,
 	taxRepo domain.TaxRepository,
 	configRepo domain.ConfigRepository,
 	ledgerRepo domain.FinanceLedgerRepository,

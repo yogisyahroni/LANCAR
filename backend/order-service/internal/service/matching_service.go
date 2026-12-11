@@ -10,12 +10,12 @@ import (
 )
 
 type relayMatchingService struct {
-	relayRepo domain.RelayRepository
+	relayRepo domain.CourierPerformanceRepository
 	orderRepo domain.OrderRepository
 	redisRepo domain.RedisRepository
 }
 
-func NewRelayMatchingService(rRepo domain.RelayRepository, oRepo domain.OrderRepository, rdRepo domain.RedisRepository) *relayMatchingService {
+func NewRelayMatchingService(rRepo domain.CourierPerformanceRepository, oRepo domain.OrderRepository, rdRepo domain.RedisRepository) *relayMatchingService {
 	return &relayMatchingService{
 		relayRepo: rRepo,
 		orderRepo: oRepo,

@@ -113,7 +113,7 @@ func (a *app) phaseServices() {
 	a.paymentSvc.SetFoodRepository(a.foodRepo)
 	a.slaSvc = service.NewSLAService(a.slaRepo, a.notificationSvc, a.payoutRepo)
 	a.insuranceSvc = service.NewInsuranceService(a.insuranceRepo, a.notificationSvc, a.configRepo)
-	a.relayScoreSvc = service.NewRelayScoreService(a.relayRepo)
+	a.courierScoreSvc = service.NewCourierScoreService(a.relayRepo)
 	a.analyticsSvc = service.NewAnalyticsService(a.analyticsRepo)
 	a.awbClient = infrastructure.NewIntegrationGatewayClient(a.configRepo)
 	a.carrierHandoffRepo = repository.NewCarrierHandoffRepository(a.db)

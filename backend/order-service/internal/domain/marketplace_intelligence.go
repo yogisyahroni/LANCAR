@@ -132,7 +132,7 @@ type DispatchCandidateInput struct {
 	ActiveWorkload             float64
 	AcceptanceRate             float64
 	CompletionRate             float64
-	RelayScore                 float64
+	CourierScore               float64
 	AverageRating              float64
 	CapabilityFit              float64
 	VehicleFit                 float64
@@ -237,7 +237,7 @@ func ScoreDispatchCandidate(policy DispatchScoringPolicy, input DispatchCandidat
 	if input.CandidateID == "" {
 		return DispatchDecision{}, fmt.Errorf("candidate id is required")
 	}
-	values := []float64{input.DistanceKM, input.CourierTravelMinutes, input.DeliveryTravelMinutes, input.ActiveWorkload, input.AcceptanceRate, input.CompletionRate, input.RelayScore, input.AverageRating, input.CapabilityFit, input.VehicleFit, input.MarketplaceConstraintScore, input.FoodMatchingScore, input.BatchingMinutes}
+	values := []float64{input.DistanceKM, input.CourierTravelMinutes, input.DeliveryTravelMinutes, input.ActiveWorkload, input.AcceptanceRate, input.CompletionRate, input.CourierScore, input.AverageRating, input.CapabilityFit, input.VehicleFit, input.MarketplaceConstraintScore, input.FoodMatchingScore, input.BatchingMinutes}
 	for _, value := range values {
 		if math.IsNaN(value) || math.IsInf(value, 0) || value < 0 {
 			return DispatchDecision{}, fmt.Errorf("candidate contains invalid numeric feature")
@@ -256,7 +256,7 @@ func ScoreDispatchCandidate(policy DispatchScoringPolicy, input DispatchCandidat
 	workloadScore := 1 / (1 + input.ActiveWorkload)
 	acceptanceScore := clamp01(input.AcceptanceRate / 100)
 	completionScore := clamp01(input.CompletionRate / 100)
-	reliabilityScore := clamp01((clamp(input.RelayScore, 0, 5) / 5 * 0.6) + (clamp(input.AverageRating, 0, 5) / 5 * 0.4))
+	reliabilityScore := clamp01((clamp(input.CourierScore, 0, 5) / 5 * 0.6) + (clamp(input.AverageRating, 0, 5) / 5 * 0.4))
 	marketplaceScore := clamp01(input.MarketplaceConstraintScore)
 	foodScore := clamp01(input.FoodMatchingScore)
 	breakdown := DispatchScoreBreakdown{ETA: etaScore, Distance: distanceScore, Vehicle: vehicleScore, Capability: capabilityScore, Workload: workloadScore, Acceptance: acceptanceScore, Completion: completionScore, Marketplace: marketplaceScore, Reliability: reliabilityScore, Food: foodScore}

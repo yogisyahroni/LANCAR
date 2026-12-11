@@ -107,11 +107,11 @@ func newIdentityService(repo *fakeIdentityCourierRepo, ktp *countingKTP, face *s
 
 func identityProfile(attempts int, reviewRequired bool) *domain.CourierProfile {
 	return &domain.CourierProfile{
-		ID:                          "profile-1",
-		UserID:                      "user-1",
+		ID:                           "profile-1",
+		UserID:                       "user-1",
 		IdentityVerificationAttempts: attempts,
-		IdentityReviewRequired:      reviewRequired,
-		IdentityVerificationCache:   []byte(`{}`),
+		IdentityReviewRequired:       reviewRequired,
+		IdentityVerificationCache:    []byte(`{}`),
 	}
 }
 

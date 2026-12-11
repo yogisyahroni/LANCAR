@@ -159,7 +159,7 @@ fun PerformanceContent(stats: CourierPerformanceStats, tipSummary: CourierTipsSu
             MetricCard(
                 modifier = Modifier.weight(1f),
                 title = "Skor Relay",
-                value = String.format("%.1f", stats.relayScore)
+                value = String.format("%.1f", stats.score)
             )
         }
 
