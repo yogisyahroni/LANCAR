@@ -126,6 +126,7 @@ type app struct {
 	ridePricingAdminHandler       *handler.RidePricingAdminHandler
 	rideServiceClassesHandler     *handler.RideServiceClassesHandler
 	rideLostItemHandler           *handler.RideLostItemHandler
+	rideCancelHandler             *handler.RideCancelHandler
 	wsHandler                     *handler.WSHandler
 	paymentHandler                *handler.PaymentHandler
 	payoutHandler                 *handler.PayoutHandler

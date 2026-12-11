@@ -57,6 +57,13 @@ func (a *app) phaseRoutes() {
 	// field, and rate-limited because it writes a row into the operator queue.
 	a.mux.HandleFunc("POST /api/v1/ride/orders/{id}/lost-item",
 		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideLostItemHandler.Report))))
+	// RH-017 (paket 10) scope item 1: passenger ride cancellation. This is the
+	// only path that reaches the after-free-window branch, because the generic
+	// /orders/status endpoint cannot cancel a ride in `accepted`. Behind auth for
+	// the same reason: the passenger is the authenticated caller, never a body
+	// field, and the rule is evaluated before any status write.
+	a.mux.HandleFunc("POST /api/v1/ride/orders/{id}/cancel",
+		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideCancelHandler.Cancel))))
 	a.mux.HandleFunc("/api/resi/render/{awb}", middleware.LimitByIP(a.rdb)(middleware.BaseChain(a.resiHandler.RenderResi)))
 
 	// Protected Routes (Wrapped in Auth + Base Middleware)

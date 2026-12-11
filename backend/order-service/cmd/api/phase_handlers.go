@@ -48,6 +48,20 @@ func (a *app) phaseHandlers() {
 		rideLostItemSvc.SetDriverNotifier(notifier)
 	}
 	a.rideLostItemHandler = handler.NewRideLostItemHandler(rideLostItemSvc)
+	// RH-017 (paket 10) scope item 1: the passenger-facing ride cancellation
+	// endpoint. The rule is evaluated inside the handler BEFORE any write, so a
+	// refused cancellation leaves the order untouched. The transition is a
+	// closure because the concrete service exposes UpdateStatusWithActor only
+	// through a runtime assertion — the same pattern parcel_handler.go uses.
+	rideCancelChange := func(ctx context.Context, orderID string, status domain.OrderStatus, actorID string, actor domain.OrderActor, reason, idempotencyKey string) error {
+		if updater, ok := a.orderSvc.(interface {
+			UpdateStatusWithActor(context.Context, string, domain.OrderStatus, string, domain.OrderActor, string, string) error
+		}); ok {
+			return updater.UpdateStatusWithActor(ctx, orderID, status, actorID, actor, reason, idempotencyKey)
+		}
+		return a.orderSvc.UpdateStatus(ctx, orderID, status)
+	}
+	a.rideCancelHandler = handler.NewRideCancelHandler(a.orderSvc, rideCancelChange)
 	a.wsHandler = handler.NewWSHandler(a.eb)
 	a.paymentHandler = handler.NewPaymentHandler(a.paymentSvc)
 	a.payoutHandler = handler.NewPayoutHandler(a.payoutSvc)
