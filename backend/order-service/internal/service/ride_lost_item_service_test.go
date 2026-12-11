@@ -213,3 +213,141 @@ func TestReportLostItemStoresMaskedDescription(t *testing.T) {
 		t.Fatalf("masking destroyed the item description: %q", desc)
 	}
 }
+
+// fakeLostItemNotifier records the notification so the tests can assert on the
+// arguments rather than merely that "something happened".
+type fakeLostItemNotifier struct {
+	calls     int
+	orderID   string
+	courierID string
+	disputeID string
+	err       error
+}
+
+func (f *fakeLostItemNotifier) NotifyDriverLostItemCase(_ context.Context, order *domain.Order, courierID, disputeID string) error {
+	f.calls++
+	if order != nil {
+		f.orderID = order.ID
+	}
+	f.courierID = courierID
+	f.disputeID = disputeID
+	return f.err
+}
+
+func lostItemOrderWithCourier(courierID string) *domain.Order {
+	order := lostItemOrder(domain.StatusCompleted)
+	order.CourierID = &courierID
+	return order
+}
+
+// The driver must be told which case was opened against their trip, and told
+// only after the case exists — a notification that points at a dispute id the
+// database never stored would send the driver looking for nothing.
+func TestReportLostItemNotifiesDriverAfterPersist(t *testing.T) {
+	svc, _ := newLostItemService(lostItemOrderWithCourier("courier-9"), nil)
+	notifier := &fakeLostItemNotifier{}
+	svc.SetDriverNotifier(notifier)
+
+	if _, err := svc.ReportLostItem(context.Background(), lostItemTestOrderID, lostItemTestCustomerID, domain.RideLostItemReport{
+		Description: "Tas hitam tertinggal.",
+	}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if notifier.calls != 1 {
+		t.Fatalf("notified %d times, want exactly 1", notifier.calls)
+	}
+	if notifier.courierID != "courier-9" {
+		t.Fatalf("courier id = %q, want the order's courier", notifier.courierID)
+	}
+	if notifier.disputeID != "44444444-4444-4444-4444-444444444444" {
+		t.Fatalf("dispute id = %q, want the id the repository returned", notifier.disputeID)
+	}
+	if notifier.orderID != lostItemTestOrderID {
+		t.Fatalf("order id = %q, want the reported order", notifier.orderID)
+	}
+}
+
+// A push implementation that cannot reach a courier must leave the report
+// working: notification is a capability, not a precondition.
+func TestReportLostItemSucceedsWithoutNotifier(t *testing.T) {
+	svc, repo := newLostItemService(lostItemOrderWithCourier("courier-9"), nil)
+
+	id, err := svc.ReportLostItem(context.Background(), lostItemTestOrderID, lostItemTestCustomerID, domain.RideLostItemReport{
+		Description: "Tas hitam.",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if id == "" {
+		t.Fatal("expected a dispute id even with no notifier wired")
+	}
+	if len(repo.created) != 1 {
+		t.Fatalf("wrote %d cases, want 1", len(repo.created))
+	}
+}
+
+// A ride cancelled before assignment has no courier, so there is nobody to
+// notify; the report must still be filed.
+func TestReportLostItemSkipsNotificationWithoutCourier(t *testing.T) {
+	svc, repo := newLostItemService(lostItemOrder(domain.StatusCancelled), nil)
+	notifier := &fakeLostItemNotifier{}
+	svc.SetDriverNotifier(notifier)
+
+	if _, err := svc.ReportLostItem(context.Background(), lostItemTestOrderID, lostItemTestCustomerID, domain.RideLostItemReport{
+		Description: "Jaket tertinggal.",
+	}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if notifier.calls != 0 {
+		t.Fatalf("notified %d times for an unassigned ride, want 0", notifier.calls)
+	}
+	if len(repo.created) != 1 {
+		t.Fatalf("wrote %d cases, want 1", len(repo.created))
+	}
+}
+
+// A transient FCM failure must not turn a stored case into an error response:
+// the operator queue already has the case, and a 500 would tell the passenger
+// their report was lost when it was not.
+func TestReportLostItemIgnoresNotificationFailure(t *testing.T) {
+	svc, repo := newLostItemService(lostItemOrderWithCourier("courier-9"), nil)
+	notifier := &fakeLostItemNotifier{err: errors.New("fcm: upstream unavailable")}
+	svc.SetDriverNotifier(notifier)
+
+	id, err := svc.ReportLostItem(context.Background(), lostItemTestOrderID, lostItemTestCustomerID, domain.RideLostItemReport{
+		Description: "Tas hitam.",
+	})
+	if err != nil {
+		t.Fatalf("a push failure must not fail the report: %v", err)
+	}
+	if id != "44444444-4444-4444-4444-444444444444" {
+		t.Fatalf("id = %q, want the repository's id", id)
+	}
+	if notifier.calls != 1 {
+		t.Fatalf("notified %d times, want 1 even though it failed", notifier.calls)
+	}
+	if len(repo.created) != 1 {
+		t.Fatalf("wrote %d cases, want 1", len(repo.created))
+	}
+}
+
+// If the insert fails there is no case, so the driver must not be told about a
+// dispute id that does not exist.
+func TestReportLostItemDoesNotNotifyWhenPersistFails(t *testing.T) {
+	svc, _ := newLostItemService(lostItemOrderWithCourier("courier-9"), nil)
+	notifier := &fakeLostItemNotifier{}
+	svc.SetDriverNotifier(notifier)
+
+	// Replace the repository with one that refuses the write.
+	svc.lostItem = &fakeLostItemRepository{err: errors.New("insert failed")}
+
+	if _, err := svc.ReportLostItem(context.Background(), lostItemTestOrderID, lostItemTestCustomerID, domain.RideLostItemReport{
+		Description: "Tas hitam.",
+	}); err == nil {
+		t.Fatal("expected the persist error to surface")
+	}
+	if notifier.calls != 0 {
+		t.Fatalf("notified %d times with no stored case, want 0", notifier.calls)
+	}
+}

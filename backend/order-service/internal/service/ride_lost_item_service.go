@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"tembus/order-service/internal/domain"
 )
@@ -32,6 +33,23 @@ type RideLostItemOrderReader interface {
 	GetByID(ctx context.Context, id string) (*domain.Order, error)
 }
 
+// RideLostItemDriverNotifier tells the driver that a case was opened against
+// their completed trip.
+//
+// It is a separate interface, asserted at runtime, rather than a method on
+// domain.PushService for the same reason domain.RidePushNotifier is: PushService
+// is a vertical contract already used by food/parcel, and adding a method to it
+// would force every existing fake and implementation to change for no benefit.
+// A push implementation that does not support this event keeps compiling and
+// simply loses the notification.
+//
+// The payload deliberately carries no contact detail: the driver learns that an
+// item was reported and reaches the passenger through the masked chat/call
+// channel, never through a raw phone number.
+type RideLostItemDriverNotifier interface {
+	NotifyDriverLostItemCase(ctx context.Context, order *domain.Order, courierID, disputeID string) error
+}
+
 var (
 	// ErrRideLostItemOrderNotFound means the order id does not resolve.
 	ErrRideLostItemOrderNotFound = errors.New("ride lost item: order not found")
@@ -43,12 +61,20 @@ var (
 
 // RideLostItemService files a lost-item report against a finished ride.
 type RideLostItemService struct {
-	orders   RideLostItemOrderReader
-	lostItem domain.RideLostItemRepository
+	orders         RideLostItemOrderReader
+	lostItem       domain.RideLostItemRepository
+	driverNotifier RideLostItemDriverNotifier
 }
 
 func NewRideLostItemService(orders RideLostItemOrderReader, lostItem domain.RideLostItemRepository) *RideLostItemService {
 	return &RideLostItemService{orders: orders, lostItem: lostItem}
+}
+
+// SetDriverNotifier wires the driver notification. It is optional: a deployment
+// whose push implementation does not support the event leaves it unset and the
+// report still succeeds.
+func (s *RideLostItemService) SetDriverNotifier(notifier RideLostItemDriverNotifier) {
+	s.driverNotifier = notifier
 }
 
 // ReportLostItem authorises the request, builds the case and persists it.
@@ -86,5 +112,32 @@ func (s *RideLostItemService) ReportLostItem(ctx context.Context, orderID, userI
 	if err != nil {
 		return "", err
 	}
-	return s.lostItem.CreateRideLostItemCase(ctx, caseRow)
+
+	disputeID, err := s.lostItem.CreateRideLostItemCase(ctx, caseRow)
+	if err != nil {
+		return "", err
+	}
+
+	// Notify only after the case is stored, and never fail the report on a push
+	// error: the operator queue already has the case, and turning a transient
+	// FCM failure into a 500 would tell the passenger their report was lost when
+	// it was not.
+	s.notifyDriver(ctx, order, disputeID)
+
+	return disputeID, nil
+}
+
+// notifyDriver is best-effort. It skips quietly when there is no courier on the
+// order (a ride cancelled before assignment) or no notifier wired.
+func (s *RideLostItemService) notifyDriver(ctx context.Context, order *domain.Order, disputeID string) {
+	if s.driverNotifier == nil || order == nil || order.CourierID == nil || *order.CourierID == "" {
+		return
+	}
+	if err := s.driverNotifier.NotifyDriverLostItemCase(ctx, order, *order.CourierID, disputeID); err != nil {
+		slog.Warn("ride_lost_item_driver_notify_failed",
+			"order_id", order.ID,
+			"dispute_id", disputeID,
+			"error", err,
+		)
+	}
 }

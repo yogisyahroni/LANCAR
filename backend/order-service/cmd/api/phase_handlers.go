@@ -35,10 +35,19 @@ func (a *app) phaseHandlers() {
 	// RH-017 (paket 10) scope item 4: a passenger can report an item left in the
 	// vehicle. The order lookup reuses pgRepo; the case is written to the
 	// existing disputes table through its own narrow repository.
-	a.rideLostItemHandler = handler.NewRideLostItemHandler(service.NewRideLostItemService(
+	//
+	// The driver is told through a best-effort push. Not every PushService
+	// implementation can reach a courier (fakes and some builds cannot), so the
+	// capability is asserted rather than required: the report must succeed even
+	// when notification is unavailable.
+	rideLostItemSvc := service.NewRideLostItemService(
 		a.pgRepo,
 		repository.NewRideLostItemRepository(a.db),
-	))
+	)
+	if notifier, ok := a.pushSvc.(service.RideLostItemDriverNotifier); ok {
+		rideLostItemSvc.SetDriverNotifier(notifier)
+	}
+	a.rideLostItemHandler = handler.NewRideLostItemHandler(rideLostItemSvc)
 	a.wsHandler = handler.NewWSHandler(a.eb)
 	a.paymentHandler = handler.NewPaymentHandler(a.paymentSvc)
 	a.payoutHandler = handler.NewPayoutHandler(a.payoutSvc)

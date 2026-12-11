@@ -469,6 +469,26 @@ func (s *pushService) NotifyDriverRideOffer(ctx context.Context, order *domain.O
 	return s.sendToCourier(ctx, order, courierID, payload)
 }
 
+// NotifyDriverLostItemCase (RH-017 scope item 4) memberi tahu driver bahwa
+// penumpang melaporkan barang tertinggal pada trip yang sudah selesai.
+//
+// Payload hanya penanda kasus: tidak ada nomor telepon, tidak ada deskripsi
+// bebas dari penumpang. Driver menghubungi penumpang lewat kanal chat/panggilan
+// bertopeng, bukan lewat kontak mentah — itu bagian "menghubungkan kedua pihak
+// tanpa membuka nomor telepon" pada AC yang sama.
+func (s *pushService) NotifyDriverLostItemCase(ctx context.Context, order *domain.Order, courierID, disputeID string) error {
+	if order == nil {
+		return fmt.Errorf("lost item push: order kosong")
+	}
+	payload := map[string]string{
+		"type":       "ride_lost_item",
+		"order_id":   order.ID,
+		"order_no":   order.OrderNumber,
+		"dispute_id": disputeID,
+	}
+	return s.sendToCourier(ctx, order, courierID, payload)
+}
+
 // NotifyCustomerRideDriverFound — driver menerima order (searching → accepted).
 func (s *pushService) NotifyCustomerRideDriverFound(ctx context.Context, orderID string) error {
 	return s.rideCustomerPush(ctx, orderID, map[string]string{
