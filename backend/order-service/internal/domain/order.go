@@ -162,9 +162,14 @@ type Order struct {
 	// BranchID is derived server-side from the selected merchant menu items.
 	// It scopes food orders to one operational outlet without trusting a client
 	// supplied branch identifier.
-	BranchID             *string    `json:"branch_id,omitempty" db:"branch_id"`
-	MerchantName         *string    `json:"merchant_name,omitempty" db:"merchant_name"` // LEFT JOIN merchants (FOOD-BIKE-060)
-	MerchantAcceptedAt   *time.Time `json:"merchant_accepted_at,omitempty" db:"merchant_accepted_at"`
+	BranchID           *string    `json:"branch_id,omitempty" db:"branch_id"`
+	MerchantName       *string    `json:"merchant_name,omitempty" db:"merchant_name"` // LEFT JOIN merchants (FOOD-BIKE-060)
+	MerchantAcceptedAt *time.Time `json:"merchant_accepted_at,omitempty" db:"merchant_accepted_at"`
+	// AssignedAt is when a driver was assigned this order. RH-017 measures the
+	// ride cancellation free window from driver acceptance, not from order
+	// creation, so the rule needs this timestamp to be readable rather than
+	// recomputed from the status history.
+	AssignedAt           *time.Time `json:"assigned_at,omitempty" db:"assigned_at"`
 	PrepTimeMinutes      *int       `json:"prep_time_minutes,omitempty" db:"prep_time_minutes"`
 	FoodReadyAt          *time.Time `json:"food_ready_at,omitempty" db:"food_ready_at"`
 	FoodETAPredictedAt   *time.Time `json:"food_eta_predicted_at,omitempty" db:"food_eta_predicted_at"`
