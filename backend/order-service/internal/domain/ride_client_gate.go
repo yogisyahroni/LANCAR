@@ -30,10 +30,10 @@ type RideClientGate struct {
 // ClientVersion is what the request told us about itself. Every field is
 // optional because a client that predates these headers sends none of them.
 type ClientVersion struct {
-	AppType         string
-	VersionCode     int
-	VersionCodeSet  bool
-	SchemaVersion   int
+	AppType          string
+	VersionCode      int
+	VersionCodeSet   bool
+	SchemaVersion    int
 	SchemaVersionSet bool
 }
 

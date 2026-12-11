@@ -18,11 +18,11 @@ import (
 // RH-007 §5: proves the two halves of the live proximity index against real
 // services, not stubs.
 //
-//   1. Postgres resolves the mobile session's users.id to courier_profiles.id.
-//      Dispatch searches by courier_profiles.id, so indexing the session id
-//      would produce an entry no matching query can ever find.
-//   2. Redis GEO round-trip: the entry written by ingest is returned by the same
-//      FindNearbyCouriers call order_matching_assign_service uses.
+//  1. Postgres resolves the mobile session's users.id to courier_profiles.id.
+//     Dispatch searches by courier_profiles.id, so indexing the session id
+//     would produce an entry no matching query can ever find.
+//  2. Redis GEO round-trip: the entry written by ingest is returned by the same
+//     FindNearbyCouriers call order_matching_assign_service uses.
 //
 // Runs only when the fixture is available:
 //

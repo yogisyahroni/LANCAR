@@ -72,10 +72,10 @@ func TestIsAssignedCourier(t *testing.T) {
 		userID string
 		want   bool
 	}{
-		"assigned courier":          {"courier-1", true},
-		"different courier":         {"courier-2", false},
+		"assigned courier":              {"courier-1", true},
+		"different courier":             {"courier-2", false},
 		"the customer is not a courier": {"customer-1", false},
-		"empty caller id":           {"", false},
+		"empty caller id":               {"", false},
 	}
 	for name, tc := range cases {
 		if got := o.IsAssignedCourier(tc.userID); got != tc.want {
@@ -102,15 +102,15 @@ func TestMayRead(t *testing.T) {
 		role   string
 		want   bool
 	}{
-		"owner reads own order":        {"customer-1", "customer", true},
-		"assigned courier reads":       {"courier-1", "courier", true},
-		"other customer refused":       {"customer-2", "customer", false},
-		"other courier refused":        {"courier-2", "courier", false},
-		"admin bypasses ownership":     {"admin-9", "admin", true},
-		"super admin bypasses":         {"admin-9", "super_admin", true},
-		"merchant is not an owner":     {"merchant-1", "merchant", false},
-		"unknown role refused":         {"ghost", "unknown", false},
-		"empty caller refused":         {"", "customer", false},
+		"owner reads own order":    {"customer-1", "customer", true},
+		"assigned courier reads":   {"courier-1", "courier", true},
+		"other customer refused":   {"customer-2", "customer", false},
+		"other courier refused":    {"courier-2", "courier", false},
+		"admin bypasses ownership": {"admin-9", "admin", true},
+		"super admin bypasses":     {"admin-9", "super_admin", true},
+		"merchant is not an owner": {"merchant-1", "merchant", false},
+		"unknown role refused":     {"ghost", "unknown", false},
+		"empty caller refused":     {"", "customer", false},
 	}
 	for name, tc := range cases {
 		if got := o.MayRead(tc.userID, tc.role); got != tc.want {

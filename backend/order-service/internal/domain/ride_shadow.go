@@ -68,12 +68,12 @@ func (s ShadowStatus) Valid() bool {
 // compare the shadow answer against what production actually did, which is why
 // every amount the live path also computes is carried here side by side.
 type ShadowRecord struct {
-	ID         uuid.UUID
-	Mode       ShadowMode
-	Status     ShadowStatus
-	OrderID    uuid.UUID
-	DriverID   *uuid.UUID
-	OfferSeq   int
+	ID       uuid.UUID
+	Mode     ShadowMode
+	Status   ShadowStatus
+	OrderID  uuid.UUID
+	DriverID *uuid.UUID
+	OfferSeq int
 	// Live values, copied from the production decision. Nil means the live path
 	// did not produce this value at all.
 	LiveDispatchMode       *DispatchMode
@@ -87,17 +87,17 @@ type ShadowRecord struct {
 	ShadowPlatformFeeIDR     *int64
 	// Deltas are shadow minus live, materialised so a query does not have to
 	// repeat the arithmetic and disagree with the application.
-	PayoutDeltaIDR    *int64
-	IncentiveDeltaIDR *int64
+	PayoutDeltaIDR      *int64
+	IncentiveDeltaIDR   *int64
 	PlatformFeeDeltaIDR *int64
 	// PolicyVersion and TariffBandID make a historical comparison meaningful:
 	// a delta caused by a price change is not a defect. Version is int64 because
 	// RidePricingPolicy numbers revisions, not strings.
-	PolicyVersion  int64
-	TariffBandID   string
-	Reason         string
-	CorrelationID  string
-	RecordedAt     time.Time
+	PolicyVersion int64
+	TariffBandID  string
+	Reason        string
+	CorrelationID string
+	RecordedAt    time.Time
 }
 
 // ShadowDelta returns shadow minus live, tolerating a nil on either side.
@@ -207,15 +207,15 @@ type ShadowRecorder interface {
 // assembled once so the shadow run cannot drift from the live one by virtue of
 // being fed a different snapshot.
 type DispatchShadowInput struct {
-	Order                    *Order
-	DriverID                 uuid.UUID
-	OfferSeq                 int
-	FareIDR                  int64
-	VehicleType              string
-	Policy                   *RidePricingPolicy
-	LiveDecision             DispatchModeDecision
-	LiveIncentive            PickupIncentiveResult
-	PromoBudgetAvailableIDR  int64
+	Order                   *Order
+	DriverID                uuid.UUID
+	OfferSeq                int
+	FareIDR                 int64
+	VehicleType             string
+	Policy                  *RidePricingPolicy
+	LiveDecision            DispatchModeDecision
+	LiveIncentive           PickupIncentiveResult
+	PromoBudgetAvailableIDR int64
 }
 
 // BuildDispatchShadowRecord runs the dispatch maths a second time from the same

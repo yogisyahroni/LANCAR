@@ -14,11 +14,11 @@ import (
 
 func shadowPolicy() *RidePricingPolicy {
 	return &RidePricingPolicy{
-		Version:                  7,
-		CommissionFloorRateBPS:   100,
-		CommissionFloorAmountIDR: 1000,
-		MaxSubsidyPerOrderIDR:    5000,
-		PickupThresholdM:         1500,
+		Version:                     7,
+		CommissionFloorRateBPS:      100,
+		CommissionFloorAmountIDR:    1000,
+		MaxSubsidyPerOrderIDR:       5000,
+		PickupThresholdM:            1500,
 		PickupIncentiveRatePerKMIDR: 1200,
 		CommissionRates: map[string]int{
 			"motor": 700,
@@ -29,10 +29,10 @@ func shadowPolicy() *RidePricingPolicy {
 
 func shadowOrder() *Order {
 	return &Order{
-		ID:             uuid.NewString(),
+		ID:              uuid.NewString(),
 		ServiceCategory: CanonicalRideHailing,
-		BasePriceIDR:   20000,
-		DistanceFeeIDR: 6000,
+		BasePriceIDR:    20000,
+		DistanceFeeIDR:  6000,
 	}
 }
 
@@ -130,7 +130,7 @@ func TestBuildDispatchShadowRecordAgreesWhenInputsAreIdentical(t *testing.T) {
 		Order:                   order,
 		DriverID:                driverID,
 		OfferSeq:                1,
-		FareIDR:                  26000,
+		FareIDR:                 26000,
 		VehicleType:             "motor",
 		Policy:                  policy,
 		LiveDecision:            decision,
