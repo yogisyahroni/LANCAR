@@ -32,6 +32,13 @@ func (a *app) phaseHandlers() {
 	a.rideVehicleAdminHandler = handler.NewRideVehicleAdminHandler(a.rideVehicleRepo)
 	a.ridePricingAdminHandler = handler.NewRidePricingAdminHandler(a.ridePricingRepo, os.Getenv("ENVIRONMENT"))
 	a.rideServiceClassesHandler = handler.NewRideServiceClassesHandler(service.NewRideClassesService(a.rideVehicleRepo, a.ridePricingRepo, a.pgRepo))
+	// RH-017 (paket 10) scope item 4: a passenger can report an item left in the
+	// vehicle. The order lookup reuses pgRepo; the case is written to the
+	// existing disputes table through its own narrow repository.
+	a.rideLostItemHandler = handler.NewRideLostItemHandler(service.NewRideLostItemService(
+		a.pgRepo,
+		repository.NewRideLostItemRepository(a.db),
+	))
 	a.wsHandler = handler.NewWSHandler(a.eb)
 	a.paymentHandler = handler.NewPaymentHandler(a.paymentSvc)
 	a.payoutHandler = handler.NewPayoutHandler(a.payoutSvc)

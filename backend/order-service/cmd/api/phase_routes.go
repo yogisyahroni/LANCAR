@@ -52,6 +52,11 @@ func (a *app) phaseRoutes() {
 	a.mux.HandleFunc("GET /api/v1/ride/service-classes", middleware.LimitByIP(a.rdb)(middleware.BaseChain(
 		a.rideServiceClassesHandler.ListAvailable,
 	)))
+	// RH-017 (paket 10) scope item 4: report an item left in the vehicle. Behind
+	// auth because the reporter is the authenticated passenger rather than a body
+	// field, and rate-limited because it writes a row into the operator queue.
+	a.mux.HandleFunc("POST /api/v1/ride/orders/{id}/lost-item",
+		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideLostItemHandler.Report))))
 	a.mux.HandleFunc("/api/resi/render/{awb}", middleware.LimitByIP(a.rdb)(middleware.BaseChain(a.resiHandler.RenderResi)))
 
 	// Protected Routes (Wrapped in Auth + Base Middleware)
