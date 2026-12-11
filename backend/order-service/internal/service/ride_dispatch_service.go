@@ -150,11 +150,23 @@ func (s *rideDispatchServiceImpl) BuildOfferSnapshot(ctx context.Context, order 
 		return nil, err
 	}
 
+	incentiveEligibility := s.incentiveEligibility(ctx, driverID, now)
+	gpsViolated := !incentiveEligibility.Eligible
+
+	// RH-016 runs before RH-007 zeroes the flag, so the rule still sees that
+	// this offer would have paid a subsidy. Running it afterwards would make
+	// "spoofed location on an incentivised trip" unreachable by construction.
+	fraud := s.rideFraudAssessment(ctx, order, driverID, decision.PickupIncentiveEligible, gpsViolated, now)
+	if fraud.HoldIncentive {
+		decision.PickupIncentiveEligible = false
+		log.Printf("[RideDispatch] pickup incentive held by RH-016 order=%s driver=%s signals=%v reasons=%q",
+			order.ID, driverID, fraud.Signals, fraud.Reasons)
+	}
+
 	// RH-007: an implausible or mocked location must reduce incentive
 	// eligibility, never fail the order silently. The fare, the commission and
 	// the order itself are untouched; only the subsidy is withheld.
-	incentiveEligibility := s.incentiveEligibility(ctx, driverID, now)
-	if !incentiveEligibility.Eligible {
+	if gpsViolated {
 		decision.PickupIncentiveEligible = false
 		log.Printf("[RideDispatch] pickup incentive withheld order=%s driver=%s offer_seq=%d risk_level=%s risk_score=%.2f violation=%s reason=%q",
 			order.ID, driverID, offerSeq, incentiveEligibility.RiskLevel, incentiveEligibility.RiskScore,
@@ -322,6 +334,71 @@ func (s *rideDispatchServiceImpl) incentiveEligibility(ctx context.Context, driv
 		return domain.IncentiveEligibility{Eligible: true, Reason: "integrity lookup failed"}
 	}
 	return domain.EvaluateIncentiveEligibility(violations, now)
+}
+
+// rideFraudLookupLimit bounds the trip-history read per offer. The rule only
+// needs enough recent trips to cross its own threshold, and this sits in the
+// dispatch hot path, so a deeper history would cost latency without buying a
+// better decision.
+const rideFraudLookupLimit = 50
+
+// rideFraudAssessment applies the RH-016 gate to one offer.
+//
+// A read failure is treated as ALLOW. Holding a subsidy because the history
+// table is briefly unreachable would pay an honest driver nothing for an
+// outage, and the sample-level case is already covered by the RH-007 integrity
+// gate. The opposite error is bounded: a real farming pattern repeats, so it is
+// caught on a later offer rather than never.
+func (s *rideDispatchServiceImpl) rideFraudAssessment(
+	ctx context.Context,
+	order *domain.Order,
+	driverID uuid.UUID,
+	incentiveEligible bool,
+	gpsViolated bool,
+	now time.Time,
+) domain.RideFraudAssessment {
+	if order == nil {
+		return domain.RideFraudAssessment{Action: domain.RideFraudActionAllow}
+	}
+	current := domain.RideTripObservation{
+		OrderID:              order.ID,
+		CustomerID:           order.CustomerID,
+		DriverID:             driverID.String(),
+		DistanceMetres:       rideDistanceMetres(order),
+		HadPickupIncentive:   incentiveEligible,
+		GPSIntegrityViolated: gpsViolated,
+		OccurredAt:           now,
+	}
+	if s.orderRepo == nil {
+		return domain.AssessRideIncentiveFraud(nil, current, now)
+	}
+	history, err := s.orderRepo.ListRecentTripsByCourier(
+		ctx, driverID.String(), now.Add(-domain.RideFraudWindow), rideFraudLookupLimit)
+	if err != nil {
+		log.Printf("[RideDispatch] fraud history lookup failed driver=%s: %v", driverID, err)
+		return domain.AssessRideIncentiveFraud(nil, current, now)
+	}
+	observations := make([]domain.RideTripObservation, 0, len(history))
+	for _, trip := range history {
+		observations = append(observations, domain.RideTripObservation{
+			OrderID:            trip.OrderID,
+			CustomerID:         trip.CustomerID,
+			DriverID:           trip.CourierID,
+			DistanceMetres:     trip.DistanceMetres,
+			HadPickupIncentive: trip.HadPickupIncentive,
+			OccurredAt:         trip.OccurredAt,
+		})
+	}
+	return domain.AssessRideIncentiveFraud(observations, current, now)
+}
+
+// rideDistanceMetres converts the order's stored distance to integer metres,
+// which is the unit the fraud rule thresholds are expressed in.
+func rideDistanceMetres(order *domain.Order) int64 {
+	if order == nil || order.DistanceKM <= 0 {
+		return 0
+	}
+	return int64(math.Round(order.DistanceKM * 1000))
 }
 
 // FinalizeOfferSnapshot marks the winning driver's offer final.

@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"time"
+
 	"tembus/order-service/internal/domain"
 )
 
@@ -252,6 +254,74 @@ func (r *postgresRepo) GetByBatchID(ctx context.Context, batchID string) ([]*dom
 		orders = append(orders, o)
 	}
 	return orders, nil
+}
+
+// ListRecentTripsByCourier returns the completed rides a courier worked since
+// `since`, newest first. It is the read path RH-016 needs to judge a driver's
+// recent pattern at offer time, before the offer snapshot is written and
+// therefore before any subsidy is frozen.
+//
+// Only the ride category is considered: a courier's delivery legs say nothing
+// about incentive farming. `HadPickupIncentive` comes from the finalized offer
+// snapshot, so the rule sees what was actually paid rather than what was
+// quoted. The lateral joins keep this a single round trip instead of one query
+// per trip, which matters because this runs inside the dispatch hot path.
+func (r *postgresRepo) ListRecentTripsByCourier(ctx context.Context, courierID string, since time.Time, limit int) ([]domain.CourierTripSummary, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	const query = `
+		SELECT o.id::text,
+		       o.customer_id::text,
+		       leg.courier_id::text,
+		       COALESCE(NULLIF(o.route_distance_meters, 0),
+		                ROUND(COALESCE(o.distance_km, 0) * 1000)::bigint, 0),
+		       COALESCE(snap.incentive_from_promo_idr, 0) > 0,
+		       o.created_at
+		  FROM orders o
+		  JOIN LATERAL (
+		        SELECT ol.courier_id
+		          FROM order_legs ol
+		         WHERE ol.order_id = o.id
+		         ORDER BY ol.leg_number
+		         LIMIT 1
+		       ) leg ON TRUE
+		  LEFT JOIN LATERAL (
+		        SELECT dos.incentive_from_promo_idr
+		          FROM driver_offer_snapshots dos
+		         WHERE dos.order_id = o.id AND dos.status = 'finalized'
+		         ORDER BY dos.offer_seq DESC
+		         LIMIT 1
+		       ) snap ON TRUE
+		 WHERE leg.courier_id::text = $1
+		   AND o.service_category = $2
+		   AND o.status = $3
+		   AND o.created_at >= $4
+		 ORDER BY o.created_at DESC
+		 LIMIT $5`
+
+	rows, err := r.readDB.QueryContext(ctx, query,
+		courierID, domain.CanonicalRideHailing, string(domain.StatusCompleted), since, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	trips := make([]domain.CourierTripSummary, 0, limit)
+	for rows.Next() {
+		var trip domain.CourierTripSummary
+		if err := rows.Scan(
+			&trip.OrderID, &trip.CustomerID, &trip.CourierID,
+			&trip.DistanceMetres, &trip.HadPickupIncentive, &trip.OccurredAt,
+		); err != nil {
+			return nil, err
+		}
+		trips = append(trips, trip)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return trips, nil
 }
 
 func (r *postgresRepo) ListByUserID(ctx context.Context, userID string, filter map[string]interface{}) ([]*domain.Order, error) {

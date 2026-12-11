@@ -198,6 +198,22 @@ type CourierInfo struct {
 	AvgPartnerRating float64 `json:"avg_partner_rating"`
 }
 
+// CourierTripSummary is one past ride reduced to what a fraud rule needs. It is
+// deliberately not an Order: a rule that reads whole orders tends to start
+// reading addresses and phone numbers it does not need, and a fraud check must
+// not become a second copy of the customer record.
+//
+// All amounts are integer Rupiah and all distances are integer metres, matching
+// the rest of the ride money path.
+type CourierTripSummary struct {
+	OrderID            string
+	CustomerID         string
+	CourierID          string
+	DistanceMetres     int64
+	HadPickupIncentive bool
+	OccurredAt         time.Time
+}
+
 type CreateOrderRequest struct {
 	EstimateID            string `json:"estimate_id" validate:"required"` // For on-demand, or tariff ID for 3PL
 	QuoteInputFingerprint string `json:"quote_input_fingerprint,omitempty"`
@@ -312,6 +328,12 @@ type OrderRepository interface {
 	AssignCourier(ctx context.Context, orderID string, courierID string) error
 	GetCourierInfo(ctx context.Context, courierID string) (*CourierInfo, error)
 	GetActiveCourierOrder(ctx context.Context, courierID string) (string, error)
+	// ListRecentTripsByCourier returns the ride orders a courier worked since
+	// `since`, oldest-last, reduced to the fields a fraud rule needs. It exists
+	// so RH-016 can judge a driver's recent pattern without loading whole
+	// orders: the caller only needs distance, the counterpart customer and
+	// whether a subsidy was paid on each past trip.
+	ListRecentTripsByCourier(ctx context.Context, courierID string, since time.Time, limit int) ([]CourierTripSummary, error)
 	GetPendingAssignmentOrders(ctx context.Context, threshold time.Duration) ([]*Order, error)
 	SetDispatchExpiry(ctx context.Context, orderID string, expiry time.Time) error
 	ListMeetingPoints(ctx context.Context, lat, lng float64, radiusKM float64) ([]MeetingPoint, error)

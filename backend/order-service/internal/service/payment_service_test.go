@@ -106,6 +106,9 @@ func (m *mockOrderRepo) GetByOrderNumber(ctx context.Context, orderNumber string
 func (m *mockOrderRepo) ListByUserID(ctx context.Context, userID string, filter map[string]interface{}) ([]*domain.Order, error) {
 	return nil, nil
 }
+func (m *mockOrderRepo) ListRecentTripsByCourier(ctx context.Context, courierID string, since time.Time, limit int) ([]domain.CourierTripSummary, error) {
+	return nil, nil
+}
 func (m *mockOrderRepo) GetByAWB(ctx context.Context, awb string) (*domain.Order, error) {
 	return nil, nil
 }
