@@ -1,99 +1,119 @@
-# KEPUTUSAN DIPERLUKAN — Sumber Kepemilikan Kurir untuk Order Ride
+# KEPUTUSAN DIPERLUKAN — Model Penugasan Kurir Jangka Panjang (bukan MVP)
 
-**Status:** MENUNGGU KEPUTUSAN PEMILIK
-**Dibuka oleh:** RH-024 (tercatat 2026-12-10), kini memblokir RH-017 no-show/cancel di stack hidup
+**Status:** MENUNGGU KEPUTUSAN PEMILIK (revisi 2 — kerangka production, menggantikan revisi 1)
+**Dibuka oleh:** RH-024 (2026-12-10); dibuktikan hidup oleh RH-017 (2026-12-11)
 **Tanggal:** 2026-12-11
 
 ---
 
-## 1. Masalah, dibuktikan hidup (bukan teori)
+## 0. Kesimpulan riset: ini bukan pilihan MVP vs long-term
 
-Uji hidup RH-017 (2026-12-11, `docs/task-evidence/RH-017.md`) menemukan:
+Riset ulang menemukan bahwa **skema produksi sudah diputuskan di ERD** — yang belum
+selesai adalah penulisan jalannya. Fakta-fakta:
 
-1. `POST /api/v1/couriers/orders/accept?id=...` **berhasil** mengubah status ke `accepted`,
-   tetapi **penugasan kurir tidak tersimpan di mana pun** yang bisa dibaca read model:
-   - `orders` tidak punya kolom `courier_id`;
-   - `order_legs` untuk order ride **kosong** (0 baris);
-   - Transisi accept hanya menjalankan `UPDATE order_legs ... WHERE order_id = $2` —
-     tanpa baris, UPDATE itu **no-op senyap**.
-2. Akibatnya `order.CourierID` selalu NULL untuk order ride baru, sehingga **semua
-   pemeriksaan kepemilikan kurir menolak semua kurir**:
-   - `POST /api/v1/ride/orders/{id}/no-show` → 403 `RIDE_NO_SHOW_FORBIDDEN`
-   - `POST /api/v1/ride/orders/{id}/cancel` (jalur driver) → terblokir sama
-   - detail order untuk kurir (`MayRead`) → terblokir sama
-3. Bukti historis: `git log -G "INSERT INTO order_legs"` — **tidak ada satu pun kode
-   produksi yang membuat baris leg**. Semua INSERT ada di test fixture dan satu
-   migration perbaikan. 29 baris leg yang ada berasal dari data seed/lama.
+| # | Fakta | Sumber |
+|---|---|---|
+| 1 | `order_legs` adalah unit eksekusi yang dirancang penuh: `leg_number 1..3` (multi-drop), `assigned_fee_idr`, `penalty_idr`, `idle_compensation_idr`, 4 kompensasi lain, `sla_deadline`, `assigned_at/started_at/completed_at`, UNIQUE(order_id, leg_number) | `ERD_FINAL_v1.1.md` §2.6 (disetujui) |
+| 2 | 6 trigger produksi hidup di `order_legs`: sinkronisasi **earnings kurir** (`sync_courier_delivery_earning`), incentive, enforcement finalize, snapshot komponen earning, guard settlement | DB `pg_trigger` |
+| 3 | Relay membaca kurir **per leg** (`GetCourierIDForOrderLeg`); merchant-service join leg 1; read model order-service me-resolve `order.CourierID` dari leg 1 (4 titik) | kode |
+| 4 | **Tidak ada satu pun kode produksi yang membuat baris leg.** Semua `INSERT INTO order_legs` ada di test fixture dan satu migration perbaikan (`git log -G`) | git history |
+| 5 | Bukti skala: order 3 hari terakhir — p2p `completed` 5 order **tanpa leg**, p2p `assigned` 3 **tanpa leg**, ride `no_courier_found` 8 tanpa leg. Baris leg yang ada berasal dari seed/lama atau seed uji saya | DB query |
+| 6 | Dua query dispatch menanyakan `orders.courier_id` — **kolom yang tidak pernah ada** (`GetActiveCourierOrder`, fallback read di assign): error `42703` ditelan senyap | `postgres_dispatch_repository.go:70,86` |
+| 7 | `order_events` **sudah append-only** dan mencatat `actor_id, actor_role, from_status, to_status, reason, idempotency_key, metadata` untuk setiap transisi — termasuk accept, ghost-release, cancel | `postgres_order_transition_repository.go:369` |
+| 8 | Trigger earnings **aman terhadap leg tanpa kurir**: `IF NEW.courier_id IS NULL THEN RETURN NEW` | fungsi trigger |
+| 9 | Reassignment sudah jadi konsep sistem: `ClearCourier` (ghost release FOOD-BIKE-066), retry dari `failed_delivery`, race accept AUD-002 | kode |
 
-Ini bukan hanya soal ride: **setiap order baru dari vertikal mana pun** kemungkinan
-besar lahir tanpa leg, dan leg adalah sumber `courier_id` untuk read model,
-feed kurir, join merchant-service, dan pemicu earnings (`order_legs` punya 6 trigger
-earnings/enforcement).
+**Artinya:** `order_legs` bukan ide MVP saya — itu desain ERD yang disetujui, sudah
+terikat ke earnings, relay, enforcement, dan read model. Cacatnya adalah **lifecycle
+leg tidak pernah ditulis**: order lahir tanpa leg, accept menulis ke leg yang tidak
+ada (no-op senyap), dan sebagian kode menulis ke kolom `orders.courier_id` imajiner.
+Setiap order baru hari ini adalah **utang produksi**: earning kurir tidak tersinkron
+via trigger, feed kurir, relay, dan kepemilikan semuanya buta terhadap order itu.
 
-## 2. Fakta skema yang relevan
+## 1. Keputusan yang diminta pemilik
 
-| Fakta | Detail |
-|---|---|
-| `order_legs` | `leg_number` (hanya 1 yang pernah terpakai), `courier_id` (berisi **users.id**), `status`, `assigned_fee_idr`, `assigned_at` |
-| Pemicu di `order_legs` | 6 trigger: earnings ledger, incentive, enforcement finalize, snapshot earning |
-| `orders.preferred_courier_id` | Ada (FK `users.id`, ter-index, migration 2026-07-31), **tidak dibaca/ditulis oleh kode Go mana pun** — kolom mati |
-| Read model | `order.CourierID` di-resolve dari subquery `order_legs` (leg 1) di order-service (4 titik) dan join `merchant-service` |
-| `GetActiveCourierOrder` | Menanyakan `orders.courier_id` — **kolom tidak ada** (bug 42703, error ditelan sebagai "no chainable trip") |
+### Keputusan 1 — Sumber kebenaran penugasan *(rekomendasi: legs = state sekarang, order_events = sejarah)*
 
-## 3. Opsi
+- `order_legs` = **keadaan penugasan saat ini** (kurir siapa, fee berapa, status leg,
+  SLA). Sudah dirancang ERD dan sudah dikonsumsi 4 lapisan.
+- `order_events` = **sejarah penugasan append-only** (siapa, kapan, dari-status,
+  ke-status, alasan). Sudah ada; tidak perlu tabel sejarah baru.
+- **Menolak** denormalisasi `orders.courier_id` (Opsi B revisi 1): menciptakan dua
+  sumber kebenaran yang harus disinkronkan, dan trigger earnings tetap membaca leg —
+  drift antara keduanya adalah kelas bug yang sama yang sedang kita perbaiki.
+- **Menolak** memakai `preferred_courier_id` sebagai penugasan: maknanya preferensi
+  pelanggan, kolom mati tanpa pembaca.
+- **Menolak** tabel assignment baru: menduplikasi peran leg + order_events.
 
-### Opsi A — `order_legs` sebagai satu-satunya sumber; leg dibuat saat order dibuat *(REKOMENDASI)*
+### Keputusan 2 — Invarian ditegakkan di database, bukan hanya di kode *(rekomendasi: ya)*
 
-Order creation (repo create) menyisipkan `order_legs (order_id, leg_number=1, status='searching',
-assigned_fee_idr=0)` di transaksi yang sama dengan INSERT orders. Accept tetap `UPDATE`
-leg (sudah ada), ditambah **guard keras**: jika baris leg tidak ada, transisi gagal
-lengkap dengan error eksplisit — bukan no-op senyap.
+Production-grade berarti tidak ada jalur kode yang bisa mengulang cacat ini senyap.
+Migration menambahkan trigger/CHECK:
 
-- **Pro:** single source of truth; read model, feed kurir, merchant join, dan trigger
-  earnings tidak berubah; schema sudah dirancang untuk ini (test fixture RH-003/AUD-002
-  selalu membuat leg); perubahan paling kecil.
-- **Kon:** butuh backfill untuk order aktif yang lahir tanpa leg; bug `GetActiveCourierOrder`
-  tetap harus diperbaiki terpisah (join ke leg).
+1. Order pada status aktif (`searching|accepted|driver_arrived|on_trip|preparing|picked_up|in_transit|assigned`)
+   **wajib punya leg 1** — dilanggar = INSERT gagal, bukan diam.
+2. Leg berstatus `assigned|picked_up|in_transit|delivering` **wajib** `courier_id NOT NULL`
+   dan `assigned_at NOT NULL`.
+3. Order `accepted|driver_arrived|on_trip` **wajib** leg-1 `courier_id NOT NULL`
+   (kepemilikan selalu terbaca).
+4. Leg tidak boleh membawa `courier_id` saat order masih `searching` (penugasan
+   hanya lahir bersama transisi accept — satu tempat, satu transaksi).
 
-### Opsi B — Denormalisasi: tambah kolom `orders.courier_id`
+### Keputusan 3 — Siapa yang boleh menulis leg *(rekomendasi: hanya boundary transisi)*
 
-Accept men-stamp `orders.courier_id` seperti `assigned_at`/`driver_arrived_at`; read
-model berpindah ke kolom ini.
+Semua perubahan leg (create saat create-order, assign saat accept, clear saat
+ghost-release/reject, status saat picked_up/delivered) terjadi **di dalam transaksi
+transisi order** yang sudah ada — bukan dari handler/service terpisah. Ini menutup
+race dan menjamin order_events + leg selalu konsisten.
 
-- **Pro:** membunuh subquery join; `GetActiveCourierOrder` langsung benar.
-- **Kon:** dua sumber kebenaran (`orders.courier_id` vs `order_legs.courier_id`) yang
-  harus disinkronkan; trigger earnings tetap memakai leg, jadi sinkronisasi wajib;
-  migrasi lebih besar; melanggar prinsip "no duplicate sources of truth".
+### Keputusan 4 — Multi-leg sekarang *(rekomendasi: leg 1 = leg eksekusi utama semua vertikal hari ini)*
 
-### Opsi C — Pakai `orders.preferred_courier_id` sebagai kolom penugasan
+Skema menampung 3 leg untuk multi-drop/relay masa depan; jangan membangun jalur
+multi-leg sebelum fiturnya ada, tapi **jangan juga** mendesain ulang skema — leg 1
+sudah cukup untuk semua vertikal yang hidup. Fitur multi-drop nanti tinggal mengisi
+leg 2..3 dengan aturan yang sama.
 
-- **Kon fatal:** makna kolom ini adalah *preferensi pelanggan* (fitur "minta kurir
-  favorit"), bukan hasil dispatch. Menyalahgunakan kolom akan membuat fitur preferensi
-  mustahil ditambahkan dan menyesatkan pembaca skema. **Tidak disarankan.**
+### Keputusan 5 — Pemulihan utang data *(rekomendasi: backfill + rekonsiliasi berkala)*
 
-### Opsi D — Tabel assignment baru
+1. Migration backfill: buat leg-1 untuk semua order pada status aktif yang belum
+   punya leg; order terminal dibiarkan (leg tidak dibutuhkan untuk pembacaan, tapi
+   earnings historis yang hilang perlu dikuantifikasi terpisah).
+2. Pekerjaan rekonsiliasi (nightly / SQL check): order aktif tanpa leg, leg status
+   yang menyimpang dari order status, leg `assigned` tanpa kurir → alert, bukan
+   perbaikan senyap.
+3. **Audit earnings historis**: order `completed/delivered` tanpa leg berarti
+   `sync_courier_delivery_earning` tidak pernah jalan untuk mereka — perlu dihitung
+   berapa earning kurir yang tertunggak dan apakah perlu settlement manual. Ini
+   konsekuensi uang; minta keputusan pemilik apakah audit ini masuk lingkup sekarang.
 
-- **Kon:** over-engineering untuk MVP (aturan modular-first); duplikat peran `order_legs`.
+### Keputusan 6 — Perbaikan kode yang menyertai *(tidak opsional bila Keputusan 1 disetujui)*
 
-## 4. Dampak per lapisan bila Opsi A dipilih
+- Create repo: INSERT leg-1 dalam transaksi create.
+- `transitionOrderTx`: guard keras — `request.CourierID != ""` dengan leg absen =
+  **gagal eksplisit** (bukan no-op senyap seperti sekarang).
+- Rewrite `GetActiveCourierOrder` dan fallback read di assign service ke leg
+  (menghapus dua query ke kolom imajiner).
+- No-show/cancel/detail tidak berubah — mereka sudah membaca read model yang benar.
+
+## 2. Dampak per lapisan (Keputusan 1+2+3+5+6)
 
 | Lapisan | Dampak |
 |---|---|
-| DB | Migration backfill: buat leg leg-1 untuk semua order pada status aktif (`searching`, `accepted`, `driver_arrived`, `on_trip`, `preparing`, `picked_up`, `in_transit`) yang belum punya leg; rollback = hapus leg yang dibuat migration (ditandai) |
-| Backend order-service | INSERT leg di create repo; guard keras di `transitionOrderTx` saat `request.CourierID != ""` dan leg absen; perbaiki `GetActiveCourierOrder` (JOIN order_legs) |
-| Backend lain | merchant-service: NO_IMPACT (sudah join leg); admin/earnings: NO_IMPACT |
-| Admin web | NO_IMPACT |
-| Customer web / merchant-web | NO_IMPACT |
-| Android (3 app) | NO_IMPACT pada kontrak API; setelah fix, flow accept di perangkat otomatis menghasilkan penugasan yang terbaca |
-| Notifikasi | NO_IMPACT |
-| Test | Test integrasi: leg tercipta saat create; accept mengisi courier; no-show/cancel ownership lolos tanpa seed |
+| DB | 1 migration (backfill + 4 invarian trigger), 1 migration down |
+| order-service | create repo, transition guard, 2 rewrite query; test integrasi per invarian |
+| merchant-service, admin, web, Android, notifikasi | NO_IMPACT (mereka sudah membaca leg / kontrak tak berubah) |
+| Earnings | Mulai mengalir benar untuk order baru; historis butuh audit (Keputusan 5.3) |
+| Observability | Alert rekonsiliasi + metric leg/order drift |
 
-## 5. Pertanyaan yang perlu dijawab pemilik
+## 3. Ringkasan pertanyaan untuk pemilik
 
-1. **Pilih opsi?** Rekomendasi: **A**.
-2. **Nominal biaya batal/no-show (brief 2.9)** — masih nol; diputuskan kapan?
-3. **Sumber penugasan untuk multi-leg masa depan** (pickup → dropoff terfragmentasi):
-   leg 1 saja untuk sekarang cukup?
+1. Setujui **legs = state, order_events = sejarah** (Keputusan 1)?
+2. Setujui **invarian ditegakkan di DB** dengan 4 aturan di Keputusan 2?
+3. Penulisan leg hanya lewat boundary transisi (Keputusan 3)?
+4. Leg 1 sebagai leg utama hari ini; multi-leg menunggu fiturnya (Keputusan 4)?
+5. **Audit earnings historis** untuk order completed-tanpa-leg: masuk lingkup
+   sekarang atau dicatat sebagai follow-up berbayar waktu?
 
-Setelah keputusan, pekerjaan implementasinya kecil (± 1 hari termasuk backfill dan
-test) dan membuka blokir verifikasi perangkat untuk RH-017, RH-024, RH-027, RH-028.
+Estimasi implementasi Keputusan 1–4 + 6: ± 2 hari termasuk migration, test invarian,
+dan rekonsiliasi. Keputusan 5.3 (audit uang historis) terpisah dan bisa dikerjakan
+paralel setelah backfill.
