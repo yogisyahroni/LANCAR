@@ -95,9 +95,9 @@ type RideTripObservation struct {
 // the rule fired, so a caller can log the reason instead of inferring one from a
 // zeroed amount.
 type RideFraudAssessment struct {
-	Action   RideFraudAction
-	Signals  []RideFraudSignal
-	Reasons  []string
+	Action  RideFraudAction
+	Signals []RideFraudSignal
+	Reasons []string
 	// HoldIncentive reports whether the subsidy must not be booked for this trip.
 	// True exactly when Action is HOLD.
 	HoldIncentive bool
