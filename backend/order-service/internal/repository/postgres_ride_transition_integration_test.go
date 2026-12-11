@@ -7,6 +7,7 @@ import (
 	"sync"
 	"tembus/order-service/internal/domain"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -147,6 +148,77 @@ func TestPostgresRideTransitionConcurrentAcceptHasSingleWinner(t *testing.T) {
 
 // RH-003: a customer cancellation and a driver trip start race from
 // driver_arrived. Only one may apply and the stored status must match it.
+// RH-017 (paket 10) scope item 1: the free-window rule reads the acceptance
+// moment from orders.assigned_at. The accept transition must stamp that column,
+// not only the leg, or the rule silently falls open to "no fee" for every real
+// ride. This test pins the write, including that a pre-existing value is kept.
+func TestPostgresRideTransitionStampsAssignedAtOnAccept(t *testing.T) {
+	db := openRideTransitionTestDB(t)
+	ctx := context.Background()
+
+	var customerID, driverID string
+	if err := db.QueryRowContext(ctx, `SELECT id::text FROM users ORDER BY id LIMIT 1`).Scan(&customerID); err != nil {
+		t.Fatalf("find fixture customer: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `SELECT id::text FROM users ORDER BY id OFFSET 1 LIMIT 1`).Scan(&driverID); err != nil {
+		t.Fatalf("find fixture driver: %v", err)
+	}
+
+	orderID := uuid.NewString()
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO orders
+			(id, order_number, customer_id, model, status, pickup_location, pickup_address,
+			 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
+			 service_category)
+		VALUES ($1, $2, $3, 'p2p', 'searching',
+			ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup assigned_at stamp',
+			ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff assigned_at stamp',
+			100000, 100000, 0, 0, 'ride_hailing')`,
+		orderID, "ride-assigned-at-"+orderID[:12], customerID); err != nil {
+		t.Fatalf("insert ride order: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO order_legs (order_id, leg_number, status, assigned_fee_idr)
+		VALUES ($1, 1, 'searching', 10000)`, orderID); err != nil {
+		t.Fatalf("insert ride leg: %v", err)
+	}
+	defer func() {
+		_, _ = db.ExecContext(ctx, `DELETE FROM order_events WHERE order_id = $1`, orderID)
+		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
+		_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID)
+	}()
+
+	repo := NewPostgresRepository(db, db, nil)
+	result, err := repo.TransitionOrder(ctx, domain.OrderTransitionRequest{
+		OrderID:             orderID,
+		ActorID:             driverID,
+		Actor:               domain.OrderActorCourier,
+		TargetStatus:        domain.StatusAccepted,
+		IdempotencyKey:      "ride-accept-stamp:" + orderID,
+		CourierID:           driverID,
+		ClearDispatchExpiry: true,
+	})
+	if err != nil || !result.Applied {
+		t.Fatalf("accept transition: applied=%v err=%v", result.Applied, err)
+	}
+
+	var stamped *time.Time
+	if err := db.QueryRowContext(ctx, `SELECT assigned_at FROM orders WHERE id = $1`, orderID).Scan(&stamped); err != nil {
+		t.Fatalf("read assigned_at: %v", err)
+	}
+	if stamped == nil {
+		t.Fatal("orders.assigned_at was not stamped by the accepted transition; " +
+			"the RH-017 free-window rule would fall open on every real ride")
+	}
+	var legCourier *string
+	if err := db.QueryRowContext(ctx, `SELECT courier_id::text FROM order_legs WHERE order_id = $1 AND leg_number = 1`, orderID).Scan(&legCourier); err != nil {
+		t.Fatalf("read leg courier: %v", err)
+	}
+	if legCourier == nil || *legCourier != driverID {
+		t.Fatalf("leg courier = %v, want %s", legCourier, driverID)
+	}
+}
+
 func TestPostgresRideTransitionCancelVersusStartTrip(t *testing.T) {
 	db := openRideTransitionTestDB(t)
 	ctx := context.Background()
