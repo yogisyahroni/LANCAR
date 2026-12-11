@@ -158,14 +158,7 @@ func (h *OrderHandler) GetOrder(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Authorization: admins bypass; others must own the order or be the assigned courier.
-	isAdmin := role == "admin" || role == "super_admin"
-	isOwner := order.CustomerID == userID
-	isAssignedCourier := false
-	if order.CourierID != nil && *order.CourierID == userID {
-		isAssignedCourier = true
-	}
-
-	if !isAdmin && !isOwner && !isAssignedCourier {
+	if !domain.OwnershipOf(order).MayRead(userID, role) {
 		correlationID := middleware.GetCorrelationID(r.Context())
 		middleware.LogJSON("warn", "unauthorized_order_access", middleware.StructuredFields{
 			"correlation_id": correlationID,
@@ -247,7 +240,7 @@ func (h *OrderHandler) ReorderCheck(w http.ResponseWriter, r *http.Request) {
 		middleware.WriteError(w, http.StatusNotFound, "ERR_NOT_FOUND", "Order tidak ditemukan", correlationID)
 		return
 	}
-	if order.CustomerID != userID {
+	if !domain.OwnershipOf(order).IsCustomerOwner(userID) {
 		correlationID := middleware.GetCorrelationID(r.Context())
 		middleware.WriteError(w, http.StatusForbidden, "ERR_FORBIDDEN", "Akses ditolak", correlationID)
 		return
@@ -540,7 +533,7 @@ func (h *OrderHandler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 		// jadi bandingkan langsung dengan userID — jangan resolve ke
 		// courier_profiles.id (mismatch domain -> ERR_FORBIDDEN palsu).
 		if isCourier {
-			if targetOrder == nil || targetOrder.CourierID == nil || *targetOrder.CourierID != userID {
+			if targetOrder == nil || !domain.OwnershipOf(targetOrder).IsAssignedCourier(userID) {
 				middleware.LogJSON("warn", "courier_not_assigned", middleware.StructuredFields{
 					"correlation_id": correlationID,
 					"order_id":       orderID,
@@ -558,13 +551,13 @@ func (h *OrderHandler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// Kepemilikan: customer hanya order sendiri, kurir hanya order sendiri.
-		if isCustomer && targetOrder.CustomerID != userID {
+		if isCustomer && !domain.OwnershipOf(targetOrder).IsCustomerOwner(userID) {
 			middleware.WriteError(w, http.StatusForbidden, "ERR_FORBIDDEN", "Akses ditolak", correlationID)
 			return
 		}
 		if isCourier {
 			// order_legs.courier_id = user_id (sama domain dgn JWT) — bandingkan langsung.
-			if targetOrder.CourierID == nil || *targetOrder.CourierID != userID {
+			if !domain.OwnershipOf(targetOrder).IsAssignedCourier(userID) {
 				middleware.WriteError(w, http.StatusForbidden, "ERR_FORBIDDEN",
 					"Order ini bukan tugas kurir kamu", correlationID)
 				return
