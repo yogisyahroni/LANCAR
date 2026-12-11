@@ -72,8 +72,7 @@ func TestPostgresRideBoardingPINGate(t *testing.T) {
 	defer func() {
 		_, _ = db.ExecContext(ctx, `DELETE FROM ride_boarding_pin_events WHERE order_id = $1`, orderID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM order_events WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID)
+		deleteFixtureOrderCascade(t, db, orderID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM users WHERE id IN ($1, $2)`, customerID, driverID)
 	}()
 
@@ -215,8 +214,7 @@ func TestPostgresRideShareTokenExpiresOnCompletion(t *testing.T) {
 		_, _ = db.ExecContext(ctx, `DELETE FROM driver_offer_snapshots WHERE order_id = $1`, orderID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM safety_share_tokens WHERE order_id = $1`, orderID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM order_events WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID)
+		deleteFixtureOrderCascade(t, db, orderID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM users WHERE id IN ($1, $2)`, customerID, driverID)
 	}()
 

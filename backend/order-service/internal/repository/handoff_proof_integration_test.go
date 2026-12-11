@@ -276,8 +276,7 @@ func seedTestOrder(t *testing.T, ctx context.Context, repo *postgresRepo, model,
 	t.Cleanup(func() {
 		_, _ = repo.db.ExecContext(ctx, `DELETE FROM proof_verification_tokens WHERE order_id = $1`, orderID)
 		_, _ = repo.db.ExecContext(ctx, `DELETE FROM package_scans WHERE order_id = $1`, orderID)
-		_, _ = repo.db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
-		_, _ = repo.db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID)
+		deleteFixtureOrderCascade(t, repo.db, orderID)
 	})
 	// LEG-2026-001: a non-terminal order must own leg 1, and the deferred
 	// trigger judges the pair at commit, so both inserts share one tx.

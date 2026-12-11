@@ -86,8 +86,7 @@ func TestPostgresRideTransitionConcurrentAcceptHasSingleWinner(t *testing.T) {
 		})
 	defer func() {
 		_, _ = db.ExecContext(ctx, `DELETE FROM order_events WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID)
+		deleteFixtureOrderCascade(t, db, orderID)
 	}()
 
 	repo := NewPostgresRepository(db, db, nil)
@@ -213,8 +212,7 @@ func TestPostgresRideTransitionStampsAssignedAtOnAccept(t *testing.T) {
 		})
 	defer func() {
 		_, _ = db.ExecContext(ctx, `DELETE FROM order_events WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID)
+		deleteFixtureOrderCascade(t, db, orderID)
 	}()
 
 	repo := NewPostgresRepository(db, db, nil)
@@ -283,8 +281,7 @@ func TestPostgresRideTransitionCancelVersusStartTrip(t *testing.T) {
 		})
 	defer func() {
 		_, _ = db.ExecContext(ctx, `DELETE FROM order_events WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID)
+		deleteFixtureOrderCascade(t, db, orderID)
 	}()
 
 	repo := NewPostgresRepository(db, db, nil)

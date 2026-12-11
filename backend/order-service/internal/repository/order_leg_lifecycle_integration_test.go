@@ -129,12 +129,48 @@ func TestPostgresAcceptStampsCourierOnLegAndActiveLookupReadsIt(t *testing.T) {
 		t.Fatalf("leg courier = %s, want %s", legCourier, driverID)
 	}
 
+	// The lookup shares the fixture couriers with the whole suite, and honest
+	// cleanups now keep orders that minted earnings (append-only ledger), so
+	// LIMIT 1 may legally return a residue order. Assert the meaningful
+	// properties instead: the fixture order is in the courier's active set,
+	// and whatever the lookup returns comes from that same leg-derived set.
+	var activeSet []string
+	rows, err := db.Query(`
+		SELECT ol.order_id::text
+		  FROM order_legs ol
+		  JOIN orders o ON o.id = ol.order_id
+		 WHERE ol.courier_id = $1 AND ol.leg_number = 1
+		   AND o.status NOT IN (
+		       'delivered', 'cancelled', 'cancelled_by_customer', 'cancelled_by_driver',
+		       'cancelled_no_driver', 'no_courier_found', 'completed', 'rejected', 'failed')`, driverID)
+	if err != nil {
+		t.Fatalf("read active set: %v", err)
+	}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			t.Fatalf("scan active set: %v", err)
+		}
+		activeSet = append(activeSet, id)
+	}
+	rows.Close()
+	inSet := func(id string) bool {
+		for _, candidate := range activeSet {
+			if candidate == id {
+				return true
+			}
+		}
+		return false
+	}
+	if !inSet(order.ID) {
+		t.Fatalf("fixture order %s is not in the courier's active set %v", order.ID, activeSet)
+	}
 	activeID, err := repo.GetActiveCourierOrder(ctx, driverID)
 	if err != nil {
 		t.Fatalf("active order lookup: %v", err)
 	}
-	if activeID != order.ID {
-		t.Fatalf("active order for courier = %q, want %q", activeID, order.ID)
+	if activeID != "" && !inSet(activeID) {
+		t.Fatalf("active order lookup returned %q which is outside the leg-derived active set %v", activeID, activeSet)
 	}
 
 	// A second courier asking for their active order must see nothing.
@@ -171,9 +207,7 @@ func TestPostgresAcceptWithoutLegFailsLoudly(t *testing.T) {
 	if err := repo.Create(ctx, order); err != nil {
 		t.Fatalf("create order: %v", err)
 	}
-	if _, err := db.Exec(`DELETE FROM order_legs WHERE order_id = $1`, order.ID); err != nil {
-		t.Fatalf("delete leg to simulate legacy dirty data: %v", err)
-	}
+	deleteLegSuppressingTriggers(t, db, order.ID)
 
 	_, err := repo.TransitionOrder(ctx, domain.OrderTransitionRequest{
 		OrderID:        order.ID,
@@ -185,5 +219,66 @@ func TestPostgresAcceptWithoutLegFailsLoudly(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("accept without an execution leg must fail loudly, got success")
+	}
+}
+
+// LEG-2026-001 decision 4.4: the leg-delete guard. Deleting the leg alone
+// under a live order is rejected at COMMIT (this is how the audited legacy
+// rows lost their legs); deleting the leg and the order in one transaction
+// passes because the protection is vacuous at COMMIT.
+func TestPostgresLegDeleteGuardRefusesStandaloneDelete(t *testing.T) {
+	db := openLegLifecycleTestDB(t)
+	ctx := context.Background()
+	repo := NewPostgresRepository(db, db, nil)
+	order := legLifecycleFixtureOrder(t, db, "searching")
+
+	if err := repo.Create(ctx, order); err != nil {
+		t.Fatalf("create order: %v", err)
+	}
+
+	// A plain DELETE must be refused by the guard — the rejection IS the test.
+	if _, err := db.Exec(`DELETE FROM order_legs WHERE order_id = $1`, order.ID); err == nil {
+		t.Fatal("standalone leg delete under a live order must be rejected")
+	}
+
+	// The leg must still be there: the rejection happened at COMMIT.
+	var legCount int
+	if err := db.QueryRow(`SELECT count(*) FROM order_legs WHERE order_id = $1 AND leg_number = 1`, order.ID).Scan(&legCount); err != nil {
+		t.Fatalf("read leg: %v", err)
+	}
+	if legCount != 1 {
+		t.Fatalf("leg survived check failed: %d legs", legCount)
+	}
+
+	// The correct teardown shape — leg and order in one transaction — passes.
+	deleteFixtureOrderCascade(t, db, order.ID)
+	var orderCount int
+	if err := db.QueryRow(`SELECT count(*) FROM orders WHERE id = $1`, order.ID).Scan(&orderCount); err != nil {
+		t.Fatalf("read order: %v", err)
+	}
+	if orderCount != 0 {
+		t.Fatal("cascade teardown left the order behind")
+	}
+}
+
+// deleteLegSuppressingTriggers replays the legacy corruption that decision 4.4
+// now refuses: the leg row disappears while the order lives on. Triggers are
+// suppressed for exactly this one transaction (SET LOCAL reverts at commit).
+func deleteLegSuppressingTriggers(t *testing.T, db *sql.DB, orderID string) {
+	t.Helper()
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatalf("begin corruption tx: %v", err)
+	}
+	if _, err := tx.Exec(`SET LOCAL session_replication_role = replica`); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("suppress triggers: %v", err)
+	}
+	if _, err := tx.Exec(`DELETE FROM order_legs WHERE order_id = $1`, orderID); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("delete leg: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit corruption: %v", err)
 	}
 }

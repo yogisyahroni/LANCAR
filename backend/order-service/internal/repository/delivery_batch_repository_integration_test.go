@@ -77,8 +77,7 @@ func TestDeliveryBatchRepositoryLifecycleAgainstLiveSchema(t *testing.T) {
 	defer func() {
 		for _, id := range orderIDs {
 			_, _ = db.Exec(`DELETE FROM delivery_batch_orders WHERE order_id = $1::uuid`, id)
-			_, _ = db.Exec(`DELETE FROM order_legs WHERE order_id = $1::uuid`, id)
-			_, _ = db.Exec(`DELETE FROM orders WHERE id = $1::uuid`, id)
+			deleteFixtureOrderCascade(t, db, id)
 		}
 	}()
 

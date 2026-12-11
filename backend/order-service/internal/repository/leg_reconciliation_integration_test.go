@@ -71,8 +71,7 @@ func TestLegReconciliationSweepFindsDirtyRows(t *testing.T) {
 		t.Fatalf("commit fixture: %v", err)
 	}
 	cleanup := func() {
-		_, _ = db.Exec(`DELETE FROM order_legs WHERE order_id = $1`, orderID)
-		_, _ = db.Exec(`DELETE FROM orders WHERE id = $1`, orderID)
+		deleteFixtureOrderCascade(t, db, orderID)
 	}
 	defer cleanup()
 
@@ -98,9 +97,7 @@ func TestLegReconciliationSweepFindsDirtyRows(t *testing.T) {
 	// a live order. The lifecycle triggers never fire on leg DELETE, so this
 	// state is constructible — and the live database's non-zero baseline
 	// proves it actually exists in the wild.
-	if _, err := db.Exec(`DELETE FROM order_legs WHERE order_id = $1`, orderID); err != nil {
-		t.Fatalf("delete leg: %v", err)
-	}
+	deleteLegSuppressingTriggers(t, db, orderID)
 	legless, err := repo.Reconcile(ctx)
 	if err != nil {
 		t.Fatalf("legless reconcile: %v", err)

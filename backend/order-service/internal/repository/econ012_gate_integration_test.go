@@ -50,8 +50,9 @@ func TestECON012ConcurrentIncentiveCompletionHasOneLiability(t *testing.T) {
 	legIDs := []uuid.UUID{uuid.New(), uuid.New()}
 	defer func() {
 		_, _ = db.ExecContext(ctx, `DELETE FROM courier_incentive_campaigns WHERE id = $1`, campaignID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE id = ANY($1::uuid[])`, pqUUIDArray(legIDs))
-		_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = ANY($1::uuid[])`, pqUUIDArray(orderIDs))
+		for i := range orderIDs {
+			deleteFixtureOrderCascade(t, db, orderIDs[i].String())
+		}
 		_, _ = db.ExecContext(ctx, `DELETE FROM merchants WHERE id = $1`, merchantID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM courier_profiles WHERE id = $1`, profileID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM users WHERE id IN ($1, $2, $3)`, customerID, courierID, merchantUserID)
@@ -156,8 +157,7 @@ func TestECON012CancellationCompensationCreditIsReplaySafe(t *testing.T) {
 	customerID, courierID := uuid.New(), uuid.New()
 	profileID, orderID, legID := uuid.New(), uuid.New(), uuid.New()
 	defer func() {
-		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE id = $1`, legID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID)
+		deleteFixtureOrderCascade(t, db, orderID.String())
 		_, _ = db.ExecContext(ctx, `DELETE FROM courier_profiles WHERE id = $1`, profileID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM users WHERE id IN ($1, $2)`, customerID, courierID)
 	}()

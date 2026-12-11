@@ -110,8 +110,7 @@ func TestPostgresTransitionCommitsEffectsAndReplays(t *testing.T) {
 	defer func() {
 		_, _ = db.ExecContext(ctx, `DELETE FROM order_events WHERE order_id = $1`, orderID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM package_scans WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID)
+		deleteFixtureOrderCascade(t, db, orderID)
 	}()
 
 	photoURL := "https://cdn.example.test/transition-proof.jpg"
@@ -209,8 +208,7 @@ func TestPostgresTransitionRejectsMissingDeliveryProof(t *testing.T) {
 	insertTransitionFixture(t, db, ctx, orderID, "transition-proof-"+orderID[:12], customerID, "delivering", "package_on_demand", "delivering")
 	defer func() {
 		_, _ = db.ExecContext(ctx, `DELETE FROM order_events WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID)
+		deleteFixtureOrderCascade(t, db, orderID)
 	}()
 
 	_, err = NewPostgresRepository(db, db, nil).TransitionOrder(ctx, domain.OrderTransitionRequest{
@@ -257,8 +255,7 @@ func TestPostgresTransitionRequiresAdminReason(t *testing.T) {
 	orderID := uuid.NewString()
 	insertTransitionFixture(t, db, ctx, orderID, "transition-admin-"+orderID[:12], customerID, "delivering", "package_on_demand", "delivering")
 	defer func() {
-		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID)
+		deleteFixtureOrderCascade(t, db, orderID)
 	}()
 
 	_, err = NewPostgresRepository(db, db, nil).TransitionOrder(ctx, domain.OrderTransitionRequest{
@@ -315,8 +312,7 @@ func TestPostgresAssignCourierAuditsCanonicalTransition(t *testing.T) {
 	insertTransitionFixture(t, db, ctx, orderID, "transition-assign-"+orderID[:12], courierID, "searching", "package_on_demand", "searching")
 	defer func() {
 		_, _ = db.ExecContext(ctx, `DELETE FROM order_events WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID)
+		deleteFixtureOrderCascade(t, db, orderID)
 	}()
 
 	repo := NewPostgresRepository(db, db, nil)
@@ -402,8 +398,7 @@ func TestPostgresTransitionConcurrentAcceptHasSingleWinner(t *testing.T) {
 	insertTransitionFixture(t, db, ctx, orderID, "transition-race-"+orderID[:12], customerID, "searching", "package_on_demand", "searching")
 	defer func() {
 		_, _ = db.ExecContext(ctx, `DELETE FROM order_events WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID)
+		deleteFixtureOrderCascade(t, db, orderID)
 	}()
 
 	repo := NewPostgresRepository(db, db, nil)
