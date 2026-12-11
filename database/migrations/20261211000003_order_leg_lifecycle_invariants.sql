@@ -46,6 +46,10 @@ ALTER TABLE order_legs
 -- Rule 1: a non-terminal order must have its execution leg.
 -- Rule 3: a ride that left the searching state with a driver must show that
 --         driver on the leg (accepted, driver_arrived, on_trip).
+-- NOTE: function bodies are dollar-quoted, so they MUST sit inside the
+-- repo's goose statement markers (the parser splits on semicolons and does
+-- not understand dollar quoting on its own; CI run on a7aa11b0 failed here).
+-- +goose StatementBegin
 CREATE OR REPLACE FUNCTION enforce_order_leg_lifecycle() RETURNS trigger AS $fn$
 BEGIN
   IF NEW.status IN (
@@ -72,6 +76,7 @@ BEGIN
   RETURN NULL;
 END;
 $fn$ LANGUAGE plpgsql;
+-- +goose StatementEnd
 
 CREATE CONSTRAINT TRIGGER trg_order_requires_execution_leg
   AFTER INSERT OR UPDATE OF status ON orders
@@ -82,6 +87,7 @@ CREATE CONSTRAINT TRIGGER trg_order_requires_execution_leg
 -- A normal BEFORE trigger is correct here: the transition writes the order
 -- status before the leg, so inside one transaction the parent is already in
 -- its new state when the leg row is evaluated.
+-- +goose StatementBegin
 CREATE OR REPLACE FUNCTION reject_courier_on_searching_leg() RETURNS trigger AS $fn$
 DECLARE
   order_status TEXT;
@@ -93,6 +99,7 @@ BEGIN
   RETURN NEW;
 END;
 $fn$ LANGUAGE plpgsql;
+-- +goose StatementEnd
 
 CREATE TRIGGER trg_no_courier_while_searching
   BEFORE INSERT OR UPDATE OF courier_id ON order_legs
