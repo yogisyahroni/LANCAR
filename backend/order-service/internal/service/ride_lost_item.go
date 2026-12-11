@@ -1,66 +1,54 @@
 package service
 
 import (
-	"errors"
 	"fmt"
 	"strings"
+
+	"tembus/order-service/internal/domain"
 )
 
 // RH-017 (paket 10) scope item 4: a lost-item report filed against a ride.
 //
+// The vocabulary and the repository interface live in `domain` so that this
+// builder and the Postgres insert agree on the same types. This file owns only
+// the decision about what a stored case may contain.
+//
 // The disputes table already exists and disputes.controller.ts already routes a
-// category containing "hilang" or "lost" through its own lost-item branch, so
-// this reuses that table instead of introducing a parallel case store. What is
-// new here is the rule that turns a free-text description into a case that is
-// safe to persist: any phone number or chat link is masked before it can reach
-// the database, because the two parties are meant to be connected through the
-// platform and never directly.
+// category containing "hilang" or "lost" through its own branch, so this reuses
+// that table instead of introducing a parallel case store.
 //
 // The masking policy is intentionally NOT reimplemented here. maskContactDetails
 // in chat_service.go is the single source of truth for what counts as contact
 // detail, so a future tightening of that rule tightens this path too.
 
+// Aliases keep the existing call sites and tests reading naturally while the
+// types themselves stay single-sourced in domain.
+type (
+	// RideLostItemReport is the raw input for opening a lost-item case.
+	RideLostItemReport = domain.RideLostItemReport
+	// RideLostItemCase is the dispute row the ride path creates.
+	RideLostItemCase = domain.RideLostItemCase
+)
+
 const (
 	// RideLostItemCategory is the dispute category the admin controller already
-	// recognises as a lost-item claim. Pinning the literal here means the ride
-	// path and the admin queue cannot drift apart.
-	RideLostItemCategory = "barang_hilang"
-
-	// RideLostItemOpenStatus is the initial dispute status. The admin queue
-	// picks up everything in this state.
-	RideLostItemOpenStatus = "open"
-
+	// recognises as a lost-item claim.
+	RideLostItemCategory = domain.RideLostItemCategory
+	// RideLostItemOpenStatus is the initial dispute status.
+	RideLostItemOpenStatus = domain.RideLostItemOpenStatus
 	// maxLostItemDescriptionRunes bounds the free-text field so a pasted
 	// document cannot be stored as a case description.
-	maxLostItemDescriptionRunes = 1000
+	maxLostItemDescriptionRunes = domain.MaxRideLostItemDescriptionRunes
 )
 
 var (
 	// ErrRideLostItemInvalidInput marks a malformed report.
-	ErrRideLostItemInvalidInput = errors.New("ride lost item: invalid input")
+	ErrRideLostItemInvalidInput = domain.ErrRideLostItemInvalidInput
 	// ErrRideLostItemDescriptionRequired marks an empty description.
-	ErrRideLostItemDescriptionRequired = fmt.Errorf("%w: description is required", ErrRideLostItemInvalidInput)
+	ErrRideLostItemDescriptionRequired = domain.ErrRideLostItemDescriptionRequired
 	// ErrRideLostItemDescriptionTooLong marks an oversized description.
-	ErrRideLostItemDescriptionTooLong = fmt.Errorf("%w: description is too long", ErrRideLostItemInvalidInput)
+	ErrRideLostItemDescriptionTooLong = domain.ErrRideLostItemDescriptionTooLong
 )
-
-// RideLostItemReport is the raw input for opening a lost-item case.
-type RideLostItemReport struct {
-	OrderID      string
-	OpenedBy     string
-	Description  string
-	EvidenceURLs []string
-}
-
-// RideLostItemCase is the dispute row the ride path creates.
-type RideLostItemCase struct {
-	OrderID      string
-	OpenedBy     string
-	Category     string
-	Description  string
-	EvidenceURLs []string
-	Status       string
-}
 
 // NewRideLostItemCase validates a report and builds the case row.
 //
