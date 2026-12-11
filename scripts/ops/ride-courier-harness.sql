@@ -44,6 +44,19 @@ WHERE NOT EXISTS (
       AND existing.deleted_at IS NULL
 );
 
+-- Close stale online sessions and clear the mandatory rest window: an open
+-- session older than the 4h continuous limit makes PATCH /api/v1/courier/duty
+-- answer 409 ERR_HOURS_LIMIT_REACHED, and a session closed less than 30 min ago
+-- makes matching answer no_courier_found (driver_hour_limit_state =
+-- 'break_required'). Local harness only, so rewind the closed_at past the break.
+UPDATE driver_online_sessions
+SET started_at = NOW() - interval '100 minutes',
+    ended_at = NOW() - interval '40 minutes',
+    minutes_online = 20,
+    end_reason = 'manual_offline'
+WHERE courier_id = :'courier_id'
+  AND (ended_at IS NULL OR ended_at > NOW() - interval '40 minutes');
+
 INSERT INTO courier_availability_state
     (courier_id, current_state, presence_state, latitude, longitude, last_location_update, heartbeat_at, last_transition_at)
 VALUES

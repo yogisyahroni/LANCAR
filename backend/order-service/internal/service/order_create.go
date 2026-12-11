@@ -90,7 +90,7 @@ func (s *orderServiceImpl) CreateOrder(ctx context.Context, userID string, req d
 	}
 
 	// 2. Double check Feature Flag for the selected model
-	flag, err := s.flagReader.GetFlag(ctx, estimate.Model)
+	flag, err := s.flagReader.GetFlag(ctx, domain.FeatureFlagKeyForModel(estimate.Model))
 	if err != nil || flag == nil || !flag.IsEnabled {
 		// GLOB-2026-005: analytics events use the governed RabbitMQ envelope.
 		// The raw user id is converted to a pseudonymous actor only when the

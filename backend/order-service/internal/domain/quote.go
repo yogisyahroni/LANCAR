@@ -55,6 +55,17 @@ func CanonicalServiceCategoryForModel(model string) string {
 	}
 }
 
+// FeatureFlagKeyForModel returns the gate flag that owns new orders for a
+// model. Ride-hailing dispatch uses the catalog code `can_ride` while its gate
+// and kill switch are registered under `ride_hailing`; without this mapping a
+// ride order is rejected as MODEL_UNAVAILABLE even when the vertical is on.
+func FeatureFlagKeyForModel(model string) string {
+	if CanonicalServiceCategoryForModel(model) == string(CanonicalRideHailing) {
+		return string(CanonicalRideHailing)
+	}
+	return strings.ToLower(strings.TrimSpace(model))
+}
+
 // ResolveCanonicalServiceCategory prefers an already canonical category and
 // otherwise derives one from the delivery product code. An unrecognised pair
 // returns "", which the orders table stores as NULL rather than failing the

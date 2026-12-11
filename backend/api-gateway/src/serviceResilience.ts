@@ -100,6 +100,11 @@ const isOrderAdminProxyPath = (path: string) =>
   path.startsWith('/api/v1/admin/pricing/config') ||
   path.startsWith('/api/v1/admin/pricing/simulate') ||
   path.startsWith('/api/v1/admin/communications') ||
+  // RH-030: the ride price configuration and the vehicle catalog are owned by
+  // order-service. Without this entry the admin catch-all above sends them to
+  // admin-service, where the routes do not exist — the console would get a 404
+  // for a feature that was implemented and tested.
+  path.startsWith('/api/v1/admin/ride') ||
   path.startsWith('/api/v1/admin/search');
 
 export {

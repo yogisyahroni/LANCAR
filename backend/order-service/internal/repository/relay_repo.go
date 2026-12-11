@@ -124,10 +124,10 @@ func (r *relayRepository) GetCourierDispatchScoreStats(ctx context.Context, cour
 				ST_SetSRID(ST_MakePoint($3, $2), 4326)::geography
 			)::float8 AS distance_meters,
 			COALESCE(
-				EXTRACT(EPOCH FROM (NOW() - cp.last_location_updated_at)) / 60,
+				EXTRACT(EPOCH FROM (NOW() - cp.last_location_at)) / 60,
 				0
 			)::float8 AS idle_minutes,
-			COALESCE(cp.avg_courier_rating, 5.0)::float8 AS avg_rating,
+			COALESCE(NULLIF(cp.avg_rating, 0), 5.0)::float8 AS avg_rating,
 			COALESCE(cp.tier, 'standart') AS tier
 		FROM courier_profiles cp
 		JOIN users u ON cp.user_id = u.id

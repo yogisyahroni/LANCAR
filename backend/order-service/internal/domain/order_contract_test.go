@@ -128,6 +128,23 @@ func TestCanonicalServiceCategoryForModelCoversLiveProductCodes(t *testing.T) {
 	}
 }
 
+func TestFeatureFlagKeyForModelUsesVerticalGateForRide(t *testing.T) {
+	tests := map[string]string{
+		"can_ride":         "ride_hailing",
+		"ride_hailing":     "ride_hailing",
+		"ride":             "ride_hailing",
+		"ride-hailing":     "ride_hailing",
+		"on_demand":        "on_demand",
+		"tambal_ban_motor": "tambal_ban_motor",
+		"food_delivery":    "food_delivery",
+	}
+	for model, want := range tests {
+		if got := FeatureFlagKeyForModel(model); got != want {
+			t.Errorf("FeatureFlagKeyForModel(%q) = %q, want %q", model, got, want)
+		}
+	}
+}
+
 func TestResolveCanonicalServiceCategoryPrefersCanonicalThenModel(t *testing.T) {
 	tests := []struct {
 		category string
