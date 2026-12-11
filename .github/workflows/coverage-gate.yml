@@ -52,7 +52,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache-dependency-path: 'backend/**/go.sum'
 
       - name: Measure Go statement coverage
