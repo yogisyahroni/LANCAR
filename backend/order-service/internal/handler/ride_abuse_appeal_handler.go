@@ -259,7 +259,7 @@ func writeRideAbuseError(w http.ResponseWriter, err error, correlationID string)
 	case errors.Is(err, service.ErrRideAbuseAppealNotFound):
 		middleware.WriteError(w, http.StatusNotFound, "RIDE_ABUSE_APPEAL_NOT_FOUND",
 			"That appeal was not found", correlationID)
-	case errors.Is(err, service.ErrRideAbuseAppealAlreadyDecided):
+	case errors.Is(err, domain.ErrRideAbuseAppealAlreadyDecided):
 		middleware.WriteError(w, http.StatusConflict, "RIDE_ABUSE_APPEAL_ALREADY_DECIDED",
 			"That appeal has already been decided", correlationID)
 	case errors.Is(err, service.ErrRideAbuseAppealAlreadyOpen):

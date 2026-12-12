@@ -517,7 +517,7 @@ func TestReviewAppealRequiresAuthentication(t *testing.T) {
 // told about.
 func TestReviewAppealAlreadyDecidedIsConflict(t *testing.T) {
 	h, _, _, rev := newAbuseHTTPHandlerWithReview()
-	rev.err = service.ErrRideAbuseAppealAlreadyDecided
+	rev.err = domain.ErrRideAbuseAppealAlreadyDecided
 
 	req := abuseReviewRequest(http.MethodPost, "/api/v1/ride/abuse/appeals/x/review",
 		abuseHTTPReviewerID, "admin",

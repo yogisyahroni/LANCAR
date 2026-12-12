@@ -397,7 +397,7 @@ func TestReviewAppealAlreadyDecidedIsRefused(t *testing.T) {
 	}
 
 	if _, err := svc.ReviewAppeal(context.Background(), abuseAppealID, "u", "REVERSED", "Saya tinjau ulang kasus ini."); !errors.Is(err, domain.ErrRideAbuseAppealAlreadyDecided) {
-		t.Fatalf("err = %v, want ErrRideAbuseAppealAlreadyDecided", err)
+		t.Fatalf("err = %v, want domain.ErrRideAbuseAppealAlreadyDecided", err)
 	}
 	if len(repo.decided) != 0 {
 		t.Fatalf("repository decisions = %d, want 0", len(repo.decided))
@@ -428,8 +428,8 @@ func TestReviewAppealLosingTheRaceIsConflict(t *testing.T) {
 	svcRepo := &racingAbuseRepo{inner: repo}
 
 	racing := NewRideAbuseAppealService(svcRepo)
-	if _, err := racing.ReviewAppeal(context.Background(), abuseAppealID, "u", "UPHELD", "Kasusnya terbukti benar."); !errors.Is(err, ErrRideAbuseAppealAlreadyDecided) {
-		t.Fatalf("err = %v, want ErrRideAbuseAppealAlreadyDecided", err)
+	if _, err := racing.ReviewAppeal(context.Background(), abuseAppealID, "u", "UPHELD", "Kasusnya terbukti benar."); !errors.Is(err, domain.ErrRideAbuseAppealAlreadyDecided) {
+		t.Fatalf("err = %v, want domain.ErrRideAbuseAppealAlreadyDecided", err)
 	}
 }
 

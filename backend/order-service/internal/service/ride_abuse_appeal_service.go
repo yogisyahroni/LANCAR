@@ -36,10 +36,11 @@ var (
 	ErrRideAbuseAppealAlreadyOpen = errors.New("ride abuse appeal: an appeal is already awaiting review")
 	// ErrRideAbuseAppealNotFound means the appeal id does not resolve.
 	ErrRideAbuseAppealNotFound = errors.New("ride abuse appeal: appeal not found")
-	// ErrRideAbuseAppealAlreadyDecided means the appeal was already upheld,
-	// reversed or rejected, so a second decision is refused rather than silently
-	// overwriting the outcome the subject was told about.
-	ErrRideAbuseAppealAlreadyDecided = errors.New("ride abuse appeal: the appeal is already decided")
+	// "Already decided" deliberately has no local declaration: the domain owns
+	// that sentinel because the rule itself raises it, and a second copy with the
+	// same message would be a different value — errors.Is compares identity, not
+	// text, so the handler would fall through to 500 for half the cases. Use
+	// domain.ErrRideAbuseAppealAlreadyDecided.
 )
 
 // RideAbuseAppealService records escalations and accepts appeals against them.
@@ -181,7 +182,7 @@ func (s *RideAbuseAppealService) ReviewAppeal(ctx context.Context, appealID, rev
 		return nil, err
 	}
 	if decided == nil {
-		return nil, ErrRideAbuseAppealAlreadyDecided
+		return nil, domain.ErrRideAbuseAppealAlreadyDecided
 	}
 	return decided, nil
 }
