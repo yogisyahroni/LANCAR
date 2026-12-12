@@ -1,0 +1,150 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"tembus/order-service/internal/domain"
+)
+
+// RH-017 (paket 10) scope item 2: the application layer for ride abuse
+// escalations and appeals.
+//
+// Until now EvaluateRideAbuseEscalation had no caller: the ladder was a tested
+// library rather than enforced behaviour, and an appeal against REFER_TO_REVIEW
+// had nothing to appeal. This service closes both gaps in one place so they
+// cannot drift apart again — the escalation is recorded by the same code path
+// that later serves the appeal.
+//
+// Two rules live here rather than in the builders:
+//
+//   - a subject may only appeal their own escalation. The builder enforces the
+//     same thing, but the lookup is already subject-scoped, so an id belonging
+//     to somebody else resolves to "not found" instead of confirming it exists.
+//   - an open appeal blocks a second one. The partial unique index is the real
+//     guarantee; this check exists to return a clear 409 instead of surfacing a
+//     constraint violation.
+
+var (
+	// ErrRideAbuseAppealEscalationNotFound means the id does not resolve for
+	// this subject.
+	ErrRideAbuseAppealEscalationNotFound = errors.New("ride abuse appeal: escalation not found")
+	// ErrRideAbuseAppealAlreadyOpen means an appeal is still awaiting review.
+	ErrRideAbuseAppealAlreadyOpen = errors.New("ride abuse appeal: an appeal is already awaiting review")
+)
+
+// RideAbuseAppealService records escalations and accepts appeals against them.
+type RideAbuseAppealService struct {
+	repo       domain.RideAbuseAppealRepository
+	thresholds domain.RideAbuseThresholds
+	// now is injectable so the window boundary can be pinned by a test instead
+	// of slept through.
+	now func() time.Time
+}
+
+func NewRideAbuseAppealService(repo domain.RideAbuseAppealRepository) *RideAbuseAppealService {
+	return &RideAbuseAppealService{
+		repo:       repo,
+		thresholds: domain.DefaultRideAbuseThresholds(),
+		now:        time.Now,
+	}
+}
+
+// SetThresholds replaces the shipped ladder. Exposed so an operator can move the
+// warn/refer counts without a code change; an invalid ladder is rejected by the
+// rule itself on the next evaluation.
+func (s *RideAbuseAppealService) SetThresholds(thresholds domain.RideAbuseThresholds) {
+	s.thresholds = thresholds
+}
+
+// EvaluateAndRecord runs the escalation rule and stores the decision.
+//
+// The decision is derived from the cases the caller passes, not read back from
+// storage, so the recorded numbers are exactly what the rule saw. A NONE result
+// is not stored: recording "we decided nothing" would create an appeal target
+// with no reason to exist, and it would put a row in the operator queue for
+// every uneventful account.
+func (s *RideAbuseAppealService) EvaluateAndRecord(ctx context.Context, subjectID string, caseTimes []time.Time) (*domain.RideAbuseEscalation, error) {
+	decision, err := domain.EvaluateRideAbuseEscalation(caseTimes, s.now(), s.thresholds)
+	if err != nil {
+		return nil, err
+	}
+
+	if decision.Action == domain.RideAbuseNone {
+		// Not an error: most accounts simply have not crossed a threshold.
+		return nil, nil
+	}
+
+	escalation, err := domain.NewRideAbuseEscalation(subjectID, decision, s.thresholds)
+	if err != nil {
+		return nil, err
+	}
+
+	id, err := s.repo.RecordRideAbuseEscalation(ctx, escalation)
+	if err != nil {
+		return nil, err
+	}
+	escalation.ID = id
+	return &escalation, nil
+}
+
+// SubmitAppeal validates and stores a subject's appeal.
+func (s *RideAbuseAppealService) SubmitAppeal(ctx context.Context, subjectID, escalationID, reason string) (*domain.RideAbuseAppeal, error) {
+	subjectID = strings.TrimSpace(subjectID)
+	if subjectID == "" {
+		return nil, fmt.Errorf("%w: subject is required", domain.ErrRideAbuseAppealInvalidInput)
+	}
+	if strings.TrimSpace(escalationID) == "" {
+		return nil, fmt.Errorf("%w: escalation is required", domain.ErrRideAbuseAppealInvalidInput)
+	}
+
+	escalation, err := s.repo.GetRideAbuseEscalation(ctx, escalationID, subjectID)
+	if err != nil {
+		return nil, err
+	}
+	if escalation == nil {
+		return nil, ErrRideAbuseAppealEscalationNotFound
+	}
+
+	appeal, err := domain.NewRideAbuseAppeal(escalation, subjectID, reason)
+	if err != nil {
+		return nil, err
+	}
+
+	created, err := s.repo.CreateRideAbuseAppeal(ctx, appeal)
+	if err != nil {
+		// The partial unique index rejects a second open appeal. Translate that
+		// into the sentinel the handler maps to a 409 rather than leaking a
+		// driver-specific error to the client.
+		if isUniqueViolation(err) {
+			return nil, ErrRideAbuseAppealAlreadyOpen
+		}
+		return nil, err
+	}
+	return created, nil
+}
+
+// GetEscalation returns one decision for its own subject.
+func (s *RideAbuseAppealService) GetEscalation(ctx context.Context, subjectID, escalationID string) (*domain.RideAbuseEscalation, error) {
+	escalation, err := s.repo.GetRideAbuseEscalation(ctx, escalationID, subjectID)
+	if err != nil {
+		return nil, err
+	}
+	if escalation == nil {
+		return nil, ErrRideAbuseAppealEscalationNotFound
+	}
+	return escalation, nil
+}
+
+// isUniqueViolation reports whether an error is a Postgres unique-index
+// violation (SQLSTATE 23505).
+func isUniqueViolation(err error) bool {
+	if err == nil {
+		return false
+	}
+	return strings.Contains(err.Error(), "23505") ||
+		strings.Contains(err.Error(), "duplicate key value violates unique constraint")
+}

@@ -66,6 +66,16 @@ func (a *app) phaseHandlers() {
 	// same order the cancellation path reads, so it shares the service rather
 	// than growing a second read path.
 	a.rideNoShowHandler = handler.NewRideNoShowHandler(a.orderSvc)
+	// RH-017 (paket 10) scope item 2: the abuse ladder and the appeal against it.
+	// This is what finally gives domain.EvaluateRideAbuseEscalation a caller —
+	// until now it was a tested library, so a REFER_TO_REVIEW verdict never
+	// reached a reviewer and an appeal had nothing to contest. The escalation row
+	// stores the count and window the rule used, so a reviewer re-derives the
+	// outcome instead of trusting a stored flag.
+	rideAbuseSvc := service.NewRideAbuseAppealService(
+		repository.NewRideAbuseAppealRepository(a.db),
+	)
+	a.rideAbuseAppealHandler = handler.NewRideAbuseAppealHandler(rideAbuseSvc, rideAbuseSvc)
 	a.wsHandler = handler.NewWSHandler(a.eb)
 	a.paymentHandler = handler.NewPaymentHandler(a.paymentSvc)
 	a.payoutHandler = handler.NewPayoutHandler(a.payoutSvc)

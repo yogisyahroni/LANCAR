@@ -69,6 +69,15 @@ func (a *app) phaseRoutes() {
 	// token, never a body field, and rate-limited like every other ride read.
 	a.mux.HandleFunc("POST /api/v1/ride/orders/{id}/no-show",
 		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideNoShowHandler.Check))))
+	// RH-017 (paket 10) scope item 2: the abuse ladder and the appeal against it.
+	// The subject comes from the token, never the body, so one account cannot ask
+	// the queue to evaluate another. The appeal path is keyed by escalation id and
+	// scoped to the caller, which is why a foreign id answers 404 rather than
+	// confirming that it exists.
+	a.mux.HandleFunc("POST /api/v1/ride/abuse/escalations",
+		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideAbuseAppealHandler.Escalate))))
+	a.mux.HandleFunc("POST /api/v1/ride/abuse/escalations/{id}/appeal",
+		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideAbuseAppealHandler.Appeal))))
 	a.mux.HandleFunc("/api/resi/render/{awb}", middleware.LimitByIP(a.rdb)(middleware.BaseChain(a.resiHandler.RenderResi)))
 
 	// Protected Routes (Wrapped in Auth + Base Middleware)
