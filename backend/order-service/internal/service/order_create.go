@@ -72,7 +72,12 @@ func (s *orderServiceImpl) CreateOrder(ctx context.Context, userID string, req d
 	if err := validateDynamicPricingQuote(ctx, s.redisRepo, s.pricingRepo, s.configRepo, estimate); err != nil {
 		return nil, err
 	}
-	if gated, gateErr := s.flagReader.IsKillSwitchActive(ctx, "new_order_gate", estimate.Model, req.MarketCode, req.PickupCity, ""); gateErr != nil {
+	// The kill switch is scoped by the same key the feature flag uses, not by the
+	// raw model. Ride arrives as `can_ride` from dispatch while its kill switch is
+	// registered under `ride_hailing`; querying the raw model made an operator's
+	// rollback switch silently miss exactly those orders. RH-032 AC3 depends on
+	// this call actually stopping new ride orders.
+	if gated, gateErr := s.flagReader.IsKillSwitchActive(ctx, "new_order_gate", domain.FeatureFlagKeyForModel(estimate.Model), req.MarketCode, req.PickupCity, ""); gateErr != nil {
 		return nil, fmt.Errorf("service availability control unavailable: %w", gateErr)
 	} else if gated {
 		return nil, &domain.ModelUnavailableError{

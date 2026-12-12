@@ -142,6 +142,23 @@ func (m *MockConfigRepo) GetStringConfig(ctx context.Context, key string, fallba
 type MockFlagReader struct {
 	Flags map[string]*featureflags.FeatureFlag
 	Err   error
+
+	// KillSwitchActive is the answer IsKillSwitchActive returns. Recording the
+	// arguments is what lets a test assert which scope a caller actually probed:
+	// the ride kill switch is registered under `ride_hailing` while ride estimates
+	// carry `can_ride`, so a caller using the raw model silently misses the switch.
+	KillSwitchActive bool
+	KillSwitchErr    error
+	KillSwitchCalls  []KillSwitchCall
+}
+
+// KillSwitchCall is one recorded IsKillSwitchActive invocation.
+type KillSwitchCall struct {
+	SwitchType  string
+	ServiceCode string
+	MarketCode  string
+	CityCode    string
+	ZoneCode    string
 }
 
 func (m *MockFlagReader) GetFlag(ctx context.Context, key string) (*featureflags.FeatureFlag, error) {
@@ -172,7 +189,17 @@ func (m *MockFlagReader) IsFeatureFlagEnabled(ctx context.Context, key string, d
 }
 
 func (m *MockFlagReader) IsKillSwitchActive(ctx context.Context, switchType, serviceCode, marketCode, cityCode, zoneCode string) (bool, error) {
-	return false, nil
+	m.KillSwitchCalls = append(m.KillSwitchCalls, KillSwitchCall{
+		SwitchType:  switchType,
+		ServiceCode: serviceCode,
+		MarketCode:  marketCode,
+		CityCode:    cityCode,
+		ZoneCode:    zoneCode,
+	})
+	if m.KillSwitchErr != nil {
+		return false, m.KillSwitchErr
+	}
+	return m.KillSwitchActive, nil
 }
 
 func (m *MockFlagReader) InvalidateCache(ctx context.Context, key string) error {
