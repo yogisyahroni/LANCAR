@@ -38,6 +38,11 @@ type RidePricingConfigSnapshot struct {
 	PromoBudget    *RidePromoBudget         `json:"promo_budget,omitempty"`
 	RecentAudit    []RidePricingConfigAudit `json:"recent_audit"`
 	FixtureAllowed bool                     `json:"fixture_allowed"`
+	// TariffFreshness carries the L3 admin banner and staleness alert. It is part of
+	// the snapshot rather than a separate endpoint so an operator loading the pricing
+	// console cannot miss the warning: the numbers and their legal status arrive
+	// together.
+	TariffFreshness RideTariffFreshness `json:"tariff_freshness"`
 }
 
 // RidePricingAdminRepository is the read/write surface the admin console needs.

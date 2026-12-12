@@ -62,12 +62,20 @@ func (h *RidePricingAdminHandler) GetConfig(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	applicableBands := domain.ApplicableTariffBands(bands, now)
+	// L3: the console has to warn that new Kemenhub tariff rules are pending, and
+	// alert when the bands in force are older than the newest regulation we know
+	// about. Computing it here means the warning travels with the numbers, so an
+	// operator cannot read the tariff table without also seeing its legal status.
+	tariffFreshness := domain.EvaluateRideTariffFreshness(applicableBands, domain.RideTariffReferenceKP667())
+
 	middleware.WriteSuccess(w, http.StatusOK, domain.RidePricingConfigSnapshot{
-		Policy:         policy,
-		TariffBands:    domain.ApplicableTariffBands(bands, now),
-		PromoBudget:    budget,
-		RecentAudit:    audit,
-		FixtureAllowed: domain.RidePricingEnvironmentAllowsFixture(h.environment),
+		Policy:          policy,
+		TariffBands:     applicableBands,
+		PromoBudget:     budget,
+		RecentAudit:     audit,
+		FixtureAllowed:  domain.RidePricingEnvironmentAllowsFixture(h.environment),
+		TariffFreshness: tariffFreshness,
 	})
 }
 

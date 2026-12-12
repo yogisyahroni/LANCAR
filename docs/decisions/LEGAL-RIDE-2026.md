@@ -168,6 +168,71 @@ ok  	tembus/order-service/internal/repository
    menyebut "pemisahan pencatatan", yang dipenuhi laporan ini, tetapi auditor
    mungkin menuntut pemisahan akun yang lebih tegas — `UNVERIFIED`.
 
+### 4.2 L3 — tarif motor: baseline, banner, dan alert kedaluwarsa
+
+**Yang tidak dapat saya verifikasi.** Koridor tarif KP 667/2022 (diubah KP 1001/2022)
+berasal dari instruksi kerja, **bukan** dari teks resmi: pencarian web tidak tersedia
+dan tidak ada sumber resmi yang berhasil diunduh pada sesi ini. Karena itu nilainya
+dicatat sebagai baseline **`UNVERIFIED`**, dan `is_fixture` pada baris database
+**sengaja tidak diubah menjadi false**.
+
+Itu keputusan yang disengaja: membalik `is_fixture` akan menyatakan koridor sudah
+dicocokkan ke teks resmi, dan gate `Usable()` akan mengizinkannya menarif perjalanan
+nyata di produksi. Sumber yang menyebut "UNVERIFIED" sementara bendera fixture tetap
+`true` adalah jujur; baris yang ditandai terverifikasi adalah klaim palsu.
+
+**Yang dibangun:**
+
+| Bagian | Lokasi | Isi |
+|---|---|---|
+| Baseline | `internal/domain/ride_tariff_reference.go` | `RideTariffReferenceKP667()` — koridor Zona I/II/III, `Verified: false` |
+| Aturan | `EvaluateRideTariffFreshness` | Banner + `Stale` + jumlah band fixture + tanggal efektif tertua |
+| Cakupan | `ValidateRideTariffCorridorCoverage` | Setiap zona referensi wajib punya band MOTOR |
+| Konsol | `GET /api/v1/admin/ride/pricing` | Field `tariff_freshness` pada snapshot |
+| Data | `database/migrations/20261212000004_ride_tariff_source_ref.sql` | Zona I/II/III diberi `source_ref` baseline |
+
+**Pemisahan yang dijaga.** "Tidak ada band yang kedaluwarsa" dan "referensi sudah
+terverifikasi secara hukum" adalah **dua pertanyaan berbeda**. Banner tetap muncul
+selama referensi belum terverifikasi, walaupun tidak ada band yang stale — dan ada
+test khusus untuk itu. Menggabungkan keduanya adalah cara angka yang belum
+terverifikasi memperoleh wibawa hukum.
+
+**Bukti dijalankan:**
+
+```text
+backend/order-service$ go test ./internal/domain -run RideTariff -count=1 -v
+--- PASS: TestRideTariffReferenceKP667IsMarkedUnverified
+--- PASS: TestRideTariffReferenceKP667CorridorValues
+--- PASS: TestRideTariffFreshnessBannersWhenReferenceUnverifiedEvenWithoutStaleBands
+--- PASS: TestRideTariffFreshnessDetectsStaleBands
+--- PASS: TestRideTariffFreshnessOnlyQuietWhenVerifiedAndFresh
+--- PASS: TestRideTariffFreshnessCountsFixtureBands
+--- PASS: TestRideTariffFreshnessReportsOldestEffectiveFrom
+--- PASS: TestRideTariffFreshnessWarnsWithNoBands
+--- PASS: TestValidateRideTariffCorridorCoverage
+--- PASS: TestValidateRideTariffCorridorCoverageIgnoresCarBands
+(+ 3 test band yang sudah ada) PASS=13 FAIL=0
+
+backend/order-service$ go test ./internal/handler -run TestRidePricingAdminGetConfig -count=1 -v
+--- PASS: TestRidePricingAdminGetConfigCarriesTariffBanner
+--- PASS: TestRidePricingAdminGetConfigFlagsStaleTariffBands
+--- PASS: TestRidePricingAdminGetConfigBannerPresentInProduction
+(+ 2 test yang sudah ada) PASS=5 FAIL=0
+```
+
+Test handler merender respons HTTP sungguhan: aturan yang hasilnya tidak pernah
+keluar dari paket tidak memperingatkan siapa pun.
+
+**Migrasi diverifikasi ke database:** `UPDATE 3` (psql exit 0), lalu dibaca ulang —
+ketiga zona kini memuat `source_ref` baseline dengan `is_fixture = true` tetap utuh.
+`goose up` global tetap gagal karena riwayat migrasi lokal yang sudah menyimpang
+sebelum sesi ini, jadi blok `Up` dijalankan langsung dengan `ON_ERROR_STOP=1`.
+
+**Yang masih terbuka:** koridor **belum dicocokkan ke teks resmi** sehingga belum
+boleh menarif perjalanan produksi (gate fixture menahan), dan halaman admin web yang
+menampilkan banner ini secara visual belum dibangun — nilainya sudah ada di payload
+`GET /api/v1/admin/ride/pricing`, tetapi belum ada komponen UI yang merendernya.
+
 ## 5. Pasal 14 — jaminan sosial
 
 > Pasal 14
