@@ -99,6 +99,75 @@ aplikasi, sehingga kewajiban Pasal 13(1) berlaku, dan Pasal 13(3) menuntut hasil
 pemisahan diserahkan ke kementerian — bukan sekadar dipisahkan secara internal.
 Konsekuensinya laporan ekspor harus dapat diserahkan, bukan hanya query internal.
 
+### 4.1 L4 — pemisahan pencatatan: apa yang dibangun
+
+**Dibangun sesi ini:**
+
+| Bagian | Lokasi | Isi |
+|---|---|---|
+| Aturan | `internal/domain/ride_ledger_separation.go` | `ClassifyRideLedgerService`, `ClassifyRideLedgerJournal`, `RideLedgerSeparationReport` |
+| Agregasi | `internal/repository/postgres_ride_ledger_separation_repository.go` | Mengelompokkan entri jurnal ke empat bucket Pasal 13 |
+| Endpoint | `GET /api/v1/admin/ride/ledger-separation?month=YYYY-MM` | Ekspor bulanan, di belakang peran baca admin |
+
+**Temuan teknis yang membentuk desainnya:** `ledger_journals` **tidak punya kolom
+kategori layanan**, dan `metadata` tidak pernah memuatnya. Jadi pemisahan tidak bisa
+dilakukan dengan filter kolom. Atribusi diambil dari dua sinyal:
+
+1. **Jenis jurnal**, untuk jurnal yang hanya ditulis satu jalur. `ride_settled`
+   hanya ditulis jalur ride, sehingga selalu transportasi orang.
+2. **Kategori order yang tertaut**, untuk jurnal yang mereferensikan order
+   (`order_delivered`, `order_refund`).
+
+Data nyata mengonfirmasi bahwa join ini bekerja: `ride_settled` → 32 jurnal
+`ride_hailing`; `order_delivered`/`order_refund` → `package_on_demand` dan `food`;
+`roadside_settlement` → 59 jurnal `tambal_ban`; dan **7 jurnal mereferensikan
+bukan-order** (BNPL, merchant settlement).
+
+**Empat bucket, bukan dua.** Pasal 13 hanya menamai dua layanan yang harus
+dipisahkan. Membagi seluruh ledger menjadi dua akan mencampur layanan lain ke salah
+satunya dan salah menyatakan keduanya. Karena itu ada empat bucket:
+transportasi orang, pengantaran barang dan makanan, **di luar lingkup Perpres**
+(tambal ban, towing, pembiayaan), dan **tidak teratribusi**.
+
+**Kenapa "tidak teratribusi" berdiri sendiri.** Jurnal yang tidak dapat ditautkan
+ke order tidak dapat dibuktikan termasuk salah satu layanan yang diatur.
+Memasukkannya ke "lain-lain" akan membuat ekspor tampak lengkap sambil diam-diam
+menghilangkan pendapatan yang harus terlihat teratribusi. Data nyata punya baris
+seperti ini, jadi ini bukan cabang hipotetis.
+
+**Jendela waktu diterapkan ke tanggal entri, bukan tanggal jurnal.** Jurnal yang
+entrinya melewati batas periode harus masuk ke periode saat uangnya bergerak.
+Mengelompokkan berdasarkan tanggal jurnal akan menghasilkan laporan yang bucket-nya
+tidak seimbang terhadap entri, dan laporan yang tidak dapat direkonsiliasi tidak
+dapat diserahkan.
+
+**Bukti dijalankan:**
+
+```text
+backend/order-service$ go test ./internal/domain -run 'RideLedgerSeparation|ClassifyRideLedger' -count=1
+ok  	tembus/order-service/internal/domain
+
+backend/order-service$ go test ./internal/repository -run TestRideLedgerSeparationReport -count=1 -v
+--- PASS: TestRideLedgerSeparationReportCoversEveryBucket
+--- PASS: TestRideLedgerSeparationReportPutsRideInPassengerTransport
+--- PASS: TestRideLedgerSeparationReportHandlesEmptyWindow
+--- PASS: TestRideLedgerSeparationReportRejectsInvertedWindow
+ok  	tembus/order-service/internal/repository
+```
+
+**Yang masih terbuka:**
+
+1. **Format serahan belum disepakati.** Pasal 13(3) menuntut hasil pemisahan
+   diserahkan ke kementerian, tetapi format yang diterima kementerian belum
+   terverifikasi. Endpoint mengembalikan JSON; ekspor CSV/XLSX resmi menunggu
+   format itu.
+2. **Belum ada halaman admin web** yang menampilkan laporan ini. Endpoint siap
+   dipanggil; permukaan UI belum dibangun.
+3. **Akun jurnal belum dipisah secara fisik.** Pemisahan saat ini bersifat
+   pelaporan (satu ledger, dua tampilan), bukan dua ledger terpisah. Pasal 13
+   menyebut "pemisahan pencatatan", yang dipenuhi laporan ini, tetapi auditor
+   mungkin menuntut pemisahan akun yang lebih tegas — `UNVERIFIED`.
+
 ## 5. Pasal 14 — jaminan sosial
 
 > Pasal 14

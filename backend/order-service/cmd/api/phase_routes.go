@@ -541,6 +541,10 @@ func (a *app) phaseRoutes() {
 	a.mux.HandleFunc("PUT /api/v1/admin/ride/pricing", middleware.BaseChain(middleware.AuthMiddleware(rideAdminWrite(middleware.RequireIdempotencyKey(a.writeDB, "ride.pricing.publish", a.ridePricingAdminHandler.PublishPolicy)))))
 	a.mux.HandleFunc("PUT /api/v1/admin/ride/tariff-bands", middleware.BaseChain(middleware.AuthMiddleware(rideAdminWrite(middleware.RequireIdempotencyKey(a.writeDB, "ride.tariff_band.upsert", a.ridePricingAdminHandler.UpsertTariffBand)))))
 	a.mux.HandleFunc("PUT /api/v1/admin/ride/promo-budget", middleware.BaseChain(middleware.AuthMiddleware(rideAdminWrite(middleware.RequireIdempotencyKey(a.writeDB, "ride.promo_budget.set", a.ridePricingAdminHandler.SetPromoBudget)))))
+	// L4 / Perpres 27/2026 Pasal 13: the accounting separation export. Read-only and
+	// behind the admin read roles, because it aggregates revenue across every
+	// vertical and exists to be submitted to a ministry rather than shown to a user.
+	a.mux.HandleFunc("GET /api/v1/admin/ride/ledger-separation", middleware.BaseChain(middleware.AuthMiddleware(rideAdminRead(a.rideLedgerSeparationHandler.GetSeparationReport))))
 
 	// Analytics Routes
 	a.mux.HandleFunc("/api/v1/admin/analytics/dashboard", middleware.BaseChain(middleware.AuthMiddleware(a.analyticsHandler.GetDashboardMetrics)))

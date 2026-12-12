@@ -72,6 +72,7 @@ func (a *app) phaseRepositories() {
 	a.ridePricingRepo = repository.NewPostgresRidePricingRepo(sqlx.NewDb(a.db, "postgres"), sqlx.NewDb(a.readDB, "postgres"))
 	a.rideVehicleRepo = repository.NewPostgresRideVehicleRepo(sqlx.NewDb(a.db, "postgres"), sqlx.NewDb(a.readDB, "postgres"))
 	a.rideReceiptRepo = repository.NewPostgresRideReceiptRepo(a.readDB)
+	a.rideLedgerSeparationRepo = repository.NewPostgresRideLedgerSeparationRepo(a.readDB)
 	a.chatRepo = repository.NewChatRepository(sqlx.NewDb(a.db, "postgres"))
 
 	if a.rabbitmqURL != "" {
