@@ -142,3 +142,103 @@ func (r *rideAbuseAppealRepository) CreateRideAbuseAppeal(ctx context.Context, a
 	}
 	return &created, nil
 }
+
+// GetRideAbuseAppeal loads one appeal by id.
+//
+// It is not subject-scoped: a reviewer is not the subject, so scoping here would
+// make review impossible. Which actors may reach this is the service's rule, and
+// the service only calls it on the review path.
+func (r *rideAbuseAppealRepository) GetRideAbuseAppeal(ctx context.Context, appealID string) (*domain.RideAbuseAppeal, error) {
+	if appealID == "" {
+		return nil, fmt.Errorf("%w: appeal id is required", domain.ErrRideAbuseAppealInvalidInput)
+	}
+
+	const query = `
+		SELECT id::text, escalation_id::text, subject_id::text, reason, status,
+		       COALESCE(review_note, ''), COALESCE(reviewed_by::text, ''), reviewed_at, submitted_at
+		  FROM ride_abuse_appeals
+		 WHERE id = $1::uuid`
+
+	var appeal domain.RideAbuseAppeal
+	var reviewedAt sql.NullTime
+	err := r.db.QueryRowContext(ctx, query, appealID).Scan(
+		&appeal.ID,
+		&appeal.EscalationID,
+		&appeal.SubjectID,
+		&appeal.Reason,
+		&appeal.Status,
+		&appeal.ReviewNote,
+		&appeal.ReviewedBy,
+		&reviewedAt,
+		&appeal.SubmittedAt,
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("get ride abuse appeal: %w", err)
+	}
+	if reviewedAt.Valid {
+		at := reviewedAt.Time
+		appeal.ReviewedAt = &at
+	}
+	return &appeal, nil
+}
+
+// DecideRideAbuseAppeal records a reviewer's decision.
+//
+// The WHERE clause pins the status the caller read, so two reviewers acting at
+// the same time cannot both overwrite the outcome: the second UPDATE matches no
+// row and reports a conflict instead of silently replacing the first note. That
+// is why expectedStatus is a parameter rather than a read-then-write in Go.
+func (r *rideAbuseAppealRepository) DecideRideAbuseAppeal(ctx context.Context, appealID, expectedStatus string, review domain.RideAbuseAppealReview) (*domain.RideAbuseAppeal, error) {
+	if appealID == "" || expectedStatus == "" {
+		return nil, fmt.Errorf("%w: appeal and expected status are required", domain.ErrRideAbuseAppealInvalidInput)
+	}
+	if review.ReviewedBy == "" {
+		return nil, fmt.Errorf("%w: reviewer is required", domain.ErrRideAbuseAppealInvalidInput)
+	}
+	if !domain.IsTerminalRideAbuseAppealStatus(review.Status) {
+		return nil, fmt.Errorf("%w: %q is not a decidable outcome",
+			domain.ErrRideAbuseAppealInvalidInput, review.Status)
+	}
+
+	const query = `
+		UPDATE ride_abuse_appeals
+		   SET status = $2,
+		       review_note = $3,
+		       reviewed_by = $4::uuid,
+		       reviewed_at = NOW(),
+		       updated_at = NOW()
+		 WHERE id = $1::uuid AND status = $5
+		RETURNING id::text, escalation_id::text, subject_id::text, reason, status,
+		          review_note, reviewed_by::text, reviewed_at, submitted_at`
+
+	var appeal domain.RideAbuseAppeal
+	var reviewedAt sql.NullTime
+	err := r.db.QueryRowContext(ctx, query,
+		appealID, review.Status, review.Note, review.ReviewedBy, expectedStatus,
+	).Scan(
+		&appeal.ID,
+		&appeal.EscalationID,
+		&appeal.SubjectID,
+		&appeal.Reason,
+		&appeal.Status,
+		&appeal.ReviewNote,
+		&appeal.ReviewedBy,
+		&reviewedAt,
+		&appeal.SubmittedAt,
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			// The row either does not exist or is no longer in expectedStatus.
+			return nil, nil
+		}
+		return nil, fmt.Errorf("decide ride abuse appeal: %w", err)
+	}
+	if reviewedAt.Valid {
+		at := reviewedAt.Time
+		appeal.ReviewedAt = &at
+	}
+	return &appeal, nil
+}

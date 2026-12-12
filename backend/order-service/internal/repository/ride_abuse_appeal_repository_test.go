@@ -23,6 +23,9 @@ const (
 	repoSubjectID    = "11111111-1111-1111-1111-111111111111"
 	repoEscalationID = "22222222-2222-2222-2222-222222222222"
 	repoAppealID     = "33333333-3333-3333-3333-333333333333"
+	// The reviewer is a separate account from the subject: adjudication is a staff
+	// action, and the audit column has to name who took it.
+	repoReviewerID = "44444444-4444-4444-4444-444444444444"
 )
 
 func TestRecordRideAbuseEscalationStoresTheRuleBasis(t *testing.T) {
@@ -112,6 +115,169 @@ func TestRecordRideAbuseEscalationRefusesNoneWithoutTouchingTheDatabase(t *testi
 		t.Fatal("expected an error for a NONE decision")
 	}
 	// No query was expected, so any issued query would surface here as an error.
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("unexpected query issued: %v", err)
+	}
+}
+
+// The read a reviewer performs, including the NULL review columns that only get
+// filled once a decision lands.
+func TestGetRideAbuseAppealLoadsOpenAppeal(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("open sqlmock: %v", err)
+	}
+	defer db.Close()
+
+	submittedAt := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	mock.ExpectQuery(regexp.QuoteMeta("FROM ride_abuse_appeals")).
+		WithArgs(repoAppealID).
+		WillReturnRows(sqlmock.NewRows([]string{
+			"id", "escalation_id", "subject_id", "reason", "status",
+			"review_note", "reviewed_by", "reviewed_at", "submitted_at",
+		}).AddRow(
+			repoAppealID, repoEscalationID, repoSubjectID,
+			"Dua dari empat kasus itu perjalanan yang sama.",
+			domain.RideAbuseAppealSubmitted,
+			"", "", nil, submittedAt,
+		))
+
+	repo := NewRideAbuseAppealRepository(db)
+	appeal, err := repo.GetRideAbuseAppeal(context.Background(), repoAppealID)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if appeal == nil {
+		t.Fatal("expected an appeal")
+	}
+	if appeal.Status != domain.RideAbuseAppealSubmitted {
+		t.Fatalf("status = %q", appeal.Status)
+	}
+	if appeal.ReviewedAt != nil {
+		t.Fatalf("an open appeal must have no reviewed_at, got %v", appeal.ReviewedAt)
+	}
+}
+
+func TestGetRideAbuseAppealReturnsNilWhenMissing(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("open sqlmock: %v", err)
+	}
+	defer db.Close()
+
+	mock.ExpectQuery(regexp.QuoteMeta("FROM ride_abuse_appeals")).
+		WithArgs(repoAppealID).
+		WillReturnRows(sqlmock.NewRows([]string{
+			"id", "escalation_id", "subject_id", "reason", "status",
+			"review_note", "reviewed_by", "reviewed_at", "submitted_at",
+		}))
+
+	repo := NewRideAbuseAppealRepository(db)
+	appeal, err := repo.GetRideAbuseAppeal(context.Background(), repoAppealID)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if appeal != nil {
+		t.Fatalf("appeal = %+v, want nil", appeal)
+	}
+}
+
+// The UPDATE is guarded on the status the caller read, which is what stops two
+// reviewers from both "winning".
+func TestDecideRideAbuseAppealGuardsOnExpectedStatus(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("open sqlmock: %v", err)
+	}
+	defer db.Close()
+
+	reviewedAt := time.Date(2026, 12, 12, 13, 0, 0, 0, time.UTC)
+	mock.ExpectQuery(regexp.QuoteMeta("UPDATE ride_abuse_appeals")).
+		WithArgs(
+			repoAppealID,
+			domain.RideAbuseAppealReversed,
+			"Dua kasus terbukti perjalanan yang sama.",
+			repoReviewerID,
+			domain.RideAbuseAppealSubmitted,
+		).
+		WillReturnRows(sqlmock.NewRows([]string{
+			"id", "escalation_id", "subject_id", "reason", "status",
+			"review_note", "reviewed_by", "reviewed_at", "submitted_at",
+		}).AddRow(
+			repoAppealID, repoEscalationID, repoSubjectID,
+			"Dua dari empat kasus itu perjalanan yang sama.",
+			domain.RideAbuseAppealReversed,
+			"Dua kasus terbukti perjalanan yang sama.",
+			repoReviewerID, reviewedAt, reviewedAt.Add(-time.Hour),
+		))
+
+	repo := NewRideAbuseAppealRepository(db)
+	decided, err := repo.DecideRideAbuseAppeal(context.Background(), repoAppealID,
+		domain.RideAbuseAppealSubmitted, domain.RideAbuseAppealReview{
+			Status:     domain.RideAbuseAppealReversed,
+			Note:       "Dua kasus terbukti perjalanan yang sama.",
+			ReviewedBy: repoReviewerID,
+		})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if decided == nil || decided.Status != domain.RideAbuseAppealReversed {
+		t.Fatalf("decided = %+v", decided)
+	}
+	if decided.ReviewedAt == nil {
+		t.Fatal("a decided appeal must carry reviewed_at")
+	}
+}
+
+// No row updated means somebody else already decided: the caller must be told,
+// not handed a success.
+func TestDecideRideAbuseAppealReportsLostRace(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("open sqlmock: %v", err)
+	}
+	defer db.Close()
+
+	mock.ExpectQuery(regexp.QuoteMeta("UPDATE ride_abuse_appeals")).
+		WillReturnRows(sqlmock.NewRows([]string{
+			"id", "escalation_id", "subject_id", "reason", "status",
+			"review_note", "reviewed_by", "reviewed_at", "submitted_at",
+		}))
+
+	repo := NewRideAbuseAppealRepository(db)
+	decided, err := repo.DecideRideAbuseAppeal(context.Background(), repoAppealID,
+		domain.RideAbuseAppealSubmitted, domain.RideAbuseAppealReview{
+			Status:     domain.RideAbuseAppealUpheld,
+			Note:       "Kasusnya terbukti sesuai aturan.",
+			ReviewedBy: repoReviewerID,
+		})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if decided != nil {
+		t.Fatalf("decided = %+v, want nil when the guard matched no row", decided)
+	}
+}
+
+// A reviewer cannot write SUBMITTED or IN_REVIEW as a verdict.
+func TestDecideRideAbuseAppealRejectsNonTerminalOutcome(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatalf("open sqlmock: %v", err)
+	}
+	defer db.Close()
+
+	repo := NewRideAbuseAppealRepository(db)
+	for _, status := range []string{domain.RideAbuseAppealSubmitted, domain.RideAbuseAppealInReview} {
+		if _, err := repo.DecideRideAbuseAppeal(context.Background(), repoAppealID,
+			domain.RideAbuseAppealSubmitted, domain.RideAbuseAppealReview{
+				Status:     status,
+				Note:       "Kasusnya terbukti sesuai aturan.",
+				ReviewedBy: repoReviewerID,
+			}); err == nil {
+			t.Fatalf("status %q was accepted as a decision", status)
+		}
+	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatalf("unexpected query issued: %v", err)
 	}

@@ -28,6 +28,9 @@ const (
 	abuseHTTPSubjectID    = "11111111-1111-1111-1111-111111111111"
 	abuseHTTPEscalationID = "22222222-2222-2222-2222-222222222222"
 	abuseHTTPAppealID     = "33333333-3333-3333-3333-333333333333"
+	// The reviewer is a different account from the subject on purpose: these
+	// tests exist to prove the two roles cannot collapse into one.
+	abuseHTTPReviewerID = "44444444-4444-4444-4444-444444444444"
 )
 
 type fakeAbuseEvaluator struct {
@@ -62,10 +65,35 @@ func (f *fakeAbuseSubmitter) SubmitAppeal(_ context.Context, subjectID, escalati
 	return f.appeal, f.err
 }
 
+type fakeAbuseReviewer struct {
+	appeal    *domain.RideAbuseAppeal
+	err       error
+	calls     int
+	lastID    string
+	lastWho   string
+	lastState string
+	lastNote  string
+}
+
+func (f *fakeAbuseReviewer) ReviewAppeal(_ context.Context, appealID, reviewerID, status, note string) (*domain.RideAbuseAppeal, error) {
+	f.calls++
+	f.lastID = appealID
+	f.lastWho = reviewerID
+	f.lastState = status
+	f.lastNote = note
+	return f.appeal, f.err
+}
+
 func newAbuseHTTPHandler() (*RideAbuseAppealHandler, *fakeAbuseEvaluator, *fakeAbuseSubmitter) {
+	h, ev, sub, _ := newAbuseHTTPHandlerWithReview()
+	return h, ev, sub
+}
+
+func newAbuseHTTPHandlerWithReview() (*RideAbuseAppealHandler, *fakeAbuseEvaluator, *fakeAbuseSubmitter, *fakeAbuseReviewer) {
 	ev := &fakeAbuseEvaluator{}
 	sub := &fakeAbuseSubmitter{}
-	return NewRideAbuseAppealHandler(ev, sub), ev, sub
+	rev := &fakeAbuseReviewer{}
+	return NewRideAbuseAppealHandler(ev, sub, rev), ev, sub, rev
 }
 
 func abuseRequest(method, path, subjectID, body string) *http.Request {
@@ -77,6 +105,16 @@ func abuseRequest(method, path, subjectID, body string) *http.Request {
 	}
 	if subjectID != "" {
 		req = req.WithContext(context.WithValue(req.Context(), middleware.UserIDKey, subjectID))
+	}
+	return req
+}
+
+// abuseReviewRequest mirrors the production context: identity and role both come
+// from the token, never from the body.
+func abuseReviewRequest(method, path, reviewerID, role, body string) *http.Request {
+	req := abuseRequest(method, path, reviewerID, body)
+	if role != "" {
+		req = req.WithContext(context.WithValue(req.Context(), middleware.RoleKey, role))
 	}
 	return req
 }
@@ -392,5 +430,162 @@ func TestAppealUnexpectedErrorIsInternal(t *testing.T) {
 	}
 	if strings.Contains(w.Body.String(), "10.0.0.7") {
 		t.Fatal("the response leaked internal error detail")
+	}
+}
+
+// Adjudication is the step that gives an appeal meaning: without it every appeal
+// stays SUBMITTED and the subject never learns the outcome.
+func TestReviewAppealRecordsTheDecision(t *testing.T) {
+	h, _, _, rev := newAbuseHTTPHandlerWithReview()
+	reviewed := time.Date(2026, 12, 12, 13, 0, 0, 0, time.UTC)
+	rev.appeal = &domain.RideAbuseAppeal{
+		ID:           abuseHTTPAppealID,
+		EscalationID: abuseHTTPEscalationID,
+		SubjectID:    abuseHTTPSubjectID,
+		Status:       domain.RideAbuseAppealReversed,
+		ReviewNote:   "Dua kasus terbukti perjalanan yang sama.",
+		ReviewedBy:   abuseHTTPReviewerID,
+		ReviewedAt:   &reviewed,
+	}
+
+	req := abuseReviewRequest(http.MethodPost, "/api/v1/ride/abuse/appeals/x/review",
+		abuseHTTPReviewerID, "admin",
+		`{"status":"REVERSED","note":"Dua kasus terbukti perjalanan yang sama."}`)
+	req.SetPathValue("id", abuseHTTPAppealID)
+	w := httptest.NewRecorder()
+	h.Review(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
+	}
+	data := decodeSuccess(t, w.Body.Bytes())
+	if data["status"] != domain.RideAbuseAppealReversed {
+		t.Fatalf("status = %v, want REVERSED", data["status"])
+	}
+	if data["reviewed_by"] != abuseHTTPReviewerID {
+		t.Fatalf("reviewed_by = %v, want the session reviewer", data["reviewed_by"])
+	}
+	if rev.lastWho != abuseHTTPReviewerID {
+		t.Fatalf("service saw reviewer %q, want the session reviewer", rev.lastWho)
+	}
+	if rev.lastID != abuseHTTPAppealID {
+		t.Fatalf("service saw appeal %q, want the path id", rev.lastID)
+	}
+}
+
+// A subject deciding their own appeal would make the queue theatre, so the role
+// gate lives in the handler rather than only on the route.
+func TestReviewAppealRejectsNonStaff(t *testing.T) {
+	h, _, _, rev := newAbuseHTTPHandlerWithReview()
+
+	req := abuseReviewRequest(http.MethodPost, "/api/v1/ride/abuse/appeals/x/review",
+		abuseHTTPSubjectID, "customer",
+		`{"status":"REVERSED","note":"Dua kasus terbukti perjalanan yang sama."}`)
+	req.SetPathValue("id", abuseHTTPAppealID)
+	w := httptest.NewRecorder()
+	h.Review(w, req)
+
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403; body=%s", w.Code, w.Body.String())
+	}
+	if code := decodeCode(t, w.Body.Bytes()); code != "RIDE_ABUSE_REVIEW_FORBIDDEN" {
+		t.Fatalf("code = %q", code)
+	}
+	if rev.calls != 0 {
+		t.Fatalf("reviewer calls = %d, want 0", rev.calls)
+	}
+}
+
+func TestReviewAppealRequiresAuthentication(t *testing.T) {
+	h, _, _, rev := newAbuseHTTPHandlerWithReview()
+
+	req := abuseReviewRequest(http.MethodPost, "/api/v1/ride/abuse/appeals/x/review", "", "admin",
+		`{"status":"UPHELD","note":"Kasusnya terbukti sesuai aturan."}`)
+	req.SetPathValue("id", abuseHTTPAppealID)
+	w := httptest.NewRecorder()
+	h.Review(w, req)
+
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", w.Code)
+	}
+	if rev.calls != 0 {
+		t.Fatalf("reviewer calls = %d, want 0", rev.calls)
+	}
+}
+
+// Re-deciding a finished appeal would rewrite an outcome the subject was already
+// told about.
+func TestReviewAppealAlreadyDecidedIsConflict(t *testing.T) {
+	h, _, _, rev := newAbuseHTTPHandlerWithReview()
+	rev.err = service.ErrRideAbuseAppealAlreadyDecided
+
+	req := abuseReviewRequest(http.MethodPost, "/api/v1/ride/abuse/appeals/x/review",
+		abuseHTTPReviewerID, "admin",
+		`{"status":"UPHELD","note":"Kasusnya terbukti sesuai aturan."}`)
+	req.SetPathValue("id", abuseHTTPAppealID)
+	w := httptest.NewRecorder()
+	h.Review(w, req)
+
+	if w.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409; body=%s", w.Code, w.Body.String())
+	}
+	if code := decodeCode(t, w.Body.Bytes()); code != "RIDE_ABUSE_APPEAL_ALREADY_DECIDED" {
+		t.Fatalf("code = %q", code)
+	}
+}
+
+func TestReviewAppealUnknownIsNotFound(t *testing.T) {
+	h, _, _, rev := newAbuseHTTPHandlerWithReview()
+	rev.err = service.ErrRideAbuseAppealNotFound
+
+	req := abuseReviewRequest(http.MethodPost, "/api/v1/ride/abuse/appeals/x/review",
+		abuseHTTPReviewerID, "admin",
+		`{"status":"UPHELD","note":"Kasusnya terbukti sesuai aturan."}`)
+	req.SetPathValue("id", abuseHTTPAppealID)
+	w := httptest.NewRecorder()
+	h.Review(w, req)
+
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404; body=%s", w.Code, w.Body.String())
+	}
+	if code := decodeCode(t, w.Body.Bytes()); code != "RIDE_ABUSE_APPEAL_NOT_FOUND" {
+		t.Fatalf("code = %q", code)
+	}
+}
+
+// A one-word note is not an explanation a subject can read.
+func TestReviewAppealShortNoteIsBadRequest(t *testing.T) {
+	h, _, _, rev := newAbuseHTTPHandlerWithReview()
+	rev.err = domain.ErrRideAbuseReviewNoteRequired
+
+	req := abuseReviewRequest(http.MethodPost, "/api/v1/ride/abuse/appeals/x/review",
+		abuseHTTPReviewerID, "admin",
+		`{"status":"UPHELD","note":"ok"}`)
+	req.SetPathValue("id", abuseHTTPAppealID)
+	w := httptest.NewRecorder()
+	h.Review(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body=%s", w.Code, w.Body.String())
+	}
+	if code := decodeCode(t, w.Body.Bytes()); code != "RIDE_ABUSE_REVIEW_NOTE_REQUIRED" {
+		t.Fatalf("code = %q", code)
+	}
+}
+
+func TestReviewAppealRejectsWrongMethod(t *testing.T) {
+	h, _, _, rev := newAbuseHTTPHandlerWithReview()
+
+	req := abuseReviewRequest(http.MethodGet, "/api/v1/ride/abuse/appeals/x/review",
+		abuseHTTPReviewerID, "admin", "")
+	req.SetPathValue("id", abuseHTTPAppealID)
+	w := httptest.NewRecorder()
+	h.Review(w, req)
+
+	if w.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("status = %d, want 405", w.Code)
+	}
+	if rev.calls != 0 {
+		t.Fatalf("reviewer calls = %d, want 0", rev.calls)
 	}
 }

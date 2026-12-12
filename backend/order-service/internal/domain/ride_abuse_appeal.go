@@ -29,6 +29,23 @@ const (
 	// RideAbuseAppealSubmitted is the only status a subject may create.
 	RideAbuseAppealSubmitted = "SUBMITTED"
 
+	// RideAbuseAppealInReview is set when a reviewer picks the appeal up.
+	RideAbuseAppealInReview = "IN_REVIEW"
+	// RideAbuseAppealUpheld means the escalation stands and the appeal fails.
+	RideAbuseAppealUpheld = "UPHELD"
+	// RideAbuseAppealReversed means the escalation was wrong and is undone.
+	RideAbuseAppealReversed = "REVERSED"
+	// RideAbuseAppealRejected means the appeal was not accepted as a ground for
+	// review at all, which is different from a review that decided against it.
+	RideAbuseAppealRejected = "REJECTED"
+
+	// MinRideAbuseReviewNoteRunes keeps "ok" out of a decision a subject may
+	// later have to read. A reviewer who overturns or confirms a penalty owes the
+	// account a reason, which is also what the enforcement queue requires.
+	MinRideAbuseReviewNoteRunes = 10
+	// MaxRideAbuseReviewNoteRunes bounds the field.
+	MaxRideAbuseReviewNoteRunes = 2000
+
 	// RideAbuseRuleVersion pins which revision of the ladder produced an
 	// escalation, so an appeal is judged against the rule that actually applied
 	// rather than whatever the thresholds happen to be when a reviewer looks.
@@ -58,6 +75,17 @@ var (
 	// was taken away, so there is nothing to reverse.
 	ErrRideAbuseAppealNotReferrable = fmt.Errorf(
 		"%w: only a REFER_TO_REVIEW escalation can be appealed", ErrRideAbuseAppealInvalidInput)
+	// ErrRideAbuseAppealAlreadyDecided marks a second decision on an appeal that
+	// has already been upheld, reversed or rejected. Re-deciding would rewrite an
+	// outcome the subject was already told about.
+	ErrRideAbuseAppealAlreadyDecided = errors.New("ride abuse appeal: the appeal is already decided")
+	// ErrRideAbuseReviewNoteRequired marks a missing or too-short reviewer note.
+	ErrRideAbuseReviewNoteRequired = fmt.Errorf(
+		"%w: a review note of at least %d characters is required",
+		ErrRideAbuseAppealInvalidInput, MinRideAbuseReviewNoteRunes)
+	// ErrRideAbuseReviewNoteTooLong marks an oversized reviewer note.
+	ErrRideAbuseReviewNoteTooLong = fmt.Errorf(
+		"%w: the review note is too long", ErrRideAbuseAppealInvalidInput)
 )
 
 // RideAbuseEscalation is one recorded escalation decision.
@@ -77,13 +105,21 @@ type RideAbuseEscalation struct {
 	DecidedAt     time.Time
 }
 
-// RideAbuseAppeal is the row a subject creates.
+// RideAbuseAppeal is the row a subject creates and a reviewer decides.
+//
+// ReviewNote, ReviewedBy and ReviewedAt are empty until a reviewer acts, which
+// is also how the service tells an open appeal from a decided one without
+// trusting a caller-supplied boolean.
 type RideAbuseAppeal struct {
 	ID           string
 	EscalationID string
 	SubjectID    string
 	Reason       string
 	Status       string
+	ReviewNote   string
+	ReviewedBy   string
+	ReviewedAt   *time.Time
+	SubmittedAt  time.Time
 }
 
 // RideAbuseAppealRepository persists escalations and the appeals against them.
@@ -100,6 +136,90 @@ type RideAbuseAppealRepository interface {
 
 	// CreateRideAbuseAppeal inserts the appeal and returns the stored row.
 	CreateRideAbuseAppeal(ctx context.Context, appeal RideAbuseAppeal) (*RideAbuseAppeal, error)
+
+	// GetRideAbuseAppeal loads one appeal by id. It is not subject-scoped because
+	// the reviewer is not the subject; the caller decides which actors may reach
+	// this, and the service only uses it on the review path.
+	GetRideAbuseAppeal(ctx context.Context, appealID string) (*RideAbuseAppeal, error)
+
+	// DecideRideAbuseAppeal records a reviewer's decision. The UPDATE is guarded
+	// on the status the caller read, so two reviewers acting at once cannot both
+	// "win" and overwrite each other's note.
+	DecideRideAbuseAppeal(ctx context.Context, appealID, expectedStatus string, review RideAbuseAppealReview) (*RideAbuseAppeal, error)
+}
+
+// RideAbuseAppealReview is a reviewer's decision about one appeal.
+type RideAbuseAppealReview struct {
+	Status     string
+	Note       string
+	ReviewedBy string
+}
+
+// DecidableRideAbuseAppealStatuses is the closed set a reviewer may move an
+// appeal into. SUBMITTED is absent on purpose: a reviewer cannot file on the
+// subject's behalf, and IN_REVIEW is the claim step rather than an outcome.
+func DecidableRideAbuseAppealStatuses() []string {
+	return []string{RideAbuseAppealUpheld, RideAbuseAppealReversed, RideAbuseAppealRejected}
+}
+
+// IsTerminalRideAbuseAppealStatus reports whether an appeal has already been
+// decided, in which case a second decision must be refused.
+func IsTerminalRideAbuseAppealStatus(status string) bool {
+	switch status {
+	case RideAbuseAppealUpheld, RideAbuseAppealReversed, RideAbuseAppealRejected:
+		return true
+	default:
+		return false
+	}
+}
+
+// NewRideAbuseAppealReview validates a reviewer's decision against the appeal it
+// decides.
+//
+// Three rules, all of which exist because the alternative is a decision the
+// subject cannot understand: only the three decidable outcomes are accepted, an
+// already-decided appeal cannot be re-decided, and the reviewer must leave a
+// note long enough to be an explanation. Claiming an appeal (moving it to
+// IN_REVIEW) is a separate, later step and is not modelled here.
+func NewRideAbuseAppealReview(appeal *RideAbuseAppeal, status, note, reviewerID string) (RideAbuseAppealReview, error) {
+	if appeal == nil {
+		return RideAbuseAppealReview{}, fmt.Errorf("%w: appeal is required", ErrRideAbuseAppealInvalidInput)
+	}
+	if strings.TrimSpace(reviewerID) == "" {
+		return RideAbuseAppealReview{}, fmt.Errorf("%w: reviewer is required", ErrRideAbuseAppealInvalidInput)
+	}
+	if IsTerminalRideAbuseAppealStatus(appeal.Status) {
+		return RideAbuseAppealReview{}, ErrRideAbuseAppealAlreadyDecided
+	}
+
+	status = strings.TrimSpace(strings.ToUpper(status))
+	valid := false
+	for _, candidate := range DecidableRideAbuseAppealStatuses() {
+		if status == candidate {
+			valid = true
+			break
+		}
+	}
+	if !valid {
+		return RideAbuseAppealReview{}, fmt.Errorf(
+			"%w: %q is not a reviewable outcome (expected UPHELD, REVERSED or REJECTED)",
+			ErrRideAbuseAppealInvalidInput, status)
+	}
+
+	note = strings.TrimSpace(note)
+	runes := len([]rune(note))
+	if runes < MinRideAbuseReviewNoteRunes {
+		return RideAbuseAppealReview{}, ErrRideAbuseReviewNoteRequired
+	}
+	if runes > MaxRideAbuseReviewNoteRunes {
+		return RideAbuseAppealReview{}, ErrRideAbuseReviewNoteTooLong
+	}
+
+	return RideAbuseAppealReview{
+		Status:     status,
+		Note:       note,
+		ReviewedBy: reviewerID,
+	}, nil
 }
 
 // NewRideAbuseEscalation turns a rule decision into a storable record.

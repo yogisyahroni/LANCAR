@@ -78,6 +78,12 @@ func (a *app) phaseRoutes() {
 		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideAbuseAppealHandler.Escalate))))
 	a.mux.HandleFunc("POST /api/v1/ride/abuse/escalations/{id}/appeal",
 		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideAbuseAppealHandler.Appeal))))
+	// RH-017 (paket 10) scope item 2, adjudication: without this an appeal stays
+	// SUBMITTED forever and the subject never learns the outcome. Behind auth and
+	// the staff-only rule in the handler, because a subject deciding their own
+	// appeal would make the queue theatre.
+	a.mux.HandleFunc("POST /api/v1/ride/abuse/appeals/{id}/review",
+		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideAbuseAppealHandler.Review))))
 	a.mux.HandleFunc("/api/resi/render/{awb}", middleware.LimitByIP(a.rdb)(middleware.BaseChain(a.resiHandler.RenderResi)))
 
 	// Protected Routes (Wrapped in Auth + Base Middleware)

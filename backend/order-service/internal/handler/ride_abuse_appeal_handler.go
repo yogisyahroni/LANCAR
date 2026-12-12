@@ -35,14 +35,23 @@ type RideAbuseAppealSubmitter interface {
 	SubmitAppeal(ctx context.Context, subjectID, escalationID, reason string) (*domain.RideAbuseAppeal, error)
 }
 
-// RideAbuseAppealHandler serves the escalation and appeal endpoints.
+// RideAbuseAppealReviewer is the adjudication half: a reviewer decides an appeal
+// on its merits. It is separate from the submitter because the two have
+// different actors — the subject files, a reviewer decides — and folding them
+// into one interface would invite a handler that lets the filer decide.
+type RideAbuseAppealReviewer interface {
+	ReviewAppeal(ctx context.Context, appealID, reviewerID, status, note string) (*domain.RideAbuseAppeal, error)
+}
+
+// RideAbuseAppealHandler serves the escalation, appeal and review endpoints.
 type RideAbuseAppealHandler struct {
 	evaluator RideAbuseAppealEvaluator
 	appeals   RideAbuseAppealSubmitter
+	reviews   RideAbuseAppealReviewer
 }
 
-func NewRideAbuseAppealHandler(evaluator RideAbuseAppealEvaluator, appeals RideAbuseAppealSubmitter) *RideAbuseAppealHandler {
-	return &RideAbuseAppealHandler{evaluator: evaluator, appeals: appeals}
+func NewRideAbuseAppealHandler(evaluator RideAbuseAppealEvaluator, appeals RideAbuseAppealSubmitter, reviews RideAbuseAppealReviewer) *RideAbuseAppealHandler {
+	return &RideAbuseAppealHandler{evaluator: evaluator, appeals: appeals, reviews: reviews}
 }
 
 // escalateRequest is the body for the evaluation call.
@@ -167,6 +176,75 @@ func (h *RideAbuseAppealHandler) Appeal(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
+// reviewRequest is the body for a reviewer's decision.
+//
+// The reviewer's identity is deliberately absent: it comes from the session, so a
+// caller cannot file a decision in somebody else's name.
+type reviewRequest struct {
+	Status string `json:"status"`
+	Note   string `json:"note"`
+}
+
+// Review handles POST /api/v1/ride/abuse/appeals/{id}/review.
+//
+// This is the endpoint that makes an appeal mean something. Without it every
+// appeal stays SUBMITTED forever and the subject never learns the outcome.
+func (h *RideAbuseAppealHandler) Review(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	correlationID := middleware.GetCorrelationID(ctx)
+
+	if r.Method != http.MethodPost {
+		middleware.WriteError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Method not allowed", correlationID)
+		return
+	}
+
+	appealID := r.PathValue("id")
+	if appealID == "" {
+		middleware.WriteError(w, http.StatusBadRequest, "INVALID_REQUEST", "Appeal ID is required", correlationID)
+		return
+	}
+
+	reviewerID := middleware.GetUserIDFromContext(ctx)
+	if reviewerID == "" {
+		middleware.WriteError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication is required", correlationID)
+		return
+	}
+
+	// Adjudication is a staff action. A subject reviewing their own appeal would
+	// make the queue theatre, so the role gate is here rather than only on the
+	// route: the route can be edited, the handler's rule travels with the code.
+	if !domain.IsAdminRole(middleware.GetRoleFromContext(ctx)) {
+		middleware.WriteError(w, http.StatusForbidden, "RIDE_ABUSE_REVIEW_FORBIDDEN",
+			"Only staff can decide an appeal", correlationID)
+		return
+	}
+
+	var req reviewRequest
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*1024)).Decode(&req) != nil {
+		middleware.WriteError(w, http.StatusBadRequest, "INVALID_REQUEST", "Invalid review body", correlationID)
+		return
+	}
+
+	appeal, err := h.reviews.ReviewAppeal(ctx, appealID, reviewerID, req.Status, req.Note)
+	if err != nil {
+		writeRideAbuseError(w, err, correlationID)
+		return
+	}
+
+	reviewedAt := ""
+	if appeal.ReviewedAt != nil {
+		reviewedAt = appeal.ReviewedAt.UTC().Format(time.RFC3339)
+	}
+	middleware.WriteSuccess(w, http.StatusOK, map[string]any{
+		"appeal_id":     appeal.ID,
+		"escalation_id": appeal.EscalationID,
+		"status":        appeal.Status,
+		"review_note":   appeal.ReviewNote,
+		"reviewed_by":   appeal.ReviewedBy,
+		"reviewed_at":   reviewedAt,
+	})
+}
+
 // writeRideAbuseError maps sentinels onto stable codes.
 //
 // The distinctions matter to the client: 404 for somebody else's escalation (not
@@ -178,6 +256,12 @@ func writeRideAbuseError(w http.ResponseWriter, err error, correlationID string)
 	case errors.Is(err, service.ErrRideAbuseAppealEscalationNotFound):
 		middleware.WriteError(w, http.StatusNotFound, "RIDE_ABUSE_ESCALATION_NOT_FOUND",
 			"That escalation was not found", correlationID)
+	case errors.Is(err, service.ErrRideAbuseAppealNotFound):
+		middleware.WriteError(w, http.StatusNotFound, "RIDE_ABUSE_APPEAL_NOT_FOUND",
+			"That appeal was not found", correlationID)
+	case errors.Is(err, service.ErrRideAbuseAppealAlreadyDecided):
+		middleware.WriteError(w, http.StatusConflict, "RIDE_ABUSE_APPEAL_ALREADY_DECIDED",
+			"That appeal has already been decided", correlationID)
 	case errors.Is(err, service.ErrRideAbuseAppealAlreadyOpen):
 		middleware.WriteError(w, http.StatusConflict, "RIDE_ABUSE_APPEAL_ALREADY_OPEN",
 			"An appeal for that escalation is already awaiting review", correlationID)
@@ -190,6 +274,12 @@ func writeRideAbuseError(w http.ResponseWriter, err error, correlationID string)
 	case errors.Is(err, domain.ErrRideAbuseAppealReasonTooLong):
 		middleware.WriteError(w, http.StatusBadRequest, "RIDE_ABUSE_APPEAL_REASON_TOO_LONG",
 			"That reason is too long", correlationID)
+	case errors.Is(err, domain.ErrRideAbuseReviewNoteRequired):
+		middleware.WriteError(w, http.StatusBadRequest, "RIDE_ABUSE_REVIEW_NOTE_REQUIRED",
+			"A review note of at least 10 characters is required", correlationID)
+	case errors.Is(err, domain.ErrRideAbuseReviewNoteTooLong):
+		middleware.WriteError(w, http.StatusBadRequest, "RIDE_ABUSE_REVIEW_NOTE_TOO_LONG",
+			"That review note is too long", correlationID)
 	case errors.Is(err, domain.ErrRideAbuseAppealInvalidInput):
 		middleware.WriteError(w, http.StatusBadRequest, "RIDE_ABUSE_INVALID",
 			"That request could not be accepted", correlationID)

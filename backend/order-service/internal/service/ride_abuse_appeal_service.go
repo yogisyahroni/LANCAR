@@ -34,6 +34,12 @@ var (
 	ErrRideAbuseAppealEscalationNotFound = errors.New("ride abuse appeal: escalation not found")
 	// ErrRideAbuseAppealAlreadyOpen means an appeal is still awaiting review.
 	ErrRideAbuseAppealAlreadyOpen = errors.New("ride abuse appeal: an appeal is already awaiting review")
+	// ErrRideAbuseAppealNotFound means the appeal id does not resolve.
+	ErrRideAbuseAppealNotFound = errors.New("ride abuse appeal: appeal not found")
+	// ErrRideAbuseAppealAlreadyDecided means the appeal was already upheld,
+	// reversed or rejected, so a second decision is refused rather than silently
+	// overwriting the outcome the subject was told about.
+	ErrRideAbuseAppealAlreadyDecided = errors.New("ride abuse appeal: the appeal is already decided")
 )
 
 // RideAbuseAppealService records escalations and accepts appeals against them.
@@ -137,6 +143,47 @@ func (s *RideAbuseAppealService) GetEscalation(ctx context.Context, subjectID, e
 		return nil, ErrRideAbuseAppealEscalationNotFound
 	}
 	return escalation, nil
+}
+
+// ReviewAppeal records a reviewer's decision about one appeal.
+//
+// This is the step that makes the appeal record mean something: without it every
+// appeal stays SUBMITTED forever and the subject never learns the outcome. The
+// rules live in domain.NewRideAbuseAppealReview (only UPHELD/REVERSED/REJECTED,
+// never a second decision, and a note long enough to be an explanation); this
+// method adds the two things that need the repository.
+//
+// A guarded UPDATE that matches no row means either the appeal is gone or
+// somebody else already decided it. Both are reported as a conflict rather than
+// as success, because telling a reviewer their decision landed when it did not is
+// worse than making them retry.
+func (s *RideAbuseAppealService) ReviewAppeal(ctx context.Context, appealID, reviewerID, status, note string) (*domain.RideAbuseAppeal, error) {
+	appealID = strings.TrimSpace(appealID)
+	if appealID == "" {
+		return nil, fmt.Errorf("%w: appeal is required", domain.ErrRideAbuseAppealInvalidInput)
+	}
+
+	appeal, err := s.repo.GetRideAbuseAppeal(ctx, appealID)
+	if err != nil {
+		return nil, err
+	}
+	if appeal == nil {
+		return nil, ErrRideAbuseAppealNotFound
+	}
+
+	review, err := domain.NewRideAbuseAppealReview(appeal, status, note, reviewerID)
+	if err != nil {
+		return nil, err
+	}
+
+	decided, err := s.repo.DecideRideAbuseAppeal(ctx, appealID, appeal.Status, review)
+	if err != nil {
+		return nil, err
+	}
+	if decided == nil {
+		return nil, ErrRideAbuseAppealAlreadyDecided
+	}
+	return decided, nil
 }
 
 // isUniqueViolation reports whether an error is a Postgres unique-index

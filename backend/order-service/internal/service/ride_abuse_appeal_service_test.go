@@ -37,13 +37,17 @@ const (
 
 type fakeAbuseAppealRepository struct {
 	escalation    *domain.RideAbuseEscalation
+	appeal        *domain.RideAbuseAppeal
 	recorded      []domain.RideAbuseEscalation
 	created       []domain.RideAbuseAppeal
+	decided       []domain.RideAbuseAppealReview
 	recordID      string
 	appealID      string
 	recordErr     error
 	getErr        error
 	createErr     error
+	getAppealErr  error
+	decideErr     error
 	lastSubjectID string
 }
 
@@ -79,6 +83,32 @@ func (f *fakeAbuseAppealRepository) CreateRideAbuseAppeal(_ context.Context, app
 	created := appeal
 	created.ID = f.appealID
 	return &created, nil
+}
+
+func (f *fakeAbuseAppealRepository) GetRideAbuseAppeal(_ context.Context, appealID string) (*domain.RideAbuseAppeal, error) {
+	if f.getAppealErr != nil {
+		return nil, f.getAppealErr
+	}
+	if f.appeal == nil || f.appeal.ID != appealID {
+		return nil, nil
+	}
+	return f.appeal, nil
+}
+
+func (f *fakeAbuseAppealRepository) DecideRideAbuseAppeal(_ context.Context, appealID, expectedStatus string, review domain.RideAbuseAppealReview) (*domain.RideAbuseAppeal, error) {
+	f.decided = append(f.decided, review)
+	if f.decideErr != nil {
+		return nil, f.decideErr
+	}
+	if f.appeal == nil || f.appeal.ID != appealID || f.appeal.Status != expectedStatus {
+		// Mirror the guarded UPDATE: no matching row, no decision.
+		return nil, nil
+	}
+	updated := *f.appeal
+	updated.Status = review.Status
+	updated.ReviewNote = review.Note
+	updated.ReviewedBy = review.ReviewedBy
+	return &updated, nil
 }
 
 func newAbuseService() (*RideAbuseAppealService, *fakeAbuseAppealRepository) {
@@ -303,4 +333,128 @@ func TestGetEscalationIsSubjectScoped(t *testing.T) {
 	if _, err := svc.GetEscalation(context.Background(), abuseStrangerID, abuseEscalationID); !errors.Is(err, ErrRideAbuseAppealEscalationNotFound) {
 		t.Fatalf("foreign lookup: err = %v, want not found", err)
 	}
+}
+
+// abuseOpenAppeal returns an appeal awaiting review, the state a reviewer acts on.
+func abuseOpenAppeal() *domain.RideAbuseAppeal {
+	return &domain.RideAbuseAppeal{
+		ID:           abuseAppealID,
+		EscalationID: abuseEscalationID,
+		SubjectID:    abuseSubjectID,
+		Reason:       abuseValidReason,
+		Status:       domain.RideAbuseAppealSubmitted,
+	}
+}
+
+// A reviewer's decision is recorded and returned with the outcome applied.
+func TestReviewAppealRecordsDecision(t *testing.T) {
+	svc, repo := newAbuseService()
+	repo.appeal = abuseOpenAppeal()
+
+	decided, err := svc.ReviewAppeal(context.Background(), abuseAppealID,
+		"44444444-4444-4444-4444-444444444444", "REVERSED", "Dua kasus itu perjalanan yang sama.")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if decided.Status != domain.RideAbuseAppealReversed {
+		t.Fatalf("status = %q, want REVERSED", decided.Status)
+	}
+	if decided.ReviewNote == "" || decided.ReviewedBy == "" {
+		t.Fatalf("the decision must carry its note and reviewer: %+v", decided)
+	}
+	if len(repo.decided) != 1 {
+		t.Fatalf("repository decisions = %d, want 1", len(repo.decided))
+	}
+	// The guard passes the status it read, so the UPDATE cannot match a row that
+	// changed in the meantime.
+	if repo.decided[0].Status != domain.RideAbuseAppealReversed {
+		t.Fatalf("repository saw %q", repo.decided[0].Status)
+	}
+}
+
+// An unknown appeal id is a not-found, not a silent success.
+func TestReviewAppealUnknownIsNotFound(t *testing.T) {
+	svc, repo := newAbuseService()
+	repo.appeal = nil
+
+	if _, err := svc.ReviewAppeal(context.Background(), abuseAppealID, "u", "UPHELD", "Kasusnya terbukti benar."); !errors.Is(err, ErrRideAbuseAppealNotFound) {
+		t.Fatalf("err = %v, want ErrRideAbuseAppealNotFound", err)
+	}
+}
+
+// An appeal somebody already decided cannot be re-decided, and nothing is written.
+func TestReviewAppealAlreadyDecidedIsRefused(t *testing.T) {
+	svc, repo := newAbuseService()
+	decidedAt := time.Now().UTC()
+	repo.appeal = &domain.RideAbuseAppeal{
+		ID:           abuseAppealID,
+		EscalationID: abuseEscalationID,
+		SubjectID:    abuseSubjectID,
+		Status:       domain.RideAbuseAppealUpheld,
+		ReviewNote:   "Kasusnya terbukti sesuai aturan.",
+		ReviewedBy:   "44444444-4444-4444-4444-444444444444",
+		ReviewedAt:   &decidedAt,
+	}
+
+	if _, err := svc.ReviewAppeal(context.Background(), abuseAppealID, "u", "REVERSED", "Saya tinjau ulang kasus ini."); !errors.Is(err, domain.ErrRideAbuseAppealAlreadyDecided) {
+		t.Fatalf("err = %v, want ErrRideAbuseAppealAlreadyDecided", err)
+	}
+	if len(repo.decided) != 0 {
+		t.Fatalf("repository decisions = %d, want 0", len(repo.decided))
+	}
+}
+
+// A short note never reaches the repository: a one-word verdict is not an
+// explanation the subject can read.
+func TestReviewAppealRejectsShortNote(t *testing.T) {
+	svc, repo := newAbuseService()
+	repo.appeal = abuseOpenAppeal()
+
+	if _, err := svc.ReviewAppeal(context.Background(), abuseAppealID, "u", "UPHELD", "adil saja"); !errors.Is(err, domain.ErrRideAbuseReviewNoteRequired) {
+		t.Fatalf("err = %v, want ErrRideAbuseReviewNoteRequired", err)
+	}
+	if len(repo.decided) != 0 {
+		t.Fatalf("repository decisions = %d, want 0", len(repo.decided))
+	}
+}
+
+// The guarded UPDATE matching no row means a competing reviewer won the race.
+// Reporting success would tell this reviewer a decision landed when it did not.
+func TestReviewAppealLosingTheRaceIsConflict(t *testing.T) {
+	_, repo := newAbuseService()
+	repo.appeal = abuseOpenAppeal()
+	// Simulate the guard failing: the repository reports no row updated because a
+	// competing reviewer already changed the status.
+	svcRepo := &racingAbuseRepo{inner: repo}
+
+	racing := NewRideAbuseAppealService(svcRepo)
+	if _, err := racing.ReviewAppeal(context.Background(), abuseAppealID, "u", "UPHELD", "Kasusnya terbukti benar."); !errors.Is(err, ErrRideAbuseAppealAlreadyDecided) {
+		t.Fatalf("err = %v, want ErrRideAbuseAppealAlreadyDecided", err)
+	}
+}
+
+// racingAbuseRepo returns the appeal on read but reports no updated row, which is
+// exactly what the real guarded UPDATE does when another reviewer got there first.
+type racingAbuseRepo struct {
+	inner *fakeAbuseAppealRepository
+}
+
+func (r *racingAbuseRepo) RecordRideAbuseEscalation(ctx context.Context, e domain.RideAbuseEscalation) (string, error) {
+	return r.inner.RecordRideAbuseEscalation(ctx, e)
+}
+
+func (r *racingAbuseRepo) GetRideAbuseEscalation(ctx context.Context, id, subject string) (*domain.RideAbuseEscalation, error) {
+	return r.inner.GetRideAbuseEscalation(ctx, id, subject)
+}
+
+func (r *racingAbuseRepo) CreateRideAbuseAppeal(ctx context.Context, a domain.RideAbuseAppeal) (*domain.RideAbuseAppeal, error) {
+	return r.inner.CreateRideAbuseAppeal(ctx, a)
+}
+
+func (r *racingAbuseRepo) GetRideAbuseAppeal(ctx context.Context, id string) (*domain.RideAbuseAppeal, error) {
+	return r.inner.GetRideAbuseAppeal(ctx, id)
+}
+
+func (r *racingAbuseRepo) DecideRideAbuseAppeal(context.Context, string, string, domain.RideAbuseAppealReview) (*domain.RideAbuseAppeal, error) {
+	return nil, nil
 }

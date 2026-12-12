@@ -196,3 +196,102 @@ func TestRideAbuseAppealUsesTheEscalationVocabulary(t *testing.T) {
 		t.Fatalf("appeal status drifted: %q", RideAbuseAppealSubmitted)
 	}
 }
+
+// An appeal that is still open can be decided by a reviewer. This is the step
+// that keeps SUBMITTED from being the end of the story.
+func TestNewRideAbuseAppealReviewAcceptsDecidableOutcomes(t *testing.T) {
+	appeal := &RideAbuseAppeal{
+		ID:           "33333333-3333-3333-3333-333333333333",
+		EscalationID: referableEscalation().ID,
+		SubjectID:    referableEscalation().SubjectID,
+		Status:       RideAbuseAppealSubmitted,
+	}
+
+	for _, status := range []string{"UPHELD", "REVERSED", "REJECTED", "reversed"} {
+		review, err := NewRideAbuseAppealReview(appeal, status, "Kasusnya sudah ditinjau ulang.", "44444444-4444-4444-4444-444444444444")
+		if err != nil {
+			t.Fatalf("status %q: unexpected error: %v", status, err)
+		}
+		if review.Status != strings.ToUpper(status) {
+			t.Fatalf("status = %q, want %q", review.Status, strings.ToUpper(status))
+		}
+	}
+}
+
+// SUBMITTED and IN_REVIEW are not outcomes: one is the subject filing, the other
+// is a reviewer claiming the appeal. Neither may be written as a verdict.
+func TestNewRideAbuseAppealReviewRejectsNonOutcomes(t *testing.T) {
+	appeal := &RideAbuseAppeal{ID: "a", Status: RideAbuseAppealSubmitted}
+
+	for _, status := range []string{"SUBMITTED", "IN_REVIEW", "", "BANNED"} {
+		if _, err := NewRideAbuseAppealReview(appeal, status, "Kasusnya sudah ditinjau ulang.", "u"); !errors.Is(err, ErrRideAbuseAppealInvalidInput) {
+			t.Fatalf("status %q: err = %v, want ErrRideAbuseAppealInvalidInput", status, err)
+		}
+	}
+}
+
+// Re-deciding a finished appeal would rewrite an outcome the subject was already
+// told about.
+func TestNewRideAbuseAppealReviewRefusesADecidedAppeal(t *testing.T) {
+	for _, status := range []string{RideAbuseAppealUpheld, RideAbuseAppealReversed, RideAbuseAppealRejected} {
+		appeal := &RideAbuseAppeal{ID: "a", Status: status}
+		if _, err := NewRideAbuseAppealReview(appeal, RideAbuseAppealReversed, "Kasusnya sudah ditinjau ulang.", "u"); !errors.Is(err, ErrRideAbuseAppealAlreadyDecided) {
+			t.Fatalf("status %q: err = %v, want ErrRideAbuseAppealAlreadyDecided", status, err)
+		}
+	}
+}
+
+// A reviewer who overturns or confirms a penalty owes the account a reason.
+func TestNewRideAbuseAppealReviewRequiresSubstantialNote(t *testing.T) {
+	appeal := &RideAbuseAppeal{ID: "a", Status: RideAbuseAppealSubmitted}
+
+	// Nine runes ("adil saja"): one under the floor, so this fixture sits on the
+	// rejected side. "benar saja" would be exactly ten and would silently test the
+	// opposite branch.
+	if _, err := NewRideAbuseAppealReview(appeal, RideAbuseAppealUpheld, "adil saja", "u"); !errors.Is(err, ErrRideAbuseReviewNoteRequired) {
+		t.Fatalf("9-rune note: err = %v, want ErrRideAbuseReviewNoteRequired", err)
+	}
+	// Exactly at the floor is accepted: the contract is a minimum, not a target.
+	if _, err := NewRideAbuseAppealReview(appeal, RideAbuseAppealUpheld, "benar sekali", "u"); err != nil {
+		t.Fatalf("10-rune note: unexpected error: %v", err)
+	}
+}
+
+func TestNewRideAbuseAppealReviewRejectsOversizedNote(t *testing.T) {
+	appeal := &RideAbuseAppeal{ID: "a", Status: RideAbuseAppealSubmitted}
+	if _, err := NewRideAbuseAppealReview(appeal, RideAbuseAppealUpheld,
+		strings.Repeat("a", MaxRideAbuseReviewNoteRunes+1), "u"); !errors.Is(err, ErrRideAbuseReviewNoteTooLong) {
+		t.Fatalf("err = %v, want ErrRideAbuseReviewNoteTooLong", err)
+	}
+}
+
+// A decision with no reviewer attached cannot be audited afterwards.
+func TestNewRideAbuseAppealReviewRequiresReviewer(t *testing.T) {
+	appeal := &RideAbuseAppeal{ID: "a", Status: RideAbuseAppealSubmitted}
+	if _, err := NewRideAbuseAppealReview(appeal, RideAbuseAppealUpheld, "benar sekali", "  "); !errors.Is(err, ErrRideAbuseAppealInvalidInput) {
+		t.Fatalf("err = %v, want ErrRideAbuseAppealInvalidInput", err)
+	}
+	if _, err := NewRideAbuseAppealReview(nil, RideAbuseAppealUpheld, "benar sekali", "u"); !errors.Is(err, ErrRideAbuseAppealInvalidInput) {
+		t.Fatalf("nil appeal: err = %v, want ErrRideAbuseAppealInvalidInput", err)
+	}
+}
+
+// The decidable set and the terminal set must stay in step with the SQL CHECK on
+// ride_abuse_appeals, otherwise a valid decision fails at the database.
+func TestRideAbuseAppealReviewVocabularyMatchesTheTable(t *testing.T) {
+	decidable := DecidableRideAbuseAppealStatuses()
+	if len(decidable) != 3 {
+		t.Fatalf("decidable statuses = %d, want 3", len(decidable))
+	}
+	for _, status := range decidable {
+		if !IsTerminalRideAbuseAppealStatus(status) {
+			t.Fatalf("%q is decidable but not terminal", status)
+		}
+	}
+	if IsTerminalRideAbuseAppealStatus(RideAbuseAppealSubmitted) {
+		t.Fatal("SUBMITTED must not be terminal, or the appeal could never be decided")
+	}
+	if IsTerminalRideAbuseAppealStatus(RideAbuseAppealInReview) {
+		t.Fatal("IN_REVIEW must not be terminal, or claiming an appeal would close it")
+	}
+}

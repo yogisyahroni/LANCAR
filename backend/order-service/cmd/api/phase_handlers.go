@@ -75,7 +75,10 @@ func (a *app) phaseHandlers() {
 	rideAbuseSvc := service.NewRideAbuseAppealService(
 		repository.NewRideAbuseAppealRepository(a.db),
 	)
-	a.rideAbuseAppealHandler = handler.NewRideAbuseAppealHandler(rideAbuseSvc, rideAbuseSvc)
+	// The same service serves all three roles: subject-facing evaluation, appeal
+	// submission, and adjudication. They share one store and one vocabulary, and
+	// splitting them into three objects would let the schemas drift apart.
+	a.rideAbuseAppealHandler = handler.NewRideAbuseAppealHandler(rideAbuseSvc, rideAbuseSvc, rideAbuseSvc)
 	a.wsHandler = handler.NewWSHandler(a.eb)
 	a.paymentHandler = handler.NewPaymentHandler(a.paymentSvc)
 	a.payoutHandler = handler.NewPayoutHandler(a.payoutSvc)
