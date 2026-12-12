@@ -218,6 +218,78 @@ instruksi kerja) **belum terbukti** dari teks yang berhasil diekstrak. Karena it
 perjanjian kemitraan tidak boleh diklaim sudah memuat "14 butir Pasal 4(2)"
 sampai sisa daftar terbaca dari sumber.
 
+### 6.1 L5 — mekanisme perjanjian kemitraan
+
+**Yang dibangun sesi ini adalah MEKANISME, bukan naskah hukumnya.** Tidak ada kode
+yang dapat membuat sebuah kontrak menjadi sah; naskahnya tetap `UNVERIFIED` sampai
+ditinjau legal.
+
+| Bagian | Lokasi | Isi |
+|---|---|---|
+| Aturan | `backend/auth-service/internal/domain/partnership_agreement.go` | Validasi versi, cakupan Pasal 4(2), penjaga non-eksklusivitas, evaluasi persetujuan per versi |
+| Versi | `PartnershipAgreementVersion` | `Version` (integer monoton), `EffectiveFrom`, `RevisionSummary`, `Provisions`, `Body` |
+| Persetujuan | `PartnershipConsent`, `EvaluatePartnershipConsent` | Tercatat per versi; driver yang menerima v3 wajib menyetujui lagi saat v4 terbit |
+
+**Mekanisme yang ditegakkan:**
+
+1. **Setiap butir terverifikasi bersifat wajib.** Menghilangkan satu saja dari a–j
+   memblokir penerbitan (`ErrPartnershipMissingProvision`), karena Pasal 4(2)
+   berbunyi "paling sedikit memuat". Ada test yang menghapus tiap butir satu per
+   satu, sehingga daftar wajib itu tidak bisa menjadi kosong tanpa ada yang gagal.
+2. **Perubahan wajib membawa ringkasan.** Versi 2 ke atas tanpa
+   `RevisionSummary` ditolak (`ErrPartnershipRevisionSummaryRequired`) — driver
+   diminta menyetujui ulang, dan ia berhak tahu apa yang berubah.
+3. **Klausul eksklusivitas ditolak** (`ErrPartnershipExclusivity`), sesuai Pasal
+   3(1). Pemeriksaan tidak peka huruf besar/kecil dan mencakup bentuk halus seperti
+   "bersifat eksklusif", "hanya boleh bermitra", "wajib menghentikan kemitraan
+   dengan platform lain".
+4. **Persetujuan per versi, bukan per driver.** Versi lama tidak pernah dianggap
+   mencakup versi baru.
+
+**Batas kejujuran yang dikodekan.** `VerifiedPartnershipProvisions()` hanya berisi
+10 butir (a–j) yang benar-benar terbaca dari Perpres. Ada test khusus yang gagal
+bila daftar itu berubah menjadi 14, karena 14 adalah angka yang belum pernah
+terbukti — kode tidak boleh mengklaim kelengkapan yang tidak dimilikinya.
+
+**Bukti dijalankan:**
+
+```text
+backend/auth-service$ go test ./internal/domain -run Partnership -count=1 -v
+--- PASS: TestPartnershipVersionAcceptsCompleteV1
+--- PASS: TestPartnershipVersionRequiresEachVerifiedProvision
+--- PASS: TestVerifiedPartnershipProvisionsAreExactlyTheReadLetters
+--- PASS: TestPartnershipVersionRequiresRevisionSummaryAboveV1
+--- PASS: TestPartnershipVersionRejectsEmptyOrInvalidInput
+--- PASS: TestPartnershipVersionRefusesExclusivityLanguage
+--- PASS: TestPartnershipNonExclusiveTextIsAccepted
+--- PASS: TestPartnershipExclusivityCheckIsCaseInsensitive
+--- PASS: TestEvaluatePartnershipConsentRequiresConsentForNewerVersion
+--- PASS: TestEvaluatePartnershipConsentSatisfiedAtCurrentVersion
+--- PASS: TestEvaluatePartnershipConsentRequiresConsentWhenNone
+--- PASS: TestEvaluatePartnershipConsentToleratesHigherAcceptedVersion
+--- PASS: TestPartnershipProvisionValuesAreStable
+PASS=13 FAIL=0
+
+backend/auth-service$ go build ./...   -> exit 0
+backend/auth-service$ go vet ./internal/domain/ -> exit 0
+backend/auth-service$ go test ./internal/domain -count=1 -> ok
+```
+
+**Yang belum, dan tidak diklaim:**
+
+1. **Naskah hukumnya `UNVERIFIED`.** Belum ditinjau konselor hukum.
+2. **Daftar Pasal 4(2) belum lengkap** — butir setelah `k` belum terbaca, jadi
+   kelengkapan terhadap Perpres belum dapat dibuktikan.
+3. **Naskah lama belum sesuai.** `mitraAgreementTemplate` yang berjalan
+   (`backend/auth-service/internal/service/agreement_service.go`) belum memuat
+   10 butir tersebut, belum berversi, dan belum menyertakan ringkasan perubahan.
+   Mekanisme di atas belum dihubungkan ke jalur penerbitan PDF yang ada — itu
+   pekerjaan berikutnya, dan sampai itu dilakukan perjanjian yang benar-benar
+   ditandatangani driver belum memenuhi Pasal 4(2).
+4. **Belum ada permukaan aplikasi** untuk membuka salinan perjanjian yang
+   disetujui (Pasal 4(4)). Endpoint pembacaan perjanjian sudah ada di auth-service,
+   tetapi aplikasi Android belum memanggilnya.
+
 ## 7. Pasal 6 — hak pengemudi
 
 > Pasal 6
