@@ -170,8 +170,60 @@ sampai sisa daftar terbaca dari sumber.
 penyelesaian adil) **dan basis L14** (huruf g: pelindungan penyandang
 disabilitas). Huruf b adalah basis L6 (informasi struktur biaya transparan).
 
-## 8. Pasal 26 — tenggat 31 Desember 2026
+## 7b. L6 — struk terperinci dan ringkasan penghasilan
 
+**Dasar:** Pasal 11 ayat (2) mewajibkan Biaya Jasa Layanan Transportasi
+disampaikan jelas kepada pengemudi dan konsumen; Pasal 26 huruf c mewajibkan
+sistem informasi biaya, laporan penghasilan, dan tanda terima transaksi
+disesuaikan paling lambat 31 Desember 2026; Pasal 6 huruf b memberi pengemudi hak
+atas informasi struktur biaya; Pasal 18 menuntut ringkasan penghasilan bulanan.
+
+**Dibangun sesi ini:**
+
+| Bagian | Lokasi | Isi |
+|---|---|---|
+| Aturan | `internal/domain/ride_receipt.go` | `BuildRideReceipt` memecah total menjadi biaya jasa penggunaan transportasi dan biaya layanan aplikasi, untuk sisi penumpang dan sisi pengemudi |
+| Pembaca | `internal/repository/postgres_ride_receipt_repository.go` | Membaca snapshot final; **tidak menghitung ulang** dari kebijakan tarif hari ini |
+| Endpoint | `GET /api/v1/ride/orders/{id}/receipt` | Di belakang auth dan rate limit seperti pembacaan ride lain |
+| Ringkasan bulanan | `GET /api/v1/couriers/me/earnings` | Sudah ada sebelumnya (`payoutService.GetCourierEarnings`, periode `today`/`this_week`/`this_month`) |
+
+Aritmetika struk mengikuti jurnal settlement apa adanya:
+`total = (total − komisi) + komisi`, sehingga komponen yang dilihat penumpang
+sama dengan angka yang dibukukan.
+
+**Keputusan yang diambil dan alasannya:**
+
+- **Struk dibaca dari snapshot, bukan dihitung ulang.** Struk yang dihitung dari
+  kebijakan tarif saat ini akan berbeda dari jurnal begitu tarif berubah setelah
+  perjalanan. Dokumen yang tidak dapat dicocokkan ke buku lebih buruk daripada
+  tidak ada dokumen.
+- **Insentif promo ditampilkan sebagai baris sendiri, bukan bagian tarif.** Ia
+  dibiayai dari akun `pickup_incentive_expense`, bukan dari pembayaran penumpang.
+  Identitas yang benar: `biaya layanan aplikasi + bagian tarif pengemudi = total
+  yang dibayar`, dan terpisah `bagian tarif pengemudi + insentif = yang
+  dikreditkan`. Percobaan pertama saya menjumlahkan insentif ke identitas
+  pertama dan gagal tepat sebesar subsidi pada setiap perjalanan berpromo — test
+  yang menangkapnya, bukan review.
+- **Perjalanan yang belum settle menjawab 409, bukan 404.** Order-nya ada;
+  yang belum ada adalah uang yang disepakati untuk dirinci. 404 akan menyesatkan
+  pemanggil menjadi "id salah".
+- **Insentif yang ditahan RH-016 tidak muncul sebagai dibayar.** Snapshot sudah
+  menulis nol untuk kasus itu, dan struk mengikuti snapshot.
+
+**Yang masih terbuka dan bukan diklaim selesai:**
+
+1. **Minimum pencairan yang bisa diatur admin belum ada** — Pasal 26 huruf c
+   menyebut pencairan lewat penyedia berizin; jumlah minimum adalah parameter
+   yang harus dapat diubah admin, dan saat ini belum dikonfigurasi.
+2. **Permukaan pengemudi belum menampilkan struk ini.** Endpoint dan aturannya
+   siap; aplikasi Android belum memanggilnya, dan itu pekerjaan klien yang
+   menuntut build perangkat.
+3. **Ringkasan penghasilan bulanan belum memecah komponen.** `CourierEarningsSummary`
+   yang ada mengagregasi payout, belum memisahkan biaya jasa penggunaan
+   transportasi dari biaya layanan aplikasi sebagaimana dituntut Pasal 6 huruf b.
+4. **Naskah struk belum ditinjau legal** untuk kepatuhan penuh Pasal 26 huruf c.
+
+## 8. Pasal 26 — tenggat 31 Desember 2026
 > Pasal 26
 > Pada saat Peraturan Presiden ini mulai berlaku:
 > a. Pengemudi sebagaimana diatur dalam Peraturan Presiden ini tetap mendapatkan

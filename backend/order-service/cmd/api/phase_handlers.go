@@ -31,6 +31,7 @@ func (a *app) phaseHandlers() {
 	a.adminHandler = handler.NewAdminHandler(a.meetingPointSvc, a.pricingSvc)
 	a.rideVehicleAdminHandler = handler.NewRideVehicleAdminHandler(a.rideVehicleRepo)
 	a.ridePricingAdminHandler = handler.NewRidePricingAdminHandler(a.ridePricingRepo, os.Getenv("ENVIRONMENT"))
+	a.rideReceiptHandler = handler.NewRideReceiptHandler(a.rideReceiptRepo)
 	a.rideServiceClassesHandler = handler.NewRideServiceClassesHandler(service.NewRideClassesService(a.rideVehicleRepo, a.ridePricingRepo, a.pgRepo))
 	// RH-017 (paket 10) scope item 4: a passenger can report an item left in the
 	// vehicle. The order lookup reuses pgRepo; the case is written to the

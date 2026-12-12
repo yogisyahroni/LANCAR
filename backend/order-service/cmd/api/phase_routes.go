@@ -57,6 +57,13 @@ func (a *app) phaseRoutes() {
 	// field, and rate-limited because it writes a row into the operator queue.
 	a.mux.HandleFunc("POST /api/v1/ride/orders/{id}/lost-item",
 		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideLostItemHandler.Report))))
+	// L6 / Perpres 27/2026 Pasal 11 ayat (2): the itemised receipt for a settled
+	// ride. Behind auth like every other ride read, and rate-limited because it is
+	// a per-order document a client may poll. It answers 409 rather than 404 for a
+	// ride that has not settled: the order exists, there is simply no agreed money
+	// to itemise yet.
+	a.mux.HandleFunc("GET /api/v1/ride/orders/{id}/receipt",
+		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideReceiptHandler.GetRideReceipt))))
 	// RH-017 (paket 10) scope item 1: passenger ride cancellation. This is the
 	// only path that reaches the after-free-window branch, because the generic
 	// /orders/status endpoint cannot cancel a ride in `accepted`. Behind auth for

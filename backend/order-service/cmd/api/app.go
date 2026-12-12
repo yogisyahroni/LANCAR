@@ -60,6 +60,7 @@ type app struct {
 	sosRepo                       *repository.PostgresSosRepo
 	ridePricingRepo               *repository.PostgresRidePricingRepo
 	rideVehicleRepo               *repository.PostgresRideVehicleRepo
+	rideReceiptRepo               repository.RideReceiptRepository
 	rideDispatchRepo              *repository.PostgresRideDispatchRepo
 	rideDispatchSvc               domain.RideDispatchService
 	chatRepo                      repository.ChatRepository
@@ -125,6 +126,7 @@ type app struct {
 	rideVehicleAdminHandler       *handler.RideVehicleAdminHandler
 	ridePricingAdminHandler       *handler.RidePricingAdminHandler
 	rideServiceClassesHandler     *handler.RideServiceClassesHandler
+	rideReceiptHandler            *handler.RideReceiptHandler
 	rideLostItemHandler           *handler.RideLostItemHandler
 	rideCancelHandler             *handler.RideCancelHandler
 	rideNoShowHandler             *handler.RideNoShowHandler
