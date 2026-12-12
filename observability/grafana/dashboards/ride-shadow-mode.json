@@ -1,0 +1,153 @@
+{
+  "title": "TEMBUS Ride Shadow Mode (RH-008)",
+  "uid": "tembus-ride-shadow",
+  "tags": ["tembus", "ride", "shadow", "rh-008", "pricing"],
+  "timezone": "browser",
+  "schemaVersion": 38,
+  "version": 1,
+  "refresh": "1m",
+  "description": "Price and payout parity for the ride shadow path. Shadow runs the new pricing rule alongside the live one and records the delta without ever failing the live request; a mismatch here is the only warning before a real payout diverges.",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Shadow records / sec",
+      "type": "stat",
+      "description": "Rate of shadow comparisons being written. Flat zero means shadow mode is off or the flag is not reaching this instance — not that prices agree.",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "tembus-prometheus" },
+      "targets": [
+        {
+          "expr": "sum(rate(tembus_order_ride_shadow_records_total[5m]))",
+          "legendFormat": "records/s"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps", "decimals": 3 } }
+    },
+    {
+      "id": 2,
+      "title": "Mismatch ratio",
+      "type": "stat",
+      "description": "Mismatches divided by records written. Computed in the exporter, not here, so a zero-record period reads as zero instead of dividing by zero and drawing a confident flat line.",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "tembus-prometheus" },
+      "targets": [
+        {
+          "expr": "max(tembus_order_ride_shadow_mismatch_ratio)",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 0.001 },
+              { "color": "red", "value": 0.01 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Payout delta (abs, IDR)",
+      "type": "stat",
+      "description": "Sum of absolute payout deltas seen by shadow mode. This is money, not a percentage: one large wrong payout and a thousand tiny ones look identical on a ratio panel and only this one shows the exposure.",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "tembus-prometheus" },
+      "targets": [
+        {
+          "expr": "sum(increase(tembus_order_ride_shadow_payout_delta_abs_idr_total[1h]))",
+          "legendFormat": "IDR in last 1h"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "currencyIDR", "decimals": 0 } }
+    },
+    {
+      "id": 4,
+      "title": "Shadow failures",
+      "type": "stat",
+      "description": "Shadow runs that could not be computed or written. These never fail the live request, which is exactly why they need a panel: the feature silently degrades to 'no data' without one.",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "tembus-prometheus" },
+      "targets": [
+        {
+          "expr": "sum(increase(tembus_order_ride_shadow_failures_total[1h]))",
+          "legendFormat": "failures in last 1h"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 1 },
+              { "color": "red", "value": 10 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "Records vs mismatches over time",
+      "type": "timeseries",
+      "description": "Both series on one axis so a rise in mismatches can be read against the traffic that produced it.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "tembus-prometheus" },
+      "targets": [
+        {
+          "expr": "sum(rate(tembus_order_ride_shadow_records_total[5m]))",
+          "legendFormat": "records/s"
+        },
+        {
+          "expr": "sum(rate(tembus_order_ride_shadow_mismatches_total[5m]))",
+          "legendFormat": "mismatches/s"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps", "custom": { "lineWidth": 2, "fillOpacity": 8 } } }
+    },
+    {
+      "id": 6,
+      "title": "Mismatch ratio trend per instance",
+      "type": "timeseries",
+      "description": "Per-instance because one instance with a broken config is a rollout problem, not a fleet-wide pricing problem, and the fix differs.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "tembus-prometheus" },
+      "targets": [
+        {
+          "expr": "tembus_order_ride_shadow_mismatch_ratio",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 4,
+          "custom": { "lineWidth": 2, "fillOpacity": 0 }
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "Payout delta rate (IDR/s)",
+      "type": "timeseries",
+      "description": "Exposure velocity. A steady-but-small delta is drift worth fixing; a step change is a break worth rolling back.",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "tembus-prometheus" },
+      "targets": [
+        {
+          "expr": "sum(rate(tembus_order_ride_shadow_payout_delta_abs_idr_total[5m]))",
+          "legendFormat": "IDR/s"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "currencyIDR", "decimals": 2, "custom": { "lineWidth": 2, "fillOpacity": 8 } } }
+    }
+  ]
+}

@@ -94,6 +94,21 @@ func (s *orderServiceImpl) CreateOrder(ctx context.Context, userID string, req d
 		}
 	}
 
+	// RH-008: the beta-zone gate. Staged rollout means rides are served in a known
+	// area first, so an order whose pickup point falls outside that area is refused
+	// with a reason the passenger can act on instead of being accepted and left
+	// unassigned. Only ride orders are gated: parcel, food and every other vertical
+	// keep working exactly as before, which is why the check sits behind the ride
+	// category rather than at the top of the function.
+	//
+	// The gate is inert when no zones are configured, so a market that has not
+	// started its rollout is unaffected.
+	if domain.CanonicalServiceCategoryForModel(estimate.Model) == string(domain.CanonicalRideHailing) {
+		if err := s.enforceRideBetaZone(ctx, req); err != nil {
+			return nil, err
+		}
+	}
+
 	// 2. Double check Feature Flag for the selected model
 	flag, err := s.flagReader.GetFlag(ctx, domain.FeatureFlagKeyForModel(estimate.Model))
 	if err != nil || flag == nil || !flag.IsEnabled {
@@ -296,4 +311,37 @@ func (s *orderServiceImpl) CreateOrder(ctx context.Context, userID string, req d
 	}
 
 	return order, nil
+}
+
+// enforceRideBetaZone refuses a ride order whose pickup point falls outside the
+// configured beta area (RH-008).
+//
+// The zone list lives in system_configs rather than in code so an operator can
+// open a market without a deploy, and an unset value leaves the gate inert — a
+// market that has not started its rollout must not refuse anyone.
+//
+// A malformed zone spec is treated as a hard error instead of "no zones": the
+// operator meant to restrict the area, and silently serving the whole city
+// because a comma was misplaced is the failure this gate exists to prevent.
+func (s *orderServiceImpl) enforceRideBetaZone(ctx context.Context, req domain.CreateOrderRequest) error {
+	if s.configRepo == nil {
+		return nil
+	}
+	spec := s.configRepo.GetStringConfig(ctx, domain.RideBetaZoneConfigKey, "")
+	gate, err := domain.ParseRideBetaZoneGate(spec)
+	if err != nil {
+		return fmt.Errorf("ride beta zone configuration is invalid: %w", err)
+	}
+	if !gate.Enabled() {
+		return nil
+	}
+
+	decision := gate.Evaluate(req.PickupLat, req.PickupLng)
+	if decision.Allowed {
+		return nil
+	}
+	return &domain.RideBetaZoneError{
+		Reason:  decision.Reason,
+		Message: decision.Message,
+	}
 }
