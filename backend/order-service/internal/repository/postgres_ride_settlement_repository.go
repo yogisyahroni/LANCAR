@@ -25,6 +25,10 @@ type rideSettlementSnapshot struct {
 	CommissionIDR         int64
 	DriverNetPayoutIDR    int64
 	IncentiveFromPromoIDR int64
+	// VehicleTypeTarget is the ride class from the order (MOTOR or CAR). It is read
+	// from orders rather than the snapshot because the snapshot has no class column,
+	// and it is needed to apply the motorcycle-only commission ceiling.
+	VehicleTypeTarget string
 }
 
 // buildRideSettlementLedgerEntries builds the journal legs for one ride settlement.
@@ -76,16 +80,18 @@ func buildRideSettlementLedgerEntries(
 func insertRideSettlementLedger(ctx context.Context, tx *sql.Tx, order lockedOrderTransition, request domain.OrderTransitionRequest) (uuid.UUID, error) {
 	var snapshot rideSettlementSnapshot
 	err := tx.QueryRowContext(ctx, `
-		SELECT order_id::text, driver_id::text, offer_seq, dispatch_mode,
-		       fare_amount_idr, platform_commission_amount_idr,
-		       driver_net_payout_idr, incentive_from_promo_idr
-		  FROM driver_offer_snapshots
-		 WHERE order_id = $1 AND status = 'finalized'
-		 ORDER BY offer_seq DESC
+		SELECT s.order_id::text, s.driver_id::text, s.offer_seq, s.dispatch_mode,
+		       s.fare_amount_idr, s.platform_commission_amount_idr,
+		       s.driver_net_payout_idr, s.incentive_from_promo_idr,
+		       COALESCE(o.vehicle_type_target, '')
+		  FROM driver_offer_snapshots s
+		  JOIN orders o ON o.id = s.order_id
+		 WHERE s.order_id = $1 AND s.status = 'finalized'
+		 ORDER BY s.offer_seq DESC
 		 LIMIT 1`, order.ID).Scan(
 		&snapshot.OrderID, &snapshot.DriverID, &snapshot.OfferSeq, &snapshot.DispatchMode,
 		&snapshot.FareIDR, &snapshot.CommissionIDR, &snapshot.DriverNetPayoutIDR,
-		&snapshot.IncentiveFromPromoIDR,
+		&snapshot.IncentiveFromPromoIDR, &snapshot.VehicleTypeTarget,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return uuid.Nil, fmt.Errorf("ride settlement requires a finalized offer snapshot for order %s: %w", order.ID, domain.ErrTransitionLedgerRequired)
@@ -104,6 +110,24 @@ func insertRideSettlementLedger(ctx context.Context, tx *sql.Tx, order lockedOrd
 	// snapshot validator so a hand-edited row can never book an unbalanced journal.
 	if snapshot.FareIDR+snapshot.IncentiveFromPromoIDR != snapshot.DriverNetPayoutIDR+snapshot.CommissionIDR {
 		return uuid.Nil, fmt.Errorf("ride settlement snapshot does not balance for order %s: %w", order.ID, domain.ErrTransitionLedgerRequired)
+	}
+
+	// L1 / Perpres 27/2026 Pasal 12: the platform fee for a motorcycle ride may not
+	// exceed 8% of the total Biaya Jasa Layanan Transportasi. This is the second
+	// enforcement layer, independent of the publish-time policy check on purpose:
+	// the snapshot is a stored row that can predate a policy change or be altered
+	// outside the admin console, and money must not move on it either way.
+	//
+	// Scoped to MOTOR because L2 keeps cars outside the Perpres cap. Applying the
+	// ceiling fleet-wide would refuse a lawful car commission and break that
+	// vertical on the first rate above 8%.
+	//
+	// FareIDR is the customer total from rideSplitFare, which already includes the
+	// application fee, so the comparison is commission against total.
+	if strings.EqualFold(strings.TrimSpace(snapshot.VehicleTypeTarget), domain.RideVehicleMotor) {
+		if err := domain.ValidateRideCommissionCeilingOfTotal(snapshot.FareIDR, snapshot.CommissionIDR); err != nil {
+			return uuid.Nil, fmt.Errorf("ride settlement for order %s: %w", order.ID, err)
+		}
 	}
 
 	currency := strings.ToUpper(strings.TrimSpace(order.Currency))

@@ -1,0 +1,231 @@
+# LEGAL-RIDE-2026 — Verifikasi teks hukum untuk vertikal ride-hailing
+
+**Tanggal cek:** 2026-12-12
+**Dokumen sumber:** Peraturan Presiden Nomor 27 Tahun 2026 tentang Pelindungan
+Ekosistem Transportasi Berbasis Platform Digital
+**URL:** https://regulation-db.justisio.com/peraturan-presiden/pemerintah-pusat/2026/27/PERPRES-27-2026.pdf
+**Cara verifikasi:** PDF diunduh langsung (1.835.314 byte, 16 halaman, magic bytes
+`25 50 44 46`), lalu teksnya diekstrak dengan `pypdf` dari runtime Python
+terpasang. Kutipan di bawah adalah hasil ekstraksi apa adanya, termasuk kesalahan
+OCR sumber (mis. "Pengernudi", "Bia ya"); kesalahan itu sengaja tidak diperbaiki
+agar kutipan tetap dapat dicocokkan ke dokumen aslinya.
+
+**Yang TIDAK dapat diverifikasi sesi ini.** Pencarian web gagal dengan
+`HTTP 402 Insufficient Balance` pada endpoint pencarian, sehingga aturan turunan
+berikut belum dapat dicek keberadaannya dan seluruhnya berstatus `UNVERIFIED`:
+Permen Komdigi tentang tarif pengantaran barang dan makanan, aturan tarif baru
+Kemenhub/Kepmenhub yang memuat batas 8%, dan Permen Kementerian UMKM tentang
+perjanjian kemitraan. Ketiadaan bukti terbit **bukan** bukti belum terbit.
+
+---
+
+## 1. Pasal 11 — dasar pengenaan biaya layanan aplikasi
+
+> Pasal 11
+> (1) Perusahaan Aplikasi wajib menerapkan prinsip keadilan, transparansi, dan
+> kepatuhan dalam penetapan Biaya Jasa Layanan Transportasi dan Biaya Layanan
+> Aplikasi Platform Digital.
+> (2) Biaya Jasa Layanan Transportasi sebagaimana dimaksud pada ayat (1) harus
+> disampaikan secara jelas kepada Pengemudi dan konsumen.
+> (3) Penetapan Biaya Jasa Layanan Transportasi orang dilakukan sesuai dengan
+> pedoman dan tata cara perhitungan yang ditetapkan oleh menteri yang
+> menyelenggarakan urusan pemerintahan di bidang transportasi.
+> (4) Penetapan Biaya Jasa Layanan Transportasi pengantaran barang dan makanan
+> dilakukan sesuai dengan pedoman yang ditetapkan oleh menteri yang
+> menyelenggarakan urusan pemerintahan di bidang komunikasi dan informasi.
+
+**Membuktikan:** tarif transportasi orang dan tarif pengantaran barang/makanan
+diatur menteri yang berbeda (Kemenhub vs. Komdigi), dan keduanya menunggu pedoman
+turunan.
+
+## 2. Pasal 12 — batas 8%
+
+> Pasal 12
+> Biaya Layanan Aplikasi Platform Digital sebagaimana dimaksud dalam Pasal 11
+> ayat (1) dikenakan oleh Perusahaan Aplikasi paling banyak sebesar 8% (delapan
+> persen) dari Biaya Jasa Layanan Transportasi untuk layanan transportasi orang
+> dan/atau pengantaran barang dan makanan.
+
+**Membuktikan dua hal yang sebelumnya diasumsikan:**
+
+1. Batas 8% berlaku untuk **transportasi orang DAN pengantaran barang dan
+   makanan**. Pertanyaan laporan akhir "apakah batas 8% menyentuh vertikal paket
+   dan makanan" kini terjawab dari teks: **ya, tersentuh**. Ini bertentangan
+   dengan asumsi lazim bahwa aturan tarif hanya menyangkut ojek penumpang.
+2. Penyebutnya adalah **Biaya Jasa Layanan Transportasi**, bukan tarif dasar saja
+   (lihat §3).
+
+## 3. Pasal 1 angka 7 — definisi penyebut 8%
+
+> 7. Biaya Jasa Layanan Transportasi adalah seluruh nilai pembayaran yang
+> dikenakan kepada konsumen atas layanan transportasi orang dan/atau pengantaran
+> barang dan makanan melalui aplikasi Transportasi Berbasis Platform Digital,
+> yang terdiri atas biaya jasa penggunaan transportasi dan biaya layanan aplikasi
+> platform digital.
+
+**Membuktikan bahwa penyebut 8% MEMUAT biaya layanan aplikasi itu sendiri.**
+Ini bukan detail administratif, melainkan mengubah aritmetikanya:
+
+- Jika `S` = biaya jasa penggunaan transportasi dan `F` = 8% × (S + F), maka
+  `F/S = 8/92 = 8,6957%`. Artinya plafon "8%" setara **8,6957% dari tarif
+  dasar**, bukan 8% dari tarif dasar.
+- Implementasi yang menghitung `F = 8% × S` menghasilkan `F/(S+F) = 7,41%`,
+  yaitu hanya memakai 92,6% dari ruang yang diizinkan — konservatif, jadi tidak
+  melanggar, tetapi menyisakan pendapatan yang sah di atas meja.
+- Implementasi yang menghitung `F = 8% × S` **lalu mengklaimnya sebagai "8%"**
+  akan salah label terhadap konsumen, karena Pasal 11 ayat (2) mewajibkan biaya
+  disampaikan jelas.
+
+Interpretasi ini berstatus **UNVERIFIED** sampai pedoman Kemenhub/Komdigi terbit,
+karena menteri diberi kewenangan menetapkan tata cara perhitungan (Pasal 11
+ayat 3-4).
+
+## 4. Pasal 13 — pemisahan pencatatan
+
+> Pasal 13
+> (1) Perusahaan Aplikasi yang menyelenggarakan lebih dari 1 (satu) jenis layanan
+> dalam 1 (satu) aplikasi Transportasi Berbasis Platform Digital wajib melakukan
+> pemisahan pencatatan layanan transportasi orang serta layanan pengantaran
+> barang dan makanan.
+> (2) Pemisahan sebagaimana dimaksud pada ayat (1) bertujuan agar kebijakan yang
+> berlaku terhadap layanan transportasi tidak menimbulkan dampak yang tidak
+> proporsional terhadap layanan lain yang memiliki karakteristik berbeda.
+> (3) Perusahaan Aplikasi wajib menyampaikan hasil pemisahan pencatatan
+> sebagaimana dimaksud pada ayat (1) kepada kementerian/lembaga sesuai dengan
+> kewenangannya dalam rangka pembinaan dan pengawasan.
+
+**Membuktikan:** LANCAR menyelenggarakan lebih dari satu jenis layanan dalam satu
+aplikasi, sehingga kewajiban Pasal 13(1) berlaku, dan Pasal 13(3) menuntut hasil
+pemisahan diserahkan ke kementerian — bukan sekadar dipisahkan secara internal.
+Konsekuensinya laporan ekspor harus dapat diserahkan, bukan hanya query internal.
+
+## 5. Pasal 14 — jaminan sosial
+
+> Pasal 14
+> (1) Pengemudi berhak memperoleh pelindungan Jaminan Sosial sesuai dengan
+> ketentuan peraturan perundang-undangan.
+> (2) Pelindungan Jaminan Sosial sebagaimana dimaksud pada ayat (2) paling sedikit
+> meliputi:
+> a. jaminan kesehatan;
+> b. jaminan kecelakaan kerja; dan
+> c. jaminan kematian.
+
+**Membuktikan:** tiga jenis jaminan (kesehatan, JKK, JKM) sesuai L8, dan
+merujuk PP 50/2025 sebagaimana disebut eksplisit di Pasal 26 huruf a.
+
+## 6. Pasal 3 dan 4 — kemitraan non-eksklusif dan isi perjanjian
+
+> Pasal 3
+> (1) Pengemudi dapat melakukan Hubungan Kemitraan Platform dengan 1 (satu) atau
+> lebih Perusahaan Aplikasi.
+> (2) Pengemudi dalam melakukan Hubungan Kemitraan Platform sebagaimana dimaksud
+> pada ayat (1) harus memperhatikan keselamatan, keamanan, kualitas layanan, dan
+> kepatuhan terhadap standar teknis transportasi.
+
+> Pasal 4
+> (1) Hubungan hukum antara Pengemudi dengan Perusahaan Aplikasi didasarkan pada
+> Perjanjian Kemitraan Platform.
+> (2) Perjanjian Kemitraan Platform sebagaimana dimaksud pada ayat (1) paling
+> sedikit memuat:
+> a. identitas para pihak;
+> b. ruang lingkup layanan;
+> c. hak dan kewajiban para pihak;
+> d. struktur Biaya Jasa Layanan Transportasi;
+> e. Biaya Layanan Aplikasi Platform Digital;
+> f. komponen biaya operasional;
+> g. mekanisme insentif;
+> h. pelindungan Jaminan Sosial;
+> i. akses terhadap data transaksi;
+> j. penggunaan Sistem Otomatis Berbasis Algoritma;
+> k. mekanisme …
+
+**Membuktikan:** Pasal 3(1) menegaskan kemitraan **non-eksklusif** secara
+eksplisit ("1 (satu) atau lebih Perusahaan Aplikasi"), sehingga L5 bukan tafsiran
+melainkan kutipan langsung.
+
+**UNVERIFIED:** daftar Pasal 4(2) terpotong pada butir `k. mekanisme …` di hasil
+ekstraksi. Butir a–j terverifikasi; jumlah total butir (klaim "14 butir" pada
+instruksi kerja) **belum terbukti** dari teks yang berhasil diekstrak. Karena itu
+perjanjian kemitraan tidak boleh diklaim sudah memuat "14 butir Pasal 4(2)"
+sampai sisa daftar terbaca dari sumber.
+
+## 7. Pasal 6 — hak pengemudi
+
+> Pasal 6
+> Pengemudi berhak:
+> a. menjalankan usaha Transportasi Berbasis Platform Digital secara mandiri dan
+> fleksibel;
+> b. memperoleh informasi yang transparan paling sedikit mengenai struktur Biaya
+> Jasa Layanan Transportasi dan Biaya Layanan Aplikasi Platform Digital;
+> c. memperoleh pelindungan data pribadi;
+> d. memperoleh penghasilan atas penggunaan jasa penggunaan transportasi;
+> e. memperoleh penjelasan atas penggunaan Sistem Otomatis Berbasis Algoritma
+> yang berdampak terhadap pelaksanaan layanan;
+> f. menyampaikan pengaduan dan memperoleh penyelesaian permasalahan secara adil;
+> g. mendapatkan pelindungan sesuai dengan jenis dan derajat disabilitas bagi
+> penyandang disabilitas; dan
+> h. memperoleh pelatihan dan peningkatan kapasitas usaha.
+
+**Membuktikan basis L7** (huruf e: penjelasan algoritma; huruf f: pengaduan dan
+penyelesaian adil) **dan basis L14** (huruf g: pelindungan penyandang
+disabilitas). Huruf b adalah basis L6 (informasi struktur biaya transparan).
+
+## 8. Pasal 26 — tenggat 31 Desember 2026
+
+> Pasal 26
+> Pada saat Peraturan Presiden ini mulai berlaku:
+> a. Pengemudi sebagaimana diatur dalam Peraturan Presiden ini tetap mendapatkan
+> penyesuaian iuran jaminan kecelakaan kerja dan jaminan kematian sebagaimana
+> diatur dalam Peraturan Pemerintah Nomor 50 Tahun 2025 tentang Penyesuaian Iuran
+> Jaminan Kecelakaan Kerja dan Jaminan Kematian Bagi Peserta Bukan Penerima Upah;
+> b. Perusahaan Aplikasi dan Pengemudi wajib menyesuaikan Perjanjian Kemitraan
+> Platform paling lambat tanggal 31 Desember 2026;
+> c. Perusahaan Aplikasi wajib menyesuaikan sistem informasi Biaya Jasa Layanan
+> Transportasi, Biaya Layanan Aplikasi Platform Digital, laporan penghasilan, dan
+> tanda terima transaksi paling lambat tanggal 31 Desember 2026; dan
+> d. Perusahaan Aplikasi yang menyelenggarakan lebih dari 1 (satu) jenis layanan
+> dalam 1 (satu) aplikasi Transportasi Berbasis Platform Digital wajib melakukan
+> pemisahan pencatatan komponen layanan paling lambat tanggal 31 Desember 2026.
+
+**Membuktikan tenggat yang mendasari prioritas kerja:**
+
+| Huruf | Kewajiban | Tenggat | Keputusan |
+|---|---|---|---|
+| b | Perjanjian Kemitraan Platform disesuaikan | 31-12-2026 | L5 |
+| c | Sistem informasi biaya, laporan penghasilan, tanda terima | 31-12-2026 | L6 |
+| d | Pemisahan pencatatan komponen layanan | 31-12-2026 | L4 |
+| a | Iuran JKK/JKM mengikuti PP 50/2025 | berlaku saat ini | L8 |
+
+Huruf a juga mengonfirmasi bahwa PP 50/2025 memang mengatur iuran JKK dan JKM
+bagi peserta bukan penerima upah, konsisten dengan L8.
+
+---
+
+## Ringkasan status verifikasi
+
+| Butir | Status | Dasar |
+|---|---|---|
+| Batas 8% biaya layanan aplikasi | **VERIFIED** dari teks Pasal 12 | Perpres 27/2026 |
+| 8% berlaku juga untuk barang dan makanan | **VERIFIED** dari teks Pasal 12 | Perpres 27/2026 |
+| Penyebut 8% memuat biaya layanan aplikasi | **VERIFIED** dari teks Pasal 1 angka 7 | Perpres 27/2026 |
+| Tafsiran teknis penyebut (8/92) | **UNVERIFIED** sampai pedoman menteri | Pasal 11 ayat (3)-(4) |
+| Kewajiban pemisahan pencatatan | **VERIFIED** Pasal 13 | Perpres 27/2026 |
+| Kemitraan non-eksklusif | **VERIFIED** Pasal 3 ayat (1) | Perpres 27/2026 |
+| Isi perjanjian Pasal 4(2) | **PARTIAL** — butir a–j terbaca, daftar terpotong | Perpres 27/2026 |
+| Jaminan sosial kesehatan/JKK/JKM | **VERIFIED** Pasal 14 | Perpres 27/2026 |
+| Tenggat 31 Desember 2026 | **VERIFIED** Pasal 26 huruf b–d | Perpres 27/2026 |
+| Permen Komdigi tarif barang/makanan | **UNVERIFIED** — pencarian tidak tersedia | — |
+| Aturan tarif baru Kemenhub / Kepmenhub 8% | **UNVERIFIED** — pencarian tidak tersedia | — |
+| Permen UMKM perjanjian kemitraan | **UNVERIFIED** — pencarian tidak tersedia | — |
+| PP 33/2026 pelindungan data pribadi | **UNVERIFIED** — tidak diunduh sesi ini | — |
+
+## Pertanyaan terbuka untuk pemilik (hukum)
+
+1. Apakah pedoman perhitungan Kemenhub (Pasal 11 ayat 3) sudah terbit? Bila
+   sudah, denominator 8% harus dikunci mengikuti pedoman itu, bukan interpretasi
+   di §3.
+2. Apakah Permen Komdigi untuk pengantaran barang dan makanan sudah terbit?
+   Bila sudah, batas tarif barang/makanan mengikuti aturan itu, dan Pasal 12
+   tetap menjadi plafon biaya layanan aplikasi.
+3. Konfirmasi legal atas daftar lengkap Pasal 4(2): berapa butir sebenarnya, dan
+   apakah naskah kemitraan yang ada sudah memuat semuanya.
