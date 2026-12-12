@@ -27,6 +27,48 @@ type rideSettlementSnapshot struct {
 	IncentiveFromPromoIDR int64
 }
 
+// buildRideSettlementLedgerEntries builds the journal legs for one ride settlement.
+//
+// The money split itself belongs to domain.BuildRideSettlementLegs, which owns
+// the RH-016 AC3 rule: when the incentive is held the leg is absent rather than
+// booked and netted elsewhere, and the payout must equal fare − commission (plus
+// the incentive when it is booked). This function exists only to translate that
+// result into the repository's currency fields, so there is exactly one place
+// that decides which accounts move and how much.
+//
+// holdIncentive is derived from the amount: dispatch zeroes the subsidy before
+// the snapshot is written when RH-016 holds it, so a zero incentive is the held
+// case. A non-zero amount is bookable.
+func buildRideSettlementLedgerEntries(
+	fareIDR, commissionIDR, driverPayoutIDR, incentiveFromPromoIDR int64,
+	currency string,
+	currencyMinorUnit int,
+) ([]domain.LedgerEntry, error) {
+	legs, err := domain.BuildRideSettlementLegs(domain.RideSettlementAmounts{
+		FareIDR:               fareIDR,
+		CommissionIDR:         commissionIDR,
+		DriverPayoutIDR:       driverPayoutIDR,
+		IncentiveFromPromoIDR: incentiveFromPromoIDR,
+	}, incentiveFromPromoIDR == 0)
+	if err != nil {
+		return nil, err
+	}
+
+	entries := make([]domain.LedgerEntry, 0, len(legs))
+	for _, leg := range legs {
+		entries = append(entries, domain.LedgerEntry{
+			AccountName:       leg.AccountName,
+			Currency:          currency,
+			CurrencyMinorUnit: currencyMinorUnit,
+			DebitMinor:        leg.DebitMinor,
+			CreditMinor:       leg.CreditMinor,
+			DebitIDR:          legacyLedgerAmount(currency, leg.DebitMinor),
+			CreditIDR:         legacyLedgerAmount(currency, leg.CreditMinor),
+		})
+	}
+	return entries, nil
+}
+
 // insertRideSettlementLedger books one balanced journal per completed ride and
 // credits the driver wallet in the same transaction. The offer snapshot is the
 // source of every number: a completed ride without a finalized snapshot is
@@ -73,26 +115,31 @@ func insertRideSettlementLedger(ctx context.Context, tx *sql.Tx, order lockedOrd
 		currencyMinorUnit = 0
 	}
 
-	// Zero-amount legs are dropped because ledger_entries rejects zero rows.
-	entries := make([]domain.LedgerEntry, 0, 4)
-	appendEntry := func(account string, debit, credit int64) {
-		if debit == 0 && credit == 0 {
-			return
-		}
-		entries = append(entries, domain.LedgerEntry{
-			AccountName:       account,
-			Currency:          currency,
-			CurrencyMinorUnit: currencyMinorUnit,
-			DebitMinor:        debit,
-			DebitIDR:          legacyLedgerAmount(currency, debit),
-			CreditMinor:       credit,
-			CreditIDR:         legacyLedgerAmount(currency, credit),
-		})
+	// RH-016 AC3: the leg split comes from domain.BuildRideSettlementLegs rather
+	// than four inline appends. The builder is what carries the rule that a held
+	// incentive is absent from the journal instead of netted off elsewhere, and
+	// inline construction here would silently bypass it — the rule would be a
+	// tested library rather than enforced behaviour. The builder also asserts
+	// that the payout agrees with fare − commission (plus incentive when it is
+	// booked), so an inconsistent snapshot fails instead of producing an
+	// unbalanced journal.
+	//
+	// There is no hold column on driver_offer_snapshots: dispatch zeroes the
+	// subsidy before the snapshot is written when RH-016 holds it, so a zero
+	// incentive is exactly the held case here. Passing that through keeps the
+	// journal's payout assertion equivalent to the pre-refactor behaviour while
+	// restoring the single source of truth for the split.
+	entries, err := buildRideSettlementLedgerEntries(
+		snapshot.FareIDR,
+		snapshot.CommissionIDR,
+		snapshot.DriverNetPayoutIDR,
+		snapshot.IncentiveFromPromoIDR,
+		currency,
+		currencyMinorUnit,
+	)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("ride settlement legs for order %s: %w", order.ID, domain.ErrTransitionLedgerRequired)
 	}
-	appendEntry("unearned_revenue", snapshot.FareIDR, 0)
-	appendEntry("pickup_incentive_expense", snapshot.IncentiveFromPromoIDR, 0)
-	appendEntry("courier_payable", 0, snapshot.DriverNetPayoutIDR)
-	appendEntry("platform_fee_revenue", 0, snapshot.CommissionIDR)
 	if err := domain.ValidateLedgerEntries(entries); err != nil {
 		return uuid.Nil, fmt.Errorf("validate ride settlement ledger: %w", err)
 	}
