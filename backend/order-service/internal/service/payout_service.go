@@ -248,6 +248,29 @@ func (s *payoutService) TriggerBatchPayout(ctx context.Context) error {
 			continue
 		}
 
+		// L6 / Perpres 27/2026 Pasal 26 huruf c: the minimum withdrawal amount is an
+		// administrator setting, not a constant. Every disbursement costs a fixed
+		// provider fee, so paying out a tiny balance costs more than the transfer
+		// itself. A balance under the minimum is left PENDING for a later batch — it
+		// is never reduced to the minimum and never discarded, because that would
+		// take money the driver earned.
+		//
+		// The configured value is clamped by domain.RidePayoutMinWithdrawalIDR, so a
+		// misconfigured zero cannot authorise a sub-floor disbursement.
+		configuredMinimum := int64(s.configRepo.GetIntConfig(ctx, "ride_payout_min_withdrawal_idr", domain.RidePayoutMinWithdrawalDefaultIDR))
+		if onlyIDR := totalMoney.Currency == "IDR"; onlyIDR {
+			if err := domain.CheckRidePayoutWithdrawal(int64(totalMoney.AmountMinor), configuredMinimum); err != nil {
+				if errors.Is(err, domain.ErrRidePayoutBelowMinimum) {
+					log.Printf("[PayoutService] Courier %s balance %d is under the minimum withdrawal (configured %d); leaving pending for a later batch.",
+						courierID, totalMoney.AmountMinor, domain.RidePayoutMinWithdrawalIDR(configuredMinimum))
+					continue
+				}
+				// A non-positive balance was already handled above, so anything else here
+				// is a programming error rather than a data condition.
+				return fmt.Errorf("withdrawal check for courier %s: %w", courierID, err)
+			}
+		}
+
 		// 3d. Disburse to the courier's real bank account
 		description := fmt.Sprintf("TEMBUS Delivery Payout - Batch %s", time.Now().Format("2006-01-02"))
 		var ref string

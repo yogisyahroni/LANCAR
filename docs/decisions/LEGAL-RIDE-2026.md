@@ -281,9 +281,14 @@ sama dengan angka yang dibukukan.
 
 **Yang masih terbuka dan bukan diklaim selesai:**
 
-1. **Minimum pencairan yang bisa diatur admin belum ada** — Pasal 26 huruf c
-   menyebut pencairan lewat penyedia berizin; jumlah minimum adalah parameter
-   yang harus dapat diubah admin, dan saat ini belum dikonfigurasi.
+1. **Minimum pencairan sudah ada, halaman adminnya belum.** Pasal 26 huruf c
+   menuntut jumlah minimum yang dapat diubah admin. Parameter
+   `ride_payout_min_withdrawal_idr` kini ter-seed lewat migrasi (default 50000,
+   lantai 10000, batas atas 500000) dan benar-benar menggerbang
+   `TriggerBatchPayout`: saldo di bawah minimum tetap pending untuk batch
+   berikutnya, tidak dipotong dan tidak dibuang. Yang belum: belum ada halaman
+   admin web khusus untuk parameter ini, jadi perubahan nilainya masih lewat
+   konfigurasi umum, bukan lewat konsol RH-030.
 2. **Permukaan pengemudi belum menampilkan struk ini.** Endpoint dan aturannya
    siap; aplikasi Android belum memanggilnya, dan itu pekerjaan klien yang
    menuntut build perangkat.
