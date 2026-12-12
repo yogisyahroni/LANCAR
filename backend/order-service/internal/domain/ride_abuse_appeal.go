@@ -290,3 +290,18 @@ func NewRideAbuseAppeal(escalation *RideAbuseEscalation, subjectID, reason strin
 		Status:       RideAbuseAppealSubmitted,
 	}, nil
 }
+
+// SLA returns the L7 complaint timer for this appeal.
+//
+// The timer is derived from the timestamps already stored on the row — SubmittedAt and
+// ReviewedAt — rather than from new columns. That is deliberate: L7 requires a visible
+// admin timer and an approaching-deadline alert, and both can be computed exactly from
+// what the queue already persists. Adding an sla_due_at column would create a second
+// source of truth that can drift from submitted_at the first time a row is backfilled.
+//
+// The clock is passed in rather than read here so the same appeal can be evaluated at a
+// fixed instant in a test, and so a batch job evaluating many appeals uses one consistent
+// now instead of calling time.Now() per row.
+func (a RideAbuseAppeal) SLA(now time.Time) RideComplaintSLA {
+	return EvaluateRideComplaintSLA(a.SubmittedAt, a.ReviewedAt, now)
+}

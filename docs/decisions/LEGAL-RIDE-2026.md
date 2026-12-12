@@ -439,6 +439,80 @@ sama dengan angka yang dibukukan.
    transportasi dari biaya layanan aplikasi sebagaimana dituntut Pasal 6 huruf b.
 4. **Naskah struk belum ditinjau legal** untuk kepatuhan penuh Pasal 26 huruf c.
 
+### 7.1 L7 — algoritma, kode alasan, dan SLA pengaduan (Pasal 16 dan 19)
+
+**Dasar:** Pasal 16 memberi pengemudi hak atas penjelasan penggunaan sistem otomatis
+berbasis algoritma yang berdampak terhadap layanan; Pasal 19 memberi hak menyampaikan
+pengaduan dan memperoleh penyelesaian secara adil. L7 menerjemahkannya menjadi tiga
+kewajiban konkret.
+
+| Bagian | Lokasi | Isi |
+|---|---|---|
+| SLA pengaduan | `internal/domain/ride_driver_disclosure.go` | `EvaluateRideComplaintSLA` — target 72 jam, batas keras 7 hari, alert di 80% batas keras |
+| Kode alasan | `NewRideRestrictionNotice` | 7 kode dengan teks Indonesia wajib dan jalur keberatan |
+| Target per kategori | `EffectiveRideComplaintTargetHours` | Keselamatan 24 jam, insentif/tarif 48 jam, lainnya 72 jam |
+| Timer pada banding | `RideAbuseAppeal.SLA(now)` | Diturunkan dari `submitted_at`/`reviewed_at` yang sudah tersimpan |
+
+**Keputusan yang diambil dan alasannya:**
+
+- **Timer dihitung di kode, bukan hanya diwarnai di UI.** SLA yang hanya berupa warna
+  dasbor bukan kewajiban. Satu perhitungan yang sama menghasilkan alert, tampilan
+  admin, dan laporan, sehingga ketiganya tidak dapat berbeda pendapat soal apakah
+  sebuah pengaduan sudah terlambat.
+- **Timer diturunkan dari kolom yang sudah ada, tanpa migrasi.** `submitted_at` dan
+  `reviewed_at` sudah tersimpan dan sudah dibaca repo. Menambah kolom `sla_due_at`
+  akan menciptakan sumber kebenaran kedua yang bisa melenceng dari `submitted_at`
+  begitu ada backfill.
+- **Kategori hanya boleh MENGENCANGKAN batas internal, tidak pernah melonggarkan.**
+  Batas keras 7 hari sama untuk semua kategori. Keselamatan mendapat 24 jam karena
+  penanganan yang lambat berarti pengemudi tetap terpapar risiko; insentif dan tarif
+  48 jam karena itu uang pengemudi.
+- **Kode alasan tanpa teks ditolak, bukan diberi pesan generik.** Pesan generik
+  ("terjadi pembatasan") tampak memenuhi syarat sambil tidak memberi tahu apa pun, dan
+  menyembunyikan fakta bahwa ada jalur kode yang lupa mengirim alasan.
+- **Blokir yang driver selesaikan sendiri tidak ditandai "dapat diajukan keberatan".**
+  SIM/STNK kedaluwarsa, KYC belum lengkap, dan batas jam kerja bukan keputusan yang
+  bisa dibanding — menawarkan banding di sana hanya menyesatkan.
+
+**Kesalahan yang ditangkap test saya sendiri.** Versi pertama memakai `now.After(hardDue)`,
+sehingga pengaduan yang tepat berumur 168 jam dilaporkan `warning`, bukan `breached`.
+Batas keras berubah menjadi "batas + satu detik". Perbaikannya `!now.Before(hardDue)`,
+dan ada test batas khusus yang mengunci perilaku itu.
+
+**Bukti dijalankan:**
+
+```text
+backend/order-service$ go test ./internal/domain -run 'RideComplaint|RideRestriction|NewRideRestrictionNotice|TestAppealSLA' -count=1 -v
+--- PASS: TestRideComplaintSLAOnTrackWithinTarget
+--- PASS: TestRideComplaintSLATargetMissedPast72Hours
+--- PASS: TestRideComplaintSLAWarningBoundary
+--- PASS: TestRideComplaintSLABreachedPastHardLimit
+--- PASS: TestRideComplaintSLAExactlyAtHardLimitIsBreached
+--- PASS: TestRideComplaintSLAResolvedLateIsStillFlagged
+--- PASS: TestRideComplaintSLAResolvedOnTime
+--- PASS: TestRideComplaintSLAExposesBothDeadlines
+--- PASS: TestRideRestrictionNoticeForPunitiveCodesIsAppealable
+--- PASS: TestRideRestrictionNoticeForFixableBlocksIsNotAppealable
+--- PASS: TestNewRideRestrictionNoticeRejectsEmptyAndUnknown
+--- PASS: TestRideComplaintCategoryTargetOnlyTightens
+--- PASS: TestRideComplaintHardLimitIsNotConfigurablePerCategory
+--- PASS: TestAppealSLAUsesSubmittedAtAsTheAnchor
+--- PASS: TestAppealSLAReachesWarningForLongOpenAppeal
+--- PASS: TestAppealSLAStopsAtReview
+--- PASS: TestAppealSLAFlagsLateReview
+PASS=17 FAIL=0
+```
+
+**Yang belum, dan tidak diklaim:**
+
+1. **Halaman penjelasan algoritma untuk pengemudi belum dibangun.** Aturan dan kode
+   alasannya siap; permukaan aplikasi (Android) yang menampilkannya belum ada.
+2. **Timer belum tampil di admin web.** `RideAbuseAppeal.SLA(now)` tersedia dan
+   teruji, tetapi belum ada endpoint atau komponen UI yang merendernya.
+3. **Alert ke operator belum dikirim ke kanal mana pun.** Status alert dihitung dan
+   benar, tetapi belum ada pengiriman notifikasi — sehingga "alert" saat ini berarti
+   "dapat diketahui", bukan "telah diberitahukan".
+
 ## 8. Pasal 26 — tenggat 31 Desember 2026
 > Pasal 26
 > Pada saat Peraturan Presiden ini mulai berlaku:
