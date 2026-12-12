@@ -21,6 +21,7 @@ import DriverWalletHold from './pages/DriverWalletHold' // FOOD-BIKE-054
 import CourierPublicRegistration from './pages/CourierPublicRegistration'
 import PricingConfig from './pages/PricingConfig'
 import RidePricing from './pages/RidePricing'
+import VehicleCatalog from './pages/VehicleCatalog'
 import EconomicsControlPlane from './pages/EconomicsControlPlane'
 import Disputes from './pages/Disputes'
 import Cases from './pages/Cases'
@@ -267,6 +268,14 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['super_admin', 'admin', 'ops_admin', 'finance_admin', 'finance', 'cs_agent']}>
                 <RidePricing />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/vehicle-catalog"
+            element={
+              <ProtectedRoute allowedRoles={['super_admin', 'admin', 'ops_admin', 'finance_admin', 'finance', 'cs_agent']}>
+                <VehicleCatalog />
               </ProtectedRoute>
             }
           />

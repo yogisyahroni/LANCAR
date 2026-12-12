@@ -278,6 +278,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         { icon: ShieldCheck, label: "Persetujuan Merchant", path: "/merchant-security-approvals", allowedRoles: ['super_admin', 'ops_security', 'ops_admin', 'finance_admin', 'finance'] },
         { icon: BadgePercent, label: "Pricing & Tariffs", path: "/pricing" },
         { icon: Bike, label: "Tarif & Komisi Ride", path: "/ride-pricing", allowedRoles: ['super_admin', 'admin', 'ops_admin', 'finance_admin', 'finance', 'cs_agent'] },
+        { icon: Bike, label: "Katalog Kendaraan Ride", path: "/vehicle-catalog", allowedRoles: ['super_admin', 'admin', 'ops_admin', 'finance_admin', 'finance', 'cs_agent'] },
         { icon: ShieldCheck, label: "Economics Control Plane", path: "/economics", allowedRoles: ['super_admin', 'ops_admin', 'finance_admin', 'finance'] },
         { icon: Calculator, label: "OPEX / CAPEX (AI)", path: "/cost-intelligence", allowedRoles: ['super_admin'] },
         { icon: BadgePercent, label: "Logistics Margin", path: "/logistics-discount", restrictedRoles: ['cs_agent'] },
