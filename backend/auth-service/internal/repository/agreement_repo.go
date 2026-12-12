@@ -93,12 +93,14 @@ func (r *PostgresAgreementRepository) Create(ctx context.Context, a *domain.Agre
 	}
 
 	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO agreements (id, user_id, user_type, agreement_type, agreed_at, agreed_ip, user_agent, html_content, metadata, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		INSERT INTO agreements (id, user_id, user_type, agreement_type, agreed_at, agreed_ip, user_agent, html_content, metadata, created_at, updated_at,
+		                        agreement_version, revision_summary, covered_provisions)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 	`,
 		a.ID, a.UserID, a.UserType, string(a.AgreementType), a.AgreedAt,
 		a.AgreedIP, a.UserAgent, a.HTMLContent, metadataJSON,
 		a.CreatedAt, a.UpdatedAt,
+		a.AgreementVersion, a.RevisionSummary, a.CoveredProvisions,
 	)
 	return err
 }
@@ -108,6 +110,7 @@ func (r *PostgresAgreementRepository) GetByID(ctx context.Context, id string) (*
 	err := r.readDB.QueryRowContext(ctx, `
 		SELECT a.id, a.user_id, a.user_type, a.agreement_type, a.agreed_at, a.agreed_ip,
 		       a.user_agent, a.pdf_path, a.html_content, a.metadata, a.created_at, a.updated_at,
+		       a.agreement_version, a.revision_summary, a.covered_provisions,
 		       COALESCE(u.full_name, u.name, '') as user_name,
 		       COALESCE(u.email, '') as user_email,
 		       COALESCE(u.phone_number, '') as user_phone
@@ -118,6 +121,7 @@ func (r *PostgresAgreementRepository) GetByID(ctx context.Context, id string) (*
 		&a.ID, &a.UserID, &a.UserType, &a.AgreementType, &a.AgreedAt,
 		&a.AgreedIP, &a.UserAgent, &a.PDFPath, &a.HTMLContent, &a.Metadata,
 		&a.CreatedAt, &a.UpdatedAt,
+		&a.AgreementVersion, &a.RevisionSummary, &a.CoveredProvisions,
 		&a.UserName, &a.UserEmail, &a.UserPhone,
 	)
 	if err != nil {
@@ -129,7 +133,8 @@ func (r *PostgresAgreementRepository) GetByID(ctx context.Context, id string) (*
 func (r *PostgresAgreementRepository) GetByUserID(ctx context.Context, userID string, userType string) ([]*domain.Agreement, error) {
 	rows, err := r.readDB.QueryContext(ctx, `
 		SELECT id, user_id, user_type, agreement_type, agreed_at, agreed_ip,
-		       user_agent, pdf_path, html_content, metadata, created_at, updated_at
+		       user_agent, pdf_path, html_content, metadata, created_at, updated_at,
+		       agreement_version, revision_summary, covered_provisions
 		FROM agreements
 		WHERE user_id = $1 AND user_type = $2
 		ORDER BY agreed_at DESC
@@ -146,6 +151,7 @@ func (r *PostgresAgreementRepository) GetByUserID(ctx context.Context, userID st
 			&a.ID, &a.UserID, &a.UserType, &a.AgreementType, &a.AgreedAt,
 			&a.AgreedIP, &a.UserAgent, &a.PDFPath, &a.HTMLContent, &a.Metadata,
 			&a.CreatedAt, &a.UpdatedAt,
+			&a.AgreementVersion, &a.RevisionSummary, &a.CoveredProvisions,
 		); err != nil {
 			return nil, err
 		}

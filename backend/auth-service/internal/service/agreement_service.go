@@ -23,6 +23,39 @@ type AgreementService struct {
 	redisClient *redis.Client
 }
 
+// CurrentPartnershipAgreementVersion returns the version of the mitra agreement this
+// build issues.
+//
+// L5 / Perpres 27/2026 Pasal 4(2) and 26 huruf b: the record of what a driver agreed
+// to has to carry the version, and consent is per version. The number is fixed in
+// code alongside the template because the two must move together — publishing text
+// without bumping the version would silently treat a driver's old consent as
+// covering new terms, which is exactly what Pasal 4(2) forbids.
+//
+// Version 1 is the first versioned text: it is the template that carries the ten
+// provisions read from Pasal 4(2) letters a through j. It has no predecessor, so it
+// carries no revision summary. The wording remains UNVERIFIED until counsel reviews
+// it; a bump to 2 must supply a summary of what changed.
+const partnershipAgreementVersionNumber = 1
+
+// partnershipAgreementBody is the rendered text's provision structure. It is not the
+// HTML: Validate only needs a body to check for exclusivity language, and the real
+// text comes from the template. The non-exclusivity sentence is included here because
+// it is the clause Pasal 3(1) requires and the guard must be able to see it.
+const partnershipAgreementBody = `Perjanjian Kemitraan Platform antara Perusahaan Aplikasi dan Pengemudi. ` +
+	`Perjanjian ini bersifat NON-EKSKLUSIF. Pengemudi dapat melakukan Hubungan Kemitraan Platform ` +
+	`dengan 1 (satu) atau lebih Perusahaan Aplikasi.`
+
+// CurrentPartnershipAgreementVersion returns the version to issue and validate.
+func CurrentPartnershipAgreementVersion() domain.PartnershipAgreementVersion {
+	return domain.PartnershipAgreementVersion{
+		Version:         partnershipAgreementVersionNumber,
+		RevisionSummary: "",
+		Provisions:      domain.VerifiedPartnershipProvisions(),
+		Body:            partnershipAgreementBody,
+	}
+}
+
 type RedisPublisher interface {
 	Publish(ctx context.Context, channel string, message interface{}) *redis.IntCmd
 }
@@ -82,20 +115,45 @@ func (s *AgreementService) notifyAdmins(ctx context.Context, agreement *domain.A
 func (s *AgreementService) CreateCourierAgreement(ctx context.Context, userID, fullName, nik, phone, email, ipAddress, userAgent string) (*domain.Agreement, error) {
 	now := time.Now()
 
+	// L5 / Perpres 27/2026 Pasal 4(2): refuse to issue a version that is missing a
+	// required provision or that carries exclusivity language. Validating before the
+	// document is rendered means a driver can never sign text this codebase already
+	// knows to be deficient — the failure happens here rather than in legal review.
+	version := CurrentPartnershipAgreementVersion()
+	if err := version.Validate(); err != nil {
+		logger.Error("Refusing to issue an invalid partnership agreement version", "error", err)
+		return nil, fmt.Errorf("partnership agreement version %d is not issuable: %w", version.Version, err)
+	}
+
+	coveredProvisions := make([]string, 0, len(version.Provisions))
+	for _, provision := range version.Provisions {
+		coveredProvisions = append(coveredProvisions, string(provision))
+	}
+
 	// Generate HTML content from template
 	htmlContent, err := s.renderAgreementHTML("mitra_agreement", map[string]interface{}{
-		"NamaLengkap": fullName,
-		"NIK":         nik,
-		"NomorHP":     phone,
-		"Email":       email,
-		"Tanggal":     now.Format("2 January 2006"),
-		"Waktu":       now.Format("15:04 WIB"),
-		"Platform":    "TEMBUS",
-		"PT":          "PT TEMBUS LINTAS TEKNOLOGI",
+		"NamaLengkap":        fullName,
+		"NIK":                nik,
+		"NomorHP":            phone,
+		"Email":              email,
+		"Tanggal":            now.Format("2 January 2006"),
+		"Waktu":              now.Format("15:04 WIB"),
+		"Platform":           "TEMBUS",
+		"PT":                 "PT TEMBUS LINTAS TEKNOLOGI",
+		"VersiPerjanjian":    version.Version,
+		"RingkasanPerubahan": version.RevisionSummary,
 	})
 	if err != nil {
 		logger.Error("Failed to render courier agreement HTML", "error", err)
 		return nil, fmt.Errorf("failed to render agreement: %w", err)
+	}
+
+	// The rendered text must itself be free of exclusivity language, not just the
+	// constant the validator checked. A template edit that introduced a prohibited
+	// clause would otherwise pass validation and reach the driver.
+	if err := domain.CheckPartnershipNonExclusive(htmlContent); err != nil {
+		logger.Error("Rendered partnership agreement contains exclusivity language", "error", err)
+		return nil, fmt.Errorf("rendered agreement rejected: %w", err)
 	}
 
 	// Save HTML to file
@@ -121,6 +179,12 @@ func (s *AgreementService) CreateCourierAgreement(ctx context.Context, userID, f
 	}
 
 	htmlCopy := htmlContent
+	issuedVersion := version.Version
+	var revisionSummaryPtr *string
+	if strings.TrimSpace(version.RevisionSummary) != "" {
+		summary := version.RevisionSummary
+		revisionSummaryPtr = &summary
+	}
 	agreement := &domain.Agreement{
 		UserID:        userID,
 		UserType:      "courier",
@@ -131,6 +195,12 @@ func (s *AgreementService) CreateCourierAgreement(ctx context.Context, userID, f
 		HTMLContent:   &htmlCopy,
 		CreatedAt:     now,
 		UpdatedAt:     now,
+		// L5 / Perpres 27/2026 Pasal 4(2): the record carries which version the driver
+		// agreed to and which provisions that version covered. Without these, a later
+		// publication could not tell whether an existing consent still applies.
+		AgreementVersion:  &issuedVersion,
+		RevisionSummary:   revisionSummaryPtr,
+		CoveredProvisions: coveredProvisions,
 	}
 
 	if err := s.repo.Create(ctx, agreement); err != nil {
@@ -316,16 +386,25 @@ func (s *AgreementService) getAgreementTemplate(agreementType string) string {
 }
 
 const mitraAgreementTemplate = `
-<h1>PERJANJIAN MITRA KURIR {{.Platform}}</h1>
+<h1>PERJANJIAN KEMITRAAN PLATFORM {{.Platform}}</h1>
 
 <p style="text-align:center;margin-bottom:18pt;">
   <strong>Nomor:</strong> {{.Platform}}/KURIR/{{.Tanggal | replace " " ""}}/001<br>
-  <strong>Tanggal:</strong> {{.Tanggal}}
+  <strong>Tanggal:</strong> {{.Tanggal}}<br>
+  <strong>Versi Perjanjian:</strong> {{.VersiPerjanjian}}
+  {{if .RingkasanPerubahan}}<br><strong>Ringkasan Perubahan:</strong> {{.RingkasanPerubahan}}{{end}}
+</p>
+
+<p style="border:1px solid #999;padding:8pt;background:#f7f7f7;">
+  <strong>PEMBERITAHUAN:</strong> Naskah perjanjian ini <strong>belum ditinjau penasihat hukum</strong>
+  dan masih berstatus <em>UNVERIFIED</em>. Daftar ketentuan Pasal 4 ayat (2) Peraturan Presiden
+  Nomor 27 Tahun 2026 yang terverifikasi baru butir a sampai j; butir selebihnya belum terbaca
+  dari teks resmi sehingga kelengkapan belum dapat dinyatakan.
 </p>
 
 <h2>PARA PIHAK</h2>
 
-<p><strong>{{.PT}}</strong>, berkedudukan di Indonesia, selanjutnya disebut <strong>PIHAK PERTAMA</strong> (Platform).</p>
+<p><strong>{{.PT}}</strong>, berkedudukan di Indonesia, selanjutnya disebut <strong>PIHAK PERTAMA</strong> (Perusahaan Aplikasi).</p>
 
 <p><strong>Dengan:</strong></p>
 
@@ -336,27 +415,82 @@ const mitraAgreementTemplate = `
   <tr><td>Email</td><td>{{.Email}}</td></tr>
 </table>
 
-<p>Selanjutnya disebut <strong>PIHAK KEDUA</strong> (Mitra Kurir).</p>
+<p>Selanjutnya disebut <strong>PIHAK KEDUA</strong> (Pengemudi).</p>
 
-<h2>PASAL 1 — STATUS HUKUM</h2>
-<p>Para Pihak SEPAKAT bahwa hubungan PIHAK KEDUA dengan PIHAK PERTAMA adalah <strong>hubungan kemitraan/kontrak</strong>, BUKAN hubungan kerja (bukan karyawan/pekerja). PIHAK KEDUA bertindak sebagai mitra independen dan tidak terikat jam kerja, seragam, atau instruksi harian dari PIHAK PERTAMA.</p>
+<h2>PASAL 1 — IDENTITAS PARA PIHAK (Pasal 4 ayat (2) huruf a)</h2>
+<p>Identitas PIHAK PERTAMA dan PIHAK KEDUA sebagaimana tercantum di atas merupakan bagian tidak
+terpisahkan dari Perjanjian ini. PIHAK KEDUA menyatakan bahwa data identitas yang diberikan adalah
+benar dan dapat dipertanggungjawabkan.</p>
 
-<h2>PASAL 2 — HAK & KEWAJIBAN MITRA</h2>
-<p>PIHAK KEDUA berhak menerima komisi atas Order yang diselesaikan dan berhak menolak Order. PIHAK KEDUA wajib menyelesaikan Order tepat waktu, memiliki SIM aktif dan STNK berlaku, berperilaku sopan, menjaga kerahasiaan data Pengguna, dan tidak melakukan kecurangan dalam bentuk apa pun.</p>
+<h2>PASAL 2 — RUANG LINGKUP LAYANAN (Pasal 4 ayat (2) huruf b)</h2>
+<p>PIHAK PERTAMA menyediakan aplikasi yang menghubungkan konsumen dengan PIHAK KEDUA untuk layanan
+transportasi orang dan/atau pengantaran barang dan makanan. PIHAK KEDUA menyediakan jasa
+sebagaimana diminta konsumen melalui Aplikasi sesuai ketersediaan dan penerimaan Order.</p>
 
-<h2>PASAL 3 — LARANGAN & KONSEKUENSI HUKUM</h2>
-<p><strong>Setiap tindak pidana yang dilakukan PIHAK KEDUA akan diproses sesuai hukum yang berlaku di Negara Republik Indonesia. Tidak ada pendekatan kekeluargaan dalam penegakan sanksi.</strong></p>
-<p>Pelanggaran berat meliputi: mencuri/menggelapkan barang kiriman (Pasal 362/372 KUHP — ancaman pidana 5 tahun), melakukan kekerasan/pengancaman (Pasal 351/335 KUHP), menggunakan identitas palsu (Pasal 263 KUHP), melakukan fraud sistem (UU ITE — ancaman 12 tahun), dan menyalahgunakan data pengguna (UU PDP — ancaman 5 tahun).</p>
-<p>Selain proses hukum, PIHAK PERTAMA berhak mempublikasikan identitas PIHAK KEDUA yang terbukti secara inkrah melakukan pencurian/penggelapan barang kiriman melalui media sosial dan kanal publik Platform.</p>
+<h2>PASAL 3 — HAK DAN KEWAJIBAN PARA PIHAK (Pasal 4 ayat (2) huruf c)</h2>
+<p><strong>Hak PIHAK KEDUA:</strong> menjalankan usaha secara mandiri dan fleksibel; memperoleh
+informasi yang transparan mengenai struktur biaya; memperoleh pelindungan data pribadi; memperoleh
+penghasilan atas jasa yang diberikan; memperoleh penjelasan atas penggunaan sistem otomatis berbasis
+algoritma yang berdampak terhadap layanan; menyampaikan pengaduan dan memperoleh penyelesaian secara
+adil; memperoleh pelatihan dan peningkatan kapasitas usaha.</p>
+<p><strong>Kewajiban PIHAK KEDUA:</strong> menyelesaikan Order yang diterima; memiliki SIM dan STNK
+yang berlaku; menjaga kerahasiaan data konsumen; mematuhi standar teknis dan operasional
+transportasi.</p>
+<p><strong>Kewajiban PIHAK PERTAMA:</strong> menerapkan prinsip keadilan, transparansi, dan
+kepatuhan; menyampaikan Biaya Jasa Layanan Transportasi secara jelas kepada PIHAK KEDUA dan
+konsumen; menyediakan mekanisme pengaduan.</p>
 
-<h2>PASAL 4 — KOMISI & PEMBAYARAN</h2>
-<p>Komisi dibayarkan secara mingguan melalui transfer bank ke rekening atas nama PIHAK KEDUA. Platform berhak menahan pembayaran jika terdapat indikasi fraud atau pelanggaran yang sedang dalam proses investigasi.</p>
+<h2>PASAL 4 — STRUKTUR BIAYA JASA LAYANAN TRANSPORTASI (Pasal 4 ayat (2) huruf d)</h2>
+<p>Biaya Jasa Layanan Transportasi terdiri atas biaya jasa penggunaan transportasi ditambah biaya
+layanan aplikasi platform digital. Struktur biaya ditampilkan pada Aplikasi dan pada tanda terima
+setiap transaksi, dengan kedua komponen tersebut dirinci secara terpisah.</p>
 
-<h2>PASAL 5 — PENYELESAIAN SENGKETA</h2>
-<p>Para Pihak sepakat untuk menyelesaikan sengketa secara musyawarah terlebih dahulu. Jika tidak tercapai, sengketa akan diselesaikan melalui Pengadilan Negeri yang berwenang. Para Pihak memilih <strong>hukum Negara Republik Indonesia</strong> sebagai hukum yang berlaku.</p>
+<h2>PASAL 5 — BIAYA LAYANAN APLIKASI PLATFORM DIGITAL (Pasal 4 ayat (2) huruf e)</h2>
+<p>Biaya Layanan Aplikasi Platform Digital dikenakan paling banyak 8% (delapan persen) dari Biaya
+Jasa Layanan Transportasi sebagaimana diatur Pasal 12 Peraturan Presiden Nomor 27 Tahun 2026. Biaya
+ini dirinci terpisah dari biaya jasa penggunaan transportasi.</p>
+
+<h2>PASAL 6 — KOMPONEN BIAYA OPERASIONAL (Pasal 4 ayat (2) huruf f)</h2>
+<p>PIHAK KEDUA menanggung komponen biaya operasional atas kendaraan dan kegiatan usahanya sendiri,
+antara lain bahan bakar, pemeliharaan kendaraan, serta dokumen perizinan kendaraan. Rincian komponen
+biaya operasional disampaikan melalui Aplikasi.</p>
+
+<h2>PASAL 7 — MEKANISME INSENTIF (Pasal 4 ayat (2) huruf g)</h2>
+<p>PIHAK PERTAMA dapat memberikan insentif dengan syarat dan ketentuan yang diumumkan melalui
+Aplikasi. Insentif bersifat tambahan atas penghasilan dan bukan pengganti biaya jasa. Apabila
+insentif ditahan karena pemeriksaan, PIHAK KEDUA berhak memperoleh kode alasan dan jalur keberatan.</p>
+
+<h2>PASAL 8 — PELINDUNGAN JAMINAN SOSIAL (Pasal 4 ayat (2) huruf h)</h2>
+<p>PIHAK KEDUA berhak memperoleh pelindungan Jaminan Sosial paling sedikit meliputi jaminan
+kesehatan, jaminan kecelakaan kerja, dan jaminan kematian, sesuai ketentuan peraturan
+perundang-undangan. PIHAK PERTAMA memfasilitasi pendaftaran dan/atau penyesuaian iuran sepanjang
+program yang bersangkutan tersedia.</p>
+
+<h2>PASAL 9 — AKSES TERHADAP DATA TRANSAKSI (Pasal 4 ayat (2) huruf i)</h2>
+<p>PIHAK KEDUA berhak mengakses data transaksi yang berkaitan dengan pekerjaannya melalui Aplikasi,
+termasuk rincian biaya jasa, biaya layanan aplikasi, dan penghasilan. Salinan perjanjian ini beserta
+riwayat persetujuan dapat dibuka dan diunduh PIHAK KEDUA melalui Aplikasi.</p>
+
+<h2>PASAL 10 — SISTEM OTOMATIS BERBASIS ALGORITMA (Pasal 4 ayat (2) huruf j)</h2>
+<p>PIHAK PERTAMA menggunakan sistem otomatis berbasis algoritma untuk distribusi Order, tarif
+dinamis, insentif, dan penilaian. PIHAK KEDUA berhak memperoleh penjelasan atas penggunaan sistem
+tersebut sepanjang berdampak terhadap pelaksanaan layanan, serta berhak menyampaikan keberatan atas
+keputusan yang timbul darinya.</p>
+
+<h2>PASAL 11 — KEMITRAAN NON-EKSKLUSIF (Pasal 3 ayat (1))</h2>
+<p><strong>Perjanjian ini bersifat NON-EKSKLUSIF.</strong> PIHAK KEDUA dapat melakukan Hubungan
+Kemitraan Platform dengan 1 (satu) atau lebih Perusahaan Aplikasi. Tidak ada ketentuan dalam
+Perjanjian ini yang melarang, membatasi, atau mempersulit PIHAK KEDUA untuk bermitra dengan
+Perusahaan Aplikasi lain.</p>
+
+<h2>PASAL 12 — PENYELESAIAN SENGKETA</h2>
+<p>Para Pihak sepakat untuk menyelesaikan sengketa secara musyawarah terlebih dahulu. Jika tidak
+tercapai, sengketa diselesaikan melalui Pengadilan Negeri yang berwenang dengan hukum Negara
+Republik Indonesia sebagai hukum yang berlaku.</p>
 
 <div class="signature">
-  <p>Dengan ini, PIHAK KEDUA menyatakan telah membaca, memahami, dan menyetujui seluruh ketentuan dalam Perjanjian Mitra ini.</p>
+  <p>Dengan ini, PIHAK KEDUA menyatakan telah membaca, memahami, dan menyetujui seluruh ketentuan
+  dalam Perjanjian Kemitraan ini pada versi {{.VersiPerjanjian}}.</p>
 
   <table style="margin-top:36pt;">
     <tr>
@@ -377,7 +511,7 @@ const mitraAgreementTemplate = `
 
   <p style="margin-top:24pt;font-size:9pt;color:#666;">
     Ditandatangani secara elektronik pada {{.Tanggal}} pukul {{.Waktu}}.<br>
-    Dokumen ini sah dan mengikat secara hukum.
+    Persetujuan dicatat untuk versi perjanjian {{.VersiPerjanjian}}.
   </p>
 </div>
 `

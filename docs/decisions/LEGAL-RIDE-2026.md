@@ -280,15 +280,20 @@ backend/auth-service$ go test ./internal/domain -count=1 -> ok
 1. **Naskah hukumnya `UNVERIFIED`.** Belum ditinjau konselor hukum.
 2. **Daftar Pasal 4(2) belum lengkap** — butir setelah `k` belum terbaca, jadi
    kelengkapan terhadap Perpres belum dapat dibuktikan.
-3. **Naskah lama belum sesuai.** `mitraAgreementTemplate` yang berjalan
-   (`backend/auth-service/internal/service/agreement_service.go`) belum memuat
-   10 butir tersebut, belum berversi, dan belum menyertakan ringkasan perubahan.
-   Mekanisme di atas belum dihubungkan ke jalur penerbitan PDF yang ada — itu
-   pekerjaan berikutnya, dan sampai itu dilakukan perjanjian yang benar-benar
-   ditandatangani driver belum memenuhi Pasal 4(2).
+3. **Naskah sudah dihubungkan ke jalur penerbitan, tetapi belum ditinjau legal.**
+   `mitraAgreementTemplate` kini memuat 10 butir Pasal 4(2) a–j sebagai Pasal 1–10,
+   ditambah klausul non-eksklusivitas (Pasal 3 ayat (1)) dan penyelesaian sengketa.
+   `CreateCourierAgreement` memvalidasi versi sebelum menerbitkan (menolak versi yang
+   kehilangan butir atau memuat klausul eksklusivitas), menolak HTML hasil render bila
+   memuat klausul eksklusivitas, dan mencatat `agreement_version`,
+   `revision_summary`, serta `covered_provisions` pada baris perjanjian. Naskah juga
+   memuat pemberitahuan `UNVERIFIED` yang terlihat oleh driver. Yang **belum**:
+   tinjauan penasihat hukum, dan butir Pasal 4(2) setelah `k` belum terbaca sehingga
+   kelengkapan belum dapat dinyatakan.
 4. **Belum ada permukaan aplikasi** untuk membuka salinan perjanjian yang
-   disetujui (Pasal 4(4)). Endpoint pembacaan perjanjian sudah ada di auth-service,
-   tetapi aplikasi Android belum memanggilnya.
+   disetujui (Pasal 4(4)). Endpoint pembacaan perjanjian sudah ada di auth-service
+   (`GET /api/v1/auth/agreements/mine`, kini mengembalikan versi dan butir yang
+   disetujui), tetapi aplikasi Android belum memanggilnya.
 
 ## 7. Pasal 6 — hak pengemudi
 
