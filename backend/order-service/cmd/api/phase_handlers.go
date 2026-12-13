@@ -81,6 +81,10 @@ func (a *app) phaseHandlers() {
 	// submission, and adjudication. They share one store and one vocabulary, and
 	// splitting them into three objects would let the schemas drift apart.
 	a.rideAbuseAppealHandler = handler.NewRideAbuseAppealHandler(rideAbuseSvc, rideAbuseSvc, rideAbuseSvc)
+	// The reviewer's queue: the appeals still awaiting an answer. Attached through a
+	// setter so the constructor above keeps its three arguments and no other call
+	// site changes.
+	a.rideAbuseAppealHandler.SetQueue(rideAbuseSvc)
 	a.wsHandler = handler.NewWSHandler(a.eb)
 	a.paymentHandler = handler.NewPaymentHandler(a.paymentSvc)
 	a.payoutHandler = handler.NewPayoutHandler(a.payoutSvc)

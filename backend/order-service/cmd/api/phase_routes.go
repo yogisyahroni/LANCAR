@@ -91,6 +91,13 @@ func (a *app) phaseRoutes() {
 	// appeal would make the queue theatre.
 	a.mux.HandleFunc("POST /api/v1/ride/abuse/appeals/{id}/review",
 		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideAbuseAppealHandler.Review))))
+	// RH-017: the queue the reviewer reads before deciding anything. Until this
+	// route existed, adjudication was reachable only by somebody who already knew an
+	// appeal id, so an unanswered appeal produced no signal anywhere. The literal
+	// "pending" segment cannot collide with {id}/review because the mux matches on
+	// method and path shape, and the staff rule is enforced in the handler.
+	a.mux.HandleFunc("GET /api/v1/ride/abuse/appeals/pending",
+		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideAbuseAppealHandler.Pending))))
 	a.mux.HandleFunc("/api/resi/render/{awb}", middleware.LimitByIP(a.rdb)(middleware.BaseChain(a.resiHandler.RenderResi)))
 
 	// Protected Routes (Wrapped in Auth + Base Middleware)

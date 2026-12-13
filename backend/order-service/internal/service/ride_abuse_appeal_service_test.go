@@ -111,6 +111,27 @@ func (f *fakeAbuseAppealRepository) DecideRideAbuseAppeal(_ context.Context, app
 	return &updated, nil
 }
 
+// ListPendingRideAbuseAppeals filters the appeals the fake has been handed by the
+// domain's own pending set rather than by a hardcoded pair of statuses, so a test
+// that changes what "open" means cannot keep passing against a stale copy.
+func (f *fakeAbuseAppealRepository) ListPendingRideAbuseAppeals(_ context.Context, limit int) ([]domain.RideAbuseAppeal, error) {
+	pending := map[string]bool{}
+	for _, status := range domain.PendingRideAbuseAppealStatuses() {
+		pending[status] = true
+	}
+	out := make([]domain.RideAbuseAppeal, 0, len(f.created))
+	for _, appeal := range f.created {
+		if !pending[appeal.Status] {
+			continue
+		}
+		out = append(out, appeal)
+		if limit > 0 && len(out) == limit {
+			break
+		}
+	}
+	return out, nil
+}
+
 func newAbuseService() (*RideAbuseAppealService, *fakeAbuseAppealRepository) {
 	repo := &fakeAbuseAppealRepository{
 		recordID: abuseEscalationID,
@@ -457,4 +478,8 @@ func (r *racingAbuseRepo) GetRideAbuseAppeal(ctx context.Context, id string) (*d
 
 func (r *racingAbuseRepo) DecideRideAbuseAppeal(context.Context, string, string, domain.RideAbuseAppealReview) (*domain.RideAbuseAppeal, error) {
 	return nil, nil
+}
+
+func (r *racingAbuseRepo) ListPendingRideAbuseAppeals(ctx context.Context, limit int) ([]domain.RideAbuseAppeal, error) {
+	return r.inner.ListPendingRideAbuseAppeals(ctx, limit)
 }

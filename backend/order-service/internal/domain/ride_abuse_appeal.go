@@ -146,6 +146,17 @@ type RideAbuseAppealRepository interface {
 	// on the status the caller read, so two reviewers acting at once cannot both
 	// "win" and overwrite each other's note.
 	DecideRideAbuseAppeal(ctx context.Context, appealID, expectedStatus string, review RideAbuseAppealReview) (*RideAbuseAppeal, error)
+
+	// ListPendingRideAbuseAppeals returns the open appeals a reviewer still owes
+	// an answer to, oldest first.
+	//
+	// Without this an adjudicator had to be told an appeal id out of band: the
+	// review endpoint existed but nothing enumerated the work. Oldest first
+	// rather than newest because the briefing sets a 72-hour complaint target
+	// and a 7-day hard limit, so the appeal closest to breaching must be the one
+	// a reviewer sees at the top. limit is clamped by the repository so a caller
+	// cannot ask for the whole table.
+	ListPendingRideAbuseAppeals(ctx context.Context, limit int) ([]RideAbuseAppeal, error)
 }
 
 // RideAbuseAppealReview is a reviewer's decision about one appeal.
@@ -171,6 +182,16 @@ func IsTerminalRideAbuseAppealStatus(status string) bool {
 	default:
 		return false
 	}
+}
+
+// PendingRideAbuseAppealStatuses is the open set a reviewer still owes an answer.
+//
+// It is derived from the same three constants the review path uses rather than
+// spelled out again, so an operator queue and the adjudication rule cannot drift:
+// a status that is neither pending nor terminal cannot be invented without this
+// function and IsTerminalRideAbuseAppealStatus disagreeing.
+func PendingRideAbuseAppealStatuses() []string {
+	return []string{RideAbuseAppealSubmitted, RideAbuseAppealInReview}
 }
 
 // NewRideAbuseAppealReview validates a reviewer's decision against the appeal it

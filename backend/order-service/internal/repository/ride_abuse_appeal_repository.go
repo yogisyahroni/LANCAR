@@ -6,7 +6,18 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/lib/pq"
+
 	"tembus/order-service/internal/domain"
+)
+
+const (
+	// DefaultRideAbuseAppealQueueLimit is the page the operator queue returns when
+	// the caller does not ask for a size.
+	DefaultRideAbuseAppealQueueLimit = 50
+	// MaxRideAbuseAppealQueueLimit is the ceiling regardless of what is asked for.
+	// It exists so the admin endpoint cannot be used to pull the whole table.
+	MaxRideAbuseAppealQueueLimit = 200
 )
 
 // RH-017 (paket 10) scope item 2: persistence for ride abuse escalations and the
@@ -183,6 +194,68 @@ func (r *rideAbuseAppealRepository) GetRideAbuseAppeal(ctx context.Context, appe
 		appeal.ReviewedAt = &at
 	}
 	return &appeal, nil
+}
+
+// ListPendingRideAbuseAppeals returns the open appeals a reviewer still owes an
+// answer to, oldest first.
+//
+// The status set comes from the domain rather than being spelled out here, so the
+// queue and the adjudication rule cannot disagree about what "open" means. Oldest
+// first is deliberate: the briefing sets a 72-hour target and a 7-day hard limit,
+// so the appeal nearest to breaching has to be the one at the top of the list.
+//
+// The limit is clamped rather than rejected. A caller asking for 10 000 rows is
+// not making a mistake worth an error, but it is a way to pull the whole table
+// through an admin endpoint, so the repository decides the ceiling.
+func (r *rideAbuseAppealRepository) ListPendingRideAbuseAppeals(ctx context.Context, limit int) ([]domain.RideAbuseAppeal, error) {
+	if limit <= 0 {
+		limit = DefaultRideAbuseAppealQueueLimit
+	}
+	if limit > MaxRideAbuseAppealQueueLimit {
+		limit = MaxRideAbuseAppealQueueLimit
+	}
+
+	const query = `
+		SELECT id::text, escalation_id::text, subject_id::text, reason, status,
+		       COALESCE(review_note, ''), COALESCE(reviewed_by::text, ''), reviewed_at, submitted_at
+		  FROM ride_abuse_appeals
+		 WHERE status = ANY($1)
+		 ORDER BY submitted_at ASC, id ASC
+		 LIMIT $2`
+
+	rows, err := r.db.QueryContext(ctx, query, pq.Array(domain.PendingRideAbuseAppealStatuses()), limit)
+	if err != nil {
+		return nil, fmt.Errorf("list pending ride abuse appeals: %w", err)
+	}
+	defer rows.Close()
+
+	appeals := make([]domain.RideAbuseAppeal, 0, limit)
+	for rows.Next() {
+		var appeal domain.RideAbuseAppeal
+		var reviewedAt sql.NullTime
+		if err := rows.Scan(
+			&appeal.ID,
+			&appeal.EscalationID,
+			&appeal.SubjectID,
+			&appeal.Reason,
+			&appeal.Status,
+			&appeal.ReviewNote,
+			&appeal.ReviewedBy,
+			&reviewedAt,
+			&appeal.SubmittedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan pending ride abuse appeal: %w", err)
+		}
+		if reviewedAt.Valid {
+			at := reviewedAt.Time
+			appeal.ReviewedAt = &at
+		}
+		appeals = append(appeals, appeal)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list pending ride abuse appeals: %w", err)
+	}
+	return appeals, nil
 }
 
 // DecideRideAbuseAppeal records a reviewer's decision.

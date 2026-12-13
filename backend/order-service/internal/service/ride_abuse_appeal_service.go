@@ -187,6 +187,30 @@ func (s *RideAbuseAppealService) ReviewAppeal(ctx context.Context, appealID, rev
 	return decided, nil
 }
 
+// ListPendingAppeals returns the appeals a reviewer still owes an answer to.
+//
+// This is the queue the review endpoint was always missing. Adjudication already
+// worked over HTTP, but nothing enumerated the outstanding work, so a reviewer had
+// to be told an appeal id out of band and an unreviewed appeal could sit
+// indefinitely without anybody noticing — which is also what the L7 complaint timer
+// measures against.
+//
+// The limit is not validated here: the repository clamps it, because the ceiling is
+// a storage concern and a second copy of it in the service would let the two drift.
+// A caller asking for a negative size gets the default page.
+func (s *RideAbuseAppealService) ListPendingAppeals(ctx context.Context, limit int) ([]domain.RideAbuseAppeal, error) {
+	appeals, err := s.repo.ListPendingRideAbuseAppeals(ctx, limit)
+	if err != nil {
+		return nil, err
+	}
+	// An empty queue is a normal answer, not an error: the caller renders "nothing
+	// waiting" instead of handling a nil slice as a special case.
+	if appeals == nil {
+		return []domain.RideAbuseAppeal{}, nil
+	}
+	return appeals, nil
+}
+
 // isUniqueViolation reports whether an error is a Postgres unique-index
 // violation (SQLSTATE 23505).
 func isUniqueViolation(err error) bool {

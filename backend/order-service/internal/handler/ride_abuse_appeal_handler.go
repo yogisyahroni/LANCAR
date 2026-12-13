@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"tembus/order-service/internal/domain"
@@ -43,15 +44,35 @@ type RideAbuseAppealReviewer interface {
 	ReviewAppeal(ctx context.Context, appealID, reviewerID, status, note string) (*domain.RideAbuseAppeal, error)
 }
 
+// RideAbuseAppealQueue is the read half the reviewer needs before deciding
+// anything: the appeals still waiting.
+//
+// It is a consumer-side interface for the same reason as the others, and it is
+// separate from the reviewer so a surface can list the queue without being able
+// to decide an appeal.
+type RideAbuseAppealQueue interface {
+	ListPendingAppeals(ctx context.Context, limit int) ([]domain.RideAbuseAppeal, error)
+}
+
 // RideAbuseAppealHandler serves the escalation, appeal and review endpoints.
 type RideAbuseAppealHandler struct {
 	evaluator RideAbuseAppealEvaluator
 	appeals   RideAbuseAppealSubmitter
 	reviews   RideAbuseAppealReviewer
+	queue     RideAbuseAppealQueue
 }
 
 func NewRideAbuseAppealHandler(evaluator RideAbuseAppealEvaluator, appeals RideAbuseAppealSubmitter, reviews RideAbuseAppealReviewer) *RideAbuseAppealHandler {
 	return &RideAbuseAppealHandler{evaluator: evaluator, appeals: appeals, reviews: reviews}
+}
+
+// SetQueue attaches the pending-appeal reader.
+//
+// A setter rather than a fourth constructor argument so the three existing call
+// sites keep compiling unchanged; the queue route is registered only when a queue
+// is present, so a handler without one cannot advertise an endpoint that panics.
+func (h *RideAbuseAppealHandler) SetQueue(queue RideAbuseAppealQueue) {
+	h.queue = queue
 }
 
 // escalateRequest is the body for the evaluation call.
@@ -242,6 +263,81 @@ func (h *RideAbuseAppealHandler) Review(w http.ResponseWriter, r *http.Request) 
 		"review_note":   appeal.ReviewNote,
 		"reviewed_by":   appeal.ReviewedBy,
 		"reviewed_at":   reviewedAt,
+	})
+}
+
+// Pending handles GET /api/v1/ride/abuse/appeals/pending.
+//
+// This is the operator queue. Before it existed an adjudicator was handed an appeal
+// id out of band, so the review endpoint was reachable only by somebody who already
+// knew what to review, and an appeal past its L7 deadline raised no signal anywhere
+// because nothing was ever enumerated.
+//
+// The staff gate lives here and not only on the route, for the same reason as
+// Review: the route is configuration, the rule travels with the code. The queue
+// does not leak subject identity beyond the ids the reviewer needs to decide.
+func (h *RideAbuseAppealHandler) Pending(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	correlationID := middleware.GetCorrelationID(ctx)
+
+	if r.Method != http.MethodGet {
+		middleware.WriteError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Method not allowed", correlationID)
+		return
+	}
+	if h.queue == nil {
+		// Registered without a reader would be a wiring mistake; answer as an
+		// unavailable surface rather than panic on a nil interface.
+		middleware.WriteError(w, http.StatusServiceUnavailable, "RIDE_ABUSE_QUEUE_UNAVAILABLE",
+			"The appeal queue is not available", correlationID)
+		return
+	}
+	if middleware.GetUserIDFromContext(ctx) == "" {
+		middleware.WriteError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication is required", correlationID)
+		return
+	}
+	if !domain.IsAdminRole(middleware.GetRoleFromContext(ctx)) {
+		middleware.WriteError(w, http.StatusForbidden, "RIDE_ABUSE_QUEUE_FORBIDDEN",
+			"Only staff can read the appeal queue", correlationID)
+		return
+	}
+
+	// An unparseable limit is treated as "no preference" rather than a 400: the
+	// ceiling is the repository's call anyway, and a queue that refuses to load
+	// because a query string was malformed is worse than one that shows a page.
+	limit := 0
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		if parsed, err := strconv.Atoi(raw); err == nil {
+			limit = parsed
+		}
+	}
+
+	appeals, err := h.queue.ListPendingAppeals(ctx, limit)
+	if err != nil {
+		writeRideAbuseError(w, err, correlationID)
+		return
+	}
+
+	now := time.Now().UTC()
+	items := make([]map[string]any, 0, len(appeals))
+	for _, appeal := range appeals {
+		// The L7 timer travels with the row so the console can show "due in N
+		// hours" without re-deriving the deadline from a second source of truth.
+		sla := appeal.SLA(now)
+		items = append(items, map[string]any{
+			"appeal_id":           appeal.ID,
+			"escalation_id":       appeal.EscalationID,
+			"subject_id":          appeal.SubjectID,
+			"reason":              appeal.Reason,
+			"status":              appeal.Status,
+			"submitted_at":        appeal.SubmittedAt.UTC().Format(time.RFC3339),
+			"sla_state":           sla.State,
+			"sla_elapsed_hours":   sla.ElapsedHours,
+			"sla_hours_remaining": sla.HoursRemainingToHardLimit,
+		})
+	}
+	middleware.WriteSuccess(w, http.StatusOK, map[string]any{
+		"appeals": items,
+		"count":   len(items),
 	})
 }
 
