@@ -191,12 +191,16 @@ func (r *PostgresSosRepo) GetNearbyCouriersForSOS(ctx context.Context, lat, lng 
 				ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography,
 				$3
 		  )
-		  -- Hanya kurir IDLE: tidak punya order_leg yang sedang aktif
+		  -- Hanya kurir IDLE: tidak punya order_leg yang sedang aktif.
+		  -- legActivePredicate mengecualikan status terminal, bukan mencocokkan
+		  -- daftar status aktif. Dengan allow-list lama, kurir yang sedang
+		  -- 'delivering' tidak dianggap punya pekerjaan aktif sehingga masuk kolam
+		  -- IDLE dan ditawari order darurat sambil masih membawa paket.
 		  AND NOT EXISTS (
 				SELECT 1
 				FROM order_legs ol
 				WHERE ol.courier_id = cp.user_id
-				  AND ol.status IN ('pending', 'assigned', 'accepted', 'picked_up', 'in_progress', 'in_transit')
+				  AND ` + legActivePredicate("ol") + `
 		  )
 		ORDER BY cp.current_location <-> ST_SetSRID(ST_MakePoint($2, $1), 4326)::geometry
 		LIMIT $4

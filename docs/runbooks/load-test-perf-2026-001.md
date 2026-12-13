@@ -444,3 +444,40 @@ membuang 1 yang salah lebih buruk daripada melaporkan jumlah yang dibuang.
 
 Semua empat perilaku di atas diverifikasi lewat HTTP pada stack hidup, dan
 `INSERT` bertanggal nol ditolak database sebagai lapisan kedua.
+
+## 11. Satu allow-list status leg, lima gejala
+
+`order_legs.status` **tidak punya CHECK constraint** (diverifikasi lewat
+`pg_constraint`). Kosakatanya ditentukan penulis transisi, jadi allow-list hanya
+lengkap secara kebetulan. Daftar yang dipakai enam query berbunyi
+`pending, assigned, accepted, picked_up, in_progress, in_transit` — tidak memuat
+`delivering`, `handed_over`, `on_trip`, maupun `driver_arrived`.
+
+Dampaknya bukan satu bug, tapi lima, karena daftar itu dipakai di enam tempat:
+
+| Query | Gejala |
+|---|---|
+| `SaveGPSLog` / `SaveGPSLogBatch` | `order_leg_id` NULL selama pengantaran → rantai bukti hilang di fase paling diaudit |
+| `GetActiveCourierForOrder` | tracking pelanggan **kehilangan kurir tepat saat mengantar** |
+| `CheckGeofence` | jatuh ke default aman, geofencing tidak berjalan |
+| riwayat zona | kosong selama pengantaran |
+| `sos_repo` kolam IDLE | kurir yang sedang `delivering` dianggap **menganggur**, lalu ditawari order darurat sambil membawa paket |
+
+Pengukuran pada DB hidup sebelum perbaikan:
+
+```
+cocok_daftar_lama = 364
+cocok_daftar_baru = 483
+leg_yang_dulu_hilang = 119
+```
+
+119 leg tidak terlihat oleh keenam query. Perbaikannya bukan menambah
+`delivering` ke daftar — itu hanya memindahkan bug ke status berikutnya. Yang
+dipakai sekarang adalah **daftar terminal**, sama dengan yang dipakai penulis
+lifecycle (`UpdateLegsStatus` dan migrasi `20261211000003`):
+`delivered, completed, cancelled, failed, rejected`. Status baru otomatis
+dianggap aktif sampai terbukti selesai, jadi pekerjaan baru tetap punya jejak.
+
+Dibuktikan lewat Postgres sungguhan (`tracking_leg_status_integration_test.go`):
+`pending`, `assigned`, `accepted`, `picked_up`, `in_transit`, `delivering`,
+`handed_over`, `on_trip` semuanya memasang `order_leg_id` pada kedua penulis.

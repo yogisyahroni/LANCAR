@@ -33,7 +33,7 @@ func (r *PostgresTrackingRepo) SaveGPSLog(ctx context.Context, courierID uuid.UU
 			sensor_available, sensor_integrity
 		) VALUES (
 			$1, 
-			(SELECT id FROM order_legs WHERE order_id = $2 AND status IN ('pending', 'assigned', 'accepted', 'picked_up', 'in_progress', 'in_transit') LIMIT 1), 
+			(SELECT id FROM order_legs WHERE order_id = $2 AND ` + legActivePredicate("") + ` LIMIT 1), 
 			ST_SetSRID(ST_MakePoint($3, $4), 4326), 
 			$5, $6, $7, $8, $9,
 			$10, $11, $12, $13, $14,
@@ -137,9 +137,37 @@ func (r *PostgresTrackingRepo) SaveGPSLogBatch(ctx context.Context, courierID uu
 	return nil
 }
 
-// orderLegActiveStatuses is the leg lifecycle window a fix may attach to. It
-// matches the single-row writer so the two paths cannot drift.
-const orderLegActiveStatuses = "'pending', 'assigned', 'accepted', 'picked_up', 'in_progress', 'in_transit'"
+// legTerminalStatuses is the set of leg statuses that mean a leg no longer holds
+// work. Everything else is active.
+//
+// This is deliberately a deny-list. order_legs.status has no CHECK constraint
+// (verified against pg_constraint), so its vocabulary is defined by whoever
+// writes the transition, and an allow-list is complete only by accident. The
+// allow-list this replaces listed pending/assigned/accepted/picked_up/
+// in_progress/in_transit and omitted delivering and handed_over - the two
+// statuses that cover the handover itself. 93 legs were sitting in 'delivering'
+// when this was measured, and the ride vocabulary (accepted, driver_arrived,
+// on_trip) was only partly covered. The same list is used by five queries, so
+// the omission had five separate symptoms: GPS fixes stored with order_leg_id
+// NULL during delivery, customer tracking losing the courier mid-delivery,
+// geofencing falling back to its safe default, zone history going blank, and SOS
+// telling a delivering courier they had no active job.
+//
+// The terminal set matches the lifecycle writers (UpdateLegsStatus and migration
+// 20261211000003). A status added later is active until proven otherwise, so new
+// work keeps its trail instead of silently losing it.
+const legTerminalStatuses = "'delivered', 'completed', 'cancelled', 'failed', 'rejected'"
+
+// legActivePredicate renders "this leg still holds work" for the given table
+// alias (empty for an unqualified column). One definition keeps all call sites
+// from drifting apart again.
+func legActivePredicate(alias string) string {
+	column := "status"
+	if alias != "" {
+		column = alias + ".status"
+	}
+	return column + " NOT IN (" + legTerminalStatuses + ")"
+}
 
 // resolveOrderLegIDs maps each distinct order in the batch to its execution leg
 // in one round trip. Orders with no active leg are absent from the map, which
@@ -169,7 +197,7 @@ func (r *PostgresTrackingRepo) resolveOrderLegIDs(ctx context.Context, entries [
 		SELECT DISTINCT ON (order_id) order_id, id
 		FROM order_legs
 		WHERE order_id = ANY($1)
-		  AND status IN (` + orderLegActiveStatuses + `)
+		  AND ` + legActivePredicate("") + `
 		ORDER BY order_id, id
 	`
 
@@ -417,9 +445,10 @@ func (r *PostgresTrackingRepo) SetCourierOffline(ctx context.Context, courierID 
 
 func (r *PostgresTrackingRepo) GetActiveCourierForOrder(ctx context.Context, orderID uuid.UUID) (*uuid.UUID, error) {
 	query := `
-		SELECT courier_id 
-		FROM order_legs 
-		WHERE order_id = $1 AND status IN ('pending', 'assigned', 'accepted', 'picked_up', 'in_progress', 'in_transit') 
+		SELECT courier_id
+		FROM order_legs
+		WHERE order_id = $1 AND ` + legActivePredicate("") + `
+		  AND courier_id IS NOT NULL
 		LIMIT 1
 	`
 	var courierID uuid.UUID
@@ -456,7 +485,7 @@ func (r *PostgresTrackingRepo) CheckGeofence(ctx context.Context, courierID uuid
 		FROM order_legs ol
 		JOIN zones z ON z.id = ol.zone_id
 		WHERE ol.courier_id = $3
-		  AND ol.status IN ('pending', 'assigned', 'accepted', 'picked_up', 'in_progress', 'in_transit')
+		  AND ` + legActivePredicate("ol") + `
 		ORDER BY ol.created_at DESC
 		LIMIT 1
 	`
@@ -488,7 +517,7 @@ func (r *PostgresTrackingRepo) CheckGeofence(ctx context.Context, courierID uuid
 				ROW_NUMBER() OVER (ORDER BY recorded_at DESC) AS rn
 			FROM courier_gps_logs gl
 			JOIN order_legs ol ON ol.courier_id = gl.courier_id
-				AND ol.status IN ('pending', 'assigned', 'accepted', 'picked_up', 'in_progress', 'in_transit')
+				AND ` + legActivePredicate("ol") + `
 			JOIN zones z ON z.id = ol.zone_id
 			WHERE gl.courier_id = $1
 			  AND gl.recorded_at > NOW() - INTERVAL '2 hours'
