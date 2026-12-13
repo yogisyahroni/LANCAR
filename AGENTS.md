@@ -31,6 +31,7 @@ It holds project facts, not working method. Method rules live in the global cont
 | Web storefront / customer | `frontend/` | TypeScript, Next.js 16, React 19 |
 | Web merchant | `merchant-web/` | TypeScript, React 19, Vite |
 | Web admin dashboard | `admin-dashboard/` | TypeScript, React 19, Vite |
+| Public landing site | `landing-page/` | TypeScript, Next.js 16, React 19 |
 | Android | `android-app/` (courier), `android-app-customer/`, `android-app-merchant/` | Kotlin |
 | Data stores | PostgreSQL, Redis | - |
 | Infrastructure | `docker-compose.yml`, `docker-compose.prod.yml`, `Makefile` | Docker, GitHub Actions |
