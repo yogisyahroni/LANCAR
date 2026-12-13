@@ -159,6 +159,23 @@ jobs:
             exit 1
           fi
 
+  gateway-capacity:
+    name: Gateway Capacity Model
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # Angka kapasitas puncak selama ini tidak pernah dibandingkan dengan target
+      # yang tertulis di ADR 0004. Langkah ini mencetaknya di setiap run supaya
+      # kesenjangan tidak lagi tak terlihat. Ia sengaja tidak menggagalkan build:
+      # biaya per request diukur di Docker Desktop, bukan perangkat produksi, jadi
+      # gerbang keras di sini akan memaksa angka indikatif menjadi kebijakan.
+      - name: Report gateway capacity vs documented peak
+        run: python3 scripts/ops/gateway-capacity-model.py
+
   admin-service:
     name: Admin Service Test
     runs-on: ubuntu-latest

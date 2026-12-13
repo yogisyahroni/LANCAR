@@ -422,3 +422,69 @@ Ini **perubahan perilaku**, bukan perbaikan performa, jadi tidak dikerjakan di
 bawah D3. Menambah `delivering` dan `handed_over` hanya bisa **menambah** tautan
 leg (tidak pernah memindahkan tautan yang sudah ada, karena constraint single-leg
 membuatnya mustahil), jadi risikonya rendah — tetapi tetap keputusan pemilik data.
+
+## D5 ditutup dengan pengukuran, bukan dengan asumsi
+
+Daftar kebocoran CPU gateway yang semula disusun ("cacat" yang dianggap pasti)
+ternyata **tidak terbukti** saat diukur. Ini dicatat supaya tidak ada yang
+mengerjakannya lagi.
+
+Harness: `scripts/load/gateway-cpu-ab.sh`, beban 400 titik/detik
+(`PERF_RPS=20` × `PERF_BATCH=20`), 60 detik, 0% gagal, p95 31,7 ms.
+
+| Kandidat | Hasil |
+|---|---|
+| Redis `EVAL` per request | 14,83% → 14,05% CPU gateway saat store diganti MemoryStore. Selisih ~5%, di dalam noise. **Bukan kebocoran berarti.** |
+| OTel auto-instrumentation | `OTEL_ENABLED` default produksi `false`; SDK hanya dibangun di dalam `if (isTracingEnabled())`. **Tidak berbiaya pada konfigurasi default.** |
+| Node single-thread vs `limits.cpu` | `cpus: "1.50"` ada di bawah `limits`, **bukan** `reservations`. Tidak ada CPU yang dipesan, jadi tidak ada yang terbuang. |
+
+### Keputusan: tidak ada clustering di dalam container
+
+Best practice untuk gateway Node di Kubernetes adalah **satu proses per pod**,
+lalu menambah replika. `node:cluster` di dalam container ditolak karena:
+
+- readiness/liveness menjadi ambigu — satu worker mati berarti container setengah hidup;
+- graceful shutdown dan `terminationGracePeriodSeconds: 45` jadi jauh lebih rumit;
+- metrik dan log per worker memecah sinyal yang seharusnya per-pod;
+- penskalaan horizontal sudah ditangani HPA 3→20 replika.
+
+Yang tetap: store Redis **dipertahankan**. Ia wajib begitu ada lebih dari satu
+replika (bucket bersama), dan biayanya hanya ~5%.
+
+### Temuan yang sebenarnya: `maxReplicas` tidak pernah diturunkan dari apa pun
+
+`scripts/ops/gateway-capacity-model.py` menyambungkan tiga angka yang sudah ada
+di repo (target puncak ADR, biaya per request terukur, resource HPA) dan mencetak
+konsekuensinya. Hasil pada konfigurasi sekarang:
+
+```
+target puncak (ADR 0004)         10.000 req/s
+biaya terukur per request         7,4 mcore   (rentang ukur 7,4-8,6)
+requests.cpu / limits.cpu         300m / 2000m per pod
+HPA menskala pada                 180m (60% dari requests)
+HPA replika                       3..20
+
+throughput per pod @ threshold    24,3 req/s
+throughput per pod @ limit       270,3 req/s
+plafon klaster @ maxReplicas 20   486 req/s  (berbasis threshold)
+                                  5.405 req/s (berbasis limit penuh)
+
+replika dibutuhkan utk 10.000 req/s
+  dengan target util              411 pod
+  dengan limit penuh               37 pod
+```
+
+Bahkan dengan pembacaan paling murah hati (limit dipakai penuh), `maxReplicas: 20`
+masih **1,9x di bawah** target 10.000 req/s. Pada titik HPA benar-benar mulai
+menskala, kesenjangannya **20x**.
+
+Angka 7,4 mcore/request diukur di Docker Desktop/WSL2, **bukan** perangkat
+produksi, jadi replika di atas adalah aritmetika yang benar atas input yang masih
+indikatif. Karena itu model ini berjalan di CI sebagai **laporan, bukan gerbang**:
+gerbang keras akan mengubah angka indikatif menjadi kebijakan. `--mcore-per-request`
+menerima hasil pengukuran produksi, dan saat itu tabel yang sama menjadi keputusan.
+
+Follow-up rilis, bukan perubahan yang dikerjakan sekarang: ukur biaya per request
+di perangkat staging yang representatif, lalu tetapkan `requests.cpu`,
+`averageUtilization`, dan `maxReplicas` dari hasil itu. Menaikkan `maxReplicas`
+tidak melanggar D1 (kapasitas puncak tidak diturunkan); menurunkannya yang dilarang.
