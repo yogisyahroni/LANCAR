@@ -41,6 +41,11 @@ func (h *TrackingHandler) UpdateLocation(w http.ResponseWriter, r *http.Request)
 	}
 
 	if err := h.trackingSvc.UpdateLocation(r.Context(), req); err != nil {
+		if domain.IsInvalidGPSFix(err) {
+			// Retrying identical payload cannot fix this, so it is a client error.
+			middleware.WriteError(w, http.StatusBadRequest, "ERR_GPS_INVALID_FIX", err.Error(), middleware.GetCorrelationID(r.Context()))
+			return
+		}
 		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
 		return
 	}
@@ -68,14 +73,24 @@ func (h *TrackingHandler) SyncLocations(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
-	if err := h.trackingSvc.SyncLocations(r.Context(), req); err != nil {
+	result, err := h.trackingSvc.SyncLocations(r.Context(), req)
+	if err != nil {
+		if domain.IsInvalidGPSFix(err) {
+			middleware.WriteError(w, http.StatusBadRequest, "ERR_GPS_INVALID_FIX", err.Error(), middleware.GetCorrelationID(r.Context()))
+			return
+		}
 		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
+	// Report what was actually stored. synced_count is kept for existing clients
+	// and now means "accepted", with rejected_fixes naming the remainder so a
+	// phone can alert on fixes that will never land.
 	middleware.WriteSuccess(w, http.StatusOK, map[string]interface{}{
-		"success":      true,
-		"synced_count": len(req.Locations),
+		"success":        true,
+		"synced_count":   result.Accepted,
+		"accepted_count": result.Accepted,
+		"rejected_count": result.Rejected,
 	})
 }
 

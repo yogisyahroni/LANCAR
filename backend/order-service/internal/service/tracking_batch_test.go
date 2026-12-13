@@ -84,7 +84,7 @@ func TestSyncLocationsWritesOneBatchForAllPoints(t *testing.T) {
 	repo := &batchTrackingRepoStub{trackingRepoStub: &trackingRepoStub{profileID: "profile-from-db"}}
 	svc := newTrackingServiceFor(repo)
 
-	if err := svc.SyncLocations(context.Background(), syncRequestOf(courierID, points...)); err != nil {
+	if _, err := svc.SyncLocations(context.Background(), syncRequestOf(courierID, points...)); err != nil {
 		t.Fatalf("SyncLocations() error = %v", err)
 	}
 
@@ -116,7 +116,7 @@ func TestSyncLocationsFallsBackToPerPointWrites(t *testing.T) {
 	repo := &perPointTrackingRepoStub{trackingRepoStub: &trackingRepoStub{profileID: "profile-from-db"}}
 	svc := newTrackingServiceFor(repo)
 
-	if err := svc.SyncLocations(context.Background(), syncRequestOf(courierID, points...)); err != nil {
+	if _, err := svc.SyncLocations(context.Background(), syncRequestOf(courierID, points...)); err != nil {
 		t.Fatalf("SyncLocations() error = %v", err)
 	}
 	if got := len(repo.saves); got != len(points) {
@@ -131,7 +131,7 @@ func TestSyncLocationsSurfacesBatchFailure(t *testing.T) {
 	}
 	svc := newTrackingServiceFor(repo)
 
-	err := svc.SyncLocations(context.Background(), syncRequestOf(uuid.New(),
+	_, err := svc.SyncLocations(context.Background(), syncRequestOf(uuid.New(),
 		domain.GPSLocation{Latitude: -6.2, Longitude: 106.8, Timestamp: time.Now()}))
 	if err == nil {
 		t.Fatal("SyncLocations() error = nil, want the batch failure surfaced instead of a silently dropped fix")

@@ -175,7 +175,7 @@ func TestSyncLocationsIndexesLatestFix(t *testing.T) {
 		DeviceID:  "device-1",
 		Locations: []domain.GPSLocation{older, newer},
 	}
-	if err := svc.SyncLocations(context.Background(), req); err != nil {
+	if _, err := svc.SyncLocations(context.Background(), req); err != nil {
 		t.Fatalf("SyncLocations() error = %v", err)
 	}
 

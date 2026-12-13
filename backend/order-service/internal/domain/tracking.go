@@ -2,6 +2,8 @@ package domain
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -99,6 +101,44 @@ type CourierLocationSyncRequest struct {
 	CourierID uuid.UUID     `json:"courier_id" validate:"required"`
 	DeviceID  string        `json:"device_id"`
 	Locations []GPSLocation `json:"locations" validate:"required,min=1"`
+}
+
+// SyncLocationsResult reports what a buffered sync actually persisted.
+//
+// It exists so the response cannot claim more than was stored. A phone that was
+// offline legitimately uploads a batch where some fixes are unusable (no
+// timestamp, impossible coordinates); those are dropped individually rather
+// than failing the whole batch, because losing 19 good fixes to reject 1 bad
+// one is worse than reporting the drop.
+type SyncLocationsResult struct {
+	Accepted int `json:"accepted"`
+	Rejected int `json:"rejected"`
+}
+
+// InvalidGPSFixError rejects a fix that cannot be placed on a timeline or a map.
+//
+// The reason strings come from domain.ClassifyGPSLocation, which is the single
+// quality policy for this platform (timestamp_missing, timestamp_in_future,
+// invalid_coordinates). Callers map it to a 400: the client sent data that will
+// never become valid by retrying.
+type InvalidGPSFixError struct {
+	Reason string
+	// Index is the position in a sync batch, or -1 for single-fix ingest.
+	Index int
+}
+
+func (e *InvalidGPSFixError) Error() string {
+	if e.Index >= 0 {
+		return fmt.Sprintf("gps fix at index %d rejected: %s", e.Index, e.Reason)
+	}
+	return fmt.Sprintf("gps fix rejected: %s", e.Reason)
+}
+
+// IsInvalidGPSFix reports whether err is a rejected fix, so the HTTP layer can
+// answer 400 instead of 500 without matching on message text.
+func IsInvalidGPSFix(err error) bool {
+	var target *InvalidGPSFixError
+	return errors.As(err, &target)
 }
 
 type CourierLocationUpdate struct {
@@ -221,7 +261,7 @@ type PublicTrackingResponse struct {
 
 type TrackingService interface {
 	UpdateLocation(ctx context.Context, req CourierLocationUpdate) error
-	SyncLocations(ctx context.Context, req CourierLocationSyncRequest) error
+	SyncLocations(ctx context.Context, req CourierLocationSyncRequest) (SyncLocationsResult, error)
 	GetTrackingByOrder(ctx context.Context, orderID uuid.UUID) (*TrackingResponse, error)
 	GetPublicTracking(ctx context.Context, resi string) (*PublicTrackingResponse, error)
 	ProcessIdleCouriers(ctx context.Context) error

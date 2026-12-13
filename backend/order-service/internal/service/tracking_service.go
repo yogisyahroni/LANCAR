@@ -118,6 +118,13 @@ func (s *TrackingServiceImpl) enforceIntegrity(ctx context.Context, courierID uu
 }
 
 func (s *TrackingServiceImpl) UpdateLocation(ctx context.Context, req domain.CourierLocationUpdate) error {
+	// Reject a fix that cannot be placed on a timeline or a map before it touches
+	// the audit trail. Same policy object as the buffered sync path, so the two
+	// ingest routes cannot disagree about what a usable fix is.
+	if quality := domain.ClassifyGPSLocation(req.Location, time.Now()); quality.State == domain.GPSQualityInvalid {
+		return &domain.InvalidGPSFixError{Reason: quality.Reason, Index: -1}
+	}
+
 	// Integrity is judged against the last accepted fix, which is what makes a
 	// teleport or an impossible speed detectable at all.
 	previous, _ := s.repo.GetLatestLocation(ctx, req.CourierID)
@@ -215,10 +222,44 @@ func (s *TrackingServiceImpl) UpdateLocation(ctx context.Context, req domain.Cou
 	return nil
 }
 
-func (s *TrackingServiceImpl) SyncLocations(ctx context.Context, req domain.CourierLocationSyncRequest) error {
+func (s *TrackingServiceImpl) SyncLocations(ctx context.Context, req domain.CourierLocationSyncRequest) (domain.SyncLocationsResult, error) {
 	if len(req.Locations) == 0 {
-		return nil
+		return domain.SyncLocationsResult{}, nil
 	}
+
+	// Drop fixes that can never become valid, keep the rest.
+	//
+	// Offline phones legitimately upload buffered batches, so age is not a
+	// rejection reason here (domain.ClassifyGPSLocation reports old fixes as
+	// stale, not invalid). What is rejected is data that has no place on a
+	// timeline or a map: a missing/zero timestamp, a timestamp beyond the clock
+	// skew allowance, or impossible coordinates. Rejecting the whole batch over
+	// one bad point would throw away fixes that are already correct, so the bad
+	// ones are counted and the good ones persist.
+	//
+	// This guard is also the application half of migration
+	// 20261213000001_courier_gps_logs_timestamp_guard.sql: undated rows used to
+	// reach courier_gps_logs_default, and a non-empty DEFAULT partition blocks
+	// every future ATTACH PARTITION.
+	received := len(req.Locations)
+	valid := make([]domain.GPSLocation, 0, received)
+	var firstReject *domain.InvalidGPSFixError
+	now := time.Now()
+	for i, loc := range req.Locations {
+		if quality := domain.ClassifyGPSLocation(loc, now); quality.State == domain.GPSQualityInvalid {
+			if firstReject == nil {
+				firstReject = &domain.InvalidGPSFixError{Reason: quality.Reason, Index: i}
+			}
+			continue
+		}
+		valid = append(valid, loc)
+	}
+	rejected := received - len(valid)
+	if len(valid) == 0 {
+		// Nothing usable: tell the client, do not answer 200 over an empty write.
+		return domain.SyncLocationsResult{Rejected: rejected}, firstReject
+	}
+	req.Locations = valid
 
 	var latestLoc *domain.GPSLocation
 
@@ -282,7 +323,7 @@ func (s *TrackingServiceImpl) SyncLocations(ctx context.Context, req domain.Cour
 	// do not implement GPSLogBatchWriter (mocks, alternative backends) keep the
 	// original per-point behaviour.
 	if err := s.persistGPSLogs(ctx, req.CourierID, entries); err != nil {
-		return fmt.Errorf("failed to save gps log batch: %w", err)
+		return domain.SyncLocationsResult{Rejected: rejected}, fmt.Errorf("failed to save gps log batch: %w", err)
 	}
 
 	// If all saves somehow failed and no location data surfaced (should not happen)
@@ -329,7 +370,7 @@ func (s *TrackingServiceImpl) SyncLocations(ctx context.Context, req domain.Cour
 		_ = s.eventBus.Publish(ctx, orderTopic, payload)
 	}
 
-	return nil
+	return domain.SyncLocationsResult{Accepted: len(req.Locations), Rejected: rejected}, nil
 }
 
 func (s *TrackingServiceImpl) GetTrackingByOrder(ctx context.Context, orderID uuid.UUID) (*domain.TrackingResponse, error) {

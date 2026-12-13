@@ -405,3 +405,42 @@ pengiriman yang sedang berjalan karena itu tersimpan dengan `order_leg_id` NULL 
 audit trail kehilangan tautan leg justru pada saat paling penting. `in_progress`
 sebaliknya bukan status leg sama sekali. Ini perubahan perilaku, jadi tidak
 disentuh tanpa keputusan.
+
+## 10. Penjaga timestamp ingest GPS (temuan §9.4 lanjutan)
+
+Partisi `courier_gps_logs` punya DEFAULT partition. PostgreSQL harus memindai
+DEFAULT partition sebelum bisa `ATTACH` partisi rentang baru, dan ia menolak
+attach bila ada baris yang jatuh di rentang baru. Baris tanpa tanggal membuat
+pembuatan partisi berikutnya gagal - artinya ingest mati di pergantian bulan.
+
+Tiga baris seperti itu memang ada (`recorded_at = 0001-01-01`), berasal dari
+payload seluler tanpa `timestamp`: Go mengisi `time.Time{}` dan
+`validate:"required"` tidak menangkap zero value itu.
+
+### Yang diperbaiki
+
+| Lapisan | Perubahan |
+|---|---|
+| Data | 3 baris tak bertanggal dihapus (tidak bisa ditaruh di timeline, tidak bisa dipetakan ke leg, tidak bisa dipakai detektor anomali) |
+| Skema | `CHECK (recorded_at >= '2000-01-01' AND recorded_at < '2100-01-01')` pada tabel induk, menyebar ke 21 relasi. Batasnya lebar dengan sengaja: tujuannya menolak nilai nol, bukan menegakkan kebijakan kesegaran |
+| Aplikasi | `domain.ClassifyGPSLocation` - yang sudah ada dan sudah memuat seluruh kebijakan (`timestamp_missing`, `timestamp_in_future` dengan toleransi clock skew 5 menit, `location_expired`, `poor_accuracy`) - kini benar-benar dipanggil di jalur ingest |
+
+Kebijakan kesegaran **tidak** ditegakkan di ingest: perangkat yang offline
+sah mengunggah fix berjam-jam. Yang ditolak hanya data yang tidak akan pernah
+menjadi valid.
+
+### Perilaku API
+
+| Permintaan | Respons |
+|---|---|
+| `POST /tracking/location` tanpa timestamp | `400 ERR_GPS_INVALID_FIX` (`timestamp_missing`) |
+| `POST /tracking/location` valid | `200` |
+| `POST /tracking/sync` 2 valid + 1 tanpa timestamp | `200`, `accepted_count: 2`, `rejected_count: 1` |
+| `POST /tracking/sync` semua invalid | `400 ERR_GPS_INVALID_FIX` |
+
+Satu fix buruk tidak menggugurkan seluruh batch: menolak 19 fix yang benar untuk
+membuang 1 yang salah lebih buruk daripada melaporkan jumlah yang dibuang.
+`synced_count` dipertahankan untuk klien lama dan sekarang berarti "diterima".
+
+Semua empat perilaku di atas diverifikasi lewat HTTP pada stack hidup, dan
+`INSERT` bertanggal nol ditolak database sebagai lapisan kedua.
