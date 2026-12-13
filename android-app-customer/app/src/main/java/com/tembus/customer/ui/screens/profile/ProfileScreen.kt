@@ -6,7 +6,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -95,12 +97,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
+import com.tembus.customer.R
 import com.tembus.customer.data.model.ProfileResponse
 import com.tembus.customer.data.model.LoyaltyInfo
 import com.tembus.customer.data.security.LocalDeviceSecurityManager
@@ -393,9 +397,9 @@ private fun ProfileContent(
         ProfileMenuSection(
             title = "PENGATURAN TRANSAKSI & BISNIS",
             items = listOf(
-                AccountMenuItem(Icons.Default.LocationOn, "Alamat Tersimpan", "Kelola alamat tersimpan", onAddressesClick),
-                AccountMenuItem(Icons.Default.AccountBalanceWallet, "Metode Pembayaran", "TEMBUS-Pay dan metode pembayaran", onPaymentMethodsClick),
-                AccountMenuItem(Icons.Default.Description, "Profil Bisnis & E-Faktur", "Kelola faktur dan profil bisnis", onBusinessClick),
+                AccountMenuItem(Icons.Default.LocationOn, "Alamat Tersimpan", "Kelola alamat tersimpan", onAddressesClick, R.drawable.ic_3d_buku_alamat),
+                AccountMenuItem(Icons.Default.AccountBalanceWallet, "Metode Pembayaran", "TEMBUS-Pay dan metode pembayaran", onPaymentMethodsClick, R.drawable.ic_3d_lapay_wallet),
+                AccountMenuItem(Icons.Default.Description, "Profil Bisnis & E-Faktur", "Kelola faktur dan profil bisnis", onBusinessClick, R.drawable.ic_3d_bisnis),
             ),
         )
         Spacer(Modifier.height(14.dp))
@@ -403,8 +407,8 @@ private fun ProfileContent(
             title = "PREFERENSI LAYANAN & KEAMANAN",
             items = listOf(
                 AccountMenuItem(Icons.Default.Settings, "Pengaturan Aplikasi", "Tema, notifikasi, dan sinkronisasi", onSettingsClick),
-                AccountMenuItem(Icons.Default.NotificationsActive, "Notifikasi & Pesan Siaga", "Update status, promo, dan pengingat", onNotificationsClick),
-                AccountMenuItem(Icons.Default.Shield, "Keamanan & PIN Transaksi", "PIN akun dan perlindungan perangkat", onSecurityClick),
+                AccountMenuItem(Icons.Default.NotificationsActive, "Notifikasi & Pesan Siaga", "Update status, promo, dan pengingat", onNotificationsClick, R.drawable.ic_3d_pesan_call),
+                AccountMenuItem(Icons.Default.Shield, "Keamanan & PIN Transaksi", "PIN akun dan perlindungan perangkat", onSecurityClick, R.drawable.ic_3d_safety_sos),
                 AccountMenuItem(Icons.Default.Language, "Bahasa & Satuan Jarak", "Bahasa Indonesia • Kilometer", onLanguageClick),
             ),
         )
@@ -412,9 +416,9 @@ private fun ProfileContent(
         ProfileMenuSection(
             title = "BANTUAN & LEGALITAS",
             items = listOf(
-                AccountMenuItem(Icons.AutoMirrored.Filled.Help, "Pusat Bantuan & CS 24 Jam", "Bantuan untuk order dan akun", onHelpClick),
+                AccountMenuItem(Icons.AutoMirrored.Filled.Help, "Pusat Bantuan & CS 24 Jam", "Bantuan untuk order dan akun", onHelpClick, R.drawable.ic_3d_bantuan_cs),
                 AccountMenuItem(Icons.Default.Description, "Privasi & Ketentuan Layanan", "Kebijakan dan ketentuan TEMBUS", onPrivacyTermsClick),
-                AccountMenuItem(Icons.Default.Star, "Beri Rating TEMBUS", "Bagikan pengalamanmu", onRatingClick),
+                AccountMenuItem(Icons.Default.Star, "Beri Rating TEMBUS", "Bagikan pengalamanmu", onRatingClick, R.drawable.ic_3d_loyalty),
             ),
         )
 
@@ -449,6 +453,7 @@ private data class AccountMenuItem(
     val label: String,
     val description: String,
     val onClick: () -> Unit,
+    @DrawableRes val imageRes: Int? = null,
 )
 
 @Composable
@@ -479,6 +484,7 @@ private fun ProfileMenuSection(
                         label = item.label,
                         description = item.description,
                         onClick = item.onClick,
+                        imageRes = item.imageRes,
                         showDivider = index < items.lastIndex,
                     )
                 }
@@ -520,10 +526,10 @@ private fun MembershipSummaryCard(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(RoundedCornerShape(11.dp))
-                    .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)),
+                    .background(Color.Transparent),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Default.Star, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
+                Image(painter = painterResource(R.drawable.ic_3d_loyalty), contentDescription = null, modifier = Modifier.size(32.dp))
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -599,8 +605,8 @@ private fun WalletCard(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(34.dp).clip(CircleShape).background(PrimarySoft), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.AccountBalanceWallet, contentDescription = "Saldo TEMBUS-Pay", tint = Color(0xFF006640), modifier = Modifier.size(18.dp))
+            Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                Image(painter = painterResource(R.drawable.ic_3d_lapay_wallet), contentDescription = "Saldo TEMBUS-Pay", modifier = Modifier.size(30.dp))
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
@@ -725,6 +731,7 @@ private fun MenuRow(
     label: String,
     description: String? = null,
     onClick: () -> Unit,
+    @DrawableRes imageRes: Int? = null,
     showDivider: Boolean = true
 ) {
     Surface(
@@ -736,8 +743,18 @@ private fun MenuRow(
             modifier = Modifier.padding(vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = "", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+            Box(
+                Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (imageRes != null) Color.Transparent else MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                if (imageRes != null) {
+                    Image(painter = painterResource(imageRes), contentDescription = "", modifier = Modifier.size(30.dp))
+                } else {
+                    Icon(icon, contentDescription = "", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                }
             }
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {

@@ -506,12 +506,16 @@ internal fun WalletCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(PrimarySoft),
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.White.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.AccountBalanceWallet, contentDescription = "Saldo TEMBUS-Pay", tint = Color(0xFF006640), modifier = Modifier.size(16.dp))
+                Image(
+                    painter = painterResource(R.drawable.ic_3d_lapay_wallet),
+                    contentDescription = "Saldo TEMBUS-Pay",
+                    modifier = Modifier.size(30.dp),
+                )
             }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
@@ -530,13 +534,23 @@ internal fun WalletCard(
                 shape = RoundedCornerShape(999.dp),
                 modifier = Modifier.clickable(role = Role.Button, onClick = onVoucherClick),
             ) {
-                Text(
-                    voucherCount?.takeIf { it > 0 }?.let { "$it Voucher" } ?: "Voucher",
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
+                Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_3d_voucher_promo),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        voucherCount?.takeIf { it > 0 }?.let { "$it Voucher" } ?: "Voucher",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
             Spacer(Modifier.width(7.dp))
             Box(

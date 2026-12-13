@@ -28,11 +28,16 @@ data class TembusServiceIconSpec(
 )
 
 object TembusServiceIcons {
-    // Package services
+    // Package & marketplace services
     val PaketInstan = TembusServiceIconSpec(Icons.Default.LocalShipping, R.drawable.ic_3d_kirim_paket, "Paket Instan")
     val EkspedisiAntarKota = TembusServiceIconSpec(Icons.Default.LocalShipping, R.drawable.ic_3d_ekspedisi, "Ekspedisi Antar Kota")
+    val Aggregator = TembusServiceIconSpec(Icons.Default.LocalShipping, R.drawable.ic_3d_agregator, "Agregator")
     val Food = TembusServiceIconSpec(Icons.Default.Restaurant, R.drawable.ic_3d_food, "Food")
+    val Grocery = TembusServiceIconSpec(Icons.Default.LocalShipping, R.drawable.ic_3d_grocery, "Belanja")
+    val DineIn = TembusServiceIconSpec(Icons.Default.Restaurant, R.drawable.ic_3d_dine_in, "Dine-In")
     val Ride = TembusServiceIconSpec(Icons.Default.LocalTaxi, R.drawable.ic_3d_ride_motor, "TEMBUS Ride")
+    val RideMobil = TembusServiceIconSpec(Icons.Default.DirectionsCar, R.drawable.ic_3d_ride_mobil, "TEMBUS Ride Mobil")
+    val RideMobilEv = TembusServiceIconSpec(Icons.Default.DirectionsCar, R.drawable.ic_3d_ride_mobil_ev, "TEMBUS Ride Mobil EV")
 
     // Tambal Ban icons
     val TambalBanMotor = TembusServiceIconSpec(Icons.Default.Build, R.drawable.ic_3d_tambal_ban, "Tambal Ban Motor")
@@ -62,10 +67,25 @@ fun getTembusServiceIconSpec(serviceCode: String?): TembusServiceIconSpec {
         "towing_motor" -> TembusServiceIcons.TowingMotor
         "towing_mobil" -> TembusServiceIcons.TowingMobil
         "food_delivery", "food" -> TembusServiceIcons.Food
-        "ride_hailing", "ride" -> TembusServiceIcons.Ride
+        "grocery" -> TembusServiceIcons.Grocery
+        "dine_in" -> TembusServiceIcons.DineIn
+        "aggregator" -> TembusServiceIcons.Aggregator
+        "rh_car_ev" -> TembusServiceIcons.RideMobilEv
+        "rh_car_hemat", "rh_car_nyaman", "rh_car_xl", "ride_car" -> TembusServiceIcons.RideMobil
+        "ride_hailing", "ride", "rh_motor_hemat", "rh_motor_nyaman", "rh_motor_ev" -> TembusServiceIcons.Ride
         "regular", "ekspedisi_antar_kota" -> TembusServiceIcons.EkspedisiAntarKota
         "on_demand", "p2p", "paket_instan", "delivery" -> TembusServiceIcons.PaketInstan
         else -> TembusServiceIcons.Unknown
+    }
+}
+
+@DrawableRes
+fun getTembusRideClassImageRes(serviceClass: String?): Int {
+    val normalized = serviceClass?.trim()?.uppercase().orEmpty()
+    return when {
+        normalized == "RH_CAR_EV" -> R.drawable.ic_3d_ride_mobil_ev
+        normalized.startsWith("RH_CAR") -> R.drawable.ic_3d_ride_mobil
+        else -> R.drawable.ic_3d_ride_motor
     }
 }
 

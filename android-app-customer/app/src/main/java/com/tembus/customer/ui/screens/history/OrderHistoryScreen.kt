@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.location.Geocoder
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -654,10 +656,19 @@ private fun ActivityHistoryCard(
                         modifier = Modifier
                             .size(52.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(if (isFood) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer),
+                            .background(if (serviceIconSpec.imageRes != null) Color.Transparent else if (isFood) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(serviceIconSpec.icon, contentDescription = serviceIconSpec.label, tint = if (isFood) OrangeCtaDeep else Primary, modifier = Modifier.size(24.dp))
+                        val imageRes = serviceIconSpec.imageRes
+                        if (imageRes != null) {
+                            Image(
+                                painter = painterResource(imageRes),
+                                contentDescription = serviceIconSpec.label,
+                                modifier = Modifier.size(44.dp),
+                            )
+                        } else {
+                            Icon(serviceIconSpec.icon, contentDescription = serviceIconSpec.label, tint = if (isFood) OrangeCtaDeep else Primary, modifier = Modifier.size(24.dp))
+                        }
                     }
                 }
                 Spacer(Modifier.width(12.dp))

@@ -120,7 +120,18 @@ fun ServiceTrackingScreen(
         uiState.pickupLocation?.let { add(RuntimeMapMarker("pickup", it, "Lokasi kendaraan", uiState.pickupAddress)) }
         uiState.dropoffLocation?.let { add(RuntimeMapMarker("dropoff", it, "Tujuan layanan", uiState.dropoffAddress)) }
         uiState.courierLocation?.let {
-            add(RuntimeMapMarker("provider", it, if (isTambalBan) "Teknisi tambal ban" else "Petugas towing"))
+            add(
+                RuntimeMapMarker(
+                    id = "provider",
+                    position = it,
+                    title = if (isTambalBan) "Teknisi tambal ban" else "Petugas towing",
+                    kind = if (isTambalBan) {
+                        com.tembus.customer.ui.components.maps.RuntimeMapMarkerKind.DRIVER_MOTOR
+                    } else {
+                        com.tembus.customer.ui.components.maps.RuntimeMapMarkerKind.DRIVER_TOWING
+                    },
+                )
+            )
         }
     }
 

@@ -1,5 +1,6 @@
 package com.tembus.customer.ui.screens.ride
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -38,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tembus.customer.ui.a11y.criticalAction
+import com.tembus.customer.ui.components.getTembusRideClassImageRes
 import com.tembus.customer.ui.localization.CustomerTextCatalog
 
 /**
@@ -274,17 +277,28 @@ fun RideClassSelectScreen(
                         },
                     ),
                 ) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(
-                            text = option.serviceClass,
-                            fontWeight = FontWeight.Bold,
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Image(
+                            painter = painterResource(getTembusRideClassImageRes(option.serviceClass)),
+                            contentDescription = option.serviceClass,
+                            modifier = Modifier.size(44.dp),
                         )
-                        uiState.quote?.let { quote ->
-                            if (uiState.selectedClass?.serviceClass == option.serviceClass) {
-                                Text(
-                                    text = formatRupiah(quote.totalPriceIdr),
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = option.serviceClass,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            uiState.quote?.let { quote ->
+                                if (uiState.selectedClass?.serviceClass == option.serviceClass) {
+                                    Text(
+                                        text = formatRupiah(quote.totalPriceIdr),
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                }
                             }
                         }
                     }

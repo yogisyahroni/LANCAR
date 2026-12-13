@@ -210,12 +210,20 @@ fun TrackingScreen(
                 add(RuntimeMapMarker("dropoff", location, "Tujuan pengantaran", uiState.detail?.order?.dropoffAddress))
             }
             uiState.courierLocation?.let { location ->
+                val order = uiState.detail?.order
+                val categoryText = "${order?.serviceCategory.orEmpty()} ${order?.serviceSubType.orEmpty()} ${order?.courierVehicle.orEmpty()}".lowercase()
+                val driverKind = when {
+                    categoryText.contains("towing") -> com.tembus.customer.ui.components.maps.RuntimeMapMarkerKind.DRIVER_TOWING
+                    categoryText.contains("car") || categoryText.contains("mobil") -> com.tembus.customer.ui.components.maps.RuntimeMapMarkerKind.DRIVER_CAR
+                    else -> com.tembus.customer.ui.components.maps.RuntimeMapMarkerKind.DRIVER_MOTOR
+                }
                 add(
                     RuntimeMapMarker(
                         id = "courier",
                         position = location,
-                        title = uiState.detail?.order?.courierName ?: "Kurir Anda",
+                        title = order?.courierName ?: "Kurir Anda",
                         snippet = "Posisi diperbarui otomatis",
+                        kind = driverKind,
                     )
                 )
             }

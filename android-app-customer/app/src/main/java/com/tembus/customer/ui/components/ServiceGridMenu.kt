@@ -1,5 +1,7 @@
 package com.tembus.customer.ui.components
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,10 +34,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tembus.customer.R
 import com.tembus.customer.data.model.DeliveryServiceProduct
 
 // ============================================================
@@ -174,6 +178,7 @@ fun ServiceGridMenu(
                 ServiceGridItemFixed(
                     label = "Favorit",
                     icon = Icons.Default.Favorite,
+                    imageRes = R.drawable.ic_3d_favorit,
                     color = MaterialTheme.colorScheme.errorContainer,
                     onClick = onFavoritesClick,
                     modifier = Modifier.weight(1f)
@@ -182,6 +187,7 @@ fun ServiceGridMenu(
                 ServiceGridItemFixed(
                     label = "Riwayat",
                     icon = Icons.Default.History,
+                    imageRes = R.drawable.ic_3d_riwayat,
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     onClick = onHistoryClick,
                     modifier = Modifier.weight(1f)
@@ -201,6 +207,7 @@ private fun ServiceGridItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val imageRes = getTembusServiceIconSpec(service.code).imageRes
     Card(
         modifier = modifier
             .aspectRatio(1f) // Square
@@ -220,15 +227,23 @@ private fun ServiceGridItem(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)),
+                    .background(if (imageRes != null) Color.Transparent else MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    icon,
-                    contentDescription = title,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(28.dp)
-                )
+                if (imageRes != null) {
+                    Image(
+                        painter = painterResource(imageRes),
+                        contentDescription = title,
+                        modifier = Modifier.size(44.dp)
+                    )
+                } else {
+                    Icon(
+                        icon,
+                        contentDescription = title,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
             }
             Spacer(Modifier.height(8.dp))
             Text(
@@ -258,7 +273,8 @@ private fun ServiceGridItemFixed(
     icon: ImageVector,
     color: Color,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    @DrawableRes imageRes: Int? = null,
 ) {
     Card(
         modifier = modifier
@@ -279,15 +295,23 @@ private fun ServiceGridItemFixed(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)),
+                    .background(if (imageRes != null) Color.Transparent else MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    icon,
-                    contentDescription = "",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(28.dp)
-                )
+                if (imageRes != null) {
+                    Image(
+                        painter = painterResource(imageRes),
+                        contentDescription = label,
+                        modifier = Modifier.size(44.dp)
+                    )
+                } else {
+                    Icon(
+                        icon,
+                        contentDescription = "",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
             }
             Spacer(Modifier.height(8.dp))
             Text(

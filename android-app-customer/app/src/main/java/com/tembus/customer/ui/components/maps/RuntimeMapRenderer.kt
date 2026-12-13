@@ -6,7 +6,9 @@ import android.content.Intent
 import android.net.Uri
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -45,11 +47,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -91,12 +95,41 @@ import kotlin.math.sinh
 import kotlin.math.tan
 import java.util.Locale
 
+enum class RuntimeMapMarkerKind {
+    DEFAULT,
+    PICKUP,
+    DROPOFF,
+    DRIVER_MOTOR,
+    DRIVER_CAR,
+    DRIVER_TOWING,
+}
+
 data class RuntimeMapMarker(
     val id: String,
     val position: LatLng,
     val title: String,
-    val snippet: String? = null
+    val snippet: String? = null,
+    val kind: RuntimeMapMarkerKind = RuntimeMapMarkerKind.DEFAULT,
+    val bearingDegrees: Float = 0f,
 )
+
+@DrawableRes
+private fun resolveMarkerDrawableRes(marker: RuntimeMapMarker): Int? {
+    val effectiveKind = when {
+        marker.kind != RuntimeMapMarkerKind.DEFAULT -> marker.kind
+        marker.id.contains("pickup", ignoreCase = true) -> RuntimeMapMarkerKind.PICKUP
+        marker.id.contains("dropoff", ignoreCase = true) -> RuntimeMapMarkerKind.DROPOFF
+        else -> RuntimeMapMarkerKind.DEFAULT
+    }
+    return when (effectiveKind) {
+        RuntimeMapMarkerKind.PICKUP -> R.drawable.ic_3d_pin_pickup
+        RuntimeMapMarkerKind.DROPOFF -> R.drawable.ic_3d_pin_dropoff
+        RuntimeMapMarkerKind.DRIVER_MOTOR -> R.drawable.ic_3d_map_driver_motor
+        RuntimeMapMarkerKind.DRIVER_CAR -> R.drawable.ic_3d_map_driver_car
+        RuntimeMapMarkerKind.DRIVER_TOWING -> R.drawable.ic_3d_map_driver_towing
+        RuntimeMapMarkerKind.DEFAULT -> null
+    }
+}
 
 private data class RuntimeMapViewport(
     val center: LatLng,
@@ -412,18 +445,34 @@ private fun OpenStreetMapTileRenderer(
             val projected = marker.position.toOsmTileCoordinate(zoom)
             val left = widthPx / 2f + (projected.x - centerTile.x) * tileSizePx
             val top = heightPx / 2f + (projected.y - centerTile.y) * tileSizePx
+            val drawableRes = resolveMarkerDrawableRes(marker)
+            val isDriverMarker = marker.kind == RuntimeMapMarkerKind.DRIVER_MOTOR ||
+                marker.kind == RuntimeMapMarkerKind.DRIVER_CAR ||
+                marker.kind == RuntimeMapMarkerKind.DRIVER_TOWING
             Box(
                 modifier = Modifier
-                    .offset { IntOffset(left.roundToInt() - 22, top.roundToInt() - 44) }
+                    .offset { IntOffset(left.roundToInt() - 22, top.roundToInt() - if (isDriverMarker) 22 else 44) }
                     .size(44.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.Place,
-                    contentDescription = marker.title,
-                    tint = Color(0xFF0B7A53),
-                    modifier = Modifier.size(44.dp)
-                )
+                if (drawableRes != null) {
+                    Image(
+                        painter = painterResource(drawableRes),
+                        contentDescription = marker.title,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .graphicsLayer {
+                                if (isDriverMarker) rotationZ = marker.bearingDegrees
+                            }
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.Place,
+                        contentDescription = marker.title,
+                        tint = Color(0xFF0B7A53),
+                        modifier = Modifier.size(44.dp)
+                    )
+                }
             }
         }
 
@@ -486,8 +535,9 @@ private fun renderTomTomMapContent(
         )
     }
 
-    val markerImage = ImageFactory.fromResource(R.drawable.ic_tomtom_runtime_marker)
     markers.forEach { marker ->
+        val resId = resolveMarkerDrawableRes(marker) ?: R.drawable.ic_tomtom_runtime_marker
+        val markerImage = ImageFactory.fromResource(resId)
         tomTomMap.addMarker(
             MarkerOptions(
                 coordinate = marker.position.toGeoPoint(),
