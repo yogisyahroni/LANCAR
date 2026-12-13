@@ -5,8 +5,19 @@ const {
   resolveGatewayRoutePolicy,
 } = require('../dist/routeAuthMatrix');
 
-const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
-const csrfSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'middleware', 'csrf.ts'), 'utf8');
+// Normalise line endings before matching. The contract below asserts that specific
+// route-specific limiters are wired by matching source text, so several needles
+// contain "\n". Git stores these files with LF and .gitattributes enforces eol=lf,
+// but a Windows checkout with core.autocrlf=true materialises them as CRLF, and then
+// every multi-line needle misses even though the wiring is correct. That made this
+// suite fail on a Windows checkout while passing in CI - a false red that hides the
+// next real regression behind a line-ending complaint. Normalising keeps each
+// assertion exactly as strict as it was; it only stops the platform from deciding.
+const readSource = (relativePath) =>
+  fs.readFileSync(path.join(__dirname, '..', relativePath), 'utf8').replace(/\r\n/g, '\n');
+
+const source = readSource(path.join('src', 'index.ts'));
+const csrfSource = readSource(path.join('src', 'middleware', 'csrf.ts'));
 
 const assertPolicy = (method, route, requirement, id) => {
   const policy = resolveGatewayRoutePolicy(method, route);
