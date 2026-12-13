@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 )
 
 type invoiceResponse struct {
@@ -241,17 +242,47 @@ func topUpSessionFromTransaction(tx *domain.WalletTransaction) (domain.TopUpSess
 	}, nil
 }
 
+// depositReplayMatches membandingkan transaksi DEPOSIT tersimpan dengan
+// permintaan baru yang memakai reference_id sama. Replay identik = sukses
+// idempoten tanpa kredit ulang; payload berbeda = konflik.
+func depositReplayMatches(tx *domain.WalletTransaction, wallet *domain.Wallet, amount int64) bool {
+	return tx.Type == domain.TypeDeposit && tx.Amount == amount && wallet != nil && tx.WalletID == wallet.ID
+}
+
+// depositReplay memeriksa apakah reference_id sudah pernah dicatat. Hasil
+// (true, nil) berarti replay identik, (false, nil) belum pernah, dan error
+// konflik atau database dikembalikan apa adanya.
+func (s *walletService) depositReplay(ctx context.Context, userID uuid.UUID, amount int64, referenceID string) (bool, error) {
+	existing, err := s.repo.GetTransactionByReferenceID(ctx, referenceID)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && existing == nil) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("check existing deposit: %w", err)
+	}
+
+	wallet, err := s.repo.GetByUserID(ctx, userID)
+	if err != nil {
+		return false, fmt.Errorf("check deposit wallet: %w", err)
+	}
+	if !depositReplayMatches(existing, wallet, amount) {
+		return false, domain.ErrDepositReferenceConflict
+	}
+	return true, nil
+}
+
+// isUniqueViolation mendeteksi pelanggaran unique index PostgreSQL (23505).
+// Deposit yang berjalan paralel bisa kalah balapan di jurnal ledger walau
+// pre-check replay sudah lolos.
+func isUniqueViolation(err error) bool {
+	var pqErr *pq.Error
+	return errors.As(err, &pqErr) && pqErr.Code == "23505"
+}
+
 func (s *walletService) Deposit(ctx context.Context, userID uuid.UUID, amount int64, referenceID string) error {
-	// SECURITY 2026 — Idempotency Guard: Cegah double-credit dari webhook retry
-	// Payment gateway (Midtrans/Xendit) mengirim ulang webhook jika response lambat.
-	// Tanpa cek ini, setiap retry akan menambah saldo dua kali.
-	if referenceID != "" {
-		alreadyDeposited, err := s.repo.IsRefundProcessed(ctx, referenceID)
-		// IsRefundProcessed hanya cek REFUND — deposit pakai cek sendiri via type DEPOSIT
-		_ = alreadyDeposited // akan digantikan oleh IsDepositProcessed jika tersedia
-		_ = err
-		// Gunakan idempotency via IsDepositIdempotent jika tersedia di repo,
-		// sementara fallback: cek via CreateTransaction ON CONFLICT DO NOTHING di DB
+	referenceID = strings.TrimSpace(referenceID)
+	if referenceID == "" {
+		return errors.New("deposit reference_id is required")
 	}
 
 	// SECURITY 2026 — Amount Guard: Tolak deposit nol/negatif
@@ -259,11 +290,22 @@ func (s *walletService) Deposit(ctx context.Context, userID uuid.UUID, amount in
 		return errors.New("deposit amount must be greater than zero")
 	}
 
+	// SECURITY 2026 — Idempotency Guard: webhook gateway yang retry tidak boleh
+	// mengkredit saldo dua kali. Replay identik sukses tanpa efek samping.
+	replay, err := s.depositReplay(ctx, userID, amount, referenceID)
+	if err != nil {
+		return err
+	}
+	if replay {
+		slog.Info("deposit_replayed", "user_id", userID, "reference_id", referenceID, "amount", amount)
+		return nil
+	}
+
 	netAmount := amount
 	adminFee := int64(0)
 
 	// SECURITY 2026: Atomic Check-and-Deduct (Optimistic Locking) via WithTx
-	err := s.repo.WithTx(ctx, func(txCtx context.Context) error {
+	err = s.repo.WithTx(ctx, func(txCtx context.Context) error {
 		wallet, err := s.GetBalance(txCtx, userID)
 		if err != nil {
 			return err
@@ -314,6 +356,19 @@ func (s *walletService) Deposit(ctx context.Context, userID uuid.UUID, amount in
 	})
 
 	if err != nil {
+		// Balapan paralel: request lain sudah mencatat reference_id yang sama dan
+		// tx ini kalah di unique index. Replay identik tetap sukses; payload beda
+		// menjadi konflik, bukan error 500.
+		if isUniqueViolation(err) {
+			replay, checkErr := s.depositReplay(ctx, userID, amount, referenceID)
+			if checkErr != nil {
+				return checkErr
+			}
+			if replay {
+				slog.Info("deposit_replay_after_conflict", "user_id", userID, "reference_id", referenceID)
+				return nil
+			}
+		}
 		return err
 	}
 

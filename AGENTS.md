@@ -24,11 +24,15 @@ It holds project facts, not working method. Method rules live in the global cont
 
 | Layer | Location | Technology |
 |---|---|---|
-| Backend services | `backend/<service>` | Go, PostgreSQL, Redis |
-| Services | `auth-service`, `admin-service`, `order-service`, `payment-service`, `merchant-service`, `routing-service`, `notification-service`, `search-service`, `ads-service`, `integration-gateway`, `api-gateway`, `support-ai-service`, `developer-platform-service`, `ml-service`, `datalake-worker` | Go |
+| Go services | `backend/auth-service`, `backend/order-service`, `backend/payment-service`, `backend/merchant-service`, `backend/routing-service`, `backend/notification-service`, `backend/search-service`, `backend/ads-service`, `backend/integration-gateway`, `backend/support-ai-service`, `backend/developer-platform-service`, `backend/datalake-worker` | Go |
+| TypeScript services | `backend/admin-service`, `backend/api-gateway` | Node.js, Express 5, TypeScript |
+| Python service | `backend/ml-service` | Python, FastAPI |
 | Shared packages | `backend/pkg` | Go |
-| Web frontend | `frontend/`, `merchant-web/` | TypeScript / Next.js |
+| Web storefront / customer | `frontend/` | TypeScript, Next.js 16, React 19 |
+| Web merchant | `merchant-web/` | TypeScript, React 19, Vite |
+| Web admin dashboard | `admin-dashboard/` | TypeScript, React 19, Vite |
 | Android | `android-app/` (courier), `android-app-customer/`, `android-app-merchant/` | Kotlin |
+| Data stores | PostgreSQL, Redis | - |
 | Infrastructure | `docker-compose.yml`, `docker-compose.prod.yml`, `Makefile` | Docker, GitHub Actions |
 
 ## 2. COMMANDS

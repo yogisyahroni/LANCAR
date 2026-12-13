@@ -10,6 +10,11 @@ import (
 
 var ErrUATCreditNotWithdrawable = errors.New("saldo kredit UAT hanya untuk pembayaran testing dan tidak dapat ditarik")
 
+// ErrDepositReferenceConflict dikembalikan saat reference_id deposit yang sama
+// dipakai ulang dengan nominal atau wallet yang berbeda. Replay identik tetap
+// sukses idempoten, tetapi payload berbeda tidak boleh dianggap sukses.
+var ErrDepositReferenceConflict = errors.New("reference_id deposit sudah dipakai untuk permintaan yang berbeda")
+
 type TransactionType string
 type TransactionStatus string
 

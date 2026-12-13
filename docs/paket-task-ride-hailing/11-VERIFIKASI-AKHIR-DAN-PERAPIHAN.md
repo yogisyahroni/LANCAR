@@ -41,8 +41,8 @@ Ditemukan pada commit `8f0371c`. Repo punya analisis parity (`docs/industry-pari
 - **Masalah:** blok guard idempotency adalah kode mati (`_ = alreadyDeposited; _ = err`) dengan komentar yang menyesatkan. Perlindungan nyata berasal dari unique `ledger_journals.idempotency_key` (`LEDGER-DEP-<referenceID>`). `referenceID` kosong menghasilkan key bersama `LEDGER-DEP-`.
 - **Perbaikan:** tolak `referenceID` kosong, hapus kode mati, perbarui komentar agar menjelaskan mekanisme sebenarnya, dan pastikan duplikat dikembalikan sebagai sukses idempoten (bukan error 500) bila referensi dan jumlahnya sama.
 - **Acceptance criteria:**
-  - [ ] Webhook ganda dengan referensi sama → satu kredit saldo, respons sukses.
-  - [ ] `referenceID` kosong → ditolak.
+  - [x] Webhook ganda dengan referensi sama → satu kredit saldo, respons sukses.
+  - [x] `referenceID` kosong → ditolak.
 
 ### AUD-008: Jangan menyamarkan error di repository wallet (LOW)
 

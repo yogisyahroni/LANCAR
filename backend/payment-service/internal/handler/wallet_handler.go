@@ -91,6 +91,10 @@ func (h *WalletHandler) safeError(w http.ResponseWriter, r *http.Request, err er
 		h.respondError(w, domain.ErrWithdrawIdempotencyConflict.Error(), http.StatusConflict)
 		return
 	}
+	if errors.Is(err, domain.ErrDepositReferenceConflict) {
+		h.respondError(w, domain.ErrDepositReferenceConflict.Error(), http.StatusConflict)
+		return
+	}
 	h.respondError(w, "Terjadi kesalahan. Silakan coba lagi.", http.StatusInternalServerError)
 }
 
@@ -168,6 +172,7 @@ func (h *WalletHandler) Deposit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	req.ReferenceID = strings.TrimSpace(req.ReferenceID)
 	if req.ReferenceID == "" {
 		h.respondError(w, "reference_id wajib diisi", http.StatusBadRequest)
 		return

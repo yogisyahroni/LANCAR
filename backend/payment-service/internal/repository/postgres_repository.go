@@ -269,6 +269,33 @@ func (r *postgresWalletRepository) UpdateBalance(ctx context.Context, walletID u
 	return nil
 }
 
+// walletTransactionColumns dipakai bersama oleh semua pembacaan transaksi.
+// amount/fee bertipe NUMERIC; cast ke bigint agar bisa di-scan ke int64
+// (nominal minor unit selalu utuh).
+const walletTransactionColumns = `id, wallet_id, type, amount::bigint, fee::bigint, status, reference_id, metadata, created_at, updated_at`
+
+type rowScanner interface {
+	Scan(dest ...any) error
+}
+
+// scanWalletTransaction mengisi satu baris transaksi. metadata JSONB di-scan
+// sebagai byte lalu di-unmarshal karena map[string]any bukan Scanner.
+func scanWalletTransaction(row rowScanner, tx *domain.WalletTransaction) error {
+	var metadata []byte
+	if err := row.Scan(
+		&tx.ID, &tx.WalletID, &tx.Type, &tx.Amount, &tx.Fee, &tx.Status, &tx.ReferenceID, &metadata, &tx.CreatedAt, &tx.UpdatedAt,
+	); err != nil {
+		return err
+	}
+	tx.Metadata = map[string]any{}
+	if len(metadata) > 0 {
+		if err := json.Unmarshal(metadata, &tx.Metadata); err != nil {
+			return fmt.Errorf("decode metadata: %w", err)
+		}
+	}
+	return nil
+}
+
 func (r *postgresWalletRepository) CreateTransaction(ctx context.Context, tx *domain.WalletTransaction) error {
 	// Determine if wallet_id is customer or courier
 	var exists bool
@@ -279,12 +306,24 @@ func (r *postgresWalletRepository) CreateTransaction(ctx context.Context, tx *do
 		table = "courier_wallet_transactions"
 	}
 
+	// lib/pq tidak bisa meng-encode map[string]any; metadata harus dikirim
+	// sebagai JSON byte. nil diperlakukan sebagai objek kosong agar NOT NULL
+	// default {} terpenuhi.
+	metadata := tx.Metadata
+	if metadata == nil {
+		metadata = map[string]any{}
+	}
+	metadataJSON, err := json.Marshal(metadata)
+	if err != nil {
+		return fmt.Errorf("encode metadata: %w", err)
+	}
+
 	query := `INSERT INTO ` + table + ` (wallet_id, type, amount, fee, status, reference_id, metadata) 
 	          VALUES ($1, $2, $3, $4, $5, $6, $7) 
 	          RETURNING id, created_at, updated_at`
 
 	err = r.queryRowContext(ctx, true, query,
-		tx.WalletID, tx.Type, tx.Amount, tx.Fee, tx.Status, tx.ReferenceID, tx.Metadata,
+		tx.WalletID, tx.Type, tx.Amount, tx.Fee, tx.Status, tx.ReferenceID, metadataJSON,
 	).Scan(&tx.ID, &tx.CreatedAt, &tx.UpdatedAt)
 
 	return err
@@ -292,13 +331,13 @@ func (r *postgresWalletRepository) CreateTransaction(ctx context.Context, tx *do
 
 func (r *postgresWalletRepository) GetTransactions(ctx context.Context, walletID uuid.UUID, limit, offset int) ([]*domain.WalletTransaction, error) {
 	// Try customer transactions first
-	query := `SELECT id, wallet_id, type, amount, fee, status, reference_id, metadata, created_at, updated_at 
+	query := `SELECT ` + walletTransactionColumns + `
 	          FROM customer_wallet_transactions WHERE wallet_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3`
 
 	rows, err := r.queryContext(ctx, false, query, walletID, limit, offset)
-	if err != nil || rows.Err() != nil {
+	if err != nil {
 		// Try courier transactions
-		query = `SELECT id, wallet_id, type, amount, fee, status, reference_id, metadata, created_at, updated_at 
+		query = `SELECT ` + walletTransactionColumns + `
 		          FROM courier_wallet_transactions WHERE wallet_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3`
 		rows, err = r.queryContext(ctx, false, query, walletID, limit, offset)
 		if err != nil {
@@ -310,16 +349,13 @@ func (r *postgresWalletRepository) GetTransactions(ctx context.Context, walletID
 	var txs []*domain.WalletTransaction
 	for rows.Next() {
 		var tx domain.WalletTransaction
-		err := rows.Scan(
-			&tx.ID, &tx.WalletID, &tx.Type, &tx.Amount, &tx.Fee, &tx.Status, &tx.ReferenceID, &tx.Metadata, &tx.CreatedAt, &tx.UpdatedAt,
-		)
-		if err != nil {
+		if err := scanWalletTransaction(rows, &tx); err != nil {
 			return nil, err
 		}
 		txs = append(txs, &tx)
 	}
 
-	return txs, nil
+	return txs, rows.Err()
 }
 
 func (r *postgresWalletRepository) GetTransactionByReferenceID(ctx context.Context, referenceID string) (*domain.WalletTransaction, error) {
@@ -329,23 +365,19 @@ func (r *postgresWalletRepository) GetTransactionByReferenceID(ctx context.Conte
 
 	var tx domain.WalletTransaction
 	// Try customer transactions first
-	query := `SELECT id, wallet_id, type, amount, fee, status, reference_id, metadata, created_at, updated_at 
+	query := `SELECT ` + walletTransactionColumns + `
 	          FROM customer_wallet_transactions WHERE reference_id = $1 LIMIT 1`
 
-	err := r.queryRowContext(ctx, false, query, referenceID).Scan(
-		&tx.ID, &tx.WalletID, &tx.Type, &tx.Amount, &tx.Fee, &tx.Status, &tx.ReferenceID, &tx.Metadata, &tx.CreatedAt, &tx.UpdatedAt,
-	)
-
-	if err != nil {
-		// Try courier transactions
-		query = `SELECT id, wallet_id, type, amount, fee, status, reference_id, metadata, created_at, updated_at 
+	err := scanWalletTransaction(r.queryRowContext(ctx, false, query, referenceID), &tx)
+	if errors.Is(err, sql.ErrNoRows) {
+		// Fallback ke tabel courier hanya bila tabel customer tidak punya baris;
+		// error lain (koneksi, decode) tidak boleh ditelan.
+		query = `SELECT ` + walletTransactionColumns + `
 		          FROM courier_wallet_transactions WHERE reference_id = $1 LIMIT 1`
-		err = r.queryRowContext(ctx, false, query, referenceID).Scan(
-			&tx.ID, &tx.WalletID, &tx.Type, &tx.Amount, &tx.Fee, &tx.Status, &tx.ReferenceID, &tx.Metadata, &tx.CreatedAt, &tx.UpdatedAt,
-		)
-		if err != nil {
-			return nil, err
-		}
+		err = scanWalletTransaction(r.queryRowContext(ctx, false, query, referenceID), &tx)
+	}
+	if err != nil {
+		return nil, err
 	}
 
 	return &tx, nil
@@ -406,22 +438,8 @@ func (r *postgresWalletRepository) GetWithdrawByIdempotencyKey(ctx context.Conte
 	}
 
 	var tx domain.WalletTransaction
-	// amount/fee bertipe NUMERIC di skema; cast ke bigint agar bisa di-scan
-	// ke int64 (nominal selalu minor unit utuh, tanpa pecahan). metadata JSONB
-	// di-scan sebagai byte lalu di-unmarshal karena map[string]any bukan Scanner.
 	scan := func(row *sql.Row) error {
-		var metadata []byte
-		if err := row.Scan(
-			&tx.ID, &tx.WalletID, &tx.Type, &tx.Amount, &tx.Fee, &tx.Status, &tx.ReferenceID, &metadata, &tx.CreatedAt, &tx.UpdatedAt,
-		); err != nil {
-			return err
-		}
-		if len(metadata) > 0 {
-			if err := json.Unmarshal(metadata, &tx.Metadata); err != nil {
-				return fmt.Errorf("decode metadata: %w", err)
-			}
-		}
-		return nil
+		return scanWalletTransaction(row, &tx)
 	}
 
 	query := `SELECT id, wallet_id, type, amount::bigint, fee::bigint, status, reference_id, metadata, created_at, updated_at
