@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -24,12 +25,38 @@ func TestFoodMembershipPaymentLifecycleAgainstStagingSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	const userID = "f567a612-8272-4c04-b42b-8f1f80817018"
-	const planID = "f7ee8ae9-9983-4768-b9a2-b6ac9a76336c"
-	const orderID = "b29b0680-d355-4c96-ada8-d9ce9d05de21"
+	// The user and plan are created here rather than taken from seed data. This test
+	// used to hardcode both ids, which meant it only passed on a database someone had
+	// already seeded: on a freshly migrated database it failed the
+	// food_membership_entitlements_plan_id_fkey constraint. A test that needs another
+	// test's leftovers is not testing the schema, it is testing the order the suite ran
+	// in, so the fixture is now owned by the test.
+	userID := uuid.NewString()
+	planID := uuid.NewString()
+	orderID := uuid.NewString()
 	key := "staging-membership-" + uuid.NewString()
 	intentID := uuid.NewString()
 	repo := NewFoodMembershipRepository(db)
+
+	ctx := context.Background()
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO users (id, phone_number, full_name, role)
+		VALUES ($1::uuid, $2, 'Food membership integration fixture', 'customer')`,
+		userID, "+628"+strings.ReplaceAll(userID, "-", "")[:12]); err != nil {
+		t.Fatalf("insert fixture user: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO food_membership_plans (id, name, monthly_fee_idr, free_delivery_cap_idr)
+		VALUES ($1::uuid, $2, 49000, 50000)`,
+		planID, "Integration plan "+planID[:8]); err != nil {
+		t.Fatalf("insert fixture plan: %v", err)
+	}
+	// The plan is removed last: the entitlement references it, and the entitlement is
+	// deleted by the deferred cleanup below this one runs in reverse order.
+	t.Cleanup(func() {
+		_, _ = db.Exec(`DELETE FROM food_membership_plans WHERE id = $1::uuid`, planID)
+		_, _ = db.Exec(`DELETE FROM users WHERE id = $1::uuid`, userID)
+	})
 
 	entitlement, err := repo.CreatePendingFoodMembership(context.Background(), userID, planID, key)
 	if err != nil {
