@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
@@ -79,6 +81,149 @@ func (r *PostgresTrackingRepo) SaveGPSLog(ctx context.Context, courierID uuid.UU
 		sensorAvail, sensorInteg,
 	)
 	return err
+}
+
+// gpsLogBatchChunkRows bounds how many fixes share one INSERT statement.
+//
+// Each row binds 20 parameters, so a chunk of 500 stays far below the protocol
+// limit (65535 bind parameters) while keeping peak memory per statement small.
+// A sync batch larger than this is written as several statements inside one
+// call; that is still one round trip per chunk instead of one per fix.
+const gpsLogBatchChunkRows = 500
+
+// SaveGPSLogBatch writes a buffered sync batch as multi-row INSERT statements.
+//
+// ADR 0004 D2: this is the same data as N calls to SaveGPSLog. It exists because
+// the ingest target is 10.000 fixes/s and a per-fix INSERT costs one round trip
+// plus one parse/plan per fix, which is what makes the write side the bottleneck
+// long before CPU is.
+//
+// Semantics are kept identical to SaveGPSLog:
+//   - every point is persisted, in the order received;
+//   - order_leg_id is resolved from order_id with the same active-status set and
+//     the same LIMIT 1, so a batch never changes which leg a fix attaches to;
+//   - a nil order id stores NULL order_leg_id.
+//
+// Failure behaviour is stricter than the loop it replaces: a chunk is atomic, so
+// a failure returns an error instead of silently dropping individual points.
+// Callers must surface it, because losing fixes is worse than a retry.
+func (r *PostgresTrackingRepo) SaveGPSLogBatch(ctx context.Context, courierID uuid.UUID, entries []domain.GPSLogEntry) error {
+	for start := 0; start < len(entries); start += gpsLogBatchChunkRows {
+		end := start + gpsLogBatchChunkRows
+		if end > len(entries) {
+			end = len(entries)
+		}
+		if err := r.saveGPSLogChunk(ctx, courierID, entries[start:end]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *PostgresTrackingRepo) saveGPSLogChunk(ctx context.Context, courierID uuid.UUID, entries []domain.GPSLogEntry) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	query, args := buildGPSLogBatchQuery(courierID, entries)
+	_, err := r.db.ExecContext(ctx, query, args...)
+	return err
+}
+
+// buildGPSLogBatchQuery assembles the multi-row INSERT and its bind arguments.
+//
+// It is pure on purpose: the only realistic defect in a hand-built batch
+// statement is a placeholder that does not line up with its argument, and that
+// is checkable without a database. See tracking_batch_query_test.go.
+func buildGPSLogBatchQuery(courierID uuid.UUID, entries []domain.GPSLogEntry) (string, []interface{}) {
+	var sb strings.Builder
+	sb.WriteString(`
+		INSERT INTO courier_gps_logs (
+			courier_id, order_leg_id, location, accuracy_m, speed_kmh, heading_deg, is_spoofed, recorded_at,
+			risk_score, risk_level, mock_setting_enabled, developer_options, usb_debugging,
+			fake_gps_apps, accelerometer_ok, gyroscope_ok, barometer_ok, step_counter_ok,
+			sensor_available, sensor_integrity
+		) VALUES `)
+
+	args := make([]interface{}, 0, 1+len(entries)*20)
+	// $1 is the courier id shared by every row in the chunk.
+	args = append(args, courierID)
+
+	for i, e := range entries {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		// Parameter numbers are 1-based; row 0 starts at $2.
+		p := 2 + i*20
+		sb.WriteString(fmt.Sprintf(`(
+			$1,
+			(SELECT id FROM order_legs WHERE order_id = $%d AND status IN ('pending', 'assigned', 'accepted', 'picked_up', 'in_progress', 'in_transit') LIMIT 1),
+			ST_SetSRID(ST_MakePoint($%d, $%d), 4326),
+			$%d, $%d, $%d, $%d, $%d,
+			$%d, $%d, $%d, $%d, $%d,
+			$%d, $%d, $%d, $%d, $%d,
+			$%d, $%d
+		)`,
+			p,                       // order_id
+			p+1,                     // longitude
+			p+2,                     // latitude
+			p+3, p+4, p+5, p+6, p+7, // accuracy, speed, heading, is_spoofed, recorded_at
+			p+8, p+9, p+10, p+11, p+12, // risk_score, risk_level, mock, dev options, usb debugging
+			p+13, p+14, p+15, p+16, p+17, // fake apps, accel, gyro, baro, step
+			p+18, p+19, // sensor available, sensor integrity
+		))
+
+		var orderID interface{}
+		if e.OrderID != nil {
+			orderID = *e.OrderID
+		}
+
+		riskScore := 0.0
+		riskLevel := "VALID"
+		mockSettingEnabled, developerOptions, usbDebugging := false, false, false
+		var fakeGpsApps []string
+		accelOk, gyroOk, baroOk, stepOk := true, true, true, true
+		sensorAvail, sensorInteg := true, true
+
+		if t := e.Telemetry; t != nil {
+			riskScore = t.RiskScore
+			riskLevel = t.RiskLevel
+			mockSettingEnabled = t.MockSettingEnabled
+			developerOptions = t.DeveloperOptions
+			usbDebugging = t.UsbDebugging
+			fakeGpsApps = t.FakeGpsApps
+			accelOk = t.AccelerometerOk
+			gyroOk = t.GyroscopeOk
+			baroOk = t.BarometerOk
+			stepOk = t.StepCounterOk
+			sensorAvail = t.SensorAvailable
+			sensorInteg = t.SensorIntegrity
+		}
+
+		args = append(args,
+			orderID,
+			e.Location.Longitude,
+			e.Location.Latitude,
+			e.Location.Accuracy,
+			e.Location.Speed,
+			e.Location.Heading,
+			e.IsSpoofed,
+			e.Location.Timestamp,
+			riskScore,
+			riskLevel,
+			mockSettingEnabled,
+			developerOptions,
+			usbDebugging,
+			pq.Array(fakeGpsApps),
+			accelOk,
+			gyroOk,
+			baroOk,
+			stepOk,
+			sensorAvail,
+			sensorInteg,
+		)
+	}
+
+	return sb.String(), args
 }
 
 // UpdateCourierLocation refreshes the live position and presence heartbeat, and

@@ -54,6 +54,34 @@ func NewTrackingService(repo domain.TrackingRepository, orderRepo domain.OrderRe
 // carries: dispatch resolves candidates from that id space
 // (FindCouriersByCapability selects `cp.id as courier_id` and
 // GetAvailabilityState is keyed by it).
+// persistGPSLogs writes a buffered sync batch through the fastest path the
+// repository offers.
+//
+// ADR 0004 D2: the batched writer is one statement per chunk, the fallback is
+// one statement per point. The fallback is not dead code — it is what keeps any
+// repository that only implements TrackingRepository working, and it is what the
+// existing unit stubs exercise.
+//
+// Failure is returned rather than logged-and-skipped. The loop this replaced
+// swallowed per-point errors and lost fixes silently; at 10.000 fixes/s that is
+// an audit trail with holes nobody notices.
+func (s *TrackingServiceImpl) persistGPSLogs(ctx context.Context, courierID uuid.UUID, entries []domain.GPSLogEntry) error {
+	if len(entries) == 0 {
+		return nil
+	}
+
+	if batch, ok := s.repo.(domain.GPSLogBatchWriter); ok {
+		return batch.SaveGPSLogBatch(ctx, courierID, entries)
+	}
+
+	for _, e := range entries {
+		if err := s.repo.SaveGPSLog(ctx, courierID, e.OrderID, e.Location, e.IsSpoofed, e.Telemetry); err != nil {
+			return fmt.Errorf("failed to save gps log: %w", err)
+		}
+	}
+	return nil
+}
+
 func (s *TrackingServiceImpl) indexLivePosition(ctx context.Context, courierProfileID string, loc domain.GPSLocation) {
 	if s.liveIndex == nil || courierProfileID == "" {
 		return
@@ -198,7 +226,13 @@ func (s *TrackingServiceImpl) SyncLocations(ctx context.Context, req domain.Cour
 	// then advanced through the batch so buffered points are evaluated in order.
 	previous, _ := s.repo.GetLatestLocation(ctx, req.CourierID)
 
-	// 1. Iterate and save all GPS logs for comprehensive audit trail
+	// 1. Evaluate integrity for every buffered point, then write the trail.
+	//
+	// ADR 0004 D2: integrity assessment is per point (it depends on the previous
+	// fix), but the write is not. The entries are collected here and flushed in
+	// one batched statement below, so a sync of N points costs one round trip
+	// per chunk instead of N. Every point is still persisted.
+	entries := make([]domain.GPSLogEntry, 0, len(req.Locations))
 	for i := range req.Locations {
 		loc := req.Locations[i]
 
@@ -210,11 +244,12 @@ func (s *TrackingServiceImpl) SyncLocations(ctx context.Context, req domain.Cour
 		telemetry, isSpoofed := s.assessIntegrity(previous, loc)
 		previous = &req.Locations[i]
 
-		// Persist individual log. Uses OrderID embedded in loc itself.
-		// We log errors but continue loop if one individual entry fails insertion.
-		if err := s.repo.SaveGPSLog(ctx, req.CourierID, loc.OrderID, loc, isSpoofed, telemetry); err != nil {
-			fmt.Printf("[TrackingService] Sync ERROR: failed to save sub-log: %v\n", err)
-		}
+		entries = append(entries, domain.GPSLogEntry{
+			OrderID:   loc.OrderID,
+			Location:  loc,
+			IsSpoofed: isSpoofed,
+			Telemetry: telemetry,
+		})
 
 		s.enforceIntegrity(ctx, req.CourierID, telemetry, loc, req.DeviceID)
 
@@ -241,6 +276,13 @@ func (s *TrackingServiceImpl) SyncLocations(ctx context.Context, req domain.Cour
 				}
 			}(loc)
 		}
+	}
+
+	// Flush the whole buffered trail in one batched statement. Repositories that
+	// do not implement GPSLogBatchWriter (mocks, alternative backends) keep the
+	// original per-point behaviour.
+	if err := s.persistGPSLogs(ctx, req.CourierID, entries); err != nil {
+		return fmt.Errorf("failed to save gps log batch: %w", err)
 	}
 
 	// If all saves somehow failed and no location data surfaced (should not happen)

@@ -1,0 +1,105 @@
+# ADR 0004 D4 (opsional) — autoscaling berbasis rps, bukan hanya CPU.
+#
+# Ini BUKAN manifest yang wajib. `deploy/k8s/hpa-order-service.yaml` dan
+# `hpa-api-gateway.yaml` sudah berjalan dengan metrik Resource bawaan
+# Kubernetes dan tidak butuh apa pun selain `kubectl apply`.
+#
+# File ini untuk kondisi ketika CPU menyesatkan sebagai sinyal. Pada jalur
+# tracking ingest, service menghabiskan waktunya menunggu Postgres dan Redis,
+# sehingga CPU bisa tetap 35% sementara antrean dan p95 sudah naik. Di titik itu
+# HPA berbasis CPU terlambat bereaksi dan rps adalah sinyal yang benar.
+#
+# Prasyarat:
+#   1. prometheus-adapter terpasang dan tersambung ke Prometheus platform.
+#   2. Recording rule `service:http_requests:rate1m` aktif
+#      (deploy/observability/prometheus-rules.yaml, group
+#      tembus-autoscaling-signals).
+#   3. Label identitas pod sudah diverifikasi, JANGAN ditebak:
+#        curl -s localhost:9090/api/v1/series \
+#          --data-urlencode 'match[]=tembus_http_server_request_duration_seconds_count' \
+#          | jq -r '.data[0] | keys[]'
+#      Ganti `k8s_pod_name` di bawah dengan label yang benar-benar muncul.
+#
+# Kalau salah satu prasyarat belum terpenuhi, JANGAN apply file ini: HPA dengan
+# metrik yang tidak pernah resolve akan gagal menskalakan sama sekali, dan itu
+# lebih buruk daripada HPA CPU yang sederhana.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tembus-prometheus-adapter-autoscaling-rules
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: tembus-platform
+data:
+  # Adapter rule: mengekspos rps per pod sebagai
+  #   tembus_rps_per_pod{service_name="..."}
+  # yang dibaca HPA tipe Pods.
+  rps-rules.yaml: |
+    rules:
+      - seriesQuery: 'tembus_http_server_request_duration_seconds_count{namespace!="",pod!=""}'
+        resources:
+          overrides:
+            namespace:
+              resource: namespace
+            pod:
+              resource: pod
+        name:
+          matches: "^tembus_http_server_request_duration_seconds_count$"
+          as: "tembus_rps_per_pod"
+        metricsQuery: |
+          sum by (<<.GroupBy>>) (
+            rate(<<.Series>>{<<.LabelMatchers>>}[1m])
+          )
+---
+# Contoh HPA yang menggabungkan CPU (selalu tersedia) dengan rps (lebih akurat).
+# Perhatikan `averageValue: "120"`: angka ini adalah target rps per pod dan harus
+# berasal dari hasil k6 (scripts/load/perf-2026-001.k6.js), bukan dari perkiraan.
+# HPA akan memakai metrik mana pun yang menghasilkan replika TERBANYAK, sehingga
+# menambahkan rps tidak pernah menurunkan kapasitas — hanya membuat penskalaan
+# lebih awal dan lebih tepat.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: tembus-order-service-rps
+  labels:
+    app.kubernetes.io/name: tembus-order-service
+    app.kubernetes.io/part-of: tembus-platform
+  annotations:
+    adr: "docs/adr/0004-elastic-capacity-and-hot-path-amplification.md"
+    unverified: "target 120 rps/pod perlu dikonfirmasi dari hasil k6; lihat ADR 0004 D5"
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: tembus-order-service
+  minReplicas: 3
+  maxReplicas: 24
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 65
+    - type: Pods
+      pods:
+        metric:
+          name: tembus_rps_per_pod
+        target:
+          type: AverageValue
+          # UNVERIFIED — ganti dengan angka dari k6 sebelum dipakai di produksi.
+          averageValue: "120"
+  behavior:
+    scaleUp:
+      selectPolicy: Max
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 30
+    scaleDown:
+      stabilizationWindowSeconds: 600
+      selectPolicy: Min
+      policies:
+        - type: Percent
+          value: 25
+          periodSeconds: 60

@@ -61,26 +61,22 @@ func (s *AntiFakeGPSServiceImpl) EvaluateAndRespond(
 		CreatedAt: now,
 	}
 
-	// 2. Count violations in each time window for graduated response
-	count24H, err := s.repo.CountViolations(ctx, courierID, now.Add(-24*time.Hour))
+	// 2. Count violations in each time window for graduated response.
+	//
+	// ADR 0004: one query returns all three windows. The ladder sits in the GPS
+	// ping hot path, and the previous three separate COUNT(*) calls were the top
+	// statement in pg_stat_statements during the 2026-12-13 load test.
+	counts, err := s.repo.CountViolationsInWindows(ctx, courierID, now)
 	if err != nil {
-		return nil, fmt.Errorf("failed to count 24h violations: %w", err)
+		return nil, fmt.Errorf("failed to count violations in windows: %w", err)
 	}
 
-	count7D, err := s.repo.CountViolations(ctx, courierID, now.Add(-7*24*time.Hour))
-	if err != nil {
-		return nil, fmt.Errorf("failed to count 7d violations: %w", err)
-	}
-
-	count30D, err := s.repo.CountViolations(ctx, courierID, now.Add(-30*24*time.Hour))
-	if err != nil {
-		return nil, fmt.Errorf("failed to count 30d violations: %w", err)
-	}
-
-	// Include current violation in the count
-	count24H++
-	count7D++
-	count30D++
+	// The current violation is inserted at step 4, after this count, so it is not
+	// part of the windows yet and must be added exactly once. Keep that ordering:
+	// counting after the insert would double-count this event.
+	count24H := counts.Last24H + 1
+	count7D := counts.Last7D + 1
+	count30D := counts.Last30D + 1
 
 	// 3. Determine graduated response action
 	var action domain.GraduatedAction

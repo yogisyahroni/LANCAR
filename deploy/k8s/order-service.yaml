@@ -1,0 +1,123 @@
+# ADR 0004 D4 — order-service (termasuk jalur tracking ingest) di Kubernetes.
+#
+# Bentuk manifest mengikuti deploy/k8s/admin-service.yaml agar platform punya
+# satu pola: ConfigMap non-rahasia, Secret terpisah, probe, securityContext.
+#
+# Yang penting untuk biaya ada di `resources`:
+#   requests.cpu 500m  -> kapasitas baseline yang DIJAMIN. HPA menghitung
+#                         utilisasi terhadap angka ini, jadi ia harus mencerminkan
+#                         beban normal, bukan puncak.
+#   limits.cpu 4       -> kepala puncak. Pod boleh memakai burst tanpa OOM/exit,
+#                         dan tetangga di node yang sama tetap aman.
+#
+# Rasio limits/requests sengaja lebar (8x). Menyetel keduanya sama akan mengunci
+# kapasitas puncak ke kapasitas baseline, yaitu persis "mengurangi komputasi"
+# yang dilarang ADR 0004 D1.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tembus-order-service-config
+  labels:
+    app.kubernetes.io/name: tembus-order-service
+    app.kubernetes.io/part-of: tembus-platform
+data:
+  ORDER_PORT: "8083"
+  # PERF-2026-005 / ADR 0004: pool tetap dijaga di bawah batas PgBouncer.
+  # Menambah replika HPA tanpa menurunkan angka ini akan menghabiskan slot
+  # PgBouncer sebelum CPU menjadi bottleneck.
+  PG_POOL_MAX: "25"
+  PG_READ_POOL_MAX: "25"
+  PG_POOL_IDLE_MAX: "5"
+  PG_POOL_LIFETIME_SECONDS: "300"
+  PG_STATEMENT_TIMEOUT_MS: "15000"
+  PG_QUERY_TIMEOUT_MS: "15000"
+  TRANSACTION_MAX_INFLIGHT: "64"
+  RIDE_SAFETY_MONITOR: "on"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tembus-order-service
+  labels:
+    app.kubernetes.io/name: tembus-order-service
+    app.kubernetes.io/part-of: tembus-platform
+spec:
+  # HPA mengelola replicas; angka ini hanya titik awal.
+  replicas: 3
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tembus-order-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tembus-order-service
+        app.kubernetes.io/part-of: tembus-platform
+    spec:
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+        - name: order-service
+          image: ghcr.io/yogisyahroni/tembus-order-service:staging
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8083
+          envFrom:
+            - configMapRef:
+                name: tembus-order-service-config
+            - secretRef:
+                name: tembus-order-service-secrets
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: "4"
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tembus-order-service
+  labels:
+    app.kubernetes.io/name: tembus-order-service
+    app.kubernetes.io/part-of: tembus-platform
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: tembus-order-service
+  ports:
+    - name: http
+      port: 8083
+      targetPort: http

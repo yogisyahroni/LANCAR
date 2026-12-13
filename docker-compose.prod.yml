@@ -48,6 +48,13 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "4.00"
+          memory: 2G
+        reservations:
+          memory: 1G
     networks:
       - tembus-private
     logging: *default-logging
@@ -67,6 +74,13 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.00"
+          memory: 1G
+        reservations:
+          memory: 256M
     networks:
       - tembus-private
     logging: *default-logging
@@ -87,6 +101,13 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.00"
+          memory: 1G
+        reservations:
+          memory: 256M
     networks:
       - tembus-private
     logging: *default-logging
@@ -106,6 +127,13 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512M
+        reservations:
+          memory: 128M
     networks:
       - tembus-private
     logging: *default-logging
@@ -162,6 +190,13 @@ services:
       timeout: 5s
       retries: 10
       start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 1G
+        reservations:
+          memory: 256M
     networks:
       - tembus-private
     logging: *default-logging
@@ -190,6 +225,13 @@ services:
       timeout: 5s
       retries: 10
       start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 256M
+        reservations:
+          memory: 64M
     networks:
       - tembus-private
 
@@ -219,6 +261,13 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 384M
+        reservations:
+          memory: 128M
     networks:
       - tembus-private
     logging: *default-logging
@@ -308,6 +357,13 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 512M
+        reservations:
+          memory: 256M
     networks:
       - tembus-private
 
@@ -343,6 +399,13 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.75"
+          memory: 384M
+        reservations:
+          memory: 128M
     networks:
       - tembus-private
 
@@ -394,6 +457,13 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.00"
+          memory: 1G
+        reservations:
+          memory: 512M
     networks:
       - tembus-private
 
@@ -424,6 +494,13 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 512M
+        reservations:
+          memory: 256M
     networks:
       - tembus-private
 
@@ -455,6 +532,13 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.75"
+          memory: 384M
+        reservations:
+          memory: 128M
     networks:
       - tembus-private
 
@@ -574,6 +658,13 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.00"
+          memory: 1G
+        reservations:
+          memory: 512M
     networks:
       - tembus-private
 
@@ -632,6 +723,13 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.50"
+          memory: 768M
+        reservations:
+          memory: 256M
     networks:
       - tembus-private
 
@@ -658,6 +756,13 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+        reservations:
+          memory: 64M
     networks:
       - tembus-private
 
@@ -699,6 +804,13 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 512M
+        reservations:
+          memory: 128M
     networks:
       - tembus-private
 
@@ -731,6 +843,13 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+        reservations:
+          memory: 64M
     networks:
       - tembus-private
 
@@ -758,6 +877,13 @@ services:
       NODE_ENV: production
     ports:
       - "${PUBLIC_BIND:-127.0.0.1}:${MERCHANT_WEB_HOST_PORT:-3004}:80"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+        reservations:
+          memory: 64M
     networks:
       - tembus-private
 
@@ -783,6 +909,13 @@ services:
       - "${PUBLIC_BIND:-127.0.0.1}:${MERCHANT_WEB_HOST_PORT:-3004}:3004"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+        reservations:
+          memory: 64M
     networks:
       - tembus-private
 

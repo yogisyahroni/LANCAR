@@ -240,3 +240,43 @@ groups:
           summary: "Inferensi model {{ $labels.model }} timeout dan jatuh ke fallback"
           description: "Ada panggilan inferensi yang melewati timeout sehingga hasilnya diganti fallback deterministik. Cek beban ml-service dan waktu muat model."
 
+
+  # ADR 0004 D4 — sinyal autoscaling.
+  #
+  # Group ini hanya berisi RECORDING rules (bukan alert) yang mengubah metrik
+  # mentah menjadi sinyal per-replika yang dipakai HPA lewat Prometheus Adapter
+  # (deploy/k8s/hpa-rps-signals.yaml).
+  #
+  # Semua input di bawah sudah diekspor OTel collector dan sudah dipakai group
+  # lain di file ini, jadi tidak ada metrik karangan. Aturan dasar: jangan
+  # menambah rule yang metriknya tidak ada di
+  #   curl -s localhost:9090/api/v1/label/__name__/values
+  # karena rule seperti itu tidak pernah menyala dan hanya memberi rasa aman.
+  - name: tembus-autoscaling-signals
+    interval: 30s
+    rules:
+      # rps per service. `service_name` berasal dari resource attribute OTel,
+      # sama dengan label yang dipakai group tembus-scale-guardrails.
+      - record: service:http_requests:rate1m
+        expr: |
+          sum(rate(tembus_http_server_request_duration_seconds_count[1m])) by (service_name)
+
+      # Catatan penting: TIDAK ada recording rule rps-per-pod di sini.
+      #
+      # HPA tipe `Pods` sudah menghitung rata-rata per pod sendiri dari seri
+      # per-pod, jadi aturan per-pod di sini akan menskalakan dua kali. Label
+      # identitas pod yang diekspor collector berbeda antar-instalasi
+      # (k8s_pod_name, instance, service_instance_id), dan menebaknya berarti
+      # menulis rule yang tidak pernah cocok. Adapter rule yang benar harus
+      # menunjuk label itu secara eksplisit — lihat
+      # deploy/k8s/hpa-rps-signals.yaml, yang menyertakan perintah untuk membaca
+      # label sebenarnya sebelum menerapkan.
+
+      # Rasio pemakaian pool koneksi. Dipakai sebagai guardrail, bukan sebagai
+      # target HPA: menambah replika saat pool penuh hanya menghabiskan slot
+      # PgBouncer lebih cepat.
+      - record: service:db_pool_saturation:ratio
+        expr: |
+          sum(tembus_db_client_connection_count{db_client_connection_state="used"}) by (service_name)
+          /
+          clamp_min(sum(tembus_db_client_connection_max) by (service_name), 1)

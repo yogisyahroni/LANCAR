@@ -1,0 +1,65 @@
+# ADR 0004 D4 — autoscaling order-service.
+#
+# Mengapa HPA dan bukan jumlah replika tetap: pada profil puncak nasional
+# (10.000 tracking ping/s) kebutuhan replika berubah drastis dalam satu hari.
+# Replika tetap berarti kapasitas puncak dibayar 24 jam. HPA membayar puncak
+# hanya saat puncak terjadi.
+#
+# D1 ("jangan mengurangi komputasi") dijaga lewat tiga hal, bukan lewat
+# menurunkan batas:
+#   1. minReplicas 3 — kapasitas dasar tidak pernah turun di bawah ini.
+#   2. scaleUp tanpa stabilizationWindow — puncak ditanggapi segera.
+#   3. scaleDown dengan stabilizationWindow 600s dan policy Persen 25%/menit —
+#      kapasitas tidak ditarik saat hanya ada jeda singkat antar-burst. Ini yang
+#      mencegah osilasi naik-turun yang justru merusak latensi p95.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: tembus-order-service
+  labels:
+    app.kubernetes.io/name: tembus-order-service
+    app.kubernetes.io/part-of: tembus-platform
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: tembus-order-service
+  minReplicas: 3
+  maxReplicas: 24
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 65
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80
+  behavior:
+    scaleUp:
+      # Tanpa stabilizationWindow: permintaan naik harus dilayani sekarang.
+      selectPolicy: Max
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 30
+        - type: Pods
+          value: 4
+          periodSeconds: 30
+    scaleDown:
+      # Satu menit penuh beban rendah sebelum replika ditarik. Ingest datang
+      # bergelombang (jam sibuk makan siang, hujan, ganti shift kurir), dan
+      # menyusut pada jeda 30 detik akan membuat HPA berosilasi.
+      stabilizationWindowSeconds: 600
+      selectPolicy: Min
+      policies:
+        - type: Percent
+          value: 25
+          periodSeconds: 60
+        - type: Pods
+          value: 2
+          periodSeconds: 60

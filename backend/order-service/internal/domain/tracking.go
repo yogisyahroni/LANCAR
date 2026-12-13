@@ -151,6 +151,29 @@ type LiveCourierIndex interface {
 	UpdateCourierLocation(ctx context.Context, courierID string, lat, lng float64) error
 }
 
+// GPSLogEntry is one accepted fix bound for the courier_gps_logs audit trail.
+//
+// It exists so a buffered sync batch can be written in one statement instead of
+// one INSERT per point. Every point is still stored: batching removes round
+// trips, never data (ADR 0004 D2).
+type GPSLogEntry struct {
+	OrderID   *uuid.UUID
+	Location  GPSLocation
+	IsSpoofed bool
+	Telemetry *GPSIntegrityTelemetry
+}
+
+// GPSLogBatchWriter is the optional batched counterpart of SaveGPSLog.
+//
+// ADR 0004 D2: on the 10.000 ping/s ingest target a per-point INSERT costs one
+// network round trip and one parse/plan per fix. Repositories that implement
+// this interface receive the whole sync batch as a single multi-row statement.
+// Callers must fall back to SaveGPSLog when the repository does not implement
+// it, so mocks and future backends keep working unchanged.
+type GPSLogBatchWriter interface {
+	SaveGPSLogBatch(ctx context.Context, courierID uuid.UUID, entries []GPSLogEntry) error
+}
+
 type TrackingRepository interface {
 	SaveGPSLog(ctx context.Context, courierID uuid.UUID, orderID *uuid.UUID, loc GPSLocation, isSpoofed bool, telemetry *GPSIntegrityTelemetry) error
 	// UpdateCourierLocation refreshes the live position and presence heartbeat,
@@ -254,10 +277,26 @@ type GraduatedResponseResult struct {
 	Message           string          `json:"message"`
 }
 
+// ViolationWindowCounts holds the three aggregates the graduated response
+// ladder needs, already scoped to valid (non-VALID) violation rows.
+//
+// It exists so the ladder costs one indexed range scan instead of three. The
+// previous shape ran COUNT(*) for 24h, 7d and 30d as separate round trips on
+// every violation, inside the GPS ping hot path (ADR 0004, finding from the
+// 2026-12-13 load test: 36.480 calls, 15,83 ms mean, 577 s of database time).
+type ViolationWindowCounts struct {
+	Last24H int `db:"last_24h"`
+	Last7D  int `db:"last_7d"`
+	Last30D int `db:"last_30d"`
+}
+
 // AntiFakeGPSRepository defines persistence for anti-fake GPS violation events.
 type AntiFakeGPSRepository interface {
 	InsertViolation(ctx context.Context, event GPSViolationEvent) error
-	CountViolations(ctx context.Context, courierID uuid.UUID, since time.Time) (int, error)
+	// CountViolationsInWindows returns the 24h, 7d and 30d counts in one query.
+	// The 24h and 7d numbers are subsets of the 30d scan, so asking for them
+	// separately reads the same rows up to three times for one answer.
+	CountViolationsInWindows(ctx context.Context, courierID uuid.UUID, now time.Time) (ViolationWindowCounts, error)
 	GetRecentViolations(ctx context.Context, courierID uuid.UUID, limit int) ([]GPSViolationEvent, error)
 }
 
