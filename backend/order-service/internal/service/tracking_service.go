@@ -238,7 +238,7 @@ func (s *TrackingServiceImpl) SyncLocations(ctx context.Context, req domain.Cour
 	// ones are counted and the good ones persist.
 	//
 	// This guard is also the application half of migration
-	// 20261213000001_courier_gps_logs_timestamp_guard.sql: undated rows used to
+	// 20261213000002_courier_gps_logs_timestamp_guard.sql: undated rows used to
 	// reach courier_gps_logs_default, and a non-empty DEFAULT partition blocks
 	// every future ATTACH PARTITION.
 	received := len(req.Locations)
