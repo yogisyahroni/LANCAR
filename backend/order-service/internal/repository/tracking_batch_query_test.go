@@ -52,7 +52,7 @@ func gpsLogEntries(n int) []domain.GPSLogEntry {
 func TestBuildGPSLogBatchQueryPlaceholdersMatchArguments(t *testing.T) {
 	for n := 1; n <= 5; n++ {
 		courierID := uuid.New()
-		query, args := buildGPSLogBatchQuery(courierID, gpsLogEntries(n))
+		query, args := buildGPSLogBatchQuery(courierID, gpsLogEntries(n), nil)
 
 		seen := make(map[int]bool)
 		maxPlaceholder := 0
@@ -91,13 +91,19 @@ func TestBuildGPSLogBatchQueryPlaceholdersMatchArguments(t *testing.T) {
 
 func TestBuildGPSLogBatchQueryKeepsPointOrder(t *testing.T) {
 	entries := gpsLogEntries(3)
-	_, args := buildGPSLogBatchQuery(uuid.New(), entries)
+	// ADR 0004 D3: the row now binds a resolved leg id, not a correlated
+	// subquery. Give every point its own leg so a swapped mapping is visible.
+	legIDs := make(map[uuid.UUID]uuid.UUID, len(entries))
+	for _, entry := range entries {
+		legIDs[*entry.OrderID] = uuid.New()
+	}
+	_, args := buildGPSLogBatchQuery(uuid.New(), entries, legIDs)
 
-	// Per point the row binds, in order: order id, longitude, latitude, ...
+	// Per point the row binds, in order: order_leg_id, longitude, latitude, ...
 	for i, entry := range entries {
 		offset := 1 + i*20
-		if args[offset] != *entry.OrderID {
-			t.Fatalf("point %d: order id argument = %v, want %v", i, args[offset], *entry.OrderID)
+		if args[offset] != legIDs[*entry.OrderID] {
+			t.Fatalf("point %d: order_leg_id argument = %v, want %v", i, args[offset], legIDs[*entry.OrderID])
 		}
 		if lng, ok := args[offset+1].(float64); !ok || lng != entry.Location.Longitude {
 			t.Fatalf("point %d: longitude argument = %v, want %v (ST_MakePoint takes lng before lat)",
@@ -109,14 +115,23 @@ func TestBuildGPSLogBatchQueryKeepsPointOrder(t *testing.T) {
 	}
 }
 
-func TestBuildGPSLogBatchQueryHandlesMissingOrderID(t *testing.T) {
+// An order with no active leg, and a point with no order at all, must both store
+// NULL order_leg_id. That is the old subquery's behaviour and it has to survive
+// the move to a batch-level resolution.
+func TestBuildGPSLogBatchQueryHandlesMissingLeg(t *testing.T) {
+	orderWithoutLeg := uuid.New()
 	entries := []domain.GPSLogEntry{
 		{Location: domain.GPSLocation{Latitude: -6.2, Longitude: 106.8, Timestamp: time.Now()}},
+		{OrderID: &orderWithoutLeg, Location: domain.GPSLocation{Latitude: -6.21, Longitude: 106.81, Timestamp: time.Now()}},
 	}
-	_, args := buildGPSLogBatchQuery(uuid.New(), entries)
+	// The map resolves a different order only, so neither entry has a leg.
+	_, args := buildGPSLogBatchQuery(uuid.New(), entries, map[uuid.UUID]uuid.UUID{uuid.New(): uuid.New()})
 
 	if args[1] != nil {
-		t.Fatalf("order id argument = %v, want nil so order_leg_id is stored as NULL", args[1])
+		t.Fatalf("point 0 order_leg_id argument = %v, want nil (no order at all)", args[1])
+	}
+	if got := args[1+20]; got != nil {
+		t.Fatalf("point 1 order_leg_id argument = %v, want nil (order has no active leg)", got)
 	}
 	// Defaults must match the single-row writer so the two paths cannot drift.
 	if args[10] != "VALID" {

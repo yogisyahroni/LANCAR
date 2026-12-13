@@ -100,31 +100,100 @@ const gpsLogBatchChunkRows = 500
 //
 // Semantics are kept identical to SaveGPSLog:
 //   - every point is persisted, in the order received;
-//   - order_leg_id is resolved from order_id with the same active-status set and
-//     the same LIMIT 1, so a batch never changes which leg a fix attaches to;
+//   - order_leg_id is resolved from order_id with the same active-status set, so
+//     a batch never changes which leg a fix attaches to;
 //   - a nil order id stores NULL order_leg_id.
+//
+// ADR 0004 D3: the leg is resolved once for the whole batch instead of once per
+// row. The per-row form was a correlated subquery on every value, and measured
+// against the real table it cost 33% of the insert (39,8 ms vs 26,7 ms for 20
+// rows). Resolving once is safe because order_legs is single-leg by constraint:
+// CHECK (leg_number = 1) plus UNIQUE (order_id, leg_number) admits at most one
+// leg per order, so there is no "which leg did the old LIMIT 1 pick" question to
+// preserve.
 //
 // Failure behaviour is stricter than the loop it replaces: a chunk is atomic, so
 // a failure returns an error instead of silently dropping individual points.
 // Callers must surface it, because losing fixes is worse than a retry.
 func (r *PostgresTrackingRepo) SaveGPSLogBatch(ctx context.Context, courierID uuid.UUID, entries []domain.GPSLogEntry) error {
+	if len(entries) == 0 {
+		return nil
+	}
+
+	legIDs, err := r.resolveOrderLegIDs(ctx, entries)
+	if err != nil {
+		return err
+	}
+
 	for start := 0; start < len(entries); start += gpsLogBatchChunkRows {
 		end := start + gpsLogBatchChunkRows
 		if end > len(entries) {
 			end = len(entries)
 		}
-		if err := r.saveGPSLogChunk(ctx, courierID, entries[start:end]); err != nil {
+		if err := r.saveGPSLogChunk(ctx, courierID, entries[start:end], legIDs); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (r *PostgresTrackingRepo) saveGPSLogChunk(ctx context.Context, courierID uuid.UUID, entries []domain.GPSLogEntry) error {
+// orderLegActiveStatuses is the leg lifecycle window a fix may attach to. It
+// matches the single-row writer so the two paths cannot drift.
+const orderLegActiveStatuses = "'pending', 'assigned', 'accepted', 'picked_up', 'in_progress', 'in_transit'"
+
+// resolveOrderLegIDs maps each distinct order in the batch to its execution leg
+// in one round trip. Orders with no active leg are absent from the map, which
+// stores NULL order_leg_id for them exactly as before.
+//
+// DISTINCT ON keeps the choice deterministic if a future migration ever allows
+// more than one active leg per order. Today the CHECK and UNIQUE constraints make
+// that impossible, so the clause costs nothing and removes a class of bug.
+func (r *PostgresTrackingRepo) resolveOrderLegIDs(ctx context.Context, entries []domain.GPSLogEntry) (map[uuid.UUID]uuid.UUID, error) {
+	seen := make(map[uuid.UUID]struct{}, 4)
+	orderIDs := make([]uuid.UUID, 0, 4)
+	for _, e := range entries {
+		if e.OrderID == nil {
+			continue
+		}
+		if _, ok := seen[*e.OrderID]; ok {
+			continue
+		}
+		seen[*e.OrderID] = struct{}{}
+		orderIDs = append(orderIDs, *e.OrderID)
+	}
+	if len(orderIDs) == 0 {
+		return nil, nil
+	}
+
+	query := `
+		SELECT DISTINCT ON (order_id) order_id, id
+		FROM order_legs
+		WHERE order_id = ANY($1)
+		  AND status IN (` + orderLegActiveStatuses + `)
+		ORDER BY order_id, id
+	`
+
+	type legRow struct {
+		OrderID uuid.UUID `db:"order_id"`
+		ID      uuid.UUID `db:"id"`
+	}
+	var rows []legRow
+	if err := r.db.SelectContext(ctx, &rows, query, pq.Array(orderIDs)); err != nil {
+		return nil, fmt.Errorf("resolve order legs for gps batch: %w", err)
+	}
+
+	legIDs := make(map[uuid.UUID]uuid.UUID, len(rows))
+	for _, row := range rows {
+		legIDs[row.OrderID] = row.ID
+	}
+	return legIDs, nil
+}
+
+func (r *PostgresTrackingRepo) saveGPSLogChunk(ctx context.Context, courierID uuid.UUID, entries []domain.GPSLogEntry, legIDs map[uuid.UUID]uuid.UUID) error {
 	if len(entries) == 0 {
 		return nil
 	}
-	query, args := buildGPSLogBatchQuery(courierID, entries)
+	query, args := buildGPSLogBatchQuery(courierID, entries, legIDs)
 	_, err := r.db.ExecContext(ctx, query, args...)
 	return err
 }
@@ -134,7 +203,7 @@ func (r *PostgresTrackingRepo) saveGPSLogChunk(ctx context.Context, courierID uu
 // It is pure on purpose: the only realistic defect in a hand-built batch
 // statement is a placeholder that does not line up with its argument, and that
 // is checkable without a database. See tracking_batch_query_test.go.
-func buildGPSLogBatchQuery(courierID uuid.UUID, entries []domain.GPSLogEntry) (string, []interface{}) {
+func buildGPSLogBatchQuery(courierID uuid.UUID, entries []domain.GPSLogEntry, legIDs map[uuid.UUID]uuid.UUID) (string, []interface{}) {
 	var sb strings.Builder
 	sb.WriteString(`
 		INSERT INTO courier_gps_logs (
@@ -156,14 +225,14 @@ func buildGPSLogBatchQuery(courierID uuid.UUID, entries []domain.GPSLogEntry) (s
 		p := 2 + i*20
 		sb.WriteString(fmt.Sprintf(`(
 			$1,
-			(SELECT id FROM order_legs WHERE order_id = $%d AND status IN ('pending', 'assigned', 'accepted', 'picked_up', 'in_progress', 'in_transit') LIMIT 1),
+			$%d,
 			ST_SetSRID(ST_MakePoint($%d, $%d), 4326),
 			$%d, $%d, $%d, $%d, $%d,
 			$%d, $%d, $%d, $%d, $%d,
 			$%d, $%d, $%d, $%d, $%d,
 			$%d, $%d
 		)`,
-			p,                       // order_id
+			p,                       // order_leg_id, resolved once per batch
 			p+1,                     // longitude
 			p+2,                     // latitude
 			p+3, p+4, p+5, p+6, p+7, // accuracy, speed, heading, is_spoofed, recorded_at
@@ -172,9 +241,11 @@ func buildGPSLogBatchQuery(courierID uuid.UUID, entries []domain.GPSLogEntry) (s
 			p+18, p+19, // sensor available, sensor integrity
 		))
 
-		var orderID interface{}
+		var legID interface{}
 		if e.OrderID != nil {
-			orderID = *e.OrderID
+			if id, ok := legIDs[*e.OrderID]; ok {
+				legID = id
+			}
 		}
 
 		riskScore := 0.0
@@ -200,7 +271,7 @@ func buildGPSLogBatchQuery(courierID uuid.UUID, entries []domain.GPSLogEntry) (s
 		}
 
 		args = append(args,
-			orderID,
+			legID,
 			e.Location.Longitude,
 			e.Location.Latitude,
 			e.Location.Accuracy,

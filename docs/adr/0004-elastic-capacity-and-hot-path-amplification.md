@@ -374,3 +374,51 @@ Mesin uji: Docker Desktop di Windows, 16 vCPU. Perbandingan sebelum/sesudah sah
 (disk sama), tetapi angka kapasitas absolutnya tidak mewakili produksi. Disk
 sudah diperiksa bukan penyebabnya: `dd` 200 MB = 313 MB/s, INSERT baris tunggal
 0,56 ms setelah warmup.
+
+## Tindak lanjut 2026-12-13: D3 dikerjakan
+
+D3 tidak lagi menunggu keputusan. Prasyaratnya ternyata sudah ada dan bisa
+dibuktikan: `order_legs` bersifat single-leg **karena constraint**, bukan karena
+konvensi.
+
+```sql
+CHECK (leg_number = 1)                        -- 20261211000002_order_legs_single_leg.sql
+UNIQUE (order_id, leg_number)                 -- order_legs_order_id_leg_number_key
+```
+
+Kombinasi keduanya menjamin paling banyak satu leg per order, sehingga tidak ada
+semantik `LIMIT 1` yang perlu dipertahankan. Verifikasi pada DB hidup: constraint
+ada, 0 baris melanggar.
+
+Perubahan: `resolveOrderLegIDs` me-resolve leg sekali per batch dengan satu query
+`DISTINCT ON (order_id)`, dan template INSERT tidak lagi memuat subquery
+berkorelasi.
+
+| Bukti | Sebelum | Sesudah |
+|---|---:|---:|
+| `INSERT INTO courier_gps_logs` (batch 20) | 31,11 ms | **2,74 ms** |
+| 2.000 titik/detik: tercapai | 1.295 | **1.844** |
+| 2.000 titik/detik: p95 | 10,8 s | **3,34 s** |
+
+Pada beban 400 titik/detik p95 tidak berubah (38,7 -> 42,1 ms, noise). Itu
+konsisten: D3 tidak memperbaiki latency di bawah saturasi, ia **menaikkan titik
+saturasi**.
+
+### Temuan yang lebih penting dari D3 sendiri
+
+Daftar status leg aktif pada penulis GPS tidak cocok dengan kosakata status leg
+yang sebenarnya:
+
+| | Status |
+|---|---|
+| Dipakai penulis GPS | `pending, assigned, accepted, picked_up, in_progress, in_transit` |
+| Kosakata nyata (`leg_reconciliation.go`) | `assigned, picked_up, in_transit, delivering, handed_over` |
+
+Akibatnya fix GPS pada pengiriman berjalan (`delivering`, 93 leg saat diukur)
+tersimpan dengan `order_leg_id` NULL. Untuk vertikal yang menjual bukti
+chain-of-custody, itu kehilangan tautan tepat pada fase yang paling diaudit.
+
+Ini **perubahan perilaku**, bukan perbaikan performa, jadi tidak dikerjakan di
+bawah D3. Menambah `delivering` dan `handed_over` hanya bisa **menambah** tautan
+leg (tidak pernah memindahkan tautan yang sudah ada, karena constraint single-leg
+membuatnya mustahil), jadi risikonya rendah — tetapi tetap keputusan pemilik data.

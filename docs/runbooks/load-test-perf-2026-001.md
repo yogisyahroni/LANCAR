@@ -359,3 +359,49 @@ tetapi "kapasitas N titik/detik" tidak boleh dikutip keluar dari konteks ini.
 
 Satu pemeriksaan yang sudah dilakukan: disk bukan penyebabnya. `dd` 200 MB
 mencapai 313 MB/s dan INSERT baris tunggal 0,56 ms setelah warmup.
+
+### 9.5 D3 dikerjakan: subquery leg dihapus, hasilnya
+
+`SaveGPSLogBatch` sekarang me-resolve `order_leg_id` sekali per batch
+(`resolveOrderLegIDs`, satu query `DISTINCT ON (order_id)` untuk seluruh batch)
+alih-alih subquery berkorelasi per baris.
+
+Bukti bahwa ini aman: `order_legs` bersifat single-leg karena constraint, bukan
+karena konvensi — `CHECK (leg_number = 1)` + `UNIQUE (order_id, leg_number)`
+menjamin paling banyak satu leg per order. Jadi tidak ada pertanyaan "leg mana
+yang dulu dipilih `LIMIT 1`" yang perlu dipertahankan.
+
+Efek pada insert itu sendiri (`pg_stat_statements`, batch 20 baris):
+
+| Bentuk | calls | mean |
+|---|---:|---:|
+| dengan subquery leg | 17.230 | **31,11 ms** |
+| tanpa subquery leg | 1.201 | **2,74 ms** |
+
+**11x lebih cepat per batch.** Tapi itu tidak terlihat pada beban 400
+titik/detik (p95 38,7 -> 42,1 ms, dalam noise): pada beban yang belum saturasi
+insert bukan penentu latency. Yang berubah adalah **titik saturasinya**:
+
+| 2.000 titik/detik | Sebelum D3 | Sesudah D3 |
+|---|---:|---:|
+| Titik/detik tercapai | 1.295 | **1.844** |
+| p95 | 10,8 s | **3,34 s** |
+| p99 | 13,4 s | 4,65 s |
+| Gagal | 0% | 0% |
+| Request | 4.066 | 5.709 |
+
+Sesudah D3 berjalan dengan pool **25+25** (default), bukan 60+60, dan tetap lebih
+baik. Catat bahwa resolver tidak terpanggil sama sekali bila batch tidak memuat
+`order_id` — itu terlihat dari `pg_stat_statements` (0 kemunculan query
+resolver), jadi jalur ini tidak menambah round trip pada beban tanpa order.
+
+**Cacat terpisah yang ditemukan, belum diperbaiki:** daftar status leg aktif yang
+dipakai penulis GPS adalah `pending, assigned, accepted, picked_up, in_progress,
+in_transit`, sementara kosakata status leg yang sebenarnya (lihat
+`internal/domain/leg_reconciliation.go`) adalah `assigned, picked_up, in_transit,
+delivering, handed_over`. Artinya `delivering` dan `handed_over` **tidak
+tercakup**, dan saat uji ini ada 93 leg berstatus `delivering`. Fix GPS pada
+pengiriman yang sedang berjalan karena itu tersimpan dengan `order_leg_id` NULL —
+audit trail kehilangan tautan leg justru pada saat paling penting. `in_progress`
+sebaliknya bukan status leg sama sekali. Ini perubahan perilaku, jadi tidak
+disentuh tanpa keputusan.
