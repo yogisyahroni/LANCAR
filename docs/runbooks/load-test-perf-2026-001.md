@@ -698,3 +698,36 @@ Dua hal yang harus diselesaikan sebelum pindah ke KVM 8:
    yang mengikat dan 30 GB menganggur. Butuh keputusan pemilik.
 2. Gateway perlu **3 container** untuk 10.000 titik/s (masing-masing cap 1,50
    core). Satu proses Node tidak cukup — ini soal jumlah proses, bukan bahasa.
+
+## 16. Bukti langsung: gateway yang mengikat, bukan database
+
+§14 menyimpulkan pengikat berpindah ke gateway berdasarkan angka CPU. Itu bisa
+dibuktikan tanpa menebak: jalankan beban yang sama sambil **melewati gateway**.
+
+Harness memakai `PERF_BASE_URL` (bukan `GATEWAY_URL` — nama itu diabaikan dan
+percobaan pertama tanpa sengaja mengukur jalur yang sama dua kali).
+
+Target 2.000 titik/detik, 60 detik, batch 20:
+
+| | lewat gateway (18080) | langsung order-service (18083) |
+|---|---:|---:|
+| titik/detik tercapai | 1.729 | **1.982** (target penuh) |
+| p95 | **5,43 s** | **321 ms** |
+| gagal | 0% | 0% |
+| Postgres | 47–93% | 61–100% |
+| order-service | 18–40% | 35–46% |
+| gateway | 59–119% | 0,65–1,12% |
+
+Order-service dan Postgres **sudah memenuhi target**. Gateway adalah satu-satunya
+yang menghalangi, dan harganya bukan throughput (hanya −12,8%) melainkan **latency:
+p95 17x lebih buruk (321 ms → 5,43 s)**. Itu tanda antrean, bukan kekurangan
+kapasitas CPU: satu proses Node menerima 100 koneksi bersamaan lalu mengantrekannya.
+
+Inilah alasan §12 menyimpulkan "jangan cluster di dalam container" tetap benar
+sekaligus tidak cukup: menambah **proses** adalah jawabannya, tetapi harus lewat
+replika di belakang load balancer, bukan `node:cluster` di dalam satu container.
+
+Catatan batas pengukuran di laptop: tidak ada load balancer di depan gateway, jadi
+penskalaan replika **tidak bisa** diuji di sini. Yang bisa diuji — dan sudah —
+adalah bahwa order-service + Postgres memenuhi target, dan gateway yang
+menghalangi. Uji replika termasuk ke deployment KVM 8.
