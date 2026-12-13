@@ -481,3 +481,45 @@ dianggap aktif sampai terbukti selesai, jadi pekerjaan baru tetap punya jejak.
 Dibuktikan lewat Postgres sungguhan (`tracking_leg_status_integration_test.go`):
 `pending`, `assigned`, `accepted`, `picked_up`, `in_transit`, `delivering`,
 `handed_over`, `on_trip` semuanya memasang `order_leg_id` pada kedua penulis.
+
+## 12. Gateway CPU: dua hipotesis gugur, satu berdiri
+
+Target awalnya "tutup tiga kebocoran CPU gateway". Diukur, bukan ditebak — dan
+dua dari tiga tidak terbukti.
+
+Harness: `scripts/load/gateway-cpu-ab.sh`. Beban 400 titik/detik
+(`PERF_RPS=20` × `PERF_BATCH=20`), 60 detik, 0% gagal, p95 31,7 ms.
+
+| Variant | Gateway CPU | Order-service CPU |
+|---|---|---|
+| `REDIS_URL` aktif (wiring produksi) | 14,83% | 7,40% |
+| `REDIS_URL` dikosongkan (MemoryStore) | 14,05% | 8,25% |
+
+Selisihnya 0,78 poin persentase ≈ **5% CPU gateway**, di dalam noise antar-run.
+`REDIS_URL` hanya dibaca `redisRateLimitStore.ts` (diverifikasi), jadi A/B ini
+mengisolasi tepat satu variabel: satu `EVAL` per request ternyata bukan biaya
+yang berarti. Isolasi ini juga tidak bisa dikirim ke produksi — MemoryStore
+membuat bucket per-instance, sehingga limit efektif berlipat sebanyak replika.
+
+`OTEL_ENABLED` default produksi `false` (`docker-compose.prod.yml`), dan
+instrumentasi hanya dimuat di dalam `if (isTracingEnabled())`. Jadi
+auto-instrumentation **bukan** biaya pada konfigurasi default; ia hanya perlu
+diukur kalau tracing memang dinyalakan.
+
+Yang berdiri:
+
+```
+gateway idle         0,48% core   (bukan overhead diam)
+gateway @ 20 req/s  14,83% core   -> 7,4 mcore/request
+prod reservation    cpus: "1.50"
+cluster/worker_threads             tidak ada sama sekali
+```
+
+Proses Node single-thread, jadi dari 1,50 core yang dipesan, ~0,5 core per
+replika dibayar dan **mustahil dipakai**. Ini tidak bisa diperbaiki dengan
+menambah core; hanya dengan menjalankan lebih dari satu proses.
+
+Interaksi yang perlu dicatat: clustering mewajibkan store Redis tetap ada
+(bucket bersama antar-worker). Jadi temuan §12 tidak berarti "buang Redis" —
+artinya "Redis dipertahankan, biayanya 5%, dan cluster di atasnya baru
+menambah kapasitas".
