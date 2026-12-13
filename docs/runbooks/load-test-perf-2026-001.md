@@ -523,3 +523,97 @@ Interaksi yang perlu dicatat: clustering mewajibkan store Redis tetap ada
 (bucket bersama antar-worker). Jadi temuan §12 tidak berarti "buang Redis" —
 artinya "Redis dipertahankan, biayanya 5%, dan cluster di atasnya baru
 menambah kapasitas".
+
+## 13. Sisi Postgres: 41% CPU-nya tidak pernah terlihat
+
+Pengikat sebenarnya di 1.000+ titik/detik adalah database (183%), jadi di sinilah
+pekerjaan yang menghasilkan. Urutannya: ukur dulu siapa yang memakan waktu, baru
+sentuh.
+
+### 13.1 Planning tidak pernah tercatat
+
+`pg_stat_statements.track_planning` mati, sehingga `total_exec_time` hanya
+menampilkan sebagian biaya. Setelah dinyalakan, gambaran berubah total:
+
+| Statement | calls | exec ms | **plan ms** | plan total |
+|---|---:|---:|---:|---:|
+| INSERT courier_gps_logs | 2.948 | 13,02 | 1,27 | 3.746 |
+| **GetLatestLocation** | 2.948 | **1,14** | **8,39** | **24.739** |
+| UPDATE courier_profiles | 2.948 | 3,20 | 2,75 | 8.118 |
+
+Query termurah di seluruh service adalah **biaya database terbesar**. Planning
+menyumbang ~41% CPU database dan sama sekali tidak terlihat sebelumnya. Karena
+itu `pg_stat_statements.track_planning = on` sekarang ada di
+`database/postgres-tuning.conf`.
+
+Kontrol yang membuktikan angkanya bukan artefak: `EXPLAIN SELECT 1` = 0,13 ms,
+`EXPLAIN SELECT id FROM users LIMIT 1` = 1,74 ms, `EXPLAIN SELECT count(*) FROM
+orders` = 11,71 ms. Planning di DB ini memang mahal per relasi yang terlibat.
+
+### 13.2 Dua indeks yang dibayar setiap insert tapi tidak pernah dibaca
+
+`courier_gps_logs` punya 5 indeks per partisi (20 partisi). Dua di antaranya:
+
+| Indeks | Scan |
+|---|---|
+| `courier_id_recorded_at_idx1` (partial risk_level) | **0** |
+| `risk_level_idx` (partial risk_level) | **0** |
+
+Nol scan di dua periode pengamatan terpisah (sejak DB dibuat, dan sejak statistik
+direset tepat sebelum beban). Satu-satunya query yang memfilter `risk_level`
+(`antifake_repo.go`, `CountViolationsInWindows`) menembak `courier_gps_violations`,
+bukan `courier_gps_logs`.
+
+Biayanya: tiap batch 20 baris memelihara 5 indeks = 100 penyisipan, 40% di
+antaranya untuk pembacaan yang tidak pernah terjadi.
+
+Migrasi `20261213000003_drop_unused_courier_gps_logs_indexes.sql` menghapus
+keduanya. Hasil terukur pada 1.000 titik/detik:
+
+| | sebelum | sesudah |
+|---|---:|---:|
+| `INSERT` mean | 19,15 ms | **7,53 ms** |
+| p95 request | 1,11 s | **338 ms** |
+| rata-rata | 204 ms | **85 ms** |
+
+### 13.3 GetLatestLocation tidak bisa memangkas partisi
+
+```sql
+WHERE courier_id = $1 ORDER BY recorded_at DESC LIMIT 1
+```
+
+Tanpa predikat `recorded_at`, planner tidak bisa membuang partisi dan harus
+merencanakan seluruh 20 partisi plus DEFAULT. Dengan **batas bawah saja**
+(`>= NOW() - 30 days`) subplan yang dibuang hanya 6 dari 20 — karena semua
+partisi **masa depan** juga memenuhi `>=`. Dengan batas bawah **dan** batas atas
+(`< NOW() + 1 hour`) subplan yang dibuang 18, menyisakan partisi bulan berjalan
+dan sebelumnya.
+
+| | sebelum | sesudah |
+|---|---:|---:|
+| `GetLatestLocation` exec | 1,14 ms | **0,21 ms** |
+| `GetLatestLocation` plan | 8,39 ms | **5,09 ms** |
+| p95 request | 904 ms | **491 ms** |
+
+Batas 30 hari / 1 jam dipilih lebar dengan sengaja supaya tidak mengubah perilaku:
+fix lebih dari 30 hari diperlakukan sebagai "tidak ada fix sebelumnya" (pembacaan
+yang lebih aman untuk pemeriksaan integritas), dan fix lebih dari 1 jam ke depan
+memang sudah ditolak ingest sebagai `timestamp_in_future`.
+
+### 13.4 Temuan yang belum dikerjakan: Postgres produksi tidak di-tuning
+
+`docker-compose.prod.yml` menjalankan `db` **tanpa** `config_file` dan tanpa
+`shared_preload_libraries`, artinya:
+
+- `postgres-tuning.conf` (dengan `shared_buffers`, `work_mem`, `pg_stat_statements`)
+  hanya dipakai di dev — produksi berjalan dengan default bawaan PostgreSQL;
+- `pg_stat_statements` tidak dimuat, jadi seluruh pengukuran di §13 ini tidak akan
+  tersedia di produksi;
+- `shared_buffers` default 128 MB untuk container dengan `cpus: "4.00"` dan
+  `memory: 2G`.
+
+Ini sengaja **tidak** diubah di sini: `postgres-tuning.conf` mengasumsikan VPS
+4 GB sesuai komentarnya sendiri, sementara container produksi dibatasi 2 GB.
+Memasang profil memori yang salah lebih berbahaya daripada default. Yang
+dibutuhkan adalah keputusan pemilik tentang RAM host, lalu profil terpisah untuk
+produksi.

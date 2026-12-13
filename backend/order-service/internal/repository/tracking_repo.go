@@ -401,6 +401,29 @@ func (r *PostgresTrackingRepo) UpdateCourierLocation(ctx context.Context, courie
 	return profileID, nil
 }
 
+// GetLatestLocation returns the courier's most recent fix.
+//
+// The recorded_at bound is not a freshness policy, it is what lets the planner
+// prune partitions. courier_gps_logs is PARTITION BY RANGE (recorded_at) with a
+// monthly partition, so a query without a recorded_at predicate cannot prune and
+// has to plan against every partition (20 of them plus DEFAULT at the time of
+// writing). That showed up as 8.39 ms of planning against 1.14 ms of execution -
+// 24.7 seconds of pure planner CPU over a 60 second load test, the single largest
+// database cost of any statement, for the cheapest query in the service.
+//
+// Both bounds are needed. With only a lower bound the planner still keeps every
+// FUTURE partition, because they all satisfy recorded_at >= NOW() - 30 days; the
+// plan removed just 6 of 20 subplans. Adding the upper bound removes 18, leaving
+// the current and previous monthly partition.
+//
+// 30 days / 1 hour stay far beyond any plausible staleness and clock skew, so
+// behaviour is unchanged for every realistic caller: integrity checks treat a
+// >30 day old fix as "no previous fix", which is the safer reading, and the
+// customer tracking surface still returns the pin it returned before. A fix more
+// than an hour in the future cannot arrive anyway - ingest rejects it as
+// timestamp_in_future.
+//
+// NOW() is STABLE, so it is evaluated at plan time and pruning still happens.
 func (r *PostgresTrackingRepo) GetLatestLocation(ctx context.Context, courierID uuid.UUID) (*domain.GPSLocation, error) {
 	query := `
 		SELECT 
@@ -412,6 +435,8 @@ func (r *PostgresTrackingRepo) GetLatestLocation(ctx context.Context, courierID 
 			recorded_at as timestamp
 		FROM courier_gps_logs 
 		WHERE courier_id = $1 
+		  AND recorded_at >= NOW() - INTERVAL '30 days'
+		  AND recorded_at <  NOW() + INTERVAL '1 hour'
 		ORDER BY recorded_at DESC 
 		LIMIT 1
 	`
