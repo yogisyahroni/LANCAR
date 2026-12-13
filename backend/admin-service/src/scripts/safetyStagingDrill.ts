@@ -18,6 +18,7 @@ type ApiResult = {
   status: number;
   code: string | null;
   escalation: string | null;
+  duration_ms: number;
   fallback_policy_exposed?: boolean;
   queue_contains_critical_with_sla?: boolean;
 };
@@ -68,7 +69,9 @@ const callApi = async (
     validateStatus: () => true,
     timeout: 20_000,
   };
+  const startedAt = Date.now();
   const response = await axios.request(config);
+  const durationMs = Date.now() - startedAt;
   const queueRows = Array.isArray(response.data?.data) ? response.data.data : [];
   const queueContainsCriticalWithSla = expectations?.orderId
     ? queueRows.some((row: any) => row.order_id === expectations.orderId && row.severity === 'CRITICAL' && typeof row.sla_due_at === 'string')
@@ -82,6 +85,7 @@ const callApi = async (
     status: response.status,
     code: typeof response.data?.code === 'string' ? response.data.code : null,
     escalation: typeof response.data?.escalation === 'string' ? response.data.escalation : null,
+    duration_ms: durationMs,
     ...(queueContainsCriticalWithSla !== undefined ? { queue_contains_critical_with_sla: queueContainsCriticalWithSla } : {}),
     ...(fallbackPolicyExposed !== undefined ? { fallback_policy_exposed: fallbackPolicyExposed } : {}),
   };
@@ -95,38 +99,50 @@ const createTemporaryOrder = async (
   serviceCategory: string,
   serviceSubType: string | null,
 ): Promise<StagingOrder> => {
-  const orderResult = await pool.query<{ id: string }>(
-    `INSERT INTO orders (
-       order_number, customer_id, model, status, pickup_location, pickup_address,
-       dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
-       courier_payout_estimate_idr, platform_commission_idr, service_code, service_category,
-       service_sub_type, order_type, handover_token, route_snapshot, service_metadata
-     ) VALUES (
-       $1, $2, 'on_demand', 'paid',
-       ST_SetSRID(ST_MakePoint(106.84, -6.18), 4326)::geography, 'Safety Drill Pickup',
-       ST_SetSRID(ST_MakePoint(106.8401, -6.1801), 4326)::geography, 'Safety Drill Dropoff',
-       100000, 100000, 0, 0, 80000, 20000, $3, $4, $5, 'ondemand', $6, $7, $8::jsonb
-     ) RETURNING id`,
-    [
-      orderNumber,
-      customerId,
-      serviceCode,
-      serviceCategory,
-      serviceSubType,
-      `SAFETY-DRILL-${crypto.randomUUID()}`,
-      JSON.stringify({ version: '2026-09-14', provider: 'local', profile: 'driving' }),
-      JSON.stringify({ market_code: 'id-jk', source: 'safety_staging_drill' }),
-    ],
-  );
-  const order = orderResult.rows[0];
-  if (!order?.id) throw new Error(`Failed to create temporary ${serviceCode} order`);
+  // The order and its execution leg must land in one transaction: the deferred
+  // trg_order_requires_execution_leg trigger judges the final state at COMMIT.
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const orderResult = await client.query<{ id: string }>(
+      `INSERT INTO orders (
+         order_number, customer_id, model, status, pickup_location, pickup_address,
+         dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
+         courier_payout_estimate_idr, platform_commission_idr, service_code, service_category,
+         service_sub_type, order_type, handover_token, route_snapshot, service_metadata
+       ) VALUES (
+         $1, $2, 'on_demand', 'paid',
+         ST_SetSRID(ST_MakePoint(106.84, -6.18), 4326)::geography, 'Safety Drill Pickup',
+         ST_SetSRID(ST_MakePoint(106.8401, -6.1801), 4326)::geography, 'Safety Drill Dropoff',
+         100000, 100000, 0, 0, 80000, 20000, $3, $4, $5, 'ondemand', $6, $7, $8::jsonb
+       ) RETURNING id`,
+      [
+        orderNumber,
+        customerId,
+        serviceCode,
+        serviceCategory,
+        serviceSubType,
+        `SAFETY-DRILL-${crypto.randomUUID()}`,
+        JSON.stringify({ version: '2026-09-14', provider: 'local', profile: 'driving' }),
+        JSON.stringify({ market_code: 'id-jk', source: 'safety_staging_drill' }),
+      ],
+    );
+    const order = orderResult.rows[0];
+    if (!order?.id) throw new Error(`Failed to create temporary ${serviceCode} order`);
 
-  await pool.query(
-    `INSERT INTO order_legs (order_id, leg_number, courier_id, status, assigned_fee_idr, assigned_at)
-     VALUES ($1, 1, $2, 'assigned', 80000, NOW())`,
-    [order.id, courierId],
-  );
-  return { id: order.id, orderNumber };
+    await client.query(
+      `INSERT INTO order_legs (order_id, leg_number, courier_id, status, assigned_fee_idr, assigned_at)
+       VALUES ($1, 1, $2, 'assigned', 80000, NOW())`,
+      [order.id, courierId],
+    );
+    await client.query('COMMIT');
+    return { id: order.id, orderNumber };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 };
 
 const cleanup = async (orders: StagingOrder[]) => {
@@ -148,6 +164,7 @@ const cleanup = async (orders: StagingOrder[]) => {
 
 const main = async () => {
   const runId = Date.now().toString();
+  const runStartedAt = Date.now();
   const orders: StagingOrder[] = [];
   try {
     const identities = await pool.query<{ id: string; email: string }>(
@@ -194,6 +211,7 @@ const main = async () => {
       unauthorized_evidence_status: unauthorizedEvidence.status,
       persisted_incidents: Number(counts?.incident_count || 0),
       persisted_critical_incidents: Number(counts?.critical_count || 0),
+      elapsed_ms: Date.now() - runStartedAt,
       cleanup: 'will_run_in_finally',
     }, null, 2));
 

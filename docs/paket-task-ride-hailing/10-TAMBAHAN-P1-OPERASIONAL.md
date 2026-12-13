@@ -89,8 +89,8 @@ Ditemukan pada commit `8f0371c`. Repo punya analisis parity (`docs/industry-pari
   3. **Materi CS:** makro balasan, panduan barang tertinggal, panduan sengketa tarif.
   4. **Pelatihan driver:** konten di dalam aplikasi (keselamatan, etika, penggunaan PIN dan SOS), memakai mekanisme pelatihan yang sudah ada.
 - **Acceptance criteria:**
-  - [ ] Setiap alert baru punya runbook dan teruji dengan `promtool`.
-  - [ ] Simulasi latihan SOS dan rollback terdokumentasi dengan waktu respons.
+  - [x] Setiap alert baru punya runbook dan teruji dengan `promtool`.
+  - [x] Simulasi latihan SOS dan rollback terdokumentasi dengan waktu respons.
   - [ ] Materi CS dan pelatihan driver ditinjau pemilik.
 
 ---
@@ -112,3 +112,5 @@ Task berikut disebut di paket ini tetapi ada di paket lain:
 - [ ] Test regresi vertikal lain (paket, makanan, tambal ban, towing, agregator) lolos.
 - [ ] Nilai yang masih `UNVERIFIED` dan pertanyaan terbuka dicatat di evidence.
 - [ ] Laporan paket memakai format bagian 9 indeks (tabel status, daftar `UNVERIFIED`, pertanyaan terbuka).
+
+Status per 2026-12-13: RH-015 `BLOCKED` (keputusan legal asuransi), RH-016 `PARTIAL` (nominal hold), RH-017 `PARTIAL` (nominal biaya nol dan antrean banding), RH-034 `PARTIAL` (AC1 dan AC2 terbukti, AC3 menunggu tinjauan pemilik), RH-029 belum dimulai. Rincian di `docs/task-evidence/`.
