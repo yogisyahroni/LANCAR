@@ -42,6 +42,46 @@ func TestMetricsRenderExposesCountersAndHitRatio(t *testing.T) {
 	}
 }
 
+func TestMetricsRenderExposesRideOperationsSignals(t *testing.T) {
+	metrics := &Metrics{}
+	metrics.RecordRideNoCourierFound()
+	metrics.RecordBoardingPINInvalid()
+	metrics.RecordBoardingPINInvalid()
+	metrics.RecordBoardingPINLocked()
+	metrics.SetPromoBudget(1_000_000, 850_000)
+
+	recorder := httptest.NewRecorder()
+	metrics.Handler().ServeHTTP(recorder, httptest.NewRequest("GET", "/metrics", nil))
+	body := recorder.Body.String()
+
+	expected := []string{
+		`tembus_order_ride_no_courier_found_total 1`,
+		`tembus_order_ride_boarding_pin_invalid_total 2`,
+		`tembus_order_ride_boarding_pin_locked_total 1`,
+		`tembus_order_ride_promo_budget_idr 1000000`,
+		`tembus_order_ride_promo_budget_used_idr 850000`,
+		`tembus_order_ride_promo_budget_utilization_ratio 0.8500`,
+		`# TYPE tembus_order_ride_no_courier_found_total counter`,
+		`# TYPE tembus_order_ride_promo_budget_utilization_ratio gauge`,
+	}
+	for _, line := range expected {
+		if !strings.Contains(body, line) {
+			t.Errorf("metrics body missing %q\n%s", line, body)
+		}
+	}
+}
+
+func TestMetricsPromoUtilizationWithoutBudgetReadsFullyUsed(t *testing.T) {
+	metrics := &Metrics{}
+	metrics.SetPromoBudget(0, 0)
+
+	recorder := httptest.NewRecorder()
+	metrics.Handler().ServeHTTP(recorder, httptest.NewRequest("GET", "/metrics", nil))
+	if !strings.Contains(recorder.Body.String(), `tembus_order_ride_promo_budget_utilization_ratio 1.0000`) {
+		t.Errorf("expected unallocated budget to read as fully used:\n%s", recorder.Body.String())
+	}
+}
+
 func TestMetricsRenderExposesSLAOnTimeSnapshot(t *testing.T) {
 	metrics := &Metrics{}
 	metrics.SetSLASnapshot([]SLASample{

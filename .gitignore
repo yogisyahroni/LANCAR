@@ -157,3 +157,6 @@ only logo putih.png
 .tmp-ops/
 .trace-mcp/
 images/
+
+# TypeScript incremental build info (generated, not source)
+*.tsbuildinfo

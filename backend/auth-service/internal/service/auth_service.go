@@ -13,6 +13,7 @@ import (
 	"io"
 	"strings"
 	"tembus/auth-service/internal/domain"
+	"tembus/auth-service/internal/observability"
 	"tembus/auth-service/pkg/utils"
 	"time"
 
@@ -1412,6 +1413,7 @@ func (s *AuthService) VerifyCourierKTP(ctx context.Context, userID string, image
 		if json.Unmarshal(profile.IdentityVerificationCache, &payload) == nil && payload.Provider != "" {
 			cached.Provider = payload.Provider
 		}
+		observability.RecordCourierKYC("verified", "cached")
 		return cached, nil
 	}
 
@@ -1428,6 +1430,7 @@ func (s *AuthService) VerifyCourierKTP(ctx context.Context, userID string, image
 		}
 	}
 	if ktpDoc == nil {
+		observability.RecordCourierKYC("request_error", "ktp_document_missing")
 		return nil, ErrKTPDocumentMissing
 	}
 
@@ -1438,12 +1441,14 @@ func (s *AuthService) VerifyCourierKTP(ctx context.Context, userID string, image
 			_ = s.courierRepo.MarkIdentityReviewRequired(ctx, profile.ID)
 		}
 		s.auditIdentity(ctx, userID, profile.ID, ktpDoc.ID, "ktp_verification_review_required", "manual_review", "review_required")
+		observability.RecordCourierKYC("review_required", "manual_review")
 		return &KTPVerificationResult{Verified: false, Provider: "manual_review", Reason: "review_required", ReviewRequired: true}, nil
 	}
 
 	// Face match needs both images. Refuse before spending a vendor call when
 	// the selfie is missing.
 	if s.faceMatchService != nil && strings.TrimSpace(selfieBase64) == "" {
+		observability.RecordCourierKYC("rejected", "selfie_required")
 		return &KTPVerificationResult{Verified: false, Provider: "local", Reason: "selfie_required"}, nil
 	}
 
@@ -1453,6 +1458,7 @@ func (s *AuthService) VerifyCourierKTP(ctx context.Context, userID string, image
 
 	result, err := s.ktpService.VerifyKTP(ctx, imageBase64)
 	if err != nil {
+		observability.RecordCourierKYC("provider_error", "ktp_verify")
 		return nil, fmt.Errorf("ktp verification failed: %w", err)
 	}
 
@@ -1460,6 +1466,7 @@ func (s *AuthService) VerifyCourierKTP(ctx context.Context, userID string, image
 	if result.Verified && s.faceMatchService != nil {
 		face, faceErr := s.faceMatchService.Match(ctx, imageBase64, selfieBase64)
 		if faceErr != nil {
+			observability.RecordCourierKYC("provider_error", "face_match")
 			return nil, fmt.Errorf("face match failed: %w", faceErr)
 		}
 		faceScore = face.Score
@@ -1482,6 +1489,7 @@ func (s *AuthService) VerifyCourierKTP(ctx context.Context, userID string, image
 
 	if !result.Verified {
 		s.auditIdentity(ctx, userID, profile.ID, ktpDoc.ID, "ktp_verification_failed", result.Provider, result.Reason)
+		observability.RecordCourierKYC("rejected", result.Reason)
 		return result, nil
 	}
 
@@ -1495,6 +1503,7 @@ func (s *AuthService) VerifyCourierKTP(ctx context.Context, userID string, image
 		}
 		if existing != nil && existing.ID != profile.ID {
 			s.auditIdentity(ctx, userID, profile.ID, ktpDoc.ID, "ktp_verification_duplicate_nik", result.Provider, "nik_already_registered")
+			observability.RecordCourierKYC("rejected", "nik_already_registered")
 			return nil, domain.ErrIdentityHashTaken
 		}
 	}
@@ -1514,6 +1523,7 @@ func (s *AuthService) VerifyCourierKTP(ctx context.Context, userID string, image
 	}
 
 	s.auditIdentity(ctx, userID, profile.ID, ktpDoc.ID, "ktp_verification_success", result.Provider, result.Reason)
+	observability.RecordCourierKYC("verified", "ktp_passed")
 	return result, nil
 }
 

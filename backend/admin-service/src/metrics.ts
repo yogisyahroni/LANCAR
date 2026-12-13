@@ -13,11 +13,13 @@ const counterValues = new Map<string, { labels: Labels; value: number }>();
 const histogramValues = new Map<string, { labels: Labels; values: number[] }>();
 const gaugeValues = new Map<string, { labels: Labels; help: string; value: number }>();
 
-function incCounter(name: string, labels: Labels = {}) {
+// incCounter is exported for feature counters (safety, calls) that share this
+// Prometheus renderer instead of pulling in prom-client.
+export function incCounter(name: string, labels: Labels = {}, value = 1) {
   const key = name + labelString(labels);
   const entry = counterValues.get(key);
-  if (entry) entry.value += 1;
-  else counterValues.set(key, { labels, value: 1 });
+  if (entry) entry.value += value;
+  else counterValues.set(key, { labels, value });
 }
 
 export function setGauge(name: string, help: string, value: number, labels: Labels = {}) {

@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { db } from '../db';
+import { incCounter } from '../metrics';
 import { recordRealtimeMetric, realtimeStructuredLog } from './realtimeObservability';
 
 export type CommunicationUser = {
@@ -933,6 +934,7 @@ export const createOrderCallSession = async (
       caller_type: access.memberType,
       target_type: target.targetType,
     });
+    incCounter('tembus_call_sessions_degraded_total', { reason: 'no_relay' });
   }
 
   const { rows } = await db.query(

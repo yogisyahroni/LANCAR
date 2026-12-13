@@ -12,6 +12,7 @@ import (
 	"github.com/jmoiron/sqlx"
 
 	"tembus/order-service/internal/domain"
+	"tembus/order-service/internal/telemetry"
 )
 
 // PostgresRidePricingRepo — RH-001: konfigurasi tarif, komisi, dan insentif
@@ -265,10 +266,15 @@ func (r *PostgresRidePricingRepo) PromoBudget(ctx context.Context, month time.Ti
 	var budget domain.RidePromoBudget
 	if err := r.replicaDB.GetContext(ctx, &budget, query, monthOf(month)); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
+			// No row means nothing was allocated for this month: publish a
+			// zero budget so the utilization alert does not fire on a stale
+			// previous-month value.
+			telemetry.Default().SetPromoBudget(0, 0)
 			return nil, nil
 		}
 		return nil, err
 	}
+	telemetry.Default().SetPromoBudget(budget.BudgetIDR, budget.UsedIDR)
 	return &budget, nil
 }
 
@@ -318,6 +324,7 @@ func (r *PostgresRidePricingRepo) SetPromoBudget(ctx context.Context, month time
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	telemetry.Default().SetPromoBudget(saved.BudgetIDR, saved.UsedIDR)
 	return &saved, nil
 }
 

@@ -1,0 +1,185 @@
+# Unit tests for the RH-034 ride operations alert group.
+#
+# Each alert is proven twice where it matters: it fires on the condition it
+# exists for, and it stays quiet when the signal is absent or below threshold.
+# A "rules loaded, health=ok" check cannot show either. Run with:
+#
+#   docker run --rm --entrypoint promtool -v "<repo>/observability:/etc/prometheus/rules" \
+#     prom/prometheus:v3.5.0 test rules /etc/prometheus/rules/tests/ride-rules.test.yml
+#
+# Series names and labels mirror what the services actually expose:
+# order-service /metrics, admin-service /metrics (safety and call families),
+# auth-service default registry (KYC counter).
+rule_files:
+  - ../slo.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Idle ride marketplace: no ride counters moving, no SOS, call relay
+  # configured (no degraded series), promo not allocated (ratio 1.0 is the
+  # documented "no budget" value and must not page anyone).
+  - interval: 1m
+    input_series:
+      - series: 'tembus_order_ride_no_courier_found_total'
+        values: '0+0x20'
+      - series: 'tembus_order_ride_boarding_pin_locked_total'
+        values: '0+0x20'
+      - series: 'tembus_safety_sos_triggered_total{escalation_state="FALLBACK_INSTRUCTIONS"}'
+        values: '0+0x20'
+      - series: 'tembus_safety_incident_write_failures_total{source="customer_sos"}'
+        values: '0+0x20'
+      - series: 'tembus_order_ride_promo_budget_idr'
+        values: '0+0x20'
+      - series: 'tembus_order_ride_promo_budget_utilization_ratio'
+        values: '1+0x20'
+      - series: 'tembus_auth_courier_kyc_verifications_total{result="verified",reason="ktp_passed"}'
+        values: '0+60x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: TembusRideNoCourierFoundBurst
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: TembusRideBoardingPINLockBurst
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: TembusRideSOSRaised
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: TembusSafetyIncidentWriteFailures
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: TembusRideCallSessionsDegraded
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: TembusRidePromoBudgetExhausted
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: TembusCourierKYCProviderErrors
+        exp_alerts: []
+
+  # Supply crunch: 12 no_courier_found per minute (0.2/s) for the whole
+  # window, above the 0.1/s threshold. The counter only exists from t=0, so
+  # the 15m rate needs real samples before the extrapolation reaches 0.1/s;
+  # the alert is pending around t=8m and fires at t=23m, hence eval_time 30m.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_order_ride_no_courier_found_total'
+        values: '0+12x40'
+      - series: 'tembus_order_ride_boarding_pin_locked_total'
+        values: '0+0x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: TembusRideNoCourierFoundBurst
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: ride-supply
+            exp_annotations:
+              summary: "Ride tanpa pengemudi melewati 6 order per menit"
+              description: "Permintaan ride berakhir no_courier_found terus-menerus. Periksa presence dan status approval pengemudi per zona, lalu tinjau anggaran promo dan jam sibuk sebelum menyalahkan dispatch. Prosedur ada di runbook ride-hailing bagian 4."
+      - eval_time: 30m
+        alertname: TembusRideBoardingPINLockBurst
+        exp_alerts: []
+
+  # One SOS is enough: it must page, not wait for a rate.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_safety_sos_triggered_total{escalation_state="PENDING_PROVIDER"}'
+        values: '0+3x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: TembusRideSOSRaised
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              slo: ride-safety-response
+            exp_annotations:
+              summary: "SOS penumpang atau pengemudi masuk"
+              description: "Ada insiden EMERGENCY_SOS baru. Buka antrean safety di admin, akui insiden, dan ikuti SLA severity CRITICAL. Jangan menunggu alert kedua. Prosedur ada di runbook ride-hailing bagian 3."
+
+  # Screaming into a broken database: safety writes fail every few seconds.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_safety_incident_write_failures_total{source="customer_incident"}'
+        values: '0+3x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: TembusSafetyIncidentWriteFailures
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              slo: safety-recording
+            exp_annotations:
+              summary: "Insiden keselamatan gagal disimpan"
+              description: "Penulisan safety_incidents gagal, sehingga laporan penumpang atau pengemudi tidak masuk antrean. Cek koneksi database admin-service dan log SAFETY_INCIDENT_WRITE_FAILED. Prosedur ada di runbook ride-hailing bagian 3.1."
+
+  # Calls degraded: 6 sessions per minute without TURN relay, above 0.02/s.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_call_sessions_degraded_total{reason="no_relay"}'
+        values: '0+6x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: TembusRideCallSessionsDegraded
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: ride-call-quality
+            exp_annotations:
+              summary: "Panggilan ride berjalan tanpa relay TURN"
+              description: "Sesi panggilan dibuat saat tidak ada relay TURN terkonfigurasi. Cek kredensial TURN dan status coturn; panggilan di jaringan seluler akan gagal. Prosedur ada di runbook ride-hailing bagian 5."
+
+  # Boarding fraud or a broken client: 60 wrong PINs per minute, crossing the
+  # lock counter fast enough to fire within its 5m hold.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_order_ride_boarding_pin_locked_total'
+        values: '0+60x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: TembusRideBoardingPINLockBurst
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: ride-boarding-integrity
+            exp_annotations:
+              summary: "Lebih dari 5 order terkunci karena PIN naik kendaraan salah"
+              description: "Order terkunci setelah batas percobaan PIN. Cek apakah PIN yang dikirim ke penumpang cocok dengan yang dibaca pengemudi, lalu tinjau order terkunci di antrean operasi. Prosedur ada di runbook ride-hailing bagian 4.2."
+
+  # Promo budget 95% consumed: dispatch needs to know before the last 5% goes.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_order_ride_promo_budget_idr'
+        values: '1000000+0x20'
+      - series: 'tembus_order_ride_promo_budget_used_idr'
+        values: '950000+0x20'
+      - series: 'tembus_order_ride_promo_budget_utilization_ratio'
+        values: '0.95+0x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: TembusRidePromoBudgetExhausted
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: ride-promo-budget
+            exp_annotations:
+              summary: "Anggaran promo ride terpakai di atas 90%"
+              description: "Sisa anggaran bulan ini di bawah 10%. Tinjau laju pemakaian dan putuskan tambahan anggaran atau kurangi promo sebelum dispatch menawarkan subsidi yang tidak tersedia. Prosedur ada di runbook ride-hailing bagian 6."
+
+  # Vendor KYC outage: 6 provider errors per minute, well above the 3 per
+  # 30 minutes threshold, held for 10 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'tembus_auth_courier_kyc_verifications_total{result="provider_error",reason="ktp_verify"}'
+        values: '0+6x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: TembusCourierKYCProviderErrors
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: courier-onboarding
+            exp_annotations:
+              summary: "Verifikasi KTP pengemudi gagal di sisi vendor"
+              description: "Lebih dari tiga verifikasi KYC berakhir provider_error dalam 30 menit. Periksa status vendor face match dan kredensial auth-service; jangan minta pengemudi mengulang tanpa batas. Prosedur ada di runbook ride-hailing bagian 7."

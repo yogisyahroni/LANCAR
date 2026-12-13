@@ -7,6 +7,7 @@ import { getActorId } from '../utils/authUtils';
 import { resolvePrivateUploadPath, saveSecureUploadBuffer } from '../security/uploadSecurity';
 import { securityLog } from '../security/logRedaction';
 import { safetyCenterPolicy, safetySlaDueAt, SAFETY_SLA_MINUTES } from '../services/safetyIncidentPolicy';
+import { incCounter } from '../metrics';
 
 const TERMINAL_ORDER_STATES = ['delivered', 'completed', 'pod_completed', 'cancelled', 'failed', 'returned', 'rejected'];
 const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
@@ -169,8 +170,10 @@ export const createCustomerSafetyIncident = async (req: Request, res: Response) 
        RETURNING id, order_id, service_code, market_code, category, severity, state, escalation_state, latitude, longitude, created_at`,
       [userId, orderId, order.courier_id || null, order.merchant_user_id || null, order.service_code || null, order.market_code || 'id-jk', category, severity, latitude, longitude, JSON.stringify({ source: 'customer_safety_center', message: String(req.body?.message || '').trim().slice(0, 500) })],
     );
+    incCounter('tembus_safety_incidents_created_total', { source: 'customer', severity });
     return res.status(201).json({ success: true, data: incidentResponse(result.rows[0], req), escalation: 'recorded' });
   } catch (error) {
+    incCounter('tembus_safety_incident_write_failures_total', { source: 'customer_incident' });
     securityLog.error('CREATE_CUSTOMER_SAFETY_INCIDENT_FAILED', { error, order_id: orderId });
     return res.status(500).json({ success: false, code: 'ERR_SAFETY_INCIDENT_UNAVAILABLE' });
   }
@@ -191,8 +194,10 @@ export const createCourierSafetyIncident = async (req: Request, res: Response) =
        RETURNING id, order_id, service_code, market_code, category, severity, state, escalation_state, created_at`,
       [userId, orderId, order.customer_id || null, order.service_code || null, order.market_code || 'id-jk', category, severity, JSON.stringify({ source: 'courier_safety_center', message: String(req.body?.message || '').trim().slice(0, 500), active_order_preserved: true })],
     );
+    incCounter('tembus_safety_incidents_created_total', { source: 'courier', severity });
     return res.status(201).json({ success: true, data: incidentResponse(result.rows[0], req), order_action: 'unchanged' });
   } catch (error) {
+    incCounter('tembus_safety_incident_write_failures_total', { source: 'courier_incident' });
     securityLog.error('CREATE_COURIER_SAFETY_INCIDENT_FAILED', { error, order_id: orderId });
     return res.status(500).json({ success: false, code: 'ERR_SAFETY_INCIDENT_UNAVAILABLE' });
   }
@@ -227,8 +232,10 @@ export const triggerCustomerSOS = async (req: Request, res: Response) => {
       [userId, orderId, order.courier_id || order.merchant_user_id || null, order.service_code || null, order.market_code || 'id-jk', process.env.EMERGENCY_PROVIDER_URL ? 'PENDING_PROVIDER' : 'FALLBACK_INSTRUCTIONS', JSON.stringify({ source: 'customer_sos', provider_configured: Boolean(process.env.EMERGENCY_PROVIDER_URL) })],
     );
     const configured = Boolean(process.env.EMERGENCY_PROVIDER_URL);
+    incCounter('tembus_safety_sos_triggered_total', { escalation_state: configured ? 'PENDING_PROVIDER' : 'FALLBACK_INSTRUCTIONS' });
     return res.status(201).json({ success: true, data: incidentResponse(result.rows[0], req), escalation: configured ? 'pending_provider' : 'fallback_instructions', provider_response_claimed: false });
   } catch (error) {
+    incCounter('tembus_safety_incident_write_failures_total', { source: 'customer_sos' });
     securityLog.error('TRIGGER_CUSTOMER_SOS_FAILED', { error, order_id: orderId });
     return res.status(500).json({ success: false, code: 'ERR_SOS_UNAVAILABLE' });
   }
@@ -350,6 +357,7 @@ export const updateAdminSafetyIncident = async (req: Request, res: Response) => 
     );
     if (!result.rows[0]) return res.status(404).json({ success: false, code: 'ERR_NOT_FOUND' });
     await db.query(`INSERT INTO audit_logs (actor_id, action, target_id, payload) VALUES ($1, $2, $3, $4)`, [actorId(req), `safety.incident.${state.toLowerCase()}`, id, JSON.stringify({ note })]);
+    incCounter('tembus_safety_incident_state_transitions_total', { state });
     return res.json({ success: true, data: result.rows[0] });
   } catch (error) {
     securityLog.error('UPDATE_ADMIN_SAFETY_INCIDENT_FAILED', { error, incident_id: id });

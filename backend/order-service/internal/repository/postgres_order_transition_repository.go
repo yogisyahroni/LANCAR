@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"tembus/order-service/internal/domain"
+	"tembus/order-service/internal/telemetry"
 	"time"
 
 	"github.com/google/uuid"
@@ -607,8 +608,10 @@ func (r *postgresRepo) verifyBoardingPINForTransition(ctx context.Context, tx *s
 				order.ID, request.ActorID, policy.NewAttempts); err != nil {
 				return fmt.Errorf("record boarding pin lock signal: %w", err)
 			}
+			telemetry.Default().RecordBoardingPINLocked()
 			return domain.ErrBoardingPINLocked
 		}
+		telemetry.Default().RecordBoardingPINInvalid()
 		return domain.ErrBoardingPINInvalid
 	}
 	if _, err := tx.ExecContext(ctx,
@@ -616,6 +619,7 @@ func (r *postgresRepo) verifyBoardingPINForTransition(ctx context.Context, tx *s
 		order.ID, policy.NewAttempts); err != nil {
 		return fmt.Errorf("record boarding pin attempt: %w", err)
 	}
+	telemetry.Default().RecordBoardingPINInvalid()
 	return domain.ErrBoardingPINInvalid
 }
 

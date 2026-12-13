@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"tembus/order-service/internal/domain"
+	"tembus/order-service/internal/telemetry"
 	"time"
 )
 
@@ -51,6 +52,8 @@ func (w *OrderMonitorWorker) Start(ctx context.Context) {
 					log.Printf("🚨 [ADMIN_ALERT] Order %s (ID: %s) exceeded its configured provider search timeout. Setting to no_courier_found.", o.OrderNumber, o.ID)
 					if err := w.orderSvc.UpdateStatus(ctx, o.ID, domain.StatusNoCourierFound); err != nil {
 						log.Printf("Failed to update stuck order %s: %v", o.ID, err)
+					} else {
+						telemetry.Default().RecordRideNoCourierFound()
 					}
 				}
 			}

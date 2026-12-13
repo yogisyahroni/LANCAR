@@ -140,3 +140,110 @@ groups:
         annotations:
           summary: "Shadow ride gagal ditulis"
           description: "Jalur hidup tetap berjalan, jadi ini bukan insiden pelanggan. Tetapi selama shadow tidak dapat menulis, rollout tidak punya bukti dan tahap berikutnya harus ditahan."
+
+  # RH-034: operasional ride-hailing. Setiap alert di grup ini membaca metrik
+  # yang benar-benar diekspos oleh kode (order-service, admin-service,
+  # auth-service) dan setiap satunya punya bagian penanganan di
+  # docs/runbooks/ride-hailing.md. Alert shadow di atas tetap terpisah karena
+  # sifatnya diagnostik; grup ini menyentuh pelanggan dan uang.
+  - name: tembus-ride-operations
+    rules:
+      # Permintaan ride yang berakhir tanpa pengemudi. Angka ini adalah proksi
+      # permintaan yang tidak terlayani, bukan kesalahan sistem, jadi warning
+      # saja. Ambang 0.1 per detik berarti sekitar 6 order per menit selama
+      # 15 menit, cukup untuk membedakan kota yang kehabisan armada dari satu
+      # order yang gagal.
+      - alert: TembusRideNoCourierFoundBurst
+        expr: |
+          sum(rate(tembus_order_ride_no_courier_found_total[15m])) > 0.1
+        for: 15m
+        labels:
+          severity: warning
+          slo: ride-supply
+        annotations:
+          summary: "Ride tanpa pengemudi melewati 6 order per menit"
+          description: "Permintaan ride berakhir no_courier_found terus-menerus. Periksa presence dan status approval pengemudi per zona, lalu tinjau anggaran promo dan jam sibuk sebelum menyalahkan dispatch. Prosedur ada di runbook ride-hailing bagian 4."
+
+      # PIN salah tiga kali mengunci order. Beberapa kejadian wajar (salah
+      # ketik), lonjakan berarti klien rusak atau percobaan penipuan.
+      - alert: TembusRideBoardingPINLockBurst
+        expr: |
+          sum(increase(tembus_order_ride_boarding_pin_locked_total[15m])) > 5
+        for: 5m
+        labels:
+          severity: warning
+          slo: ride-boarding-integrity
+        annotations:
+          summary: "Lebih dari 5 order terkunci karena PIN naik kendaraan salah"
+          description: "Order terkunci setelah batas percobaan PIN. Cek apakah PIN yang dikirim ke penumpang cocok dengan yang dibaca pengemudi, lalu tinjau order terkunci di antrean operasi. Prosedur ada di runbook ride-hailing bagian 4.2."
+
+      # SOS adalah satu-satunya alert yang selalu critical dan tidak memakai
+      # guard rasio: satu tekanan SOS nyata sudah cukup untuk memanggil orang.
+      - alert: TembusRideSOSRaised
+        expr: |
+          sum(increase(tembus_safety_sos_triggered_total[5m])) > 0
+        for: 1m
+        labels:
+          severity: critical
+          slo: ride-safety-response
+        annotations:
+          summary: "SOS penumpang atau pengemudi masuk"
+          description: "Ada insiden EMERGENCY_SOS baru. Buka antrean safety di admin, akui insiden, dan ikuti SLA severity CRITICAL. Jangan menunggu alert kedua. Prosedur ada di runbook ride-hailing bagian 3."
+
+      # Insiden keselamatan yang gagal ditulis berarti tidak ada yang bisa
+      # ditindaklanjuti. Ini kegagalan perekaman, bukan sekadar error API.
+      - alert: TembusSafetyIncidentWriteFailures
+        expr: |
+          sum(rate(tembus_safety_incident_write_failures_total[10m])) > 0
+        for: 5m
+        labels:
+          severity: critical
+          slo: safety-recording
+        annotations:
+          summary: "Insiden keselamatan gagal disimpan"
+          description: "Penulisan safety_incidents gagal, sehingga laporan penumpang atau pengemudi tidak masuk antrean. Cek koneksi database admin-service dan log SAFETY_INCIDENT_WRITE_FAILED. Prosedur ada di runbook ride-hailing bagian 3.1."
+
+      # Panggilan tanpa relay TURN tetap tersambung pada jaringan yang sama,
+      # tetapi gagal di jaringan seluler. Ambang rendah karena tiap kejadian
+      # adalah penumpang yang tidak bisa menelepon pengemudi.
+      - alert: TembusRideCallSessionsDegraded
+        expr: |
+          sum(rate(tembus_call_sessions_degraded_total{reason="no_relay"}[15m])) > 0.02
+        for: 15m
+        labels:
+          severity: warning
+          slo: ride-call-quality
+        annotations:
+          summary: "Panggilan ride berjalan tanpa relay TURN"
+          description: "Sesi panggilan dibuat saat tidak ada relay TURN terkonfigurasi. Cek kredensial TURN dan status coturn; panggilan di jaringan seluler akan gagal. Prosedur ada di runbook ride-hailing bagian 5."
+
+      # Anggaran promo habis bukan insiden, tetapi bila tidak diketahui,
+      # dispatch akan terus menawarkan harga yang tidak bisa dibayar. Guard
+      # budget_idr > 0 mencegah alarm saat fitur promo memang tidak dialokasikan
+      # (rasio dilaporkan 1.0 ketika anggaran nol).
+      - alert: TembusRidePromoBudgetExhausted
+        expr: |
+          max(tembus_order_ride_promo_budget_utilization_ratio) >= 0.9
+          and on()
+          max(tembus_order_ride_promo_budget_idr) > 0
+        for: 15m
+        labels:
+          severity: warning
+          slo: ride-promo-budget
+        annotations:
+          summary: "Anggaran promo ride terpakai di atas 90%"
+          description: "Sisa anggaran bulan ini di bawah 10%. Tinjau laju pemakaian dan putuskan tambahan anggaran atau kurangi promo sebelum dispatch menawarkan subsidi yang tidak tersedia. Prosedur ada di runbook ride-hailing bagian 6."
+
+      # Kegagalan vendor KYC memblokir onboarding pengemudi. Satu-dua
+      # kegagalan wajar; lebih dari tiga dalam 30 menit berarti vendor atau
+      # kredensial yang bermasalah.
+      - alert: TembusCourierKYCProviderErrors
+        expr: |
+          sum(increase(tembus_auth_courier_kyc_verifications_total{result="provider_error"}[30m])) > 3
+        for: 10m
+        labels:
+          severity: warning
+          slo: courier-onboarding
+        annotations:
+          summary: "Verifikasi KTP pengemudi gagal di sisi vendor"
+          description: "Lebih dari tiga verifikasi KYC berakhir provider_error dalam 30 menit. Periksa status vendor face match dan kredensial auth-service; jangan minta pengemudi mengulang tanpa batas. Prosedur ada di runbook ride-hailing bagian 7."

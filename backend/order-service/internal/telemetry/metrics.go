@@ -33,6 +33,15 @@ type Metrics struct {
 	shadowRecordsMismatch atomic.Int64
 	shadowPayoutDeltaAbs  atomic.Int64
 
+	// RH-034 ride operations. Read by the tembus-ride-operations alert group
+	// in observability/slo.yaml; every one has a runbook section in
+	// docs/runbooks/ride-hailing.md.
+	rideNoCourierFound     atomic.Int64
+	rideBoardingPINInvalid atomic.Int64
+	rideBoardingPINLocked  atomic.Int64
+	promoBudgetIDR         atomic.Int64
+	promoBudgetUsedIDR     atomic.Int64
+
 	slaMu          sync.RWMutex
 	slaSamples     []SLASample
 	slaBreaches    map[string]int64
@@ -84,6 +93,27 @@ func (m *Metrics) RecordDispatchAvailabilityError() { m.dispatchAvailabilityErro
 // RecordDispatchAvailabilityMissingState counts a courier excluded from
 // dispatch because it has no availability state row (never declared presence).
 func (m *Metrics) RecordDispatchAvailabilityMissingState() { m.dispatchAvailabilityMissingState.Add(1) }
+
+// RecordRideNoCourierFound counts one ride order that reached
+// no_courier_found after its search timeout, whether from the monitor worker
+// or the dispatch path. The counter is a proxy for unmet demand.
+func (m *Metrics) RecordRideNoCourierFound() { m.rideNoCourierFound.Add(1) }
+
+// RecordBoardingPINInvalid counts a wrong boarding PIN that did not lock the
+// order yet. A steady trickle may be fat fingers; a spike is fraud or a
+// broken client.
+func (m *Metrics) RecordBoardingPINInvalid() { m.rideBoardingPINInvalid.Add(1) }
+
+// RecordBoardingPINLocked counts an order locked after too many wrong PINs.
+func (m *Metrics) RecordBoardingPINLocked() { m.rideBoardingPINLocked.Add(1) }
+
+// SetPromoBudget publishes the current month promo budget and its usage. The
+// utilization ratio is derived in render(); a zero budget means "not
+// allocated", treated as fully used instead of a divide-by-zero.
+func (m *Metrics) SetPromoBudget(budgetIDR, usedIDR int64) {
+	m.promoBudgetIDR.Store(budgetIDR)
+	m.promoBudgetUsedIDR.Store(usedIDR)
+}
 
 // RecordSLABreach counts a breach that was just persisted, labelled by zone.
 func (m *Metrics) RecordSLABreach(zoneID string) {
@@ -151,6 +181,20 @@ func (m *Metrics) render() string {
 	appendSeries("tembus_order_ride_shadow_mismatches_total", "RH-008 shadow comparisons whose deltas were non-zero.", "counter", fmt.Sprint(shadowMismatch))
 	appendSeries("tembus_order_ride_shadow_mismatch_ratio", "Mismatches divided by records written since process start.", "gauge", fmt.Sprintf("%.4f", shadowMismatchRatio))
 	appendSeries("tembus_order_ride_shadow_payout_delta_abs_idr_total", "Sum of absolute payout deltas seen by shadow mode, in rupiah.", "counter", fmt.Sprint(m.shadowPayoutDeltaAbs.Load()))
+
+	// RH-034 ride operations.
+	appendSeries("tembus_order_ride_no_courier_found_total", "Ride orders that ended as no_courier_found after the search timeout.", "counter", fmt.Sprint(m.rideNoCourierFound.Load()))
+	appendSeries("tembus_order_ride_boarding_pin_invalid_total", "Wrong boarding PIN attempts that did not lock the order.", "counter", fmt.Sprint(m.rideBoardingPINInvalid.Load()))
+	appendSeries("tembus_order_ride_boarding_pin_locked_total", "Ride orders locked after exceeding the boarding PIN attempt limit.", "counter", fmt.Sprint(m.rideBoardingPINLocked.Load()))
+	promoBudget := m.promoBudgetIDR.Load()
+	promoUsed := m.promoBudgetUsedIDR.Load()
+	promoRatio := 1.0
+	if promoBudget > 0 {
+		promoRatio = float64(promoUsed) / float64(promoBudget)
+	}
+	appendSeries("tembus_order_ride_promo_budget_idr", "Promo budget allocated for the current month, in rupiah.", "gauge", fmt.Sprint(promoBudget))
+	appendSeries("tembus_order_ride_promo_budget_used_idr", "Promo budget consumed in the current month, in rupiah.", "gauge", fmt.Sprint(promoUsed))
+	appendSeries("tembus_order_ride_promo_budget_utilization_ratio", "Promo budget used divided by allocated; 1 when no budget is allocated.", "gauge", fmt.Sprintf("%.4f", promoRatio))
 
 	m.slaMu.RLock()
 	samples := append([]SLASample(nil), m.slaSamples...)
