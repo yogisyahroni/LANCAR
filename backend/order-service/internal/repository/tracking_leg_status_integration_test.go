@@ -123,6 +123,13 @@ func trackingFixtureUsers(t *testing.T, db *sqlx.DB) (courierID, customerID uuid
 // trackingFixtureLeg creates an order owned by customerID with one leg in the
 // requested status, held by courierID. courier_id and assigned_at are stamped for
 // every status so the order_legs_active_work_requires_courier CHECK holds.
+//
+// The parent order is created as 'pending', not 'searching'. A leg may only carry a
+// courier from the accepting transition onward, and trg_no_courier_while_searching
+// enforces exactly that: a courier-bearing leg under a searching order is rejected.
+// This fixture needs a courier on the leg for every status it exercises, so the
+// order has to be past the searching phase for the row to be legal at all. Making the
+// fixture legal is the point; the trigger is not loosened to accommodate it.
 func trackingFixtureLeg(t *testing.T, db *sqlx.DB, customerID, courierID uuid.UUID, status string) (uuid.UUID, uuid.UUID) {
 	t.Helper()
 	orderID := uuid.New()
@@ -139,7 +146,7 @@ func trackingFixtureLeg(t *testing.T, db *sqlx.DB, customerID, courierID uuid.UU
 			(id, order_number, customer_id, model, status, pickup_location, pickup_address,
 			 dropoff_location, dropoff_address, base_price_idr, total_price_idr, ppn_idr, mdr_idr,
 			 service_category)
-		VALUES ($1, $2, $3, 'p2p', 'searching',
+		VALUES ($1, $2, $3, 'p2p', 'pending',
 			ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'pickup gps leg status',
 			ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'dropoff gps leg status',
 			100000, 100000, 0, 0, 'package_on_demand')`,
