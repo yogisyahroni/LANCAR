@@ -977,6 +977,13 @@ services:
       # rehearsal may provision a larger explicit value without changing the
       # production-safe default.
       CUSTOMER_MOBILE_BULKHEAD_LIMIT: ${CUSTOMER_MOBILE_BULKHEAD_LIMIT:-100}
+      # Bulkhead per upstream (backend/api-gateway/src/resilience/bulkhead.ts).
+      # 100 is the code default; declaring it here means an operator can raise it
+      # for a load-test window or lower it under attack without editing source.
+      # Unset in production keeps the protective default.
+      UPSTREAM_BULKHEAD_LIMIT: ${UPSTREAM_BULKHEAD_LIMIT:-100}
+      ORDER_SERVICE_BULKHEAD_LIMIT: ${ORDER_SERVICE_BULKHEAD_LIMIT:-100}
+      ADMIN_SERVICE_BULKHEAD_LIMIT: ${ADMIN_SERVICE_BULKHEAD_LIMIT:-100}
       # Keep the normal per-IP abuse ceiling by default. A staging load-test
       # window may explicitly raise this value; production keeps the default.
       GENERAL_RATE_LIMIT_PER_MINUTE: ${GENERAL_RATE_LIMIT_PER_MINUTE:-100}

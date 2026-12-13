@@ -289,3 +289,73 @@ Membandingkan dua binary membutuhkan rebuild:
 ```bash
 docker compose build order-service && docker compose up -d --no-deps order-service
 ```
+
+## 9. Mencari titik saturasi (hasil 2026-12-13)
+
+Urutan run pada jalur `sync`, 500 kurir, 0 pelanggaran antifraud, 16 vCPU:
+
+| Target titik/detik | Dicapai | p95 | Gagal | Postgres | order | gateway |
+|---:|---:|---:|---:|---:|---:|---:|
+| 400 | 400 | 38,7 ms | 0% | — | — | — |
+| 1.000 | 1.000 | 86,8 ms | 0% | 123% | 24% | 61% |
+| 2.000 | 1.303 | 7,57 s | **9,47%** | 115% | 33% | 74% |
+| 2.000 (pool 60+60) | 1.493 | 5,60 s | **8,14%** | 138% | 36% | 89% |
+| 2.000 (bulkhead 500) | 1.295 | **10,8 s** | 0% | **183%** | 37% | 75% |
+
+### 9.1 Kegagalan di 2.000 titik/detik BUKAN kapasitas
+
+861 respons `503` dari gateway, `ERR_BULKHEAD_FULL`. Penyebabnya
+`backend/api-gateway/src/resilience/bulkhead.ts` — default **100** request
+bersamaan per upstream. Itu load shedding yang disengaja, bukan kehabisan
+tenaga. Pool DB dinaikkan ke 60+60 hanya menaikkan throughput 15%, jadi pool
+bukan pengikatnya.
+
+Sampai 2026-12-13 knob itu **tidak dideklarasikan di compose**, jadi operator
+tidak bisa mengaturnya tanpa mengedit sumber. Sekarang
+`UPSTREAM_BULKHEAD_LIMIT` dan `<SERVICE>_BULKHEAD_LIMIT` ada di kedua compose
+file dengan default 100 (perilaku tidak berubah bila tidak diset).
+
+### 9.2 Pengikat sebenarnya di atas 1.000 titik/detik: Postgres
+
+Dengan bulkhead dinaikkan, kegagalan hilang tetapi p95 menjadi 10,8 detik dan
+Postgres mencapai **183%** sementara order-service tetap **37%**. Query teratas
+`pg_stat_statements`:
+
+| Query | calls | mean | total |
+|---|---:|---:|---:|
+| `INSERT INTO courier_gps_logs` (batch) | 17.230 | 31,11 ms | 536 s |
+| `COUNT(*) courier_gps_violations` (sisa run lama) | 36.510 | 15,82 ms | 578 s |
+| `WITH updated_profile AS (UPDATE courier_profiles ...)` | 36.003 | 6,66 ms | 240 s |
+| `SELECT ST_Y(location::geometry) ...` | 36.003 | 2,89 ms | 104 s |
+
+**Kesimpulan untuk keputusan bahasa:** service Go tidak pernah melewati 37% CPU
+pada beban yang membuat Postgres 183%. Rewrite `order-service` ke Rust tidak akan
+memindahkan dinding itu.
+
+### 9.3 Temuan yang bisa langsung diperbaiki: subquery leg di batch insert
+
+`SaveGPSLogBatch` masih menyertakan subquery `(SELECT id FROM order_legs WHERE
+order_id = $n ... LIMIT 1)` per baris. Diukur langsung pada tabel nyata:
+
+| Bentuk INSERT 20 baris | Waktu |
+|---|---:|
+| dengan subquery leg (kode sekarang) | 39,8 ms |
+| tanpa subquery | 26,7 ms |
+
+Subquery itu memakan **~33% waktu batch insert**. Menghapusnya berarti
+melakukan resolusi leg sekali per batch (ADR 0004 D3).
+
+**Belum dikerjakan**, dan alasannya bukan teknis: tidak ada constraint yang
+menjamin satu leg aktif per order. Yang ada hanya unique `(order_id,
+leg_number)`, dan saat ini 0 order memiliki lebih dari satu leg aktif. Itu
+**data**, bukan **jaminan**. Mengubahnya menuntut keputusan apakah leg yang
+dipilih boleh berubah, karena `LIMIT 1` sekarang pun tidak deterministik.
+
+### 9.4 Batas keabsahan pengukuran ini
+
+Mesin uji adalah Docker Desktop di Windows dengan 16 vCPU. Angka absolutnya
+tidak mewakili produksi: perbandingan sebelum/sesudah tetap sah (disk sama),
+tetapi "kapasitas N titik/detik" tidak boleh dikutip keluar dari konteks ini.
+
+Satu pemeriksaan yang sudah dilakukan: disk bukan penyebabnya. `dd` 200 MB
+mencapai 313 MB/s dan INSERT baris tunggal 0,56 ms setelah warmup.

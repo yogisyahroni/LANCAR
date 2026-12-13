@@ -322,3 +322,55 @@ sampai `http_req_failed` mulai bergerak, dan catat resource saat itu.
 3. Isi `averageValue` di `deploy/k8s/hpa-rps-signals.yaml` dari angka itu.
 4. Baru setelah itu ADR lanjutan untuk gateway Rust dapat ditulis dengan angka,
    bukan perkiraan.
+
+## Tambahan 2026-12-13: titik saturasi dan akibatnya pada keputusan bahasa
+
+Rangkaian run pada jalur `sync`, 500 kurir, 0 pelanggaran antifraud:
+
+| Target titik/detik | Dicapai | p95 | Gagal | Postgres | order-service | gateway |
+|---:|---:|---:|---:|---:|---:|---:|
+| 400 | 400 | 38,7 ms | 0% | — | — | — |
+| 1.000 | 1.000 | 86,8 ms | 0% | 123% | 24% | 61% |
+| 2.000 | 1.303 | 7,57 s | 9,47% | 115% | 33% | 74% |
+| 2.000 (bulkhead 500) | 1.295 | 10,8 s | 0% | **183%** | **37%** | 75% |
+
+### Kegagalan di 2.000 titik/detik adalah bulkhead, bukan kapasitas
+
+`backend/api-gateway/src/resilience/bulkhead.ts` membatasi 100 request
+bersamaan per upstream. 861 respons `503 ERR_BULKHEAD_FULL` berasal dari situ.
+Pool DB dinaikkan ke 60+60 hanya menaikkan throughput 15%, jadi pool bukan
+pengikatnya.
+
+Knob itu sebelumnya **tidak dideklarasikan di compose**, sehingga operator tidak
+dapat menaikkannya tanpa mengedit sumber. Sekarang `UPSTREAM_BULKHEAD_LIMIT` dan
+`<SERVICE>_BULKHEAD_LIMIT` ada di kedua compose file dengan default 100.
+
+### Pengikat di atas 1.000 titik/detik adalah Postgres
+
+Dengan bulkhead dinaikkan, kegagalan hilang tetapi p95 menjadi 10,8 detik dan
+Postgres menyentuh 183%. order-service tetap di **37%**.
+
+**Ini menutup pertanyaan D5 untuk `order-service`.** Tidak ada beban uji di mana
+service Go itu mendekati saturasi sementara database sudah di 183%. Rewrite ke
+Rust akan memindahkan sebagian dari 0,37 core, bukan dindingnya.
+
+Gateway pada 75% berada di urutan kedua dan tetap kandidat D5, tetapi ia **belum
+pernah menjadi pengikat** pada rangkaian ini.
+
+### D3 sekarang punya angka, dan tetap belum dikerjakan
+
+Subquery `(SELECT id FROM order_legs WHERE order_id = $n ... LIMIT 1)` per baris
+memakan **33%** waktu batch insert (39,8 ms vs 26,7 ms untuk 20 baris).
+
+Belum dikerjakan karena tidak ada constraint yang menjamin satu leg aktif per
+order — hanya unique `(order_id, leg_number)`, dan kondisi saat ini (0 order
+dengan dua leg aktif) adalah data, bukan jaminan. Menghapus subquery berarti
+memilih leg secara berbeda dari `LIMIT 1` yang sekarang pun tidak deterministik.
+Itu keputusan pemilik data, bukan keputusan performa.
+
+### Batas keabsahan
+
+Mesin uji: Docker Desktop di Windows, 16 vCPU. Perbandingan sebelum/sesudah sah
+(disk sama), tetapi angka kapasitas absolutnya tidak mewakili produksi. Disk
+sudah diperiksa bukan penyebabnya: `dd` 200 MB = 313 MB/s, INSERT baris tunggal
+0,56 ms setelah warmup.
