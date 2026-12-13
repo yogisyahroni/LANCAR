@@ -126,8 +126,10 @@ func (s *TrackingServiceImpl) UpdateLocation(ctx context.Context, req domain.Cou
 	}
 
 	// Integrity is judged against the last accepted fix, which is what makes a
-	// teleport or an impossible speed detectable at all.
-	previous, _ := s.repo.GetLatestLocation(ctx, req.CourierID)
+	// teleport or an impossible speed detectable at all. This reads the
+	// single-row profile, not the partitioned GPS log: the log lookup planned
+	// across every partition and cost more in planning than the whole insert.
+	previous, _ := s.repo.GetPreviousFix(ctx, req.CourierID)
 	telemetry, isSpoofed := s.assessIntegrity(previous, req.Location)
 
 	// 1. Save to GPS Log (Partitioned table)
@@ -265,7 +267,8 @@ func (s *TrackingServiceImpl) SyncLocations(ctx context.Context, req domain.Cour
 
 	// Previous accepted fix, used to judge the first sample of the batch. It is
 	// then advanced through the batch so buffered points are evaluated in order.
-	previous, _ := s.repo.GetLatestLocation(ctx, req.CourierID)
+	// Read from the single-row profile for the same reason as the single-fix path.
+	previous, _ := s.repo.GetPreviousFix(ctx, req.CourierID)
 
 	// 1. Evaluate integrity for every buffered point, then write the trail.
 	//

@@ -58,6 +58,10 @@ func (s *trackingRepoStub) UpdateCourierLocation(_ context.Context, _ uuid.UUID,
 	return s.profileID, s.updateErr
 }
 
+func (s *trackingRepoStub) GetPreviousFix(context.Context, uuid.UUID) (*domain.GPSLocation, error) {
+	return nil, nil
+}
+
 func (s *trackingRepoStub) GetLatestLocation(context.Context, uuid.UUID) (*domain.GPSLocation, error) {
 	return nil, nil
 }

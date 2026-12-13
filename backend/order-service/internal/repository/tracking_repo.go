@@ -448,6 +448,51 @@ func (r *PostgresTrackingRepo) GetLatestLocation(ctx context.Context, courierID 
 	return &loc, nil
 }
 
+// GetPreviousFix returns the courier's last accepted position for the ingest
+// integrity check, read from courier_profiles instead of the GPS log.
+//
+// The only consumer (domain.DetectGPSAnomalies) uses latitude, longitude and
+// timestamp - it never touches accuracy, speed or heading. UpdateCourierLocation
+// already writes those three onto the profile on every accepted fix, so the
+// profile holds exactly what the check needs, in a single-row table.
+//
+// Reading courier_gps_logs instead meant a plan across every partition of a
+// partitioned table: plan-time pruning still expands all of them, so the query
+// cost 15.7 ms to plan against 1.1 ms to execute on a 20-partition table. That
+// was 20% of all database CPU during a saturation run, for work that never
+// reached the executor. A single-table lookup plans in about 1.2 ms.
+//
+// GetLatestLocation is deliberately kept for the tracking surfaces: those show
+// accuracy to the customer, which the profile does not store.
+//
+// A nil result with a nil error means "no previous fix", which is what the
+// anomaly detector expects for a courier's first sample after going online.
+func (r *PostgresTrackingRepo) GetPreviousFix(ctx context.Context, courierID uuid.UUID) (*domain.GPSLocation, error) {
+	const query = `
+		SELECT
+			ST_Y(current_location::geometry) AS latitude,
+			ST_X(current_location::geometry) AS longitude,
+			last_location_at AS timestamp
+		FROM courier_profiles
+		WHERE user_id = $1
+		  AND current_location IS NOT NULL
+	`
+	var loc domain.GPSLocation
+	err := r.db.GetContext(ctx, &loc, query, courierID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	// Timestamp is nullable in practice for a profile that has a location but no
+	// recorded fix time; treat that as no previous fix rather than year zero.
+	if loc.Timestamp.IsZero() {
+		return nil, nil
+	}
+	return &loc, nil
+}
+
 func (r *PostgresTrackingRepo) GetIdleCouriers(ctx context.Context, thresholdMinutes int) ([]uuid.UUID, error) {
 	query := `
 		SELECT id 

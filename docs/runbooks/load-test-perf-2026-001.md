@@ -617,3 +617,84 @@ Ini sengaja **tidak** diubah di sini: `postgres-tuning.conf` mengasumsikan VPS
 Memasang profil memori yang salah lebih berbahaya daripada default. Yang
 dibutuhkan adalah keputusan pemilik tentang RAM host, lalu profil terpisah untuk
 produksi.
+
+## 14. Biaya planning dihapus dari jalur ingest
+
+§13 menemukan `GetLatestLocation` menghabiskan 94 detik CPU planner dalam 60 detik
+beban, untuk query yang eksekusinya 1,9 ms. Akarnya bukan partisi yang lolos
+pruning, tapi kenyataan bahwa **plan-time pruning tetap memperluas seluruh
+partisi**. Diukur berulang pada tabel 20 partisi:
+
+| Jalur query | Planning |
+|---|---:|
+| lewat induk (ter-prune jadi 2 partisi) | **14–27 ms** |
+| langsung ke satu partisi | **1,0–1,2 ms** |
+
+Sekitar 0,73 ms per partisi. Jadi memperbanyak partisi ke depan membebani setiap
+SELECT, bukan hanya yang menyentuh partisi itu.
+
+### Perbaikannya: baca fakta yang dibutuhkan, dari tabel yang tepat
+
+`domain.DetectGPSAnomalies` hanya memakai **latitude, longitude, timestamp** dari
+fix sebelumnya — tidak accuracy, speed, maupun heading. Dan
+`UpdateCourierLocation` sudah menulis ketiganya ke `courier_profiles` pada setiap
+fix yang diterima.
+
+Jadi `GetPreviousFix` membaca profil satu baris, bukan log terpartisi. Hasil
+terukur pada 1.000 titik/detik:
+
+| Statement | sebelum | sesudah |
+|---|---:|---:|
+| `GetLatestLocation` (20 partisi) | plan **20,02 ms** · total **94.303 ms** | dihapus dari jalur panas |
+| `GetPreviousFix` (1 tabel) | — | plan **0,31 ms** · total **936 ms** |
+| `INSERT courier_gps_logs` | exec 13,02 ms | **5,50 ms** |
+| `UPDATE courier_profiles` | exec 3,20 ms | **1,48 ms** |
+
+Planning turun dari ~22 s menjadi ~5 s per menit beban (≈100x lebih kecil untuk
+query itu sendiri).
+
+`GetLatestLocation` **tetap ada** untuk permukaan tracking pelanggan, yang
+menampilkan accuracy — kolom yang tidak disimpan profil. Permukaan itu dipanggil
+saat pelanggan melakukan polling, bukan per titik GPS.
+
+### Kurva saturasi setelah perbaikan
+
+| Tahap | titik/s tercapai | p95 | Postgres | gateway |
+|---|---:|---:|---:|---:|
+| awal | 1.295 | 10,8 s | 183% | 75% |
+| + drop 2 indeks mati | 1.461 | 10,71 s | 93–127% | 81% |
+| + perbaikan planning | **1.729** | **5,43 s** | 47–93% | 59–**119%** |
+
+Pada 1.000 titik/detik: p95 **1,11 s → 153 ms**.
+
+**Pengikatnya berpindah.** Untuk pertama kali gateway (119%) melampaui Postgres
+(93%). Artinya pekerjaan database berhasil, dan pengikat berikutnya adalah jumlah
+proses gateway — bukan bahasanya (§12) dan bukan CPU host.
+
+## 15. Proyeksi KVM 8
+
+`scripts/ops/kvm8-capacity-model.py` memakai biaya CPU per request yang terukur
+dan cap container dari `docker-compose.prod.yml`. Yang diproyeksikan hanya
+"muat atau tidak"; latency absolut tidak bisa diproyeksikan karena disk dan
+jaringan VPS berbeda dari WSL2.
+
+Biaya terukur: **0,98 mcore per titik GPS** (19,6 mcore per request sync 20 titik).
+
+| Target | Core dibutuhkan | 8 vCPU | Catatan |
+|---:|---:|---|---|
+| 5.000 titik/s | 4,90 | MUAT (sisa 3,10) | db butuh 2,08 core dari 4,00 |
+| 7.000 titik/s | 6,86 | MUAT (sisa 1,14) | |
+| 8.000 titik/s | 7,84 | MUAT (sisa 0,16) | batas praktis |
+| 10.000 titik/s | 9,80 | **TIDAK MUAT** (kurang 1,80) | db butuh 4,15 dari cap 4,00 |
+
+Jadi KVM 8 memuat sekitar **8.000 titik/detik**, sedikit di bawah target 10.000.
+Yang mengikat pada 10.000 bukan RAM host 32 GB, melainkan **cap CPU `db` 4,00** —
+Postgres sendiri butuh 4,15 core. Menambah vCPU tidak menolong selama cap
+container-nya tidak dinaikkan.
+
+Dua hal yang harus diselesaikan sebelum pindah ke KVM 8:
+
+1. `db` dibatasi `cpus: "4.00"` dan `memory: 2G`. Pada host 32 GB, memori itulah
+   yang mengikat dan 30 GB menganggur. Butuh keputusan pemilik.
+2. Gateway perlu **3 container** untuk 10.000 titik/s (masing-masing cap 1,50
+   core). Satu proses Node tidak cukup — ini soal jumlah proses, bukan bahasa.

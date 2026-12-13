@@ -177,3 +177,79 @@ func lastRecordedLegID(t *testing.T, db *sqlx.DB, courierID uuid.UUID) string {
 	}
 	return legID.String
 }
+
+// GetPreviousFix is the ingest integrity anchor, so it must read the same three
+// facts the anomaly detector uses (latitude, longitude, timestamp) without
+// touching the partitioned GPS log.
+//
+// It exists because the log lookup planned across every partition - 15.7 ms of
+// planning against 1.1 ms of execution - for fields the single-row profile
+// already carries. This pins the substitution to the database: write a profile
+// location, read it back through the new method, and confirm a courier with no
+// location yields (nil, nil) rather than year zero.
+func TestGetPreviousFixReadsProfileNotPartitionedLog(t *testing.T) {
+	db := openTrackingTestDB(t)
+	repo := NewPostgresTrackingRepo(db)
+	ctx := context.Background()
+
+	// A courier with no stored location must read as "no previous fix".
+	// The detector treats nil as a first sample and skips anomaly judgement.
+	if got, err := repo.GetPreviousFix(ctx, uuid.New()); err != nil || got != nil {
+		t.Fatalf("GetPreviousFix(unknown) = (%v, %v), want (nil, nil)", got, err)
+	}
+
+	// Pick a courier that actually owns a profile row, and put its location back
+	// afterwards so the test leaves no residue in the shared fixture data.
+	var courierID uuid.UUID
+	var prevLat, prevLng sql.NullFloat64
+	var prevAt sql.NullTime
+	if err := db.QueryRow(`
+		SELECT user_id,
+		       ST_Y(current_location::geometry), ST_X(current_location::geometry),
+		       last_location_at
+		  FROM courier_profiles
+		 WHERE user_id IS NOT NULL
+		 ORDER BY id
+		 LIMIT 1`).Scan(&courierID, &prevLat, &prevLng, &prevAt); err != nil {
+		t.Fatalf("find courier with profile: %v", err)
+	}
+	t.Cleanup(func() {
+		if _, err := db.Exec(`
+			UPDATE courier_profiles
+			   SET current_location = CASE WHEN $2::float8 IS NULL THEN NULL
+			                               ELSE ST_SetSRID(ST_MakePoint($3, $2), 4326) END,
+			       last_location_at = $4
+			 WHERE user_id = $1`, courierID, prevLat, prevLng, prevAt); err != nil {
+			t.Logf("restore profile location: %v", err)
+		}
+	})
+
+	const (
+		lat = -6.20903
+		lng = 106.82043
+	)
+	if _, err := db.Exec(`
+		UPDATE courier_profiles
+		   SET current_location = ST_SetSRID(ST_MakePoint($2, $1), 4326),
+		       last_location_at = NOW()
+		 WHERE user_id = $3`, lat, lng, courierID); err != nil {
+		t.Fatalf("seed profile location: %v", err)
+	}
+
+	got, err := repo.GetPreviousFix(ctx, courierID)
+	if err != nil {
+		t.Fatalf("GetPreviousFix() error = %v", err)
+	}
+	if got == nil {
+		t.Fatal("GetPreviousFix() = nil, want the stored profile location")
+	}
+	if delta := got.Latitude - lat; delta > 1e-6 || delta < -1e-6 {
+		t.Fatalf("latitude = %v, want %v", got.Latitude, lat)
+	}
+	if delta := got.Longitude - lng; delta > 1e-6 || delta < -1e-6 {
+		t.Fatalf("longitude = %v, want %v", got.Longitude, lng)
+	}
+	if got.Timestamp.IsZero() {
+		t.Fatal("timestamp is zero, want the profile's last_location_at")
+	}
+}

@@ -222,6 +222,13 @@ type TrackingRepository interface {
 	// keyed by courier_profiles.id. An empty id with a nil error means the
 	// session has no courier profile yet, which is not an ingest failure.
 	UpdateCourierLocation(ctx context.Context, courierID uuid.UUID, loc GPSLocation) (string, error)
+	// GetPreviousFix returns the courier's last accepted position, read from the
+	// single-row profile rather than the partitioned GPS log. Ingest calls this
+	// once per request purely to judge teleport/velocity anomalies, and reading
+	// the log for that cost a plan across every partition (15.7 ms of planning
+	// against 1.1 ms of execution). GetLatestLocation stays for the tracking
+	// surfaces, which need the accuracy column the profile does not keep.
+	GetPreviousFix(ctx context.Context, courierID uuid.UUID) (*GPSLocation, error)
 	GetLatestLocation(ctx context.Context, courierID uuid.UUID) (*GPSLocation, error)
 	GetIdleCouriers(ctx context.Context, thresholdMinutes int) ([]uuid.UUID, error)
 	SetCourierOffline(ctx context.Context, courierID uuid.UUID) error
