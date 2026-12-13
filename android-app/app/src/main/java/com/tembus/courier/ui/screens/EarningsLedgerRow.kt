@@ -201,7 +201,10 @@ internal fun EarningsLedgerRow(transaction: CourierEarningsTransaction) {
             Text(
                 listOfNotNull(
                     transaction.occurredAtLocal,
-                    (transaction.walletState.ifBlank { transaction.settlementStatus }).replace("_", " ")
+                    when (val state = transaction.walletState.ifBlank { transaction.settlementStatus }) {
+                        "held" -> "ditahan"
+                        else -> state.replace("_", " ")
+                    }
                 ).joinToString(" • "),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

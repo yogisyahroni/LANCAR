@@ -72,7 +72,7 @@ func TestRideSettlementRefusesMotorCommissionAboveCeiling(t *testing.T) {
 	// only rule that can refuse it is the ceiling.
 	const fare, commission = 100_000, 9_000
 	insertRideSettlementSnapshot(t, ctx, tx, orderID, driverID, "STANDARD", "live_gps_at_offer",
-		fare, commission, 0, 0, 0, "NONE", 0)
+		fare, commission, 0, 0, 0, 0, "NONE", 0)
 
 	order := lockedOrderTransition{ID: orderID, Currency: "IDR", CurrencyMinorUnit: 0}
 	_, err = insertRideSettlementLedger(ctx, tx, order, rideCeilingRequest(orderID, driverID))
@@ -114,7 +114,7 @@ func TestRideSettlementAcceptsMotorCommissionExactlyAtCeiling(t *testing.T) {
 	// Total 100.000, commission 8.000: exactly 8%.
 	const fare, commission = 100_000, 8_000
 	insertRideSettlementSnapshot(t, ctx, tx, orderID, driverID, "STANDARD", "live_gps_at_offer",
-		fare, commission, 0, 0, 0, "NONE", 0)
+		fare, commission, 0, 0, 0, 0, "NONE", 0)
 
 	order := lockedOrderTransition{ID: orderID, Currency: "IDR", CurrencyMinorUnit: 0}
 	journalID, err := insertRideSettlementLedger(ctx, tx, order, rideCeilingRequest(orderID, driverID))
@@ -146,7 +146,7 @@ func TestRideSettlementAllowsCarCommissionAboveCeiling(t *testing.T) {
 	// for a car.
 	const fare, commission = 100_000, 15_000
 	insertRideSettlementSnapshot(t, ctx, tx, orderID, driverID, "STANDARD", "live_gps_at_offer",
-		fare, commission, 0, 0, 0, "NONE", 0)
+		fare, commission, 0, 0, 0, 0, "NONE", 0)
 
 	order := lockedOrderTransition{ID: orderID, Currency: "IDR", CurrencyMinorUnit: 0}
 	if _, err := insertRideSettlementLedger(ctx, tx, order, rideCeilingRequest(orderID, driverID)); err != nil {

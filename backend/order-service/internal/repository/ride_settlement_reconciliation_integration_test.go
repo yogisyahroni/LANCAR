@@ -80,7 +80,7 @@ func TestRideSettlementReconcilesWalletAgainstJournal(t *testing.T) {
 
 			orderID := insertRideSettlementOrder(t, ctx, tx, customerID)
 			insertRideSettlementSnapshot(t, ctx, tx, orderID, driverID, tc.mode, tc.basis,
-				tc.fare, tc.commission, tc.promo, tc.incentive, tc.fromComm, tc.funding, tc.maxSubsidy)
+				tc.fare, tc.commission, tc.promo, tc.incentive, 0, tc.fromComm, tc.funding, tc.maxSubsidy)
 
 			balanceBefore := rideDriverWalletBalance(t, ctx, tx, driverID)
 

@@ -157,6 +157,7 @@ func (s *rideDispatchServiceImpl) BuildOfferSnapshot(ctx context.Context, order 
 	// this offer would have paid a subsidy. Running it afterwards would make
 	// "spoofed location on an incentivised trip" unreachable by construction.
 	fraud := s.rideFraudAssessment(ctx, order, driverID, decision.PickupIncentiveEligible, gpsViolated, now)
+	incentiveEligibleBeforeFraud := decision.PickupIncentiveEligible
 	if fraud.HoldIncentive {
 		decision.PickupIncentiveEligible = false
 		log.Printf("[RideDispatch] pickup incentive held by RH-016 order=%s driver=%s signals=%v reasons=%q",
@@ -181,18 +182,36 @@ func (s *rideDispatchServiceImpl) BuildOfferSnapshot(ctx context.Context, order 
 		maxSubsidyIDR = 0
 	}
 
-	incentive, err := domain.ComputePickupIncentive(domain.PickupIncentiveInput{
-		Mode:                     decision.Mode,
-		FareIDR:                  fare,
-		CommissionRateBPS:        policy.CommissionRateBPS(vehicleType),
-		CommissionFloorRateBPS:   policy.CommissionFloorRateBPS,
-		CommissionFloorAmountIDR: policy.CommissionFloorAmountIDR,
-		MaxSubsidyPerOrderIDR:    maxSubsidyIDR,
-		PickupDistanceM:          decision.DistanceM,
-		IncentiveThresholdM:      int64(policy.PickupThresholdM),
-		IncentiveRatePerKMIDR:    policy.PickupIncentiveRatePerKMIDR,
-		PromoBudgetAvailableIDR:  s.promoBudgetAvailable(ctx, now),
-	})
+	computeIncentive := func(maxSubsidy int64) (domain.PickupIncentiveResult, error) {
+		return domain.ComputePickupIncentive(domain.PickupIncentiveInput{
+			Mode:                     decision.Mode,
+			FareIDR:                  fare,
+			CommissionRateBPS:        policy.CommissionRateBPS(vehicleType),
+			CommissionFloorRateBPS:   policy.CommissionFloorRateBPS,
+			CommissionFloorAmountIDR: policy.CommissionFloorAmountIDR,
+			MaxSubsidyPerOrderIDR:    maxSubsidy,
+			PickupDistanceM:          decision.DistanceM,
+			IncentiveThresholdM:      int64(policy.PickupThresholdM),
+			IncentiveRatePerKMIDR:    policy.PickupIncentiveRatePerKMIDR,
+			PromoBudgetAvailableIDR:  s.promoBudgetAvailable(ctx, now),
+		})
+	}
+
+	// RH-029: the held subsidy still has to be visible to the driver, so the
+	// amount the offer would have paid before RH-016 zeroed the cap is stored
+	// on the snapshot. It is only meaningful when the offer was otherwise
+	// eligible: a GPS violation or an already ineligible offer would have paid
+	// nothing, and recording a hold there would overstate what is withheld.
+	heldIncentiveIDR := int64(0)
+	if fraud.HoldIncentive && incentiveEligibleBeforeFraud && !gpsViolated {
+		quoted, err := computeIncentive(policy.MaxSubsidyPerOrderIDR)
+		if err != nil {
+			return nil, err
+		}
+		heldIncentiveIDR = quoted.IncentiveFromCommissionIDR + quoted.IncentiveFromPromoIDR
+	}
+
+	incentive, err := computeIncentive(maxSubsidyIDR)
 	if err != nil {
 		return nil, err
 	}
@@ -213,6 +232,7 @@ func (s *rideDispatchServiceImpl) BuildOfferSnapshot(ctx context.Context, order 
 		IncentiveFromPromoIDR:      incentive.IncentiveFromPromoIDR,
 		IncentiveUnfundedIDR:       incentive.IncentiveUnfundedIDR,
 		FundingSource:              incentive.FundingSource,
+		IncentiveHeldIDR:           heldIncentiveIDR,
 		PlatformCommissionIDR:      incentive.CommissionIDR,
 		DriverNetPayoutIDR:         incentive.DriverNetPayoutIDR,
 		PricingPolicyVersion:       policy.Version,

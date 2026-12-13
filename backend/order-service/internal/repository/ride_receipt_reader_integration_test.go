@@ -36,7 +36,7 @@ func TestRideReceiptReaderOnCommittedSettlement(t *testing.T) {
 	}
 	snapshotOrderID = insertRideSettlementOrder(t, ctx, tx, customerID)
 	insertRideSettlementSnapshot(t, ctx, tx, snapshotOrderID, driverID, "STANDARD", "live_gps_at_offer",
-		30_000, 2_400, 0, 0, 0, "NONE", 0)
+		30_000, 2_400, 0, 0, 0, 0, "NONE", 0)
 	// trg_order_requires_execution_leg is a deferred constraint trigger: an order in
 	// on_trip must have leg 1 with a courier, and it is checked at COMMIT. The other
 	// settlement tests never see it because they roll back instead of committing, so
@@ -102,7 +102,7 @@ func TestRideReceiptReaderRefusesNonRideOrder(t *testing.T) {
 
 	orderID := insertRideSettlementOrder(t, ctx, tx, customerID)
 	insertRideSettlementSnapshot(t, ctx, tx, orderID, driverID, "STANDARD", "live_gps_at_offer",
-		30_000, 2_400, 0, 0, 0, "NONE", 0)
+		30_000, 2_400, 0, 0, 0, 0, "NONE", 0)
 	// Reclassify the order as parcel while its snapshot remains.
 	if _, err := tx.ExecContext(ctx, `UPDATE orders SET service_category='package_on_demand' WHERE id = $1`, orderID); err != nil {
 		t.Fatalf("reclassify order: %v", err)

@@ -28,6 +28,7 @@ func TestRideSettlementBooksBalancedJournalAndReplays(t *testing.T) {
 		commission int64
 		promo      int64
 		incentive  int64
+		held       int64
 		fromComm   int64
 		funding    string
 		maxSubsidy int64
@@ -39,6 +40,14 @@ func TestRideSettlementBooksBalancedJournalAndReplays(t *testing.T) {
 		{
 			name: "threshold pickup", mode: "THRESHOLD_PICKUP", basis: "live_gps_at_offer",
 			fare: 30000, commission: 1200, promo: 300, incentive: 1500, fromComm: 1200,
+			funding: "MIXED", maxSubsidy: 5000,
+		},
+		{
+			// RH-029 / RH-016 AC2: the subsidy was earned but withheld for fraud
+			// review, so the journal books no incentive leg while the driver
+			// statement still shows the amount as held.
+			name: "held incentive", mode: "THRESHOLD_PICKUP", basis: "live_gps_at_offer",
+			fare: 30000, commission: 1200, held: 1500,
 			funding: "MIXED", maxSubsidy: 5000,
 		},
 		{
@@ -68,7 +77,7 @@ func TestRideSettlementBooksBalancedJournalAndReplays(t *testing.T) {
 
 			orderID := insertRideSettlementOrder(t, ctx, tx, customerID)
 			insertRideSettlementSnapshot(t, ctx, tx, orderID, driverID, tc.mode, tc.basis,
-				tc.fare, tc.commission, tc.promo, tc.incentive, tc.fromComm, tc.funding, tc.maxSubsidy)
+				tc.fare, tc.commission, tc.promo, tc.incentive, tc.held, tc.fromComm, tc.funding, tc.maxSubsidy)
 			payout := tc.fare - tc.commission + tc.promo
 			balanceBefore := rideDriverWalletBalance(t, ctx, tx, driverID)
 
@@ -142,6 +151,37 @@ func TestRideSettlementBooksBalancedJournalAndReplays(t *testing.T) {
 			}
 			if got := rideSettlementWalletTransactions(t, ctx, tx, orderID); got != expectedWalletTxns {
 				t.Fatalf("expected %d wallet transactions, got %d", expectedWalletTxns, got)
+			}
+
+			// RH-029 AC1: the statement the app reads must agree with the
+			// journal. The delivery row is the same courier_payable credit, and a
+			// withheld incentive is a held row that stays out of the balance.
+			statements := rideEarningStatements(t, ctx, tx, orderID)
+			var payableCredit int64
+			for _, entry := range entries {
+				if entry.account == "courier_payable" {
+					payableCredit = entry.credit
+				}
+			}
+			var availableStatements int64
+			for _, row := range statements {
+				if row.source == "delivery" && row.amount != payableCredit {
+					t.Fatalf("app payout statement %d does not match journal courier_payable %d", row.amount, payableCredit)
+				}
+				if row.status == "available" && row.withdrawable {
+					availableStatements += row.amount
+				}
+			}
+			if availableStatements != payableCredit {
+				t.Fatalf("available statement balance %d does not match journal payout %d", availableStatements, payableCredit)
+			}
+			if tc.held > 0 {
+				assertHeldRideIncentive(t, statements, tc.held)
+				for _, entry := range entries {
+					if entry.account == "pickup_incentive_expense" {
+						t.Fatalf("held incentive must not reach the journal: %v", entries)
+					}
+				}
 			}
 
 			replayedID, err := insertRideSettlementLedger(ctx, tx, order, request)
@@ -237,26 +277,74 @@ func insertRideSettlementOrder(t *testing.T, ctx context.Context, tx *sql.Tx, cu
 }
 
 func insertRideSettlementSnapshot(t *testing.T, ctx context.Context, tx *sql.Tx, orderID, driverID, mode, basis string,
-	fare, commission, promo, incentive, fromComm int64, funding string, maxSubsidy int64) {
+	fare, commission, promo, incentive, held, fromComm int64, funding string, maxSubsidy int64) {
 	t.Helper()
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO driver_offer_snapshots
 			(order_id, driver_id, offer_seq, dispatch_mode, distance_basis, pickup_distance_m,
 			 fare_amount_idr, commission_rate_bps, commission_floor_amount_idr, max_subsidy_per_order_idr,
 			 pickup_incentive_amount_idr, incentive_from_commission_idr, incentive_from_promo_idr,
-			 incentive_unfunded_idr, funding_source, platform_commission_amount_idr, driver_net_payout_idr,
-			 pricing_policy_version, status, finalized_at)
+			 incentive_held_idr, incentive_unfunded_idr, funding_source, platform_commission_amount_idr,
+			 driver_net_payout_idr, pricing_policy_version, status, finalized_at)
 		VALUES ($1, $2, 1, $3, $4, 1500,
 			$5, 800, 0, $6,
 			$7, $8, $9,
-			0, $10, $11, $12,
+			$10, 0, $11, $12, $13,
 			1, 'finalized', NOW())`,
 		orderID, driverID, mode, basis,
 		fare, maxSubsidy,
 		incentive, fromComm, promo,
-		funding, commission, fare-commission+promo); err != nil {
+		held, funding, commission, fare-commission+promo); err != nil {
 		t.Fatalf("insert ride offer snapshot: %v", err)
 	}
+}
+
+type rideEarningStatementRow struct {
+	source       string
+	status       string
+	amount       int64
+	withdrawable bool
+}
+
+func rideEarningStatements(t *testing.T, ctx context.Context, tx *sql.Tx, orderID string) []rideEarningStatementRow {
+	t.Helper()
+	rows, err := tx.QueryContext(ctx, `
+		SELECT source, settlement_status, COALESCE(amount_minor, 0),
+		       courier_ledger_is_withdrawable(metadata)
+		  FROM courier_earnings_ledger
+		 WHERE order_id = $1
+		 ORDER BY source`, orderID)
+	if err != nil {
+		t.Fatalf("list ride earning statements: %v", err)
+	}
+	defer rows.Close()
+	var statements []rideEarningStatementRow
+	for rows.Next() {
+		var row rideEarningStatementRow
+		if err := rows.Scan(&row.source, &row.status, &row.amount, &row.withdrawable); err != nil {
+			t.Fatalf("scan ride earning statement: %v", err)
+		}
+		statements = append(statements, row)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate ride earning statements: %v", err)
+	}
+	return statements
+}
+
+func assertHeldRideIncentive(t *testing.T, statements []rideEarningStatementRow, want int64) {
+	t.Helper()
+	for _, row := range statements {
+		if row.source != "incentive" {
+			continue
+		}
+		if row.status != "held" || row.withdrawable || row.amount != want {
+			t.Fatalf("held incentive row mismatch: status=%s withdrawable=%v amount=%d want status=held withdrawable=false amount=%d",
+				row.status, row.withdrawable, row.amount, want)
+		}
+		return
+	}
+	t.Fatalf("held incentive statement row missing: %v", statements)
 }
 
 type rideSettlementEntryRow struct {

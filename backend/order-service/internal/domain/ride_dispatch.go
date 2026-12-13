@@ -308,6 +308,10 @@ type RideOfferSnapshot struct {
 	// trip at offer time so the customer ETA can include it. Only a chained
 	// offer carries it; every other mode must leave it zero.
 	ActiveTripRemainingMinutes int64 `db:"active_trip_remaining_minutes" json:"active_trip_remaining_minutes"`
+	// IncentiveHeldIDR is the subsidy RH-016 withheld from this offer. It is
+	// never booked; it exists so the driver statement can show the amount as
+	// held instead of letting it disappear.
+	IncentiveHeldIDR int64 `db:"incentive_held_idr" json:"incentive_held_idr"`
 }
 
 // Validate enforces the accounting invariant that makes the snapshot and the
@@ -352,6 +356,7 @@ func (s RideOfferSnapshot) Validate() error {
 		"driver_net_payout_idr":          s.DriverNetPayoutIDR,
 		"pricing_policy_version":         s.PricingPolicyVersion,
 		"active_trip_remaining_minutes":  s.ActiveTripRemainingMinutes,
+		"incentive_held_idr":             s.IncentiveHeldIDR,
 	} {
 		if value < 0 {
 			return fmt.Errorf("%w: %s must not be negative", ErrRideOfferSnapshotInvalid, name)

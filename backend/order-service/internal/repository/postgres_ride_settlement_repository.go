@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -25,6 +26,12 @@ type rideSettlementSnapshot struct {
 	CommissionIDR         int64
 	DriverNetPayoutIDR    int64
 	IncentiveFromPromoIDR int64
+	// IncentiveHeldIDR is the gross subsidy RH-016 withheld at offer time
+	// (driver_offer_snapshots.incentive_held_idr). Non-zero means the offer was
+	// held, so IncentiveFromPromoIDR is zero and the journal must carry no
+	// incentive leg. The amount itself is only used to word the held statement
+	// row and never reaches the journal.
+	IncentiveHeldIDR int64
 	// InsurancePremiumIDR is orders.insurance_premium_minor, the passenger
 	// insurance premium charged on this ride. Zero until RH-015's product is
 	// active, and zero journals no premium leg.
@@ -44,11 +51,13 @@ type rideSettlementSnapshot struct {
 // result into the repository's currency fields, so there is exactly one place
 // that decides which accounts move and how much.
 //
-// holdIncentive is derived from the amount: dispatch zeroes the subsidy before
-// the snapshot is written when RH-016 holds it, so a zero incentive is the held
-// case. A non-zero amount is bookable.
+// holdIncentive comes from the snapshot's incentive_held_idr column. It is not
+// inferred from a zero incentive any more: RH-029 needs to tell "the offer never
+// earned one" apart from "one was earned and withheld", and only the second writes
+// a held statement row.
 func buildRideSettlementLedgerEntries(
 	fareIDR, commissionIDR, driverPayoutIDR, incentiveFromPromoIDR, insurancePremiumIDR int64,
+	holdIncentive bool,
 	currency string,
 	currencyMinorUnit int,
 ) ([]domain.LedgerEntry, error) {
@@ -58,7 +67,7 @@ func buildRideSettlementLedgerEntries(
 		DriverPayoutIDR:       driverPayoutIDR,
 		IncentiveFromPromoIDR: incentiveFromPromoIDR,
 		InsurancePremiumIDR:   insurancePremiumIDR,
-	}, incentiveFromPromoIDR == 0)
+	}, holdIncentive)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +96,7 @@ func insertRideSettlementLedger(ctx context.Context, tx *sql.Tx, order lockedOrd
 	err := tx.QueryRowContext(ctx, `
 		SELECT s.order_id::text, s.driver_id::text, s.offer_seq, s.dispatch_mode,
 		       s.fare_amount_idr, s.platform_commission_amount_idr,
-		       s.driver_net_payout_idr, s.incentive_from_promo_idr,
+		       s.driver_net_payout_idr, s.incentive_from_promo_idr, s.incentive_held_idr,
 		       COALESCE(o.insurance_premium_minor, 0),
 		       COALESCE(o.vehicle_type_target, '')
 		  FROM driver_offer_snapshots s
@@ -97,7 +106,8 @@ func insertRideSettlementLedger(ctx context.Context, tx *sql.Tx, order lockedOrd
 		 LIMIT 1`, order.ID).Scan(
 		&snapshot.OrderID, &snapshot.DriverID, &snapshot.OfferSeq, &snapshot.DispatchMode,
 		&snapshot.FareIDR, &snapshot.CommissionIDR, &snapshot.DriverNetPayoutIDR,
-		&snapshot.IncentiveFromPromoIDR, &snapshot.InsurancePremiumIDR, &snapshot.VehicleTypeTarget,
+		&snapshot.IncentiveFromPromoIDR, &snapshot.IncentiveHeldIDR,
+		&snapshot.InsurancePremiumIDR, &snapshot.VehicleTypeTarget,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return uuid.Nil, fmt.Errorf("ride settlement requires a finalized offer snapshot for order %s: %w", order.ID, domain.ErrTransitionLedgerRequired)
@@ -109,8 +119,15 @@ func insertRideSettlementLedger(ctx context.Context, tx *sql.Tx, order lockedOrd
 		return uuid.Nil, fmt.Errorf("ride settlement fare must be positive for order %s: %w", order.ID, domain.ErrTransitionLedgerRequired)
 	}
 	if snapshot.CommissionIDR < 0 || snapshot.DriverNetPayoutIDR < 0 ||
-		snapshot.IncentiveFromPromoIDR < 0 {
+		snapshot.IncentiveFromPromoIDR < 0 || snapshot.IncentiveHeldIDR < 0 {
 		return uuid.Nil, fmt.Errorf("ride settlement snapshot has negative amounts for order %s: %w", order.ID, domain.ErrTransitionLedgerRequired)
+	}
+	// A held subsidy is zero by construction at dispatch. Both together would
+	// mean the hold was both booked and withheld, so refuse instead of guessing
+	// which line the driver was promised.
+	holdIncentive := snapshot.IncentiveHeldIDR > 0
+	if holdIncentive && snapshot.IncentiveFromPromoIDR > 0 {
+		return uuid.Nil, fmt.Errorf("ride settlement snapshot for order %s both holds and books an incentive: %w", order.ID, domain.ErrTransitionLedgerRequired)
 	}
 	// fare + promo = driver payout + commission. Enforced here as well as in the
 	// snapshot validator so a hand-edited row can never book an unbalanced journal.
@@ -154,17 +171,18 @@ func insertRideSettlementLedger(ctx context.Context, tx *sql.Tx, order lockedOrd
 	// booked), so an inconsistent snapshot fails instead of producing an
 	// unbalanced journal.
 	//
-	// There is no hold column on driver_offer_snapshots: dispatch zeroes the
-	// subsidy before the snapshot is written when RH-016 holds it, so a zero
-	// incentive is exactly the held case here. Passing that through keeps the
-	// journal's payout assertion equivalent to the pre-refactor behaviour while
-	// restoring the single source of truth for the split.
+	// There is now an explicit hold column (incentive_held_idr), so the held case
+	// is read rather than inferred from a zero subsidy. The two must agree: a
+	// hold records the subsidy that was earned, and dispatch zeroes the bookable
+	// amount in the same offer, so a held snapshot with a positive incentive is a
+	// corrupted row and is rejected above.
 	entries, err := buildRideSettlementLedgerEntries(
 		snapshot.FareIDR,
 		snapshot.CommissionIDR,
 		snapshot.DriverNetPayoutIDR,
 		snapshot.IncentiveFromPromoIDR,
 		snapshot.InsurancePremiumIDR,
+		holdIncentive,
 		currency,
 		currencyMinorUnit,
 	)
@@ -216,12 +234,105 @@ func insertRideSettlementLedger(ctx context.Context, tx *sql.Tx, order lockedOrd
 		}
 	}
 
+	if err := writeRideSettlementEarnings(ctx, tx, snapshot, journalID, order.ID); err != nil {
+		return uuid.Nil, err
+	}
+
 	if snapshot.DriverNetPayoutIDR > 0 {
 		if err := creditRideDriverWallet(ctx, tx, snapshot, journalID, order.ID); err != nil {
 			return uuid.Nil, err
 		}
 	}
 	return journalID, nil
+}
+
+// writeRideSettlementEarnings mirrors the settled journal into the courier
+// earnings statement, which is what the courier app reads. The journal is the
+// money truth; this row is the driver-facing projection of the same
+// transaction, so both are written inside one settlement and a replay cannot
+// duplicate them. A held incentive is written as a non-withdrawable credit: it
+// must be visible as "ditahan" without entering the spendable balance.
+func writeRideSettlementEarnings(ctx context.Context, tx *sql.Tx, snapshot rideSettlementSnapshot, journalID uuid.UUID, orderID string) error {
+	if snapshot.DriverNetPayoutIDR <= 0 && snapshot.IncentiveHeldIDR <= 0 {
+		return nil
+	}
+
+	// driver_offer_snapshots.driver_id can hold either courier_profiles.id or
+	// users.id depending on who created the offer; courier_earnings_ledger only
+	// accepts users.id, so resolve once and keep the value the caller sent.
+	const resolveCourier = `COALESCE((SELECT cp.user_id FROM courier_profiles cp WHERE cp.id = $1), $1::uuid)`
+
+	if snapshot.DriverNetPayoutIDR > 0 {
+		components, err := json.Marshal(map[string]any{
+			"estimated_total_idr":     snapshot.DriverNetPayoutIDR,
+			"fare_idr":                snapshot.FareIDR,
+			"platform_commission_idr": snapshot.CommissionIDR,
+			"promo_incentive_idr":     snapshot.IncentiveFromPromoIDR,
+			"insurance_premium_idr":   snapshot.InsurancePremiumIDR,
+		})
+		if err != nil {
+			return fmt.Errorf("encode ride earning components: %w", err)
+		}
+		metadata, err := json.Marshal(map[string]any{
+			"source":             "ride_settled",
+			"journal_id":         journalID.String(),
+			"earning_components": json.RawMessage(components),
+			"credited_at":        time.Now().UTC().Format(time.RFC3339),
+		})
+		if err != nil {
+			return fmt.Errorf("encode ride earning metadata: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO courier_earnings_ledger (
+				courier_id, order_id, source, direction, amount_idr, amount_minor,
+				settlement_status, transaction_type, description, metadata)
+			SELECT `+resolveCourier+`, $2, 'delivery', 'credit', $3::int, $3::bigint,
+				'available', 'earning_credit',
+				'Pendapatan perjalanan ride sesuai settlement snapshot', $4::jsonb
+			WHERE NOT EXISTS (
+				SELECT 1 FROM courier_earnings_ledger cel
+				WHERE cel.order_id = $2
+				  AND cel.courier_id = `+resolveCourier+`
+				  AND cel.source = 'delivery'
+				  AND cel.direction = 'credit'
+				  AND COALESCE(cel.transaction_type, 'earning_credit') = 'earning_credit'
+			)`,
+			snapshot.DriverID, orderID, snapshot.DriverNetPayoutIDR, string(metadata)); err != nil {
+			return fmt.Errorf("write ride earning statement row: %w", err)
+		}
+	}
+
+	if snapshot.IncentiveHeldIDR > 0 {
+		metadata, err := json.Marshal(map[string]any{
+			"source":         "ride_settled",
+			"journal_id":     journalID.String(),
+			"balance_bucket": "promotional",
+			"withdrawable":   false,
+			"held_reason":    "fraud_review",
+			"held_idr":       snapshot.IncentiveHeldIDR,
+		})
+		if err != nil {
+			return fmt.Errorf("encode held ride incentive metadata: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO courier_earnings_ledger (
+				courier_id, order_id, source, direction, amount_idr, amount_minor,
+				settlement_status, transaction_type, description, metadata)
+			SELECT `+resolveCourier+`, $2, 'incentive', 'credit', $3::int, $3::bigint,
+				'held', 'earning_credit',
+				'Insentif pickup ditahan untuk tinjauan anti-kecurangan', $4::jsonb
+			WHERE NOT EXISTS (
+				SELECT 1 FROM courier_earnings_ledger cel
+				WHERE cel.order_id = $2
+				  AND cel.courier_id = `+resolveCourier+`
+				  AND cel.source = 'incentive'
+				  AND cel.direction = 'credit'
+			)`,
+			snapshot.DriverID, orderID, snapshot.IncentiveHeldIDR, string(metadata)); err != nil {
+			return fmt.Errorf("write held ride incentive statement row: %w", err)
+		}
+	}
+	return nil
 }
 
 // creditRideDriverWallet moves the driver balance inside the settlement

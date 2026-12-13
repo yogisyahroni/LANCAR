@@ -29,7 +29,7 @@ func legByAccount(entries []domain.LedgerEntry, account string) (domain.LedgerEn
 // the driver plus platform paid out.
 func TestRideSettlementEntriesBookIncentiveWhenPresent(t *testing.T) {
 	// fare 50k, commission 5k, incentive 3k -> driver 48k.
-	entries, err := buildRideSettlementLedgerEntries(50_000, 5_000, 48_000, 3_000, 0, "IDR", 0)
+	entries, err := buildRideSettlementLedgerEntries(50_000, 5_000, 48_000, 3_000, 0, false, "IDR", 0)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -55,11 +55,11 @@ func TestRideSettlementEntriesBookIncentiveWhenPresent(t *testing.T) {
 	}
 }
 
-// A held subsidy is exactly the zero-incentive case dispatch writes, and the
-// journal must describe what moved: fare minus commission only.
+// A held subsidy records the amount that was withheld but books no incentive
+// line, and the journal must describe what moved: fare minus commission only.
 func TestRideSettlementEntriesOmitIncentiveWhenHeld(t *testing.T) {
 	// fare 50k, commission 5k, no incentive -> driver 45k.
-	entries, err := buildRideSettlementLedgerEntries(50_000, 5_000, 45_000, 0, 0, "IDR", 0)
+	entries, err := buildRideSettlementLedgerEntries(50_000, 5_000, 45_000, 0, 0, true, "IDR", 0)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestRideSettlementEntriesOmitIncentiveWhenHeld(t *testing.T) {
 // rather than journalled: an unbalanced journal is worse than a failed settle.
 func TestRideSettlementEntriesRejectInconsistentPayout(t *testing.T) {
 	// fare 50k, commission 5k, incentive 3k, but the driver was told 50k.
-	_, err := buildRideSettlementLedgerEntries(50_000, 5_000, 50_000, 3_000, 0, "IDR", 0)
+	_, err := buildRideSettlementLedgerEntries(50_000, 5_000, 50_000, 3_000, 0, false, "IDR", 0)
 	if err == nil {
 		t.Fatal("expected an error for a payout that does not match the split")
 	}
@@ -95,7 +95,7 @@ func TestRideSettlementEntriesRejectInconsistentPayout(t *testing.T) {
 // The currency fields are the repository's job, not the builder's: a non-IDR
 // settlement keeps its minor units and leaves the legacy IDR columns zero.
 func TestRideSettlementEntriesMapCurrencyFields(t *testing.T) {
-	entries, err := buildRideSettlementLedgerEntries(50_000, 5_000, 45_000, 0, 0, "USD", 2)
+	entries, err := buildRideSettlementLedgerEntries(50_000, 5_000, 45_000, 0, 0, true, "USD", 2)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

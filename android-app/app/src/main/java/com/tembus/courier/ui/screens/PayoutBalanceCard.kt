@@ -274,7 +274,7 @@ internal fun PayoutBalanceCard(
                         HeroBalanceChip("Total", summary?.totalBalanceIdr?.toRupiahCompact() ?: "Rp0", Modifier.weight(1f))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        HeroBalanceChip("Held", summary?.heldBalanceIdr?.toRupiahCompact() ?: "Rp0", Modifier.weight(1f))
+                        HeroBalanceChip("Ditahan", summary?.heldBalanceIdr?.toRupiahCompact() ?: "Rp0", Modifier.weight(1f))
                         HeroBalanceChip("Withdrawn", summary?.withdrawnBalanceIdr?.toRupiahCompact() ?: "Rp0", Modifier.weight(1f))
                     }
                 }

@@ -27,7 +27,7 @@ func TestRideSettlementBooksInsurancePremiumOnce(t *testing.T) {
 		t.Fatalf("set order insurance premium: %v", err)
 	}
 	insertRideSettlementSnapshot(t, ctx, tx, orderID, driverID, "STANDARD", "live_gps_at_offer",
-		30000, 2400, 0, 0, 0, "NONE", 0)
+		30000, 2400, 0, 0, 0, 0, "NONE", 0)
 
 	order := lockedOrderTransition{ID: orderID, Currency: "IDR", CurrencyMinorUnit: 0}
 	request := domain.OrderTransitionRequest{

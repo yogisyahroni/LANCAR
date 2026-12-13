@@ -131,7 +131,14 @@ export const getMobileCourierEarningsLedger = async (req: Request, res: Response
 
     const summary = await db.query(
       `SELECT
-         COALESCE(SUM(CASE WHEN direction = 'credit' THEN amount_idr ELSE -amount_idr END), 0)::int AS total_balance_idr,
+         COALESCE(SUM(CASE
+           WHEN direction = 'credit'
+             AND settlement_status <> 'cancelled'
+             AND NOT (settlement_status = 'held' OR NOT courier_ledger_is_withdrawable(metadata))
+             THEN amount_idr
+           WHEN direction = 'debit' THEN -amount_idr
+           ELSE 0
+         END), 0)::int AS total_balance_idr,
          COALESCE(SUM(CASE
            WHEN settlement_status = 'available' AND direction = 'credit'
              AND courier_ledger_is_withdrawable(metadata)
@@ -159,6 +166,7 @@ export const getMobileCourierEarningsLedger = async (req: Request, res: Response
          COALESCE(SUM(CASE WHEN courier_ledger_statement_category(source, direction, COALESCE(transaction_type, 'earning_credit'), metadata) = 'order'
            THEN CASE WHEN direction = 'credit' THEN amount_idr ELSE -amount_idr END ELSE 0 END), 0)::int AS order_earnings_idr,
          COALESCE(SUM(CASE WHEN courier_ledger_statement_category(source, direction, COALESCE(transaction_type, 'earning_credit'), metadata) = 'incentive'
+           AND settlement_status <> 'held'
            THEN CASE WHEN direction = 'credit' THEN amount_idr ELSE -amount_idr END ELSE 0 END), 0)::int AS incentive_earnings_idr,
          COALESCE(SUM(CASE WHEN courier_ledger_statement_category(source, direction, COALESCE(transaction_type, 'earning_credit'), metadata) = 'adjustment'
            THEN CASE WHEN direction = 'credit' THEN amount_idr ELSE -amount_idr END ELSE 0 END), 0)::int AS adjustment_idr,
@@ -181,13 +189,13 @@ export const getMobileCourierEarningsLedger = async (req: Request, res: Response
          cmc.currency_minor_unit,
          cmc.timezone,
          cmc.display_locale,
-         COALESCE(SUM(CASE WHEN cel.direction = 'credit' THEN COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) ELSE -COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) END), 0)::bigint AS total_balance_minor,
+         COALESCE(SUM(CASE WHEN cel.direction = 'credit' AND cel.settlement_status <> 'cancelled' AND NOT (cel.settlement_status = 'held' OR NOT courier_ledger_is_withdrawable(cel.metadata)) THEN COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) WHEN cel.direction = 'debit' THEN -COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) ELSE 0 END), 0)::bigint AS total_balance_minor,
          COALESCE(SUM(CASE WHEN cel.direction = 'credit' AND cel.settlement_status = 'available' AND courier_ledger_is_withdrawable(cel.metadata) THEN COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) WHEN cel.direction = 'debit' AND cel.settlement_status IN ('requested','processing','paid') THEN -COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) ELSE 0 END), 0)::bigint AS available_balance_minor,
          COALESCE(SUM(CASE WHEN cel.settlement_status = 'pending' AND cel.direction = 'credit' THEN COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) WHEN cel.settlement_status IN ('requested','processing') AND cel.direction = 'debit' THEN COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) ELSE 0 END), 0)::bigint AS pending_balance_minor,
-         COALESCE(SUM(CASE WHEN cel.direction = 'credit' AND cel.settlement_status <> 'cancelled' AND cel.settlement_status = 'held' THEN COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) ELSE 0 END), 0)::bigint AS held_balance_minor,
+         COALESCE(SUM(CASE WHEN cel.direction = 'credit' AND cel.settlement_status <> 'cancelled' AND (cel.settlement_status = 'held' OR NOT courier_ledger_is_withdrawable(cel.metadata)) THEN COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) ELSE 0 END), 0)::bigint AS held_balance_minor,
          COALESCE((SELECT SUM(COALESCE(pr.amount_minor, pr.amount_idr, 0))::bigint FROM courier_payout_requests pr WHERE pr.courier_id = cp.user_id AND pr.market_code = cp.market_code AND pr.status = 'paid'), 0)::bigint AS withdrawn_balance_minor,
          COALESCE(SUM(CASE WHEN courier_ledger_statement_category(cel.source, cel.direction, COALESCE(cel.transaction_type, 'earning_credit'), cel.metadata) = 'order' THEN CASE WHEN cel.direction = 'credit' THEN COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) ELSE -COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) END ELSE 0 END), 0)::bigint AS order_earnings_minor,
-         COALESCE(SUM(CASE WHEN courier_ledger_statement_category(cel.source, cel.direction, COALESCE(cel.transaction_type, 'earning_credit'), cel.metadata) = 'incentive' THEN CASE WHEN cel.direction = 'credit' THEN COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) ELSE -COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) END ELSE 0 END), 0)::bigint AS incentive_earnings_minor,
+         COALESCE(SUM(CASE WHEN courier_ledger_statement_category(cel.source, cel.direction, COALESCE(cel.transaction_type, 'earning_credit'), cel.metadata) = 'incentive' AND cel.settlement_status <> 'held' THEN CASE WHEN cel.direction = 'credit' THEN COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) ELSE -COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) END ELSE 0 END), 0)::bigint AS incentive_earnings_minor,
          COALESCE(SUM(CASE WHEN courier_ledger_statement_category(cel.source, cel.direction, COALESCE(cel.transaction_type, 'earning_credit'), cel.metadata) = 'adjustment' THEN CASE WHEN cel.direction = 'credit' THEN COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) ELSE -COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) END ELSE 0 END), 0)::bigint AS adjustment_minor,
          COALESCE(SUM(CASE WHEN courier_ledger_statement_category(cel.source, cel.direction, COALESCE(cel.transaction_type, 'earning_credit'), cel.metadata) = 'tax' THEN CASE WHEN cel.direction = 'credit' THEN COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) ELSE -COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) END ELSE 0 END), 0)::bigint AS tax_minor,
          COALESCE(SUM(CASE WHEN courier_ledger_statement_category(cel.source, cel.direction, COALESCE(cel.transaction_type, 'earning_credit'), cel.metadata) = 'fee' THEN CASE WHEN cel.direction = 'credit' THEN COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) ELSE -COALESCE(cel.amount_minor, els.amount_minor, cel.amount_idr, 0) END ELSE 0 END), 0)::bigint AS fee_minor
@@ -279,7 +287,8 @@ export const getMobileCourierEarningsLedger = async (req: Request, res: Response
          (
            COALESCE(SUM(CASE
            WHEN courier_ledger_statement_category(source, direction, COALESCE(transaction_type, 'earning_credit'), metadata) = 'order'
-             OR courier_ledger_statement_category(source, direction, COALESCE(transaction_type, 'earning_credit'), metadata) = 'incentive'
+             OR (courier_ledger_statement_category(source, direction, COALESCE(transaction_type, 'earning_credit'), metadata) = 'incentive'
+                 AND settlement_status <> 'held')
              OR courier_ledger_statement_category(source, direction, COALESCE(transaction_type, 'earning_credit'), metadata) = 'fee'
            THEN CASE WHEN direction = 'credit' THEN amount_idr ELSE -amount_idr END
            ELSE 0
@@ -300,6 +309,7 @@ export const getMobileCourierEarningsLedger = async (req: Request, res: Response
              AND dt.created_at >= date_trunc('day', NOW() AT TIME ZONE 'Asia/Jakarta') AT TIME ZONE 'Asia/Jakarta'), 0)::int AS today_tip_earnings_idr,
          COALESCE(SUM(CASE
            WHEN courier_ledger_statement_category(source, direction, COALESCE(transaction_type, 'earning_credit'), metadata) = 'incentive'
+             AND settlement_status <> 'held'
            THEN CASE WHEN direction = 'credit' THEN amount_idr ELSE -amount_idr END
            ELSE 0
          END), 0)::int AS today_incentive_earnings_idr,
@@ -361,7 +371,14 @@ export const getMobileCourierPayoutSummary = async (req: Request, res: Response)
     const [balance, account, activeRequests, dailyRequested] = await Promise.all([
       db.query(
         `SELECT
-           COALESCE(SUM(CASE WHEN direction = 'credit' THEN amount_idr ELSE -amount_idr END), 0)::int AS total_balance_idr,
+           COALESCE(SUM(CASE
+             WHEN cel.direction = 'credit'
+               AND cel.settlement_status <> 'cancelled'
+               AND NOT (cel.settlement_status = 'held' OR NOT courier_ledger_is_withdrawable(cel.metadata))
+               THEN cel.amount_idr
+             WHEN cel.direction = 'debit' THEN -cel.amount_idr
+             ELSE 0
+           END), 0)::int AS total_balance_idr,
            COALESCE(SUM(
              CASE
                WHEN cel.direction = 'credit'
