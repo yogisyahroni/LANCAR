@@ -32,7 +32,7 @@ var rideOfferSnapshotRowColumns = []string{
 	"platform_commission_amount_idr", "driver_net_payout_idr",
 	"pricing_policy_version", "tariff_band_id", "status", "reservation_expires_at",
 	"release_reason", "offered_at", "finalized_at", "released_at", "created_at",
-	"active_trip_remaining_minutes",
+	"active_trip_remaining_minutes", "incentive_held_idr",
 }
 
 func rideOfferSnapshotFixtureRow() *sqlmock.Rows {
@@ -40,7 +40,7 @@ func rideOfferSnapshotFixtureRow() *sqlmock.Rows {
 	return sqlmock.NewRows(rideOfferSnapshotRowColumns).AddRow(
 		uuid.New(), uuid.New(), uuid.New(), 1, "STANDARD", "live_gps_at_offer",
 		3200, 30000, 800, 1200, 5000, 1500, 1200, 300, 0, "MIXED",
-		1200, 29100, 3, nil, "offered", nil, nil, offeredAt, nil, nil, offeredAt, 0,
+		1200, 29100, 3, nil, "offered", nil, nil, offeredAt, nil, nil, offeredAt, 0, 0,
 	)
 }
 
@@ -82,6 +82,7 @@ func TestCreateOfferSnapshotPersistsAndScansRow(t *testing.T) {
 			snapshot.FundingSource, snapshot.PlatformCommissionIDR, snapshot.DriverNetPayoutIDR,
 			snapshot.PricingPolicyVersion, snapshot.TariffBandID, snapshot.Status,
 			snapshot.ReservationExpiresAt, snapshot.OfferedAt, snapshot.ActiveTripRemainingMinutes,
+			snapshot.IncentiveHeldIDR,
 		).
 		WillReturnRows(rideOfferSnapshotFixtureRow())
 
