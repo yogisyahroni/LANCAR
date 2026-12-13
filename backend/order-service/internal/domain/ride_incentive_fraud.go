@@ -231,6 +231,10 @@ type RideSettlementAmounts struct {
 	CommissionIDR         int64
 	DriverPayoutIDR       int64
 	IncentiveFromPromoIDR int64
+	// InsurancePremiumIDR is the passenger insurance premium booked as an expense
+	// against the provider payable (RH-015). Zero, the only value any code writes
+	// today, means the product is not active and journals no leg.
+	InsurancePremiumIDR int64
 }
 
 // BuildRideSettlementLegs turns one settlement into balanced ledger entries.
@@ -252,6 +256,12 @@ func BuildRideSettlementLegs(amounts RideSettlementAmounts, holdIncentive bool) 
 	}
 	if amounts.CommissionIDR < 0 || amounts.DriverPayoutIDR < 0 || amounts.IncentiveFromPromoIDR < 0 {
 		return nil, fmt.Errorf("ride settlement amounts cannot be negative")
+	}
+	// The premium is charged on top of a ride that costs at least a fare, so a
+	// premium above the fare is a misconfiguration, not an insurance product.
+	if amounts.InsurancePremiumIDR < 0 || amounts.InsurancePremiumIDR > amounts.FareIDR {
+		return nil, fmt.Errorf("ride settlement insurance premium %d must be between 0 and the fare %d",
+			amounts.InsurancePremiumIDR, amounts.FareIDR)
 	}
 
 	expectedPayout := amounts.FareIDR - amounts.CommissionIDR
@@ -285,6 +295,15 @@ func BuildRideSettlementLegs(amounts RideSettlementAmounts, holdIncentive bool) 
 	}
 	add("courier_payable", 0, amounts.DriverPayoutIDR)
 	add("platform_fee_revenue", 0, amounts.CommissionIDR)
+	// RH-015: the premium rides alongside the fare instead of inside it, so the
+	// payout and commission legs above stay exactly as the snapshot says. The
+	// expense/payable pair nets to zero and therefore cannot unbalance the
+	// journal; it exists so the premium is traceable to the insurer until legal
+	// fixes who bears it (UNVERIFIED, decision 2.17).
+	if amounts.InsurancePremiumIDR > 0 {
+		add("insurance_expense", amounts.InsurancePremiumIDR, 0)
+		add("provider_payable", 0, amounts.InsurancePremiumIDR)
+	}
 
 	if err := ValidateLedgerEntries(legs); err != nil {
 		return nil, fmt.Errorf("ride settlement legs: %w", err)

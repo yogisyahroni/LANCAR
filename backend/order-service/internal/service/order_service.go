@@ -47,6 +47,7 @@ type orderServiceDomainDeps struct {
 	voucherSvc              domain.VoucherService
 	tipSvc                  domain.TipService // FB-083: refund tip saat order batal
 	rideDispatchSvc         domain.RideDispatchService
+	insuranceSvc            domain.InsuranceService
 }
 
 type orderServiceImpl struct {
@@ -187,6 +188,14 @@ func (s *orderServiceImpl) SetVoucherService(vs domain.VoucherService) {
 func (s *orderServiceImpl) SetRideDispatchService(svc domain.RideDispatchService) {
 	if svc != nil {
 		s.rideDispatchSvc = svc
+	}
+}
+
+// SetInsuranceService — inject layanan asuransi order (RH-015).
+// Dipanggil dari wiring setelah service di-construct.
+func (s *orderServiceImpl) SetInsuranceService(svc domain.InsuranceService) {
+	if svc != nil {
+		s.insuranceSvc = svc
 	}
 }
 

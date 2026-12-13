@@ -25,6 +25,11 @@ func (f *fakeInsuranceRepo) GetOrderInsuranceForCustomer(context.Context, uuid.U
 	return f.insurance, nil
 }
 
+func (f *fakeInsuranceRepo) CreateOrderInsurance(_ context.Context, insurance *domain.OrderInsurance) error {
+	f.insurance = insurance
+	return nil
+}
+
 func (f *fakeInsuranceRepo) CreateOrderInsuranceClaim(_ context.Context, claim *domain.OrderInsuranceClaim) error {
 	if f.claim != nil {
 		return domain.ErrInsuranceClaimExists
@@ -83,6 +88,35 @@ func TestSubmitOrderInsuranceClaimCreatesInternalHandoff(t *testing.T) {
 	var urls []string
 	if err := json.Unmarshal(claim.EvidenceURLs, &urls); err != nil || len(urls) != 1 {
 		t.Fatalf("evidence not persisted as JSON array: %s", claim.EvidenceURLs)
+	}
+}
+
+// RH-015 AC1: a passenger ride policy is created in pending_provider_activation
+// (no insurer is contracted yet) and must still enter the same claim status flow
+// as every other order insurance: submitted first, provider id empty until the
+// provider acknowledges.
+func TestRidePassengerInsuranceClaimFollowsExistingStatusFlow(t *testing.T) {
+	orderID, claimantID := uuid.New(), uuid.New()
+	repo := &fakeInsuranceRepo{}
+	svc := newInsuranceClaimService(repo)
+
+	policy, err := svc.CreateOrderInsurance(context.Background(), orderID, 200000)
+	if err != nil {
+		t.Fatalf("create passenger policy: %v", err)
+	}
+	if policy.Status != domain.InsuranceStatusPendingProviderActivation {
+		t.Fatalf("policy status = %q, want %q", policy.Status, domain.InsuranceStatusPendingProviderActivation)
+	}
+
+	claim, err := svc.SubmitOrderInsuranceClaim(context.Background(), orderID, claimantID, "Penumpang cedera saat pengereman", 150000, json.RawMessage("[]"))
+	if err != nil {
+		t.Fatalf("submit passenger claim: %v", err)
+	}
+	if claim.Status != domain.InsuranceClaimStatusSubmitted {
+		t.Fatalf("claim status = %q, want %q", claim.Status, domain.InsuranceClaimStatusSubmitted)
+	}
+	if claim.OrderInsuranceID != policy.ID || claim.ProviderClaimID != nil {
+		t.Fatalf("claim must link the policy and wait for provider ack: %+v", claim)
 	}
 }
 

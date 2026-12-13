@@ -146,4 +146,7 @@ type OrderServiceWiring interface {
 	SetDriverIncentiveServices(pts DriverPointsService, pen DriverPenaltyService)
 	// SetRideDispatchService injects the ride offer snapshot service (RH-005).
 	SetRideDispatchService(svc RideDispatchService)
+	// SetInsuranceService injects the insurance service that creates passenger
+	// insurance for ride orders (RH-015).
+	SetInsuranceService(svc InsuranceService)
 }

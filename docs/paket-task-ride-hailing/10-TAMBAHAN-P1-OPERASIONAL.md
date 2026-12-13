@@ -45,8 +45,8 @@ Ditemukan pada commit `8f0371c`. Repo punya analisis parity (`docs/industry-pari
   3. Jaminan pengemudi: Perpres 27/2026 diberitakan memuat jaminan kecelakaan kerja dan kesehatan bagi pengemudi. Rinciannya harus dikonfirmasi legal sebelum diimplementasikan. Sediakan hook konfigurasi saja.
   4. Cek ke legal apakah ada iuran atau perlindungan wajib untuk angkutan penumpang yang berlaku bagi platform.
 - **Acceptance criteria:**
-  - [ ] Test: klaim penumpang mengikuti alur status yang sama dengan klaim yang ada.
-  - [ ] Test: jurnal premi seimbang dan idempotent.
+  - [x] Test: klaim penumpang mengikuti alur status yang sama dengan klaim yang ada.
+  - [x] Test: jurnal premi seimbang dan idempotent.
   - [ ] Evidence memuat keputusan legal yang menjadi dasar nominal dan cakupan.
 
 ### RH-016: Anti-fraud khusus ride-hailing (P1)

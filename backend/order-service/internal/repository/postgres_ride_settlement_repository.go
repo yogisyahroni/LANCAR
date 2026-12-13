@@ -25,6 +25,10 @@ type rideSettlementSnapshot struct {
 	CommissionIDR         int64
 	DriverNetPayoutIDR    int64
 	IncentiveFromPromoIDR int64
+	// InsurancePremiumIDR is orders.insurance_premium_minor, the passenger
+	// insurance premium charged on this ride. Zero until RH-015's product is
+	// active, and zero journals no premium leg.
+	InsurancePremiumIDR int64
 	// VehicleTypeTarget is the ride class from the order (MOTOR or CAR). It is read
 	// from orders rather than the snapshot because the snapshot has no class column,
 	// and it is needed to apply the motorcycle-only commission ceiling.
@@ -44,7 +48,7 @@ type rideSettlementSnapshot struct {
 // the snapshot is written when RH-016 holds it, so a zero incentive is the held
 // case. A non-zero amount is bookable.
 func buildRideSettlementLedgerEntries(
-	fareIDR, commissionIDR, driverPayoutIDR, incentiveFromPromoIDR int64,
+	fareIDR, commissionIDR, driverPayoutIDR, incentiveFromPromoIDR, insurancePremiumIDR int64,
 	currency string,
 	currencyMinorUnit int,
 ) ([]domain.LedgerEntry, error) {
@@ -53,6 +57,7 @@ func buildRideSettlementLedgerEntries(
 		CommissionIDR:         commissionIDR,
 		DriverPayoutIDR:       driverPayoutIDR,
 		IncentiveFromPromoIDR: incentiveFromPromoIDR,
+		InsurancePremiumIDR:   insurancePremiumIDR,
 	}, incentiveFromPromoIDR == 0)
 	if err != nil {
 		return nil, err
@@ -83,6 +88,7 @@ func insertRideSettlementLedger(ctx context.Context, tx *sql.Tx, order lockedOrd
 		SELECT s.order_id::text, s.driver_id::text, s.offer_seq, s.dispatch_mode,
 		       s.fare_amount_idr, s.platform_commission_amount_idr,
 		       s.driver_net_payout_idr, s.incentive_from_promo_idr,
+		       COALESCE(o.insurance_premium_minor, 0),
 		       COALESCE(o.vehicle_type_target, '')
 		  FROM driver_offer_snapshots s
 		  JOIN orders o ON o.id = s.order_id
@@ -91,7 +97,7 @@ func insertRideSettlementLedger(ctx context.Context, tx *sql.Tx, order lockedOrd
 		 LIMIT 1`, order.ID).Scan(
 		&snapshot.OrderID, &snapshot.DriverID, &snapshot.OfferSeq, &snapshot.DispatchMode,
 		&snapshot.FareIDR, &snapshot.CommissionIDR, &snapshot.DriverNetPayoutIDR,
-		&snapshot.IncentiveFromPromoIDR, &snapshot.VehicleTypeTarget,
+		&snapshot.IncentiveFromPromoIDR, &snapshot.InsurancePremiumIDR, &snapshot.VehicleTypeTarget,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return uuid.Nil, fmt.Errorf("ride settlement requires a finalized offer snapshot for order %s: %w", order.ID, domain.ErrTransitionLedgerRequired)
@@ -158,6 +164,7 @@ func insertRideSettlementLedger(ctx context.Context, tx *sql.Tx, order lockedOrd
 		snapshot.CommissionIDR,
 		snapshot.DriverNetPayoutIDR,
 		snapshot.IncentiveFromPromoIDR,
+		snapshot.InsurancePremiumIDR,
 		currency,
 		currencyMinorUnit,
 	)
@@ -190,6 +197,7 @@ func insertRideSettlementLedger(ctx context.Context, tx *sql.Tx, order lockedOrd
 		"platform_commission_idr":    snapshot.CommissionIDR,
 		"driver_net_payout_idr":      snapshot.DriverNetPayoutIDR,
 		"promo_incentive_idr":        snapshot.IncentiveFromPromoIDR,
+		"insurance_premium_idr":      snapshot.InsurancePremiumIDR,
 	})
 	err = tx.QueryRowContext(ctx, `
 		INSERT INTO ledger_journals

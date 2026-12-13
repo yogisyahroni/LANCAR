@@ -87,6 +87,12 @@ type OrderInsuranceClaim struct {
 	UpdatedAt        time.Time            `json:"updated_at" db:"updated_at"`
 }
 
+// RidePassengerInsuranceDeclaredValueConfigKey is the declared value a ride
+// order's passenger insurance is created with. Zero, the default, leaves ride
+// insurance off until legal fixes the product: premium, coverage and the insurer
+// are still UNVERIFIED, so no rider may be covered by accident.
+const RidePassengerInsuranceDeclaredValueConfigKey = "ride_passenger_insurance_declared_value_idr"
+
 type InsuranceRepository interface {
 	CreateCourierInsurance(ctx context.Context, ins *CourierInsurance) error
 	GetCourierInsurance(ctx context.Context, courierID uuid.UUID, insuranceType string) (*CourierInsurance, error)

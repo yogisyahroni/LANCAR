@@ -270,6 +270,9 @@ func (s *orderServiceImpl) CreateOrder(ctx context.Context, userID string, req d
 		return nil, fmt.Errorf("failed to save order: %w", err)
 	}
 
+	// 6.a RH-015: passenger insurance for ride orders, after the order exists.
+	s.ensureRidePassengerInsurance(ctx, estimate.Model, order.ID)
+
 	// 6.b Catat pemakaian voucher SETELAH order sukses dibuat — kalau order
 	// gagal, voucher tidak hangus (single-use tetap valid utk retry).
 	if voucherUsage != nil {
@@ -343,5 +346,36 @@ func (s *orderServiceImpl) enforceRideBetaZone(ctx context.Context, req domain.C
 	return &domain.RideBetaZoneError{
 		Reason:  decision.Reason,
 		Message: decision.Message,
+	}
+}
+
+// ensureRidePassengerInsurance creates the passenger insurance row for a ride
+// order (RH-015).
+//
+// The declared value comes from configuration and defaults to zero, which means
+// "product not decided yet": legal has not fixed the premium, the coverage or
+// the insurer, so an unset config must not silently insure anyone.
+//
+// A failure here never fails the order. The ride is the paid product; dropping
+// it because the insurance table was unreachable would be worse than an
+// uninsured trip the operator can reconcile from the log.
+func (s *orderServiceImpl) ensureRidePassengerInsurance(ctx context.Context, model, orderID string) {
+	if s.insuranceSvc == nil || s.configRepo == nil {
+		return
+	}
+	if domain.CanonicalServiceCategoryForModel(model) != string(domain.CanonicalRideHailing) {
+		return
+	}
+	declaredValue := s.configRepo.GetIntConfig(ctx, domain.RidePassengerInsuranceDeclaredValueConfigKey, 0)
+	if declaredValue <= 0 {
+		return
+	}
+	oid, err := uuid.Parse(orderID)
+	if err != nil {
+		log.Printf("ride insurance skipped for order %s: %v", orderID, err)
+		return
+	}
+	if _, err := s.insuranceSvc.CreateOrderInsurance(ctx, oid, declaredValue); err != nil {
+		log.Printf("ride insurance failed for order %s: %v", orderID, err)
 	}
 }
