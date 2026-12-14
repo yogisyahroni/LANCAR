@@ -29,6 +29,86 @@ import (
 
 var ErrRideWaitingFeeInvalidInput = errors.New("invalid ride waiting fee input")
 
+// Configuration keys and bounds for the waiting-time product.
+//
+// These follow the shape the payout minimum already uses: the domain owns the
+// bounds and the clamping, the service reads the value through
+// configRepo.GetIntConfig with the default below. A second mechanism would let the
+// two drift, so there is only this one.
+const (
+	// RideWaitingFeePerMinuteKey is the per-minute charge, in whole rupiah.
+	RideWaitingFeePerMinuteKey = "ride_waiting_fee_per_minute_idr"
+	// RideWaitingFeeGraceSecondsKey is the free waiting period after arrival.
+	RideWaitingFeeGraceSecondsKey = "ride_waiting_grace_seconds"
+	// RideWaitingFeeCeilingKey caps the total waiting charge for one ride.
+	RideWaitingFeeCeilingKey = "ride_waiting_fee_ceiling_idr"
+
+	// RideWaitingFeePerMinuteDefaultIDR is zero because §2.9 has not decided the
+	// nominal. Zero means free, not unset.
+	RideWaitingFeePerMinuteDefaultIDR = 0
+	// RideWaitingFeePerMinuteCeilingIDR bounds a plausible per-minute charge. A
+	// rate above this would let one minute of waiting cost more than a short trip.
+	RideWaitingFeePerMinuteCeilingIDR = 50_000
+
+	// RideWaitingGraceSecondsDefault matches the no-show wait already shipped, so
+	// a driver and a passenger see one number for "how long is reasonable".
+	RideWaitingGraceSecondsDefault = 300
+	// RideWaitingGraceSecondsCeiling stops an operator from configuring a grace
+	// period so long that waiting time could never start.
+	RideWaitingGraceSecondsCeiling = 3_600
+
+	// RideWaitingFeeCeilingDefaultIDR is zero, which the policy reads as "no
+	// ceiling configured" while the rate is also zero. A non-zero rate demands a
+	// ceiling, which Validate enforces.
+	RideWaitingFeeCeilingDefaultIDR = 0
+	// RideWaitingFeeCeilingMaxIDR bounds the cap itself.
+	RideWaitingFeeCeilingMaxIDR = 200_000
+)
+
+// ClampRideWaitingFeePerMinuteIDR moves a misconfigured rate to a safe value.
+//
+// Clamping rather than rejecting is the right failure direction: a negative rate
+// would turn waiting time into a credit the platform owes, so it degrades to zero
+// (free) rather than to a charge. An absurd rate degrades to the ceiling.
+func ClampRideWaitingFeePerMinuteIDR(configured int64) int64 {
+	switch {
+	case configured < 0:
+		return 0
+	case configured > RideWaitingFeePerMinuteCeilingIDR:
+		return RideWaitingFeePerMinuteCeilingIDR
+	default:
+		return configured
+	}
+}
+
+// ClampRideWaitingGraceSeconds keeps a misconfigured grace period usable. A
+// negative grace would bill from the instant of arrival; the ceiling stops the
+// grace from being set so long that waiting time never begins.
+func ClampRideWaitingGraceSeconds(configured int) int {
+	switch {
+	case configured < 0:
+		return 0
+	case configured > RideWaitingGraceSecondsCeiling:
+		return RideWaitingGraceSecondsCeiling
+	default:
+		return configured
+	}
+}
+
+// ClampRideWaitingFeeCeilingIDR keeps a misconfigured cap non-negative. Zero is
+// preserved because it carries the meaning "no ceiling configured" for the
+// zero-rate default; Validate is what refuses a rate that has no cap.
+func ClampRideWaitingFeeCeilingIDR(configured int64) int64 {
+	switch {
+	case configured < 0:
+		return 0
+	case configured > RideWaitingFeeCeilingMaxIDR:
+		return RideWaitingFeeCeilingMaxIDR
+	default:
+		return configured
+	}
+}
+
 // RideWaitingFeePolicy is the market configuration for waiting time.
 // Zero fees are the shipped default and mean "free", not "unset".
 type RideWaitingFeePolicy struct {
@@ -179,5 +259,58 @@ func EvaluateRideWaitingFee(input RideWaitingFeeInput, policy RideWaitingFeePoli
 		Running:         running,
 		CeilingApplied:  ceilingApplied,
 		PolicyVersion:   policy.PolicyVersion,
+	}, nil
+}
+
+// RideFareWithWaitingFee is the fare a ride is settled at once waiting time is
+// folded in, together with the sub-line a receipt needs to show it separately.
+//
+// Waiting time is part of the transportation service charge, so it belongs INSIDE
+// the fare the customer is charged, not on top of it as a fourth component. That
+// is also what keeps the receipt identity intact: TotalCharged = TransportFee +
+// ApplicationFee still holds, because BaseFareIDR and WaitingFeeIDR are two
+// sub-lines of TransportFee rather than two more terms in the sum.
+type RideFareWithWaitingFee struct {
+	// BaseFareIDR is the fare before waiting time.
+	BaseFareIDR int64
+	// WaitingFeeIDR is the waiting-time charge, zero when the product is off.
+	WaitingFeeIDR int64
+	// TotalFareIDR is what the customer is charged for the trip. It is the figure
+	// that goes into the settlement snapshot and the journal.
+	TotalFareIDR int64
+}
+
+// ApplyRideWaitingFeeToFare folds a waiting-time assessment into the base fare.
+//
+// It exists instead of letting callers add the two numbers themselves because the
+// combination has a failure mode that is invisible afterwards: a waiting charge
+// larger than the fare would produce a total that looks plausible on a receipt
+// while the transport line underneath it is negative. A running assessment is
+// refused outright, since a trip that has not started has no settled fare yet.
+func ApplyRideWaitingFeeToFare(baseFareIDR int64, assessment RideWaitingFeeAssessment) (RideFareWithWaitingFee, error) {
+	if baseFareIDR <= 0 {
+		return RideFareWithWaitingFee{}, fmt.Errorf(
+			"%w: base fare must be positive, got %d", ErrRideWaitingFeeInvalidInput, baseFareIDR)
+	}
+	if assessment.AmountIDR < 0 {
+		return RideFareWithWaitingFee{}, fmt.Errorf(
+			"%w: waiting fee cannot be negative", ErrRideWaitingFeeInvalidInput)
+	}
+	if assessment.Running {
+		return RideFareWithWaitingFee{}, fmt.Errorf(
+			"%w: a ride still waiting has no settled fare", ErrRideWaitingFeeInvalidInput)
+	}
+	// A waiting charge at or above the fare means the customer would be charged
+	// mostly for standing still. The ceiling in the policy is meant to prevent
+	// that; this check is the backstop for a policy that was misconfigured.
+	if assessment.AmountIDR >= baseFareIDR {
+		return RideFareWithWaitingFee{}, fmt.Errorf(
+			"%w: waiting fee %d is not below the base fare %d",
+			ErrRideWaitingFeeInvalidInput, assessment.AmountIDR, baseFareIDR)
+	}
+	return RideFareWithWaitingFee{
+		BaseFareIDR:   baseFareIDR,
+		WaitingFeeIDR: assessment.AmountIDR,
+		TotalFareIDR:  baseFareIDR + assessment.AmountIDR,
 	}, nil
 }
