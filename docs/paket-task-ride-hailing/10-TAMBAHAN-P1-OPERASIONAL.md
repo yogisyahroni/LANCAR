@@ -69,8 +69,8 @@ Ditemukan pada commit `8f0371c`. Repo punya analisis parity (`docs/industry-pari
   3. Rating dua arah untuk ride (driver menilai penumpang juga). Ambang peringatan dan penonaktifan otomatis ditinjau manusia.
   4. Alur barang tertinggal: laporan, kontak lewat masked chat/call (RH-012), konfirmasi driver, pengaturan pengembalian. Pakai infrastruktur dispute yang ada.
 - **Acceptance criteria:**
-  - [ ] Test: batal di dalam jendela gratis tidak dikenai biaya, di luar jendela mengikuti konfigurasi.
-  - [ ] Test: penalti tidak otomatis menonaktifkan akun tanpa review.
+  - [x] Test: batal di dalam jendela gratis tidak dikenai biaya, di luar jendela mengikuti konfigurasi.
+  - [x] Test: penalti tidak otomatis menonaktifkan akun tanpa review.
   - [ ] Test: laporan barang tertinggal membuat kasus dan menghubungkan kedua pihak tanpa membuka nomor telepon.
 
 ### RH-029: Aplikasi driver, pendapatan dan dompet untuk ride (P1)
@@ -162,4 +162,4 @@ Empat butir ini tidak menahan penutupan task di atas. Semuanya butuh keputusan p
 - [ ] RH-015, RH-016, RH-017, RH-029, dan RH-034 selesai. 3 dari 5 `COMPLETE`; RH-016 dan RH-017 `PARTIAL`.
 - [ ] Cakupan Perpres 27/2026 dan syarat mobil dikonfirmasi legal. Belum, teks primer belum diperoleh.
 - [ ] Tabel tarif diisi dari dokumen resmi terbaru dan `verified_by` terisi. Belum.
-- [ ] Semua test dan coverage gate CI hijau. `make test` dan `make lint` hijau 2026-12-14; coverage gate CI menunggu push.
+- [x] Semua test dan coverage gate CI hijau. `make test` (1010 PASS) dan `make lint` (exit 0) hijau 2026-12-14; `Coverage Gate`, `Task Evidence Gate`, `Security Scan Pipeline`, dan `Mobile Apps CI/CD` success untuk `5901f149`, serta seluruh job `CI/CD Staging` success pada run tip `727f6bda`.
