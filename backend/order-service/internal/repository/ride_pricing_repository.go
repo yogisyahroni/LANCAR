@@ -37,6 +37,8 @@ func (r *PostgresRidePricingRepo) CurrentPolicy(ctx context.Context) (*domain.Ri
 		       pickup_threshold_m, pickup_incentive_rate_per_km_idr,
 		       chain_max_dropoff_to_pickup_m, chain_max_remaining_minutes,
 		       chain_reservation_ttl_seconds, driver_insurance_cost_idr,
+		       pickup_fee_free_distance_m, pickup_fee_per_km_idr,
+		       pickup_fee_max_distance_m, pickup_fee_ceiling_idr,
 		       change_reason, created_by, created_at
 		FROM ride_pricing_policies
 		ORDER BY version DESC
@@ -100,8 +102,11 @@ func (r *PostgresRidePricingRepo) PublishPolicy(ctx context.Context, policy doma
 			tariff_includes_app_fee, commission_floor_rate_bps, commission_floor_amount_idr,
 			max_subsidy_per_order_idr, pickup_threshold_m, pickup_incentive_rate_per_km_idr,
 			chain_max_dropoff_to_pickup_m, chain_max_remaining_minutes,
-			chain_reservation_ttl_seconds, driver_insurance_cost_idr, change_reason, created_by
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+			chain_reservation_ttl_seconds, driver_insurance_cost_idr,
+			pickup_fee_free_distance_m, pickup_fee_per_km_idr,
+			pickup_fee_max_distance_m, pickup_fee_ceiling_idr,
+			change_reason, created_by
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
 		RETURNING version, created_at
 	`
 	published := policy
@@ -111,7 +116,10 @@ func (r *PostgresRidePricingRepo) PublishPolicy(ctx context.Context, policy doma
 		policy.TariffIncludesAppFee, policy.CommissionFloorRateBPS, policy.CommissionFloorAmountIDR,
 		policy.MaxSubsidyPerOrderIDR, policy.PickupThresholdM, policy.PickupIncentiveRatePerKMIDR,
 		policy.ChainMaxDropoffToPickupM, policy.ChainMaxRemainingMinutes,
-		policy.ChainReservationTTLSeconds, policy.DriverInsuranceCostIDR, reason, actorID,
+		policy.ChainReservationTTLSeconds, policy.DriverInsuranceCostIDR,
+		policy.PickupFeeFreeDistanceM, policy.PickupFeePerKMIDR,
+		policy.PickupFeeMaxDistanceM, policy.PickupFeeCeilingIDR,
+		reason, actorID,
 	).Scan(&published.Version, &published.CreatedAt); err != nil {
 		return nil, err
 	}
