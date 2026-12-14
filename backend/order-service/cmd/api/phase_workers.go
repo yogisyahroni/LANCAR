@@ -38,6 +38,12 @@ func (a *app) phaseWorkers() {
 
 	a.slaWorker = worker.NewSLAWorker(a.slaSvc)
 	a.slaWorker.Start()
+	// F5: sapuan kontrak tunggu. Dijalankan setelah SLA karena keduanya membaca
+	// order yang sama; sapuan ini hanya menyentuh order yang kontraknya sudah
+	// lewat, dan setiap batch memakai transaksi sendiri agar satu order bermasalah
+	// tidak menahan yang lain.
+	a.waitingContractWorker = worker.NewWaitingContractWorker(a.db, a.ridePricingRepo)
+	a.waitingContractWorker.Start()
 	a.foodPrepWorker = worker.NewFoodPrepWorker(a.orderSvc) // FOOD-BIKE-022
 	a.foodPrepWorker.Start()
 	a.foodBatchWorker = worker.NewFoodBatchWorker(a.orderSvc) // FB-088

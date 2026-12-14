@@ -192,13 +192,16 @@ type app struct {
 	tierWorker                    *worker.TierEvaluatorWorker
 	ratingReminderWorker          *worker.RatingReminderWorker
 	slaWorker                     *worker.SLAWorker
-	foodPrepWorker                *worker.FoodPrepWorker
-	foodBatchWorker               *worker.FoodBatchWorker
-	deliveryBatchWorker           *worker.DeliveryBatchWorker
-	scheduledOrderWorker          *worker.ScheduledOrderWorker
-	ghostDetectWorker             *worker.GhostDetectionWorker
-	mux                           *http.ServeMux
-	transactionLoadShedder        *middleware.TransactionLoadShedder
-	port                          string
-	handler                       http.Handler
+	// F5: sapuan kontrak tunggu. Tanpa worker ini, kontrak yang habis tidak
+	// pernah dibatalkan dan uang tunggu tetap tertahan.
+	waitingContractWorker  *worker.WaitingContractWorker
+	foodPrepWorker         *worker.FoodPrepWorker
+	foodBatchWorker        *worker.FoodBatchWorker
+	deliveryBatchWorker    *worker.DeliveryBatchWorker
+	scheduledOrderWorker   *worker.ScheduledOrderWorker
+	ghostDetectWorker      *worker.GhostDetectionWorker
+	mux                    *http.ServeMux
+	transactionLoadShedder *middleware.TransactionLoadShedder
+	port                   string
+	handler                http.Handler
 }
