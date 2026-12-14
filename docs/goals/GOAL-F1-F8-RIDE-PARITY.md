@@ -26,6 +26,113 @@ Acuan industri:
 
 ---
 
+## Status implementasi (diperbarui 2026-12-14)
+
+Bagian ini hanya memuat yang **sudah terbukti dijalankan**. Angka test diambil dari
+eksekusi ulang pada `e0486e70`, bukan dari catatan lama.
+
+| ID | Fitur | Status | Bukti terukur |
+|---|---|---|---|
+| F1 | Rating dua arah | **BELUM** | 0 berkas |
+| F2 | Share trip | **BELUM** | 0 berkas |
+| F3 | Heat map | **BELUM** | 0 berkas |
+| F4 | Deteksi anomali perjalanan | **PARTIAL** | 2 rule + 7 test lulus |
+| F5 | Biaya tunggu | **PARTIAL** | rule + integrasi + migrasi, 21 test lulus |
+| F6 | Pesan untuk orang lain | **BELUM** | 0 berkas |
+| F7 | Badge verifikasi penumpang | **BELUM** | 0 berkas |
+| F8 | Perekaman audio | **BELUM** | flag OFF, menunggu legal |
+
+### F5 — biaya tunggu: rule & integrasi terbukti, pemanggil belum
+
+Evidence: [`docs/task-evidence/F5.md`](../task-evidence/F5.md)
+
+Commit:
+
+| SHA | Isi |
+|---|---|
+| `38e2c3af` | rule biaya tunggu + 11 test (batas grace 299/300/301/360/419/420 dtk) |
+| `7b04e4ad` | pelipatan ke dalam fare + 10 test integrasi/config terhadap builder struk & jurnal sungguhan |
+| `e92cdbac` | koreksi seam: rencana lama dibatalkan sebelum ada kode di atasnya |
+| `93a05cdc` | migrasi `orders.on_trip_at` (terbukti reversible pada database bersih) |
+
+Yang **sudah** terbukti:
+
+- Default menagih nol (`§2.9` belum menetapkan nominal), menit parsial dibulatkan ke bawah,
+  ceiling menandai `CeilingApplied`, arrival hilang & departure-sebelum-arrival ditolak.
+- Identitas struk `TransportFee + ApplicationFee = TotalCharged` tetap utuh saat biaya
+  tunggu dilipat ke dalam fare — diuji lewat `BuildRideReceipt` sungguhan.
+- Jurnal tetap seimbang dan biaya tunggu **tidak** bocor ke `platform_fee_revenue` — diuji
+  lewat `BuildRideSettlementLegs` sungguhan.
+- Share komisi tetap ≤ 8% karena ceiling dihitung terhadap total termasuk biaya tunggu.
+- Tiga key config + clamp yang semuanya terdegradasi ke arah **tidak menagih**: rate negatif
+  → 0, rate absurd → ceiling, rate tanpa ceiling tetap ditolak `Validate`.
+- `orders.on_trip_at` reversible: UP → kolom ada, DOWN → kolom hilang, exit 0 keduanya.
+
+Yang **belum** (alasan F5 tetap `PARTIAL`):
+
+1. Pengisian `on_trip_at` pada transisi `on_trip`. Polanya sudah jelas
+   (`CASE WHEN $4 = 'on_trip' THEN COALESCE(on_trip_at, $2)`), tapi saat akan dikerjakan
+   `postgres_order_transition_repository.go` sedang dipindahkan agent lain (ekstraksi
+   boarding-PIN ke berkas yang belum di-track), sehingga suntingan akan ikut membuang
+   pekerjaan itu. **Area ini kini sudah bebas** — agent tersebut sudah push `5901f149`.
+2. Keputusan tempat biaya tunggu hidup: kolom append-only baru pada snapshot yang diisi saat
+   finalisasi accept, **atau** leg jurnal tersendiri. Menyentuh kontrak uang → harus dicatat
+   sebagai keputusan, bukan dipilih diam-diam di kode.
+3. Baris "biaya tunggu" terpisah pada respons struk.
+4. Pembacaan tiga key lewat `configRepo.GetIntConfig` di service + seed migrasinya.
+
+### F4 — anomali perjalanan: dua rule yang memang kosong
+
+Evidence: [`docs/task-evidence/F4.md`](../task-evidence/F4.md)
+
+Commit: `727f6bda`
+
+Pemetaan yang diperiksa sebelum menulis (agar tidak duplikasi):
+
+| Rule | Lokasi | Status |
+|---|---|---|
+| route_deviation, stopped_too_long, no_movement | `ride_safety_monitor.go` | sudah ada |
+| velocity_anomaly, location_jump | `tracking_anomaly.go` | sudah ada |
+| **early_end** | `ride_trip_anomaly.go` | **ditambahkan** |
+| **impact_suspected** | `ride_trip_anomaly.go` | **ditambahkan** |
+
+Alasan dua rule itu tidak tercakup yang sudah ada: monitor lama mengawasi perjalanan
+*selama* berlangsung, tidak memeriksa **saat berakhir** (momen driver bisa mengakhiri trip
+lebih awal dan menagih penuh); dan rule kecepatan menangkap yang *terlalu tinggi*, sedangkan
+tabrakan tampak sebagai **runtuhnya** kecepatan.
+
+Tiga penolakan, bukan default yang berbohong: final fix hilang ditolak (bukan dibaca `(0,0)`),
+sample tidak berurutan diabaikan, kecepatan negatif (placeholder) tidak dibaca nol.
+
+Catatan kegagalan yang dipertahankan: fixture batas pertama memakai `111320` m/derajat
+sedangkan `haversineMeters` menurunkan dari radius 6.371.000 (111.194,93 m/derajat), sehingga
+offset 1001 m terukur 999,87 m. Setelah diselaraskan, "tepat 1000 m" gagal di arah sebaliknya
+karena round-trip geodesik mengembalikan 1000,0000000001 m. Batas kini dipatok ±1 mm
+(999,999 m tidak menyala; 1.000,001 m menyala) dengan alasan tertulis di test — **diperketat,
+bukan dilonggarkan**.
+
+Yang belum: tabel `ride_trip_anomalies`, endpoint `GET /ride/orders/{id}/anomalies` dan
+`POST .../anomalies/{id}/ack`, sinyal dua pihak "semua baik?", eskalasi SOS berbasis timeout,
+serta kalibrasi ambang (1000 m / 40 km/jam / 20 dtk masih default beralasan, `UNVERIFIED`).
+
+### Verifikasi yang menyertai kedua status di atas
+
+```text
+# dijalankan ulang pada e0486e70
+go test ./internal/domain -run 'Waiting'            -> F5 PASS = 21   ok 1.273s
+go test ./internal/domain -run 'EarlyEnd|Impact'    -> F4 PASS = 7    ok 1.227s
+go test ./internal/domain -count=1                  -> ok 1.3s (tidak ada regresi)
+go vet ./internal/domain                            -> exit 0
+gofmt -l <berkas F4/F5>                             -> bersih
+python scripts/tasks/validate_task_evidence.py      -> TASK EVIDENCE GATE PASSED
+```
+
+CI pada `727f6bda`: 4/4 workflow `completed success`. **Tiga job berstatus `skipped`** —
+`E2E Browser Validation`, `Authenticated Core Part A Contract`, `API Regression (k6)` — dan itu
+bukan lulus.
+
+---
+
 ## Batas kerja dan koordinasi dengan agent lain
 
 Repo ini dipakai bersama. Pada saat dokumen ini dibuat, agent lain sedang memegang:
