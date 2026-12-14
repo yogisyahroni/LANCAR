@@ -132,7 +132,7 @@ memuat hasil eksekusi, bukan rencana.
 | --- | --- | --- | --- |
 | RH-022 | COMPLETE | `docs/task-evidence/RH-022.md` | Registry layanan, navigasi dashboard, gerbang flag dan geofence, deep link, parsing enum toleran, string ID/EN, telemetri funnel. **Update:** intent-filter `tembus://ride` yang hilang di manifest ditambahkan (sebelumnya tautan ride tidak pernah sampai ke aplikasi), dan flow Maestro gerbang ride PASS di emulator. |
 | RH-023 | COMPLETE | `docs/task-evidence/RH-023.md` | Booking server-only quote, `Idempotency-Key` sekali per percobaan, state lengkap, bukti emulator aksesibilitas/skala font besar (6 test instrumented PASS). **Ditutup 2026-12-09:** flow Maestro `ride-booking.yaml` dijalankan terhadap backend uji lokal dengan flag ride menyala — `MAESTRO_EXIT=0`, 34 command (32 COMPLETED, 2 SKIPPED), order server `716ca8dd-7e18-4821-98f5-3c4e39be1762` dengan `total_price_idr=10700`. |
-| RH-024 | PARTIAL | `docs/task-evidence/RH-024.md` | Tracking, snapshot, `RealtimeEventVersionStore`, Room, tarif final dari server, notifikasi data-only. **Update 2026-12-09:** flow Maestro process death PASS di emulator, struk ride dibuktikan menampilkan nilai settlement server di tingkat UI, pembatalan ride dengan key idempoten per percobaan. **Update 2026-12-10:** siklus penuh order `48e4bbed` sampai `COMPLETED` lolos di server (4 transisi HTTP 200, settlement seimbang, wallet driver terkredit), wiring `RideSearching` ke `RideStageViewModel` diperbaiki sehingga `DriverFound`/`Tracking`/`RideComplete` tercapai dari aplikasi. Terbuka: perjalanan yang sama dijalankan lewat UI aplikasi dengan driver uji yang menerima order dari aplikasi (C16), dan celah kepemilikan status ride di `courierOnlyStatuses` (dicatat sebagai FOLLOW_UP keamanan). |
+| RH-024 | BLOCKED | `docs/task-evidence/RH-024.md` | Tracking, snapshot, `RealtimeEventVersionStore`, Room, tarif final dari server, notifikasi data-only. **Update 2026-12-09:** flow Maestro process death PASS di emulator, struk ride dibuktikan menampilkan nilai settlement server di tingkat UI, pembatalan ride dengan key idempoten per percobaan. **Update 2026-12-10:** siklus penuh order `48e4bbed` sampai `COMPLETED` lolos di server (4 transisi HTTP 200, settlement seimbang, wallet driver terkredit), wiring `RideSearching` ke `RideStageViewModel` diperbaiki sehingga `DriverFound`/`Tracking`/`RideComplete` tercapai dari aplikasi. **Update 2026-12-14:** celah kepemilikan status ride ditutup di backend (`ride_status_gate.go`, 13 kasus gate), timeout pencarian ride kini berakhir `cancelled_no_driver` lewat `TransitionOrder` (2 test worker, 2 test service); tidak ada pekerjaan kode tersisa. Status BLOCKED: AC2 (pemulihan ride aktif C16) dan AC3 (perjalanan lewat UI dengan driver uji) menunggu lingkungan uji dengan flag dan zona ride aktif serta driver uji, keputusan pemilik. |
 | RH-025 | COMPLETE | `docs/task-evidence/RH-025.md` | Toolkit safety, dedupe SOS, share idempoten, kontak tersamarkan. **Update:** celah UX spec C19 ditutup (`SosHoldButton` tekan-tahan 3 detik + satu pengumuman status), layar pembatalan C12 dengan biaya dari server, jalur barang tertinggal/bantuan pasca-trip, kartu privasi dan izin, pelanggaran idempotensi SOS driver ditutup (paket 05/RH-011). Flow Maestro `ride-sos-share.yaml` PASS 2026-12-09 (run `2026-12-09_132154`, 36 command) dan tersimpan bersama artefak tangkapan layar di `docs/task-evidence/ride-maestro-artifacts/`. Verifikasi bicara TalkBack manual dicatat sebagai uji perangkat, bukan penghalang task. |
 
 ### UNVERIFIED
@@ -149,10 +149,12 @@ memuat hasil eksekusi, bukan rencana.
 
 - RH-023: flow Maestro booking terhadap backend uji (butuh flag `ride_hailing`
   menyala, akun di dalam geofence, dan minimal satu kelas aktif).
-- RH-024: pemulihan ride aktif setelah process death (C16) dengan order nyata;
-  perjalanan lewat UI aplikasi dari pencarian sampai selesai (butuh driver uji
-  yang menerima order dari aplikasi). Siklus server-side sudah dibuktikan
-  2026-12-10 pada order `48e4bbed`.
+- RH-024 (`BLOCKED`): pemulihan ride aktif setelah process death (C16) dengan
+  order nyata; perjalanan lewat UI aplikasi dari pencarian sampai selesai (butuh
+  driver uji yang menerima order dari aplikasi). Siklus server-side sudah
+  dibuktikan 2026-12-10 pada order `48e4bbed`. Pekerjaan kode lokal ditutup
+  2026-12-14 (gate kepemilikan status ride + timeout `cancelled_no_driver`), jadi
+  sisa AC hanya menunggu lingkungan uji.
 - RH-025: verifikasi bicara TalkBack manual (`docs/DEVICE_TEST_BACKLOG.md` butir
   3.5). Flow Maestro SOS + share trip sudah PASS 2026-12-09.
 

@@ -439,6 +439,12 @@ func (h *OrderHandler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 	if order, errGet := h.orderSvc.GetOrder(r.Context(), orderID); errGet == nil {
 		targetOrder = order
 	}
+	// RH-024: ride statuses are absent from courierOnlyStatuses and
+	// cancellableStatuses, so they need their own ownership gate before the
+	// parcel branches run.
+	if !enforceRideStatusOwnership(w, targetOrder, status, userID, role, correlationID) {
+		return
+	}
 	if courierOnlyStatuses[status] {
 		// Only couriers and admins may set delivery-lifecycle statuses.
 		// This is the primary fix for courier-fraud: customer cannot self-mark as delivered.

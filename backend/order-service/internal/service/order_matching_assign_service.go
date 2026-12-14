@@ -386,16 +386,32 @@ func (s *orderServiceImpl) FindAndAssignCourier(ctx context.Context, orderID str
 	}
 
 	// If no courier found after all radii and batches
-	s.notifyCustomerNoCourier(ctx, order)
-
-	// Set order status to no_courier_found if all declined/expired
-	for _, o := range batchOrders {
-		if err := s.orderRepo.UpdateStatus(ctx, o.ID, domain.StatusNoCourierFound); err != nil {
-			// The order stays in searching if this write fails; log so the
-			// stuck order is visible instead of silently swallowed.
-			log.Printf("[Matching] failed to mark order %s as no_courier_found (correlation_id=%s): %v", o.ID, middleware.GetCorrelationID(ctx), err)
-		}
-	}
+	s.expireUnmatchedSearchOrders(ctx, order, batchOrders)
 
 	return errors.New("no couriers accepted the order within the search window")
+}
+
+// expireUnmatchedSearchOrders closes a search window that exhausted every
+// radius and batch. Ride orders end in cancelled_no_driver, the terminal state
+// of the ride machine, and the boundary sends the ride_cancelled push; every
+// other vertical keeps no_courier_found and its generic "No Courier Found"
+// notification.
+func (s *orderServiceImpl) expireUnmatchedSearchOrders(ctx context.Context, order *domain.Order, batchOrders []*domain.Order) {
+	if !domain.IsRideOrder(order) {
+		s.notifyCustomerNoCourier(ctx, order)
+	}
+
+	for _, o := range batchOrders {
+		target := domain.StatusNoCourierFound
+		if domain.IsRideOrder(o) {
+			target = domain.StatusCancelledNoDriver
+		}
+		// Write through the service boundary, not the repository, so the state
+		// machine, audit event, and push notification stay in one path.
+		if err := s.UpdateStatus(ctx, o.ID, target); err != nil {
+			// The order stays in searching if this write fails; log so the
+			// stuck order is visible instead of silently swallowed.
+			log.Printf("[Matching] failed to mark order %s as %s (correlation_id=%s): %v", o.ID, target, middleware.GetCorrelationID(ctx), err)
+		}
+	}
 }
