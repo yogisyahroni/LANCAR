@@ -216,6 +216,16 @@ func (s *rideDispatchServiceImpl) BuildOfferSnapshot(ctx context.Context, order 
 		return nil, err
 	}
 
+	// F9: the passenger pickup fee is priced from the same distance the offer
+	// used, so a chained offer is priced from the trip drop-off and every other
+	// offer from the live GPS fix. The amount is frozen on the snapshot; it is
+	// displayed on the receipt but not charged yet (owner decision 2026-12-14),
+	// so it never enters FareIDR or the driver split.
+	pickupFee, err := domain.EvaluateRidePickupFee(float64(decision.DistanceM)/1000, policy.PickupFeePolicy())
+	if err != nil {
+		return nil, err
+	}
+
 	snapshot := domain.RideOfferSnapshot{
 		OrderID:                    orderUUID,
 		DriverID:                   driverID,
@@ -233,6 +243,8 @@ func (s *rideDispatchServiceImpl) BuildOfferSnapshot(ctx context.Context, order 
 		IncentiveUnfundedIDR:       incentive.IncentiveUnfundedIDR,
 		FundingSource:              incentive.FundingSource,
 		IncentiveHeldIDR:           heldIncentiveIDR,
+		PickupFeeIDR:               pickupFee.AmountIDR,
+		PickupFeePolicyVersion:     policy.Version,
 		PlatformCommissionIDR:      incentive.CommissionIDR,
 		DriverNetPayoutIDR:         incentive.DriverNetPayoutIDR,
 		PricingPolicyVersion:       policy.Version,

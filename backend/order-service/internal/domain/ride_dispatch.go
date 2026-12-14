@@ -312,6 +312,13 @@ type RideOfferSnapshot struct {
 	// never booked; it exists so the driver statement can show the amount as
 	// held instead of letting it disappear.
 	IncentiveHeldIDR int64 `db:"incentive_held_idr" json:"incentive_held_idr"`
+	// PickupFeeIDR is the passenger pickup fee priced from the same distance
+	// the offer used. It is shown on the receipt but not charged yet, so it is
+	// kept out of FareIDR and out of the driver split.
+	PickupFeeIDR int64 `db:"pickup_fee_idr" json:"pickup_fee_idr"`
+	// PickupFeePolicyVersion freezes the pricing policy that produced
+	// PickupFeeIDR so the free-distance and cap outcomes can be reproduced.
+	PickupFeePolicyVersion int64 `db:"pickup_fee_policy_version" json:"pickup_fee_policy_version"`
 }
 
 // Validate enforces the accounting invariant that makes the snapshot and the
@@ -357,6 +364,8 @@ func (s RideOfferSnapshot) Validate() error {
 		"pricing_policy_version":         s.PricingPolicyVersion,
 		"active_trip_remaining_minutes":  s.ActiveTripRemainingMinutes,
 		"incentive_held_idr":             s.IncentiveHeldIDR,
+		"pickup_fee_idr":                 s.PickupFeeIDR,
+		"pickup_fee_policy_version":      s.PickupFeePolicyVersion,
 	} {
 		if value < 0 {
 			return fmt.Errorf("%w: %s must not be negative", ErrRideOfferSnapshotInvalid, name)

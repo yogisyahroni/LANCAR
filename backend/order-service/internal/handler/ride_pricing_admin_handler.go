@@ -90,6 +90,10 @@ type ridePolicyPublishRequest struct {
 	ChainMaxRemainingMinutes    int            `json:"chain_max_remaining_minutes"`
 	ChainReservationTTLSeconds  int            `json:"chain_reservation_ttl_seconds"`
 	DriverInsuranceCostIDR      int64          `json:"driver_insurance_cost_idr"`
+	PickupFeeFreeDistanceM      int64          `json:"pickup_fee_free_distance_m"`
+	PickupFeePerKMIDR           int64          `json:"pickup_fee_per_km_idr"`
+	PickupFeeMaxDistanceM       int64          `json:"pickup_fee_max_distance_m"`
+	PickupFeeCeilingIDR         int64          `json:"pickup_fee_ceiling_idr"`
 	CommissionRates             map[string]int `json:"commission_rates"`
 	Reason                      string         `json:"reason"`
 }
@@ -123,6 +127,10 @@ func (h *RidePricingAdminHandler) PublishPolicy(w http.ResponseWriter, r *http.R
 		ChainMaxRemainingMinutes:    body.ChainMaxRemainingMinutes,
 		ChainReservationTTLSeconds:  body.ChainReservationTTLSeconds,
 		DriverInsuranceCostIDR:      body.DriverInsuranceCostIDR,
+		PickupFeeFreeDistanceM:      body.PickupFeeFreeDistanceM,
+		PickupFeePerKMIDR:           body.PickupFeePerKMIDR,
+		PickupFeeMaxDistanceM:       body.PickupFeeMaxDistanceM,
+		PickupFeeCeilingIDR:         body.PickupFeeCeilingIDR,
 		CommissionRates:             body.CommissionRates,
 	}
 	reason := strings.TrimSpace(body.Reason)

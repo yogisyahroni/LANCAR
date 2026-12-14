@@ -56,6 +56,7 @@ func (r *PostgresRideReceiptRepo) RideReceipt(ctx context.Context, orderID strin
 		commission int64
 		payout     int64
 		incentive  int64
+		pickupFee  int64
 		category   sql.NullString
 	)
 
@@ -64,13 +65,14 @@ func (r *PostgresRideReceiptRepo) RideReceipt(ctx context.Context, orderID strin
 		       s.platform_commission_amount_idr,
 		       s.driver_net_payout_idr,
 		       s.incentive_from_promo_idr,
+		       s.pickup_fee_idr,
 		       o.service_category
 		  FROM driver_offer_snapshots s
 		  JOIN orders o ON o.id = s.order_id
 		 WHERE s.order_id = $1
 		   AND s.status = 'finalized'
 		 ORDER BY s.offer_seq DESC
-		 LIMIT 1`, orderID).Scan(&fare, &commission, &payout, &incentive, &category)
+		 LIMIT 1`, orderID).Scan(&fare, &commission, &payout, &incentive, &pickupFee, &category)
 	if errors.Is(err, sql.ErrNoRows) {
 		// Either the ride does not exist or it has not settled; both are "no receipt
 		// yet" from the caller's point of view, and neither should be a 500.
@@ -89,7 +91,7 @@ func (r *PostgresRideReceiptRepo) RideReceipt(ctx context.Context, orderID strin
 	// subsidy before the snapshot is written when RH-016 holds it, so a zero
 	// incentive is the held case. Passing that through keeps the receipt showing
 	// what the driver will actually receive.
-	receipt, err := domain.BuildRideReceipt(orderID, fare, commission, payout, incentive, incentive == 0)
+	receipt, err := domain.BuildRideReceipt(orderID, fare, commission, payout, incentive, pickupFee, incentive == 0)
 	if err != nil {
 		return nil, fmt.Errorf("build ride receipt for order %s: %w", orderID, err)
 	}

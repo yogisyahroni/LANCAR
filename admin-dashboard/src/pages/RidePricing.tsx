@@ -44,6 +44,10 @@ type PricingPolicy = {
   chain_max_remaining_minutes: number
   chain_reservation_ttl_seconds: number
   driver_insurance_cost_idr: number
+  pickup_fee_free_distance_m: number
+  pickup_fee_per_km_idr: number
+  pickup_fee_max_distance_m: number
+  pickup_fee_ceiling_idr: number
   change_reason: string | null
   commission_rates: Record<string, number>
 }
@@ -103,6 +107,10 @@ type PolicyForm = {
   chainMaxMinutes: string
   chainTtlSeconds: string
   insuranceIdr: string
+  pickupFeeFreeM: string
+  pickupFeePerKmIdr: string
+  pickupFeeMaxM: string
+  pickupFeeCeilingIdr: string
   tariffIncludesFee: boolean
   reason: string
 }
@@ -119,6 +127,10 @@ const formFromPolicy = (policy: PricingPolicy | null): PolicyForm => ({
   chainMaxMinutes: String(policy?.chain_max_remaining_minutes ?? 0),
   chainTtlSeconds: String(policy?.chain_reservation_ttl_seconds ?? 0),
   insuranceIdr: String(policy?.driver_insurance_cost_idr ?? 0),
+  pickupFeeFreeM: String(policy?.pickup_fee_free_distance_m ?? 0),
+  pickupFeePerKmIdr: String(policy?.pickup_fee_per_km_idr ?? 0),
+  pickupFeeMaxM: String(policy?.pickup_fee_max_distance_m ?? 0),
+  pickupFeeCeilingIdr: String(policy?.pickup_fee_ceiling_idr ?? 0),
   tariffIncludesFee: policy?.tariff_includes_app_fee ?? false,
   reason: '',
 })
@@ -165,6 +177,10 @@ export default function RidePricing() {
         chain_max_remaining_minutes: toInteger(current.chainMaxMinutes),
         chain_reservation_ttl_seconds: toInteger(current.chainTtlSeconds),
         driver_insurance_cost_idr: toInteger(current.insuranceIdr),
+        pickup_fee_free_distance_m: toInteger(current.pickupFeeFreeM),
+        pickup_fee_per_km_idr: toInteger(current.pickupFeePerKmIdr),
+        pickup_fee_max_distance_m: toInteger(current.pickupFeeMaxM),
+        pickup_fee_ceiling_idr: toInteger(current.pickupFeeCeilingIdr),
         commission_rates: {
           MOTOR: toInteger(current.motorBps),
           CAR: toInteger(current.carBps),
@@ -389,6 +405,36 @@ export default function RidePricing() {
             <input type="number" min={0} value={current.insuranceIdr} disabled={!canWrite}
               onChange={(event) => update({ insuranceIdr: event.target.value })} className={inputClass} />
           </label>
+          <label className="block">
+            <span className={labelClass}>Biaya jemput penumpang: jarak gratis (meter)</span>
+            <input type="number" min={0} value={current.pickupFeeFreeM} disabled={!canWrite}
+              onChange={(event) => update({ pickupFeeFreeM: event.target.value })} className={inputClass} />
+          </label>
+          <label className="block">
+            <span className={labelClass}>Biaya jemput penumpang: tarif per km (Rp)</span>
+            <input type="number" min={0} value={current.pickupFeePerKmIdr} disabled={!canWrite}
+              onChange={(event) => update({ pickupFeePerKmIdr: event.target.value })} className={inputClass} />
+            <span className="mt-1 block text-xs text-foreground-muted">
+              Nol berarti fitur mati. Biaya ini dibayar penumpang, bukan insentif untuk pengemudi.
+            </span>
+          </label>
+          <label className="block">
+            <span className={labelClass}>Biaya jemput penumpang: batas jarak (meter)</span>
+            <input type="number" min={0} value={current.pickupFeeMaxM} disabled={!canWrite}
+              onChange={(event) => update({ pickupFeeMaxM: event.target.value })} className={inputClass} />
+            <span className="mt-1 block text-xs text-foreground-muted">
+              Harus sama atau lebih besar dari jarak gratis. Nol berarti tanpa batas.
+            </span>
+          </label>
+          <label className="block">
+            <span className={labelClass}>Biaya jemput penumpang: plafon (Rp)</span>
+            <input type="number" min={0} value={current.pickupFeeCeilingIdr} disabled={!canWrite}
+              onChange={(event) => update({ pickupFeeCeilingIdr: event.target.value })} className={inputClass} />
+          </label>
+          <p className="text-xs text-foreground-muted md:col-span-2">
+            Komponen biaya jemput baru tampil di struk dengan label belum ditagih. Penagihannya belum aktif
+            untuk ride sampai mekanisme tagihan tambahan setelah perjalanan selesai disiapkan.
+          </p>
           <label className="flex items-start gap-3 rounded-xl border border-border bg-surface-subtle p-3">
             <input type="checkbox" checked={current.tariffIncludesFee} disabled={!canWrite}
               onChange={(event) => update({ tariffIncludesFee: event.target.checked })} className="mt-1" />

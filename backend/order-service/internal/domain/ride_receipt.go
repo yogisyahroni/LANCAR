@@ -61,6 +61,17 @@ type RideReceipt struct {
 	// DriverTotalCreditedIDR is what actually reached the driver's wallet.
 	DriverTotalCreditedIDR int64
 
+	// PickupFeeIDR is the passenger pickup fee frozen on the offer snapshot (F9).
+	//
+	// Owner decision 2026-12-14: it is shown on the receipt but NOT charged yet,
+	// because the ride payment is taken from the quote when the order is created
+	// and there is no post-ride charge path. It is therefore deliberately outside
+	// TotalChargedIDR and outside the driver split: the driver is never paid this.
+	// PickupFeeCharged states that explicitly, so a client cannot render the
+	// amount as if it had been billed.
+	PickupFeeIDR     int64
+	PickupFeeCharged bool
+
 	Currency          string
 	CurrencyMinorUnit int
 }
@@ -100,11 +111,15 @@ func (r RideReceipt) Display() RideReceiptDisplay {
 // holdIncentive follows the settlement convention: dispatch zeroes the subsidy
 // before the snapshot is written when RH-016 holds it, so a zero incentive is the
 // held case and the receipt must not show an incentive the driver will not receive.
-func BuildRideReceipt(orderID string, fareIDR, commissionIDR, driverPayoutIDR, incentiveIDR int64, holdIncentive bool) (RideReceipt, error) {
+//
+// pickupFeeIDR is display-only (owner decision 2026-12-14): it is carried through
+// to the receipt but is not part of the charged total and not part of the driver
+// payout, so it is never validated against either.
+func BuildRideReceipt(orderID string, fareIDR, commissionIDR, driverPayoutIDR, incentiveIDR, pickupFeeIDR int64, holdIncentive bool) (RideReceipt, error) {
 	if fareIDR <= 0 {
 		return RideReceipt{}, fmt.Errorf("ride receipt requires a positive total fare, got %d", fareIDR)
 	}
-	if commissionIDR < 0 || driverPayoutIDR < 0 || incentiveIDR < 0 {
+	if commissionIDR < 0 || driverPayoutIDR < 0 || incentiveIDR < 0 || pickupFeeIDR < 0 {
 		return RideReceipt{}, fmt.Errorf("ride receipt amounts cannot be negative")
 	}
 	if commissionIDR > fareIDR {
@@ -132,6 +147,8 @@ func BuildRideReceipt(orderID string, fareIDR, commissionIDR, driverPayoutIDR, i
 		DriverTransportEarningIDR: fareIDR - commissionIDR,
 		DriverIncentiveIDR:        incentiveIDR,
 		DriverTotalCreditedIDR:    driverPayoutIDR,
+		PickupFeeIDR:              pickupFeeIDR,
+		PickupFeeCharged:          false,
 		Currency:                  "IDR",
 		CurrencyMinorUnit:         0,
 	}

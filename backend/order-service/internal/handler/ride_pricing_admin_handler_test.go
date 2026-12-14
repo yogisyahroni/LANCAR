@@ -83,6 +83,10 @@ func ridePolicyBody(overrides string) string {
 		"chain_max_remaining_minutes": 0,
 		"chain_reservation_ttl_seconds": 0,
 		"driver_insurance_cost_idr": 0,
+		"pickup_fee_free_distance_m": 1000,
+		"pickup_fee_per_km_idr": 500,
+		"pickup_fee_max_distance_m": 20000,
+		"pickup_fee_ceiling_idr": 10000,
 		"commission_rates": {"MOTOR": 800, "CAR": 1500},
 		"reason": "Menetapkan komisi motor pada batas 8 persen"
 	}`
@@ -219,6 +223,48 @@ func TestRidePricingAdminPublishPolicyRejectsUnknownFields(t *testing.T) {
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for an unknown field, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+// F9: tanpa field ini di request, admin tidak bisa menyalakan biaya jemput sama
+// sekali; satu-satunya jalan adalah SQL langsung, yang tidak meninggalkan alasan
+// di audit trail. Tes ini mengunci jalur publish sebagai satu-satunya cara.
+func TestRidePricingAdminPublishPolicyCarriesPickupFee(t *testing.T) {
+	repo := &fakeRidePricingAdminRepo{}
+	h := newRidePricingAdminHandler(repo, "production")
+	rec := httptest.NewRecorder()
+
+	h.PublishPolicy(rec, rideAdminRequest(t, http.MethodPut, "/api/v1/admin/ride/pricing", ridePolicyBody(""), uuid.NewString(), ""))
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if repo.published == nil {
+		t.Fatal("expected the policy to reach the repository")
+	}
+	got := repo.published
+	if got.PickupFeeFreeDistanceM != 1000 || got.PickupFeePerKMIDR != 500 ||
+		got.PickupFeeMaxDistanceM != 20000 || got.PickupFeeCeilingIDR != 10000 {
+		t.Fatalf("pickup fee configuration must survive the publish path, got %+v", got)
+	}
+	if fee := got.PickupFeePolicy(); fee.PerKMIDR != 500 || fee.PolicyVersion == "" {
+		t.Fatalf("published policy must derive a usable pickup fee policy, got %+v", fee)
+	}
+}
+
+func TestRidePricingAdminPublishPolicyRejectsPickupFeeMaxBelowFree(t *testing.T) {
+	repo := &fakeRidePricingAdminRepo{}
+	h := newRidePricingAdminHandler(repo, "production")
+	rec := httptest.NewRecorder()
+
+	body := strings.Replace(ridePolicyBody(""), `"pickup_fee_max_distance_m": 20000`, `"pickup_fee_max_distance_m": 500`, 1)
+	h.PublishPolicy(rec, rideAdminRequest(t, http.MethodPut, "/api/v1/admin/ride/pricing", body, uuid.NewString(), ""))
+
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected 422, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if repo.published != nil {
+		t.Fatal("an impossible pickup fee distance must never be persisted")
 	}
 }
 

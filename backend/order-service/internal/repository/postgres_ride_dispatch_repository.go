@@ -34,7 +34,8 @@ const rideOfferSnapshotColumns = `
 	platform_commission_amount_idr, driver_net_payout_idr,
 	pricing_policy_version, tariff_band_id, status, reservation_expires_at,
 	release_reason, offered_at, finalized_at, released_at, created_at,
-	active_trip_remaining_minutes, incentive_held_idr`
+	active_trip_remaining_minutes, incentive_held_idr,
+	pickup_fee_idr, pickup_fee_policy_version`
 
 // CreateOfferSnapshot writes one offer. Re-sending the same
 // (order, driver, offer_seq) is a no-op that returns the stored row, so a
@@ -54,8 +55,8 @@ func (r *PostgresRideDispatchRepo) CreateOfferSnapshot(ctx context.Context, snap
 			platform_commission_amount_idr, driver_net_payout_idr,
 			pricing_policy_version, tariff_band_id, status,
 			reservation_expires_at, offered_at, active_trip_remaining_minutes,
-			incentive_held_idr
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
+			incentive_held_idr, pickup_fee_idr, pickup_fee_policy_version
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)
 		ON CONFLICT (order_id, driver_id, offer_seq) DO UPDATE
 			SET status = driver_offer_snapshots.status
 		RETURNING ` + rideOfferSnapshotColumns
@@ -70,7 +71,7 @@ func (r *PostgresRideDispatchRepo) CreateOfferSnapshot(ctx context.Context, snap
 		snapshot.FundingSource, snapshot.PlatformCommissionIDR, snapshot.DriverNetPayoutIDR,
 		snapshot.PricingPolicyVersion, snapshot.TariffBandID, snapshot.Status,
 		snapshot.ReservationExpiresAt, snapshot.OfferedAt, snapshot.ActiveTripRemainingMinutes,
-		snapshot.IncentiveHeldIDR,
+		snapshot.IncentiveHeldIDR, snapshot.PickupFeeIDR, snapshot.PickupFeePolicyVersion,
 	).Scan(
 		&saved.ID, &saved.OrderID, &saved.DriverID, &saved.OfferSeq, &saved.DispatchMode,
 		&saved.DistanceBasis, &saved.PickupDistanceM, &saved.FareIDR,
@@ -82,6 +83,7 @@ func (r *PostgresRideDispatchRepo) CreateOfferSnapshot(ctx context.Context, snap
 		&saved.ReservationExpiresAt, &saved.ReleaseReason, &saved.OfferedAt,
 		&saved.FinalizedAt, &saved.ReleasedAt, &saved.CreatedAt,
 		&saved.ActiveTripRemainingMinutes, &saved.IncentiveHeldIDR,
+		&saved.PickupFeeIDR, &saved.PickupFeePolicyVersion,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create ride offer snapshot: %w", err)
@@ -116,6 +118,7 @@ func (r *PostgresRideDispatchRepo) FinalizeOfferSnapshot(ctx context.Context, or
 		&saved.ReservationExpiresAt, &saved.ReleaseReason, &saved.OfferedAt,
 		&saved.FinalizedAt, &saved.ReleasedAt, &saved.CreatedAt,
 		&saved.ActiveTripRemainingMinutes, &saved.IncentiveHeldIDR,
+		&saved.PickupFeeIDR, &saved.PickupFeePolicyVersion,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -184,6 +187,7 @@ func (r *PostgresRideDispatchRepo) ActiveOfferSnapshot(ctx context.Context, orde
 		&saved.ReservationExpiresAt, &saved.ReleaseReason, &saved.OfferedAt,
 		&saved.FinalizedAt, &saved.ReleasedAt, &saved.CreatedAt,
 		&saved.ActiveTripRemainingMinutes, &saved.IncentiveHeldIDR,
+		&saved.PickupFeeIDR, &saved.PickupFeePolicyVersion,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

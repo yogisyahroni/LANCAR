@@ -63,7 +63,7 @@ export const getMobileCourierOnDemandServices = async (req: Request, res: Respon
          pod_label,
          max_eta_minutes,
          max_distance_km::float8 AS max_distance_km,
-         max_weight_kg::float8 AS max_weight_kg,
+         delivery_service_products.max_weight_kg::float8 AS max_weight_kg,
          vehicle_types,
          display_order,
          COALESCE(csc.courier_enabled, TRUE) AS courier_enabled
