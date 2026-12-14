@@ -644,10 +644,40 @@ private fun StitchWalletActivityCard(
     }
 }
 
+/** Credit the courier cannot withdraw yet (held incentive) must read as held, never as earned balance. */
+internal fun isHeldWalletTransaction(transaction: CourierEarningsTransaction): Boolean =
+    transaction.direction == "credit" &&
+        !transaction.settlementStatus.equals("cancelled", ignoreCase = true) &&
+        (transaction.settlementStatus.equals("held", ignoreCase = true) || !transaction.withdrawable)
+
+internal fun walletTransactionSubtitle(transaction: CourierEarningsTransaction): String =
+    when {
+        isHeldWalletTransaction(transaction) -> listOfNotNull(transaction.occurredAtLocal, "Ditahan").joinToString(" · ")
+        else -> transaction.occurredAtLocal ?: transaction.settlementStatus.replace("_", " ")
+    }
+
+internal fun walletTransactionAmountPrefix(transaction: CourierEarningsTransaction): String =
+    when {
+        isHeldWalletTransaction(transaction) -> ""
+        transaction.direction == "credit" -> "+"
+        else -> "-"
+    }
+
+/** The ledger amount is the only number shown; the sign is the only thing added. */
+internal fun walletTransactionAmount(transaction: CourierEarningsTransaction): String {
+    val amountIdr = transaction.amountIdr.takeIf { it != 0 } ?: transaction.amountMinor.toInt()
+    return walletTransactionAmountPrefix(transaction) + amountIdr.toRupiahCompact()
+}
+
 @Composable
 private fun StitchWalletTransactionRow(transaction: CourierEarningsTransaction) {
     val isCredit = transaction.direction == "credit"
-    val amountIdr = transaction.amountIdr.takeIf { it != 0 } ?: transaction.amountMinor.toInt()
+    val isHeld = isHeldWalletTransaction(transaction)
+    val accent = when {
+        isHeld -> Warning
+        isCredit -> Success
+        else -> LogisticsOrange
+    }
     val icon = when {
         transaction.source.contains("tip", ignoreCase = true) -> Icons.Default.ThumbUp
         transaction.source.contains("payout", ignoreCase = true) -> Icons.Default.AccountBalanceWallet
@@ -657,16 +687,22 @@ private fun StitchWalletTransactionRow(transaction: CourierEarningsTransaction) 
         else -> Icons.Default.ReceiptLong
     }
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Surface(color = if (isCredit) Success.copy(alpha = 0.12f) else LogisticsOrange.copy(alpha = 0.12f), shape = CircleShape) {
-            Icon(icon, contentDescription = null, tint = if (isCredit) Success else LogisticsOrange, modifier = Modifier.padding(8.dp).size(18.dp))
+        Surface(color = accent.copy(alpha = 0.12f), shape = CircleShape) {
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.padding(8.dp).size(18.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(transaction.orderNumber ?: transaction.description ?: transaction.source.replace("_", " ").replaceFirstChar { it.uppercase() }, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(transaction.occurredAtLocal ?: transaction.settlementStatus.replace("_", " "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                walletTransactionSubtitle(transaction),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isHeld) Warning else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         Text(
-            (if (isCredit) "+" else "-") + amountIdr.toRupiahCompact(),
-            color = if (isCredit) Success else LogisticsOrange,
+            walletTransactionAmount(transaction),
+            color = accent,
             fontWeight = FontWeight.Black,
             style = MaterialTheme.typography.labelLarge
         )

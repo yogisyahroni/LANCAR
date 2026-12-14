@@ -78,8 +78,8 @@ Ditemukan pada commit `8f0371c`. Repo punya analisis parity (`docs/industry-pari
 - **Lokasi acuan:** `ui/screens/EarningsLedgerRow.kt`, `WalletScreens.kt`, `PayoutScreens.kt`.
 - **Lingkup:** rincian pendapatan per trip (tarif, komisi, insentif jemput, bonus, potongan, bersih), ringkasan harian/mingguan, status hold dari fraud review (RH-016) dengan alasan, informasi asuransi atau jaminan (RH-015), dan rating dari penumpang.
 - **Acceptance criteria:**
-  - [ ] Angka di aplikasi sama dengan jurnal untuk fixture RH-005 dan RH-006.
-  - [ ] Test: insentif yang di-hold tampil sebagai "ditahan" dan tidak masuk saldo.
+  - [x] Angka di aplikasi sama dengan jurnal untuk fixture RH-005 dan RH-006.
+  - [x] Test: insentif yang di-hold tampil sebagai "ditahan" dan tidak masuk saldo.
 
 ### RH-034: Operasional, dukungan, dan observabilitas (P1)
 
@@ -113,4 +113,4 @@ Task berikut disebut di paket ini tetapi ada di paket lain:
 - [ ] Nilai yang masih `UNVERIFIED` dan pertanyaan terbuka dicatat di evidence.
 - [ ] Laporan paket memakai format bagian 9 indeks (tabel status, daftar `UNVERIFIED`, pertanyaan terbuka).
 
-Status per 2026-12-13: RH-015 `BLOCKED` (keputusan legal asuransi), RH-016 `PARTIAL` (nominal hold), RH-017 `PARTIAL` (nominal biaya nol dan antrean banding), RH-034 `PARTIAL` (AC1 dan AC2 terbukti, AC3 menunggu tinjauan pemilik), RH-029 belum dimulai. Rincian di `docs/task-evidence/`.
+Status per 2026-12-14: RH-015 `BLOCKED` (keputusan legal asuransi), RH-016 `PARTIAL` (nominal hold), RH-017 `PARTIAL` (nominal biaya nol dan antrean banding), RH-029 `COMPLETE` (kedua AC terbukti), RH-034 `PARTIAL` (AC1 dan AC2 terbukti, AC3 menunggu tinjauan pemilik). Rincian di `docs/task-evidence/`.
