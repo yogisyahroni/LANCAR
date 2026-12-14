@@ -235,6 +235,13 @@ type RideSettlementAmounts struct {
 	// against the provider payable (RH-015). Zero, the only value any code writes
 	// today, means the product is not active and journals no leg.
 	InsurancePremiumIDR int64
+	// WaitingFeeIDR is the F5 waiting-time charge for this ride. It is a
+	// transportation service charge, so it is earned by the driver and must never
+	// be booked to platform_fee_revenue: doing so would treat it as an application
+	// fee and push the L1 eight-percent share around for the wrong reason. Zero,
+	// which is the shipped default, journals no extra leg and leaves the split
+	// exactly as it was before waiting time existed.
+	WaitingFeeIDR int64
 }
 
 // BuildRideSettlementLegs turns one settlement into balanced ledger entries.
@@ -257,6 +264,12 @@ func BuildRideSettlementLegs(amounts RideSettlementAmounts, holdIncentive bool) 
 	if amounts.CommissionIDR < 0 || amounts.DriverPayoutIDR < 0 || amounts.IncentiveFromPromoIDR < 0 {
 		return nil, fmt.Errorf("ride settlement amounts cannot be negative")
 	}
+	// A negative waiting charge would be a credit the platform owes the passenger,
+	// which no operator means to configure. It is refused here rather than clamped
+	// because clamping would silently turn a misconfiguration into free money.
+	if amounts.WaitingFeeIDR < 0 {
+		return nil, fmt.Errorf("ride settlement waiting fee cannot be negative, got %d", amounts.WaitingFeeIDR)
+	}
 	// The premium is charged on top of a ride that costs at least a fare, so a
 	// premium above the fare is a misconfiguration, not an insurance product.
 	if amounts.InsurancePremiumIDR < 0 || amounts.InsurancePremiumIDR > amounts.FareIDR {
@@ -264,14 +277,18 @@ func BuildRideSettlementLegs(amounts RideSettlementAmounts, holdIncentive bool) 
 			amounts.InsurancePremiumIDR, amounts.FareIDR)
 	}
 
-	expectedPayout := amounts.FareIDR - amounts.CommissionIDR
+	// The waiting charge is earned by the driver, so it joins the fare on the
+	// payout side. It is deliberately NOT part of CommissionIDR: the platform fee
+	// stays what the snapshot says, which is what keeps the L1 eight-percent share
+	// measured against a denominator it was never meant to include.
+	expectedPayout := amounts.FareIDR + amounts.WaitingFeeIDR - amounts.CommissionIDR
 	if !holdIncentive {
 		expectedPayout += amounts.IncentiveFromPromoIDR
 	}
 	if amounts.DriverPayoutIDR != expectedPayout {
 		return nil, fmt.Errorf(
-			"ride settlement payout %d does not match fare %d - commission %d (+ incentive %d held=%t) = %d",
-			amounts.DriverPayoutIDR, amounts.FareIDR, amounts.CommissionIDR,
+			"ride settlement payout %d does not match fare %d + waiting %d - commission %d (+ incentive %d held=%t) = %d",
+			amounts.DriverPayoutIDR, amounts.FareIDR, amounts.WaitingFeeIDR, amounts.CommissionIDR,
 			amounts.IncentiveFromPromoIDR, holdIncentive, expectedPayout)
 	}
 
@@ -290,6 +307,13 @@ func BuildRideSettlementLegs(amounts RideSettlementAmounts, holdIncentive bool) 
 		})
 	}
 	add("unearned_revenue", amounts.FareIDR, 0)
+	// The waiting charge is a separate debit to the same revenue account rather
+	// than being folded into the fare line above. Both are unearned until the ride
+	// completes, so the account is the same, but keeping it on its own line means a
+	// reviewer (or a later reconciliation) can see how much of what the passenger
+	// paid was for standing still. Zero books nothing, which is why the default of
+	// zero changes no journal that exists today.
+	add("unearned_revenue", amounts.WaitingFeeIDR, 0)
 	if !holdIncentive {
 		add("pickup_incentive_expense", amounts.IncentiveFromPromoIDR, 0)
 	}
