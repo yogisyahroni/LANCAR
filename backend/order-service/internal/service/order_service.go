@@ -24,6 +24,10 @@ type orderServiceRepoDeps struct {
 	// bookedPassengerRepo menyimpan data penumpang untuk ride yang dipesan orang
 	// lain (F6). Operasi idempoten pada order_id.
 	bookedPassengerRepo domain.RideBookedPassengerRepository
+	// ridePricingRepo membaca konfigurasi harga ride, termasuk harga blok tunggu
+	// (F5). Tanpa ini order tidak dapat menagih kontrak tunggu di muka, dan
+	// auto-cancel pada akhirnya tidak punya uang untuk dibagi.
+	ridePricingRepo domain.RidePricingRepository
 }
 
 // orderServicePlatformDeps holds transport and platform ports.
@@ -159,6 +163,16 @@ func (s *orderServiceImpl) SetBookedPassengerRepository(r domain.RideBookedPasse
 // sudah benar hanya karena satu kanal belum siap.
 func (s *orderServiceImpl) SetRideBookedPassengerNotifier(n domain.RideBookedPassengerNotifier) {
 	s.bookedPassengerNotifier = n
+}
+
+// SetRidePricingRepository injects the ride pricing configuration reader (F5).
+//
+// Kontrak tunggu dibayar di muka, jadi harganya harus dibaca saat order dibuat.
+// Tanpa pembaca ini, pilihan blok tunggu ditolak alih-alih diterima tanpa harga:
+// menerimanya dengan nominal nol berarti driver dijanjikan dibayar untuk menunggu
+// dari uang yang tidak pernah ditagih.
+func (s *orderServiceImpl) SetRidePricingRepository(r domain.RidePricingRepository) {
+	s.ridePricingRepo = r
 }
 
 // SetAvailabilityRepository injects the operational capability and state

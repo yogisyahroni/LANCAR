@@ -152,13 +152,31 @@ type Order struct {
 	ServiceCode     string                   `json:"service_code,omitempty" db:"service_code"`
 	ServiceCategory CanonicalServiceCategory `json:"service_category,omitempty" db:"service_category"`
 	ContractVersion string                   `json:"contract_version" db:"contract_version"`
-	QuoteID         string                   `json:"quote_id,omitempty" db:"quote_id"`
-	StateVersion    int64                    `json:"state_version" db:"state_version"`
-	CorrelationID   string                   `json:"correlation_id,omitempty" db:"correlation_id"`
-	PaymentStatus   string                   `json:"payment_status,omitempty" db:"payment_status"`
-	ActorOwnership  OrderActorOwnership      `json:"actor_ownership" db:"-"`
-	ServiceMetadata OrderServiceMetadata     `json:"service_metadata" db:"-"`
-	MerchantID      *string                  `json:"merchant_id,omitempty" db:"merchant_id"`
+
+	// F5: kontrak tunggu yang dibeli penumpang di muka.
+	//
+	// Yang disimpan adalah APA YANG DISEPAKATI saat pembelian, bukan hasil
+	// hitungan saat dibaca: nominal dibekukan supaya perubahan tarif tidak
+	// mengubah tagihan yang sudah dibayar, dan struk dapat menjelaskan angkanya
+	// berbulan-bulan kemudian.
+	//
+	// WaitingBlockMinutes = 0 berarti tidak ada kontrak. Nilai nol itu disengaja:
+	// default berarti "tidak berjanji", bukan janji terpendek.
+	WaitingBlockMinutes      int                  `json:"waiting_block_minutes,omitempty" db:"waiting_block_minutes"`
+	WaitingPrepaidIDR        int64                `json:"waiting_prepaid_idr,omitempty" db:"waiting_prepaid_idr"`
+	WaitingPolicyVersion     int64                `json:"waiting_policy_version,omitempty" db:"waiting_policy_version"`
+	WaitingContractStartedAt *time.Time           `json:"waiting_contract_started_at,omitempty" db:"waiting_contract_started_at"`
+	WaitingContractEndsAt    *time.Time           `json:"waiting_contract_ends_at,omitempty" db:"waiting_contract_ends_at"`
+	WaitingCancelledAt       *time.Time           `json:"waiting_cancelled_at,omitempty" db:"waiting_cancelled_at"`
+	WaitingForfeitedIDR      int64                `json:"waiting_forfeited_idr,omitempty" db:"waiting_forfeited_idr"`
+	WaitingRefundedIDR       int64                `json:"waiting_refunded_idr,omitempty" db:"waiting_refunded_idr"`
+	QuoteID                  string               `json:"quote_id,omitempty" db:"quote_id"`
+	StateVersion             int64                `json:"state_version" db:"state_version"`
+	CorrelationID            string               `json:"correlation_id,omitempty" db:"correlation_id"`
+	PaymentStatus            string               `json:"payment_status,omitempty" db:"payment_status"`
+	ActorOwnership           OrderActorOwnership  `json:"actor_ownership" db:"-"`
+	ServiceMetadata          OrderServiceMetadata `json:"service_metadata" db:"-"`
+	MerchantID               *string              `json:"merchant_id,omitempty" db:"merchant_id"`
 	// BranchID is derived server-side from the selected merchant menu items.
 	// It scopes food orders to one operational outlet without trusting a client
 	// supplied branch identifier.

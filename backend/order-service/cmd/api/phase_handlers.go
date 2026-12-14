@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log"
 	"os"
 
 	"tembus/order-service/internal/domain"
@@ -167,6 +168,46 @@ func (a *app) phaseHandlers() {
 	a.orderSvc.SetServiceReportService(a.serviceReportSvc)
 	a.orderSvc.SetAvailabilityRepository(a.availabilityRepo)
 	a.orderSvc.SetRideDispatchService(a.rideDispatchSvc)
+	// F6: memesan ride untuk orang lain. Store dan notifier dipasang di sini
+	// karena keduanya hanya berguna bersama jalur pembuatan order; tanpa wiring
+	// ini fitur hanya hidup di test dan setiap pesanan untuk orang lain akan
+	// ditolak di produksi.
+	//
+	// a.orderSvc bertipe antarmuka domain.OrderService, jadi setter pada
+	// implementasi dipanggil lewat type assertion ke antarmuka kecil — pola yang
+	// sama dipakai SetFoodMembershipRepository di phase_services.go.
+	bookedPassengerRepo := repository.NewRideBookedPassengerRepository(a.db)
+	if configurable, ok := a.orderSvc.(interface {
+		SetBookedPassengerRepository(domain.RideBookedPassengerRepository)
+	}); ok {
+		configurable.SetBookedPassengerRepository(bookedPassengerRepo)
+	} else {
+		// Assertion yang gagal tanpa suara adalah kegagalan terburuk di wiring:
+		// tidak ada error, tidak ada crash, hanya fitur yang diam-diam tidak
+		// pernah aktif. Dicatat supaya ketahuan saat implementasi diganti.
+		log.Println("[wiring] orderSvc tidak menerima SetBookedPassengerRepository: pemesanan untuk orang lain (F6) tidak aktif")
+	}
+	if configurable, ok := a.orderSvc.(interface {
+		SetRideBookedPassengerNotifier(domain.RideBookedPassengerNotifier)
+	}); ok {
+		configurable.SetRideBookedPassengerNotifier(service.NewRideBookedPassengerNotifier(
+			a.pushSvc,
+			bookedPassengerRepo,
+			a.pgRepo.GetByID,
+		))
+	} else {
+		log.Println("[wiring] orderSvc tidak menerima SetRideBookedPassengerNotifier: penumpang tidak akan diberi tahu (F6)")
+	}
+	// F5: harga blok tunggu dibaca dari konfigurasi ber-versi saat order dibuat,
+	// supaya penumpang membayar di muka sebesar tarif yang berlaku, bukan tarif
+	// yang tertanam di kode.
+	if configurable, ok := a.orderSvc.(interface {
+		SetRidePricingRepository(domain.RidePricingRepository)
+	}); ok {
+		configurable.SetRidePricingRepository(a.ridePricingRepo)
+	} else {
+		log.Println("[wiring] orderSvc tidak menerima SetRidePricingRepository: kontrak tunggu (F5) tidak dapat ditagih di muka")
+	}
 	a.tambalBanHandler = handler.NewTambalBanHandler(a.settlementSvc, a.availabilitySvc, a.vehicleValidator, a.serviceReportSvc)
 	a.towingHandler = handler.NewTowingHandler(a.serviceReportSvc)
 	a.towingClaimHandler = handler.NewTowingClaimHandler(a.towingClaimSvc)
