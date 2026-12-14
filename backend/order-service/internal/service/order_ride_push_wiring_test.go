@@ -14,13 +14,14 @@ import (
 // nomor telepon, tidak ada PIN) diuji terpisah di ride_push_payload_test.go.
 
 type ridePushRecorder struct {
-	driverFound  []string
-	driverArrive []string
-	tripStarted  []string
-	completed    []string
-	cancelled    []string
-	cancelReason []string
-	failWith     error
+	driverFound        []string
+	driverArrive       []string
+	tripStarted        []string
+	completed          []string
+	cancelled          []string
+	cancelReason       []string
+	bookedForPassenger []string
+	failWith           error
 }
 
 func (r *ridePushRecorder) NotifyDriverRideOffer(_ context.Context, _ *domain.Order, _ string, _ map[string]string) error {
@@ -50,6 +51,15 @@ func (r *ridePushRecorder) NotifyCustomerRideCompleted(_ context.Context, orderI
 func (r *ridePushRecorder) NotifyCustomerRideCancelled(_ context.Context, orderID string, reason string) error {
 	r.cancelled = append(r.cancelled, orderID)
 	r.cancelReason = append(r.cancelReason, reason)
+	return r.failWith
+}
+
+// F6 menambah metode ini ke domain.RidePushNotifier. Tanpa implementasinya di
+// sini, ridePushRecorder tidak lagi memenuhi antarmuka, type assertion di
+// ridePush() gagal diam-diam, dan SEMUA push ride menjadi no-op — kegagalan yang
+// terlihat seperti "pemetaan status rusak" padahal pemetaannya baik-baik saja.
+func (r *ridePushRecorder) NotifyCustomerRideBookedForPassenger(_ context.Context, orderID string, _ map[string]string) error {
+	r.bookedForPassenger = append(r.bookedForPassenger, orderID)
 	return r.failWith
 }
 

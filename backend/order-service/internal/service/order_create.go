@@ -258,6 +258,26 @@ func (s *orderServiceImpl) CreateOrder(ctx context.Context, userID string, req d
 		voucherUsage = vres
 	}
 
+	// 5.d F6: pesanan ride untuk orang lain.
+	//
+	// Divalidasi SEBELUM order disimpan. Kalau data penumpang ditolak setelah
+	// order tersimpan, yang tersisa adalah order yatim yang tetap ditagihkan
+	// padahal tidak ada yang bisa dijemput driver dengan namanya.
+	//
+	// Hanya ride yang punya konsep ini. Parcel dan food sudah punya receiver
+	// sendiri, dan memaksakan aturan penumpang ke sana akan mengubah perilaku
+	// yang tidak diminta.
+	var (
+		ridePassengerDetails domain.RidePassengerDetails
+		bookedForOther       bool
+	)
+	if domain.CanonicalServiceCategoryForModel(estimate.Model) == string(domain.CanonicalRideHailing) {
+		ridePassengerDetails, bookedForOther, err = s.resolveRidePassenger(userID, req)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	// GLOB-2026-007: evaluate the central risk checkpoint after all
 	// server-side quote/voucher validation and before order persistence.
 	riskDecision, riskErr := s.evaluateRiskCheckpoint(ctx, domain.RiskOperationOrderCreate, order, userID, "order-create:"+order.ID, nil)
@@ -268,6 +288,20 @@ func (s *orderServiceImpl) CreateOrder(ctx context.Context, userID string, req d
 	// 6. Save to DB
 	if err := s.orderRepo.Create(ctx, order); err != nil {
 		return nil, fmt.Errorf("failed to save order: %w", err)
+	}
+
+	// 6.a2 F6: simpan data penumpang setelah order ada, karena tabel penumpang
+	// mereferensikan order_id. Kegagalan di sini membatalkan order: perjalanan
+	// tanpa nama penumpang adalah risiko yang fitur ini ada untuk mencegah.
+	// Order dibatalkan lewat status, bukan dihapus, supaya jejaknya tetap ada
+	// untuk rekonsiliasi.
+	if bookedForOther {
+		if err := s.persistRidePassenger(ctx, userID, order.ID, ridePassengerDetails); err != nil {
+			if cancelErr := s.cancelRideOrderForPassengerFailure(ctx, order.ID); cancelErr != nil {
+				log.Printf("F6: gagal membatalkan order %s setelah data penumpang gagal disimpan: %v", order.ID, cancelErr)
+			}
+			return nil, fmt.Errorf("%w: %v", domain.ErrRideBookForOtherInvalidInput, err)
+		}
 	}
 
 	// 6.a RH-015: passenger insurance for ride orders, after the order exists.

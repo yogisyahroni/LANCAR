@@ -259,6 +259,23 @@ type CreateOrderRequest struct {
 	ReceiverPhone        string  `json:"receiver_phone,omitempty"`
 	// FB-078: kode voucher diskon (opsional) — divalidasi server-side.
 	VoucherCode string `json:"voucher_code,omitempty"`
+
+	// F6: memesan ride untuk orang lain.
+	//
+	// Ketiga field ini hanya dibaca untuk ride; vertikal lain mengabaikannya.
+	// Relationship kosong berarti klien lama yang belum mengenal fitur ini, dan
+	// diperlakukan sebagai "self" supaya perilaku lama tidak berubah sama sekali.
+	PassengerRelationship string `json:"passenger_relationship,omitempty"`
+	PassengerName         string `json:"passenger_name,omitempty"`
+	PassengerPhone        string `json:"passenger_phone,omitempty"`
+	// PassengerConsent adalah pernyataan pemesan bahwa penumpang sudah tahu
+	// namanya akan dibagikan ke driver. Tanpa ini, pemesanan untuk orang lain
+	// ditolak: penumpang tidak membuka aplikasi, jadi pemesan satu-satunya yang
+	// bisa memastikan.
+	PassengerConsent bool `json:"passenger_consent,omitempty"`
+	// PassengerID opsional: penumpang boleh punya akun, tetapi tidak wajib —
+	// justru orang tanpa akun yang paling sering dipesankan.
+	PassengerID string `json:"passenger_id,omitempty"`
 }
 
 // ─────────────────────────────────────────────────────────────

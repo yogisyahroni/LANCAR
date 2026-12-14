@@ -95,4 +95,16 @@ type RidePushNotifier interface {
 	NotifyCustomerRideCompleted(ctx context.Context, orderID string) error
 	// NotifyCustomerRideCancelled dipanggil untuk semua status batal ride.
 	NotifyCustomerRideCancelled(ctx context.Context, orderID string, reason string) error
+	// NotifyCustomerRideBookedForPassenger (F6) memberi tahu penumpang bahwa ada
+	// perjalanan atas namanya, dipesan orang lain.
+	//
+	// Ini berbeda dari notifikasi customer biasa: penerimanya bukan pemesan
+	// order. Karena itu payload-nya hanya penanda (`ride_booked_for_you`) —
+	// tanpa nama pemesan, tanpa nomor telepon siapa pun, tanpa alamat. Klien yang
+	// menentukan bagaimana menyampaikannya, dan hanya menampilkannya bila akun
+	// penumpang memang tertaut ke order ini.
+	//
+	// Tanpa pemberitahuan ini, "persetujuan" hanyalah pernyataan pemesan tentang
+	// orang yang tidak hadir dalam transaksi — dan itu bukan persetujuan.
+	NotifyCustomerRideBookedForPassenger(ctx context.Context, orderID string, data map[string]string) error
 }

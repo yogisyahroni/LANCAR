@@ -544,3 +544,29 @@ func (s *pushService) rideCustomerPush(ctx context.Context, orderID string, data
 	data["status"] = string(order.Status)
 	return s.sendToCustomer(ctx, order, data)
 }
+
+// NotifyCustomerRideBookedForPassenger (F6) memberi tahu penumpang bahwa ada
+// perjalanan atas namanya, dipesan orang lain.
+//
+// Mengapa lewat sendToCustomer dan bukan jalur baru: penerima yang bisa dijangkau
+// tanpa kredensial SMS milik pemilik adalah device yang terdaftar pada akun
+// penumpang. Kalau pemesan memesan untuk akun penumpang yang dikenal
+// (PassengerID), perjalanan tercatat atas akun itu dan push sampai ke device-nya.
+// Kalau penumpang tidak punya akun, tidak ada device — dan itu dilaporkan sebagai
+// "tidak ada device" oleh sendToCustomer, bukan dipalsukan sebagai terkirim.
+//
+// Payload dijaga seminimal mungkin: hanya penanda tipe dan konteks order. Nama
+// pemesan tidak pernah ikut, karena penumpang belum tentu mengenalnya dan pesan
+// ke orang yang salah adalah kebocoran data pemesan.
+func (s *pushService) NotifyCustomerRideBookedForPassenger(ctx context.Context, orderID string, data map[string]string) error {
+	payload := map[string]string{
+		"type": "ride_booked_for_you",
+	}
+	for key, value := range data {
+		if value == "" {
+			continue
+		}
+		payload[key] = value
+	}
+	return s.rideCustomerPush(ctx, orderID, payload)
+}

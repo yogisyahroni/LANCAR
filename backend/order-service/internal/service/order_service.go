@@ -21,6 +21,9 @@ type orderServiceRepoDeps struct {
 	reservationRepo  domain.ReservationRepository
 	mapsRepo         domain.MapsRepository
 	membershipRepo   domain.FoodMembershipRepository
+	// bookedPassengerRepo menyimpan data penumpang untuk ride yang dipesan orang
+	// lain (F6). Operasi idempoten pada order_id.
+	bookedPassengerRepo domain.RideBookedPassengerRepository
 }
 
 // orderServicePlatformDeps holds transport and platform ports.
@@ -32,6 +35,10 @@ type orderServicePlatformDeps struct {
 	notificationSvc    domain.NotificationService
 	pushSvc            domain.PushService // FB-084: notif push customer saat merchant reject/timeout
 	handoffSvc         domain.HandoffService
+	// bookedPassengerNotifier memberi tahu penumpang bahwa ada trip atas namanya
+	// (F6). Opsional saat wiring: tanpa ini order tetap jalan, tetapi penumpang
+	// tidak diberi tahu — dan itu dicatat sebagai peringatan, bukan disembunyikan.
+	bookedPassengerNotifier domain.RideBookedPassengerNotifier
 }
 
 // orderServiceDomainDeps holds sibling domain services wired after construct.
@@ -131,8 +138,27 @@ func (s *orderServiceImpl) SetFoodRepository(fr domain.FoodRepository) {
 	s.foodRepo = fr
 }
 
+// SetFoodMembershipRepository wires the food membership store.
 func (s *orderServiceImpl) SetFoodMembershipRepository(mr domain.FoodMembershipRepository) {
 	s.membershipRepo = mr
+}
+
+// SetBookedPassengerRepository injects the ride book-for-other store (F6).
+//
+// Tanpa repository ini, pesanan untuk orang lain ditolak alih-alih diterima lalu
+// disimpan tanpa jejak: driver yang tiba tanpa nama penumpang adalah risiko yang
+// fitur ini ada untuk mencegah.
+func (s *orderServiceImpl) SetBookedPassengerRepository(r domain.RideBookedPassengerRepository) {
+	s.bookedPassengerRepo = r
+}
+
+// SetRideBookedPassengerNotifier injects the passenger notice path (F6).
+//
+// Opsional: tanpa notifier, order tetap dibuat dan hal itu dicatat. Pendapat lain
+// — menolak order karena notifikasi belum terpasang — akan mematikan fitur yang
+// sudah benar hanya karena satu kanal belum siap.
+func (s *orderServiceImpl) SetRideBookedPassengerNotifier(n domain.RideBookedPassengerNotifier) {
+	s.bookedPassengerNotifier = n
 }
 
 // SetAvailabilityRepository injects the operational capability and state
