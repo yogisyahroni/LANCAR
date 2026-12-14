@@ -33,14 +33,58 @@ eksekusi ulang pada `e0486e70`, bukan dari catatan lama.
 
 | ID | Fitur | Status | Bukti terukur |
 |---|---|---|---|
-| F1 | Rating dua arah | **BELUM** | 0 berkas |
-| F2 | Share trip | **BELUM** | 0 berkas |
-| F3 | Heat map | **BELUM** | 0 berkas |
-| F4 | Deteksi anomali perjalanan | **PARTIAL** | 2 rule + 7 test lulus |
-| F5 | Biaya tunggu | **PARTIAL** | rule + integrasi + migrasi, 21 test lulus |
-| F6 | Pesan untuk orang lain | **BELUM** | 0 berkas |
-| F7 | Badge verifikasi penumpang | **BELUM** | 0 berkas |
+| F1 | Rating dua arah | **PARTIAL** | rule + 12 test (`ride_rating.go`), belum ada penyimpanan/endpoint |
+| F2 | Share trip | **SUDAH ADA** | 2 tabel token + 5 route ter-mount (lihat koreksi di bawah) |
+| F3 | Heat map | **SUDAH ADA** | rollup + endpoint + dipakai app driver (lihat koreksi) |
+| F4 | Deteksi anomali perjalanan | **PARTIAL** | 2 rule + 7 test; belum persisten, belum ada endpoint |
+| F5 | Biaya tunggu | **PARTIAL** | rule + integrasi + migrasi + leg settlement, 28 test; settlement belum di-wire |
+| F6 | Pesan untuk orang lain | **BELUM** | benar-benar nol: tak ada kolom `passenger_name`/`booked_for` |
+| F7 | Badge verifikasi penumpang | **PARTIAL** | rule + 10 test (`passenger_badge.go`), belum ada sumber bukti |
 | F8 | Perekaman audio | **BELUM** | flag OFF, menunggu legal |
+| F9 | Pickup fee penumpang | **PARTIAL** | rule + config admin + migrasi, 17 test; belum masuk quote/struk |
+
+### Koreksi audit 2026-12-14 — F2 dan F3 SUDAH ADA
+
+Audit awal menyebut F2 dan F3 "0 berkas". Itu **salah**, dan kesalahannya berasal dari
+mencari hanya di `backend/order-service` dengan pola sempit. Keduanya dibangun di
+`admin-service` dan sudah dipakai klien. Bukti:
+
+**F2 share trip — bahkan ada dua sistem paralel:**
+
+```text
+tabel: trip_share_tokens   (order_id, courier_id, token_hash text, expires_at, revoked_at, metadata jsonb)
+tabel: safety_share_tokens (order_id, issuer_id,  token_hash,      expires_at, revoked_at)
+
+route ter-mount:
+  POST   /api/v1/courier/trip-share                        (courier.routes.ts:54)
+  POST   /api/v1/customer/orders/:orderId/safety-share     (order.routes.ts:60)
+  DELETE /api/v1/customer/safety-share/:tokenId            (order.routes.ts:61)
+  GET    /api/v1/safety/share/:token                       (order.routes.ts:62, publik)
+  GET    /track/:token                                     (public.routes.ts:107, publik)
+```
+
+Token disimpan sebagai `token_hash`, bukan token mentah — itu pilihan yang benar dan
+harus dipertahankan.
+
+**F3 heat map — jalan penuh dari database sampai app driver:**
+
+```text
+tabel courier_hotspot_rollups + fungsi refresh_courier_hotspot_rollups()
+  demand_score = LEAST(100, active_orders*18 + recent_orders*8)
+endpoint: GET /api/v1/courier/on-demand/hotspots (courier.routes.ts:24)
+  band: >=70 high, >=30 medium, sisanya low; freshness fresh/stale (15 menit)
+app driver: OrderViewModel.kt:494 memanggil getOnDemandHotspots dan mengisi state
+model Kotlin CourierHotspot — seluruh alias SQL-nya cocok, tidak ada field nol karena salah nama
+```
+
+**Yang tetap perlu diperhatikan (bukan pekerjaan baru, tapi utang):**
+
+1. **Dua sistem token share paralel** (`trip_share_tokens` dan `safety_share_tokens`)
+   adalah duplikasi sumber kebenaran. Suatu saat harus diputuskan mana yang kanonik;
+   membiarkan keduanya berarti dua jalur kedaluwarsa/pencabutan yang bisa berbeda.
+2. **Heat map memakai skor heuristik tanpa kalibrasi** (bobot 18 dan 8) dan menyebutnya
+   `demand_estimate` — itu jujur, tetapi angkanya belum pernah dibandingkan dengan
+   permintaan nyata.
 
 ### F5 — biaya tunggu: rule & integrasi terbukti, pemanggil belum
 
