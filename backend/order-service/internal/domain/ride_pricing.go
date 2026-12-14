@@ -169,14 +169,26 @@ type RidePricingPolicy struct {
 	// Default nol berarti fitur ini MATI: penumpang tidak dibebani apa pun
 	// sampai admin menerbitkan versi policy yang mengisinya. Itu arah yang aman,
 	// karena salah mengisi tarif berarti menagih orang.
-	PickupFeeFreeDistanceM int64          `db:"pickup_fee_free_distance_m" json:"pickup_fee_free_distance_m"`
-	PickupFeePerKMIDR      int64          `db:"pickup_fee_per_km_idr" json:"pickup_fee_per_km_idr"`
-	PickupFeeMaxDistanceM  int64          `db:"pickup_fee_max_distance_m" json:"pickup_fee_max_distance_m"`
-	PickupFeeCeilingIDR    int64          `db:"pickup_fee_ceiling_idr" json:"pickup_fee_ceiling_idr"`
-	ChangeReason           *string        `db:"change_reason" json:"change_reason,omitempty"`
-	CreatedBy              *uuid.UUID     `db:"created_by" json:"created_by,omitempty"`
-	CreatedAt              time.Time      `db:"created_at" json:"created_at"`
-	CommissionRates        map[string]int `db:"-" json:"commission_rates"`
+	PickupFeeFreeDistanceM int64 `db:"pickup_fee_free_distance_m" json:"pickup_fee_free_distance_m"`
+	PickupFeePerKMIDR      int64 `db:"pickup_fee_per_km_idr" json:"pickup_fee_per_km_idr"`
+	PickupFeeMaxDistanceM  int64 `db:"pickup_fee_max_distance_m" json:"pickup_fee_max_distance_m"`
+	PickupFeeCeilingIDR    int64 `db:"pickup_fee_ceiling_idr" json:"pickup_fee_ceiling_idr"`
+	// Harga kontrak tunggu yang dibeli penumpang di muka (F5). Tiga blok,
+	// mengikuti keputusan pemilik: 10/20/30 menit. Nilainya adalah DEFAULT
+	// 3.000/5.000/7.000 dan wajib dapat diubah admin tanpa deploy, karena itu
+	// disimpan sebagai konfigurasi ber-versi di sini, bukan sebagai konstanta.
+	//
+	// Default nol berarti blok tersebut TIDAK DITAWARKAN. Itu arah yang aman:
+	// lebih baik penumpang tidak melihat pilihan daripada melihat harga yang
+	// belum pernah disetujui siapa pun.
+	WaitingContractBlock10IDR   int64          `db:"waiting_contract_block10_idr" json:"waiting_contract_block10_idr"`
+	WaitingContractBlock20IDR   int64          `db:"waiting_contract_block20_idr" json:"waiting_contract_block20_idr"`
+	WaitingContractBlock30IDR   int64          `db:"waiting_contract_block30_idr" json:"waiting_contract_block30_idr"`
+	WaitingContractGraceSeconds int            `db:"waiting_contract_grace_seconds" json:"waiting_contract_grace_seconds"`
+	ChangeReason                *string        `db:"change_reason" json:"change_reason,omitempty"`
+	CreatedBy                   *uuid.UUID     `db:"created_by" json:"created_by,omitempty"`
+	CreatedAt                   time.Time      `db:"created_at" json:"created_at"`
+	CommissionRates             map[string]int `db:"-" json:"commission_rates"`
 }
 
 // Validate enforces non-negative integer configuration and the 8% motorcycle
@@ -193,16 +205,20 @@ func (p RidePricingPolicy) Validate() error {
 		"driver_insurance_cost_idr":        p.DriverInsuranceCostIDR,
 		"pickup_fee_per_km_idr":            p.PickupFeePerKMIDR,
 		"pickup_fee_ceiling_idr":           p.PickupFeeCeilingIDR,
+		"waiting_contract_block10_idr":     p.WaitingContractBlock10IDR,
+		"waiting_contract_block20_idr":     p.WaitingContractBlock20IDR,
+		"waiting_contract_block30_idr":     p.WaitingContractBlock30IDR,
 	} {
 		if value < 0 {
 			return fmt.Errorf("ride %s must not be negative", name)
 		}
 	}
 	for name, value := range map[string]int{
-		"pickup_threshold_m":            p.PickupThresholdM,
-		"chain_max_dropoff_to_pickup_m": p.ChainMaxDropoffToPickupM,
-		"chain_max_remaining_minutes":   p.ChainMaxRemainingMinutes,
-		"chain_reservation_ttl_seconds": p.ChainReservationTTLSeconds,
+		"pickup_threshold_m":             p.PickupThresholdM,
+		"chain_max_dropoff_to_pickup_m":  p.ChainMaxDropoffToPickupM,
+		"chain_max_remaining_minutes":    p.ChainMaxRemainingMinutes,
+		"chain_reservation_ttl_seconds":  p.ChainReservationTTLSeconds,
+		"waiting_contract_grace_seconds": p.WaitingContractGraceSeconds,
 	} {
 		if value < 0 {
 			return fmt.Errorf("ride %s must not be negative", name)
@@ -262,6 +278,37 @@ func (p RidePricingPolicy) PickupFeePolicy() RidePickupFeePolicy {
 		CeilingIDR:     p.PickupFeeCeilingIDR,
 		// Versi policy ikut dibawa, sehingga biaya yang ditagih pada satu order
 		// dapat ditelusuri ke versi konfigurasi yang berlaku saat itu.
+		PolicyVersion: fmt.Sprintf("ride-pricing-v%d", p.Version),
+	}
+}
+
+// RideWaitingContractPolicy menerjemahkan konfigurasi versi ini menjadi policy
+// kontrak tunggu yang dipakai PurchaseRideWaitingContract.
+//
+// Hanya blok yang harganya lebih dari nol yang ikut ditawarkan. Blok dengan harga
+// nol berarti admin belum mengaktifkannya, dan menawarkan blok gratis akan
+// memberi penumpang janji yang tidak pernah disetujui siapa pun — sekaligus
+// mengubah "belum diatur" menjadi "gratis" tanpa ada yang memutuskannya.
+func (p RidePricingPolicy) RideWaitingContractPolicy() RideWaitingContractPolicy {
+	prices := make([]RideWaitingContractPrice, 0, 3)
+	for _, candidate := range []struct {
+		minutes int
+		price   int64
+	}{
+		{10, p.WaitingContractBlock10IDR},
+		{20, p.WaitingContractBlock20IDR},
+		{30, p.WaitingContractBlock30IDR},
+	} {
+		if candidate.price > 0 {
+			prices = append(prices, RideWaitingContractPrice{
+				BlockMinutes: candidate.minutes,
+				PriceIDR:     candidate.price,
+			})
+		}
+	}
+	return RideWaitingContractPolicy{
+		Prices:        prices,
+		GraceSeconds:  p.WaitingContractGraceSeconds,
 		PolicyVersion: fmt.Sprintf("ride-pricing-v%d", p.Version),
 	}
 }

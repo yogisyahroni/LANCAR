@@ -39,6 +39,8 @@ func (r *PostgresRidePricingRepo) CurrentPolicy(ctx context.Context) (*domain.Ri
 		       chain_reservation_ttl_seconds, driver_insurance_cost_idr,
 		       pickup_fee_free_distance_m, pickup_fee_per_km_idr,
 		       pickup_fee_max_distance_m, pickup_fee_ceiling_idr,
+		       waiting_contract_block10_idr, waiting_contract_block20_idr,
+		       waiting_contract_block30_idr, waiting_contract_grace_seconds,
 		       change_reason, created_by, created_at
 		FROM ride_pricing_policies
 		ORDER BY version DESC
@@ -105,8 +107,10 @@ func (r *PostgresRidePricingRepo) PublishPolicy(ctx context.Context, policy doma
 			chain_reservation_ttl_seconds, driver_insurance_cost_idr,
 			pickup_fee_free_distance_m, pickup_fee_per_km_idr,
 			pickup_fee_max_distance_m, pickup_fee_ceiling_idr,
+			waiting_contract_block10_idr, waiting_contract_block20_idr,
+			waiting_contract_block30_idr, waiting_contract_grace_seconds,
 			change_reason, created_by
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
 		RETURNING version, created_at
 	`
 	published := policy
@@ -119,6 +123,8 @@ func (r *PostgresRidePricingRepo) PublishPolicy(ctx context.Context, policy doma
 		policy.ChainReservationTTLSeconds, policy.DriverInsuranceCostIDR,
 		policy.PickupFeeFreeDistanceM, policy.PickupFeePerKMIDR,
 		policy.PickupFeeMaxDistanceM, policy.PickupFeeCeilingIDR,
+		policy.WaitingContractBlock10IDR, policy.WaitingContractBlock20IDR,
+		policy.WaitingContractBlock30IDR, policy.WaitingContractGraceSeconds,
 		reason, actorID,
 	).Scan(&published.Version, &published.CreatedAt); err != nil {
 		return nil, err
