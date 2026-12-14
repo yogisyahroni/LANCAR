@@ -4,7 +4,7 @@ package com.tembus.courier.domain
  * RH-028: the boarding PIN the passenger reads out to the driver.
  *
  * The server is the gate (`boarding_pin.go`): it stores only HMAC(pin, pepper),
- * counts attempts and locks the edge after three failures. This file exists so the
+ * counts attempts and locks the edge after five failures. This file exists so the
  * driver can be told the difference between "wrong PIN" and "locked" from the HTTP
  * status alone — the backend returns 422 / 423 / 400 for those three cases.
  *
@@ -43,7 +43,7 @@ object RideBoardingPinPolicy {
 
     /**
      * Digits only, exactly four. Anything else stays on the keypad: sending a
-     * three-digit PIN spends one of three attempts on a typo the driver already
+     * three-digit PIN spends one of five attempts on a typo the driver already
      * knows about.
      */
     fun isValidPin(input: String?): Boolean =

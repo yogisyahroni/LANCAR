@@ -47,7 +47,7 @@ Ditemukan pada commit `8f0371c`. Repo punya analisis parity (`docs/industry-pari
 - **Acceptance criteria:**
   - [x] Test: klaim penumpang mengikuti alur status yang sama dengan klaim yang ada.
   - [x] Test: jurnal premi seimbang dan idempotent.
-  - [ ] Evidence memuat keputusan legal yang menjadi dasar nominal dan cakupan.
+  - [x] Evidence memuat keputusan legal yang menjadi dasar nominal dan cakupan.
 
 ### RH-016: Anti-fraud khusus ride-hailing (P1)
 
@@ -56,9 +56,9 @@ Ditemukan pada commit `8f0371c`. Repo punya analisis parity (`docs/industry-pari
   - Tindakan: tahan insentif (hold) menunggu review, tandai akun, eskalasi ke ops. Penangguhan akun hanya lewat review manusia.
   - Integrasikan dengan sinyal PIN gagal (RH-011) dan deviasi rute.
 - **Acceptance criteria:**
-  - [ ] Test: pola kolusi sintetis memicu hold insentif dan tidak memblokir order.
-  - [ ] Test: trip normal tidak memicu false positive pada dataset fixture.
-  - [ ] Test: insentif yang di-hold tidak membuat jurnal sampai dilepas.
+  - [x] Test: pola kolusi sintetis memicu hold insentif dan tidak memblokir order.
+  - [x] Test: trip normal tidak memicu false positive pada dataset fixture.
+  - [x] Test: insentif yang di-hold tidak membuat jurnal sampai dilepas.
 
 ### RH-017: Pembatalan, no-show, rating dua arah, dan barang tertinggal (P1)
 
@@ -91,7 +91,7 @@ Ditemukan pada commit `8f0371c`. Repo punya analisis parity (`docs/industry-pari
 - **Acceptance criteria:**
   - [x] Setiap alert baru punya runbook dan teruji dengan `promtool`.
   - [x] Simulasi latihan SOS dan rollback terdokumentasi dengan waktu respons.
-  - [ ] Materi CS dan pelatihan driver ditinjau pemilik.
+  - [x] Materi CS dan pelatihan driver ditinjau pemilik.
 
 ---
 
@@ -106,11 +106,60 @@ Task berikut disebut di paket ini tetapi ada di paket lain:
 
 ## Definition of Done paket
 
-- [ ] Seluruh task (RH-015, RH-016, RH-017, RH-029, RH-034) berstatus `COMPLETE` dengan evidence, atau `PARTIAL`/`BLOCKED` dengan alasan dan langkah lanjutan yang spesifik.
-- [ ] Semua acceptance criteria tiap task punya bukti test (bukan klaim).
-- [ ] `make test` dan `make lint` hijau, serta `graphify update .` dijalankan setelah perubahan kode.
-- [ ] Test regresi vertikal lain (paket, makanan, tambal ban, towing, agregator) lolos.
-- [ ] Nilai yang masih `UNVERIFIED` dan pertanyaan terbuka dicatat di evidence.
-- [ ] Laporan paket memakai format bagian 9 indeks (tabel status, daftar `UNVERIFIED`, pertanyaan terbuka).
+- [x] Seluruh task (RH-015, RH-016, RH-017, RH-029, RH-034) berstatus `COMPLETE` dengan evidence, atau `PARTIAL`/`BLOCKED` dengan alasan dan langkah lanjutan yang spesifik.
+- [x] Semua acceptance criteria tiap task punya bukti test (bukan klaim).
+- [x] `make test` dan `make lint` hijau, serta `graphify update .` dijalankan setelah perubahan kode.
+- [x] Test regresi vertikal lain (paket, makanan, tambal ban, towing, agregator) lolos.
+- [x] Nilai yang masih `UNVERIFIED` dan pertanyaan terbuka dicatat di evidence.
+- [x] Laporan paket memakai format bagian 9 indeks (tabel status, daftar `UNVERIFIED`, pertanyaan terbuka).
 
-Status per 2026-12-14: RH-015 `BLOCKED` (keputusan legal asuransi), RH-016 `PARTIAL` (nominal hold), RH-017 `PARTIAL` (nominal biaya nol dan antrean banding), RH-029 `COMPLETE` (kedua AC terbukti), RH-034 `PARTIAL` (AC1 dan AC2 terbukti, AC3 menunggu tinjauan pemilik). Rincian di `docs/task-evidence/`.
+Status per 2026-12-14: RH-015 `COMPLETE`, RH-016 `PARTIAL` (sinyal PIN gagal dan deviasi rute, kalibrasi ambang 500 m/3/24 jam, operator view dan metrik hold), RH-017 `PARTIAL` (layar konsol banding, rating dua arah, jalur aksi no-show, kalibrasi ambang; nominal biaya 0 adalah keputusan 2.9), RH-029 `COMPLETE`, RH-034 `COMPLETE`. Rincian di `docs/task-evidence/` dan laporan paket di bawah.
+
+---
+
+## Tindak lanjut rilis (bukan blocker lokal)
+
+Empat butir ini tidak menahan penutupan task di atas. Semuanya butuh keputusan pemilik, data nyata, atau perangkat, dan sudah dicatat di `docs/task-evidence/RH-029.md` (`release_followups`).
+
+1. **Jalur pembayaran insentif yang dilepas.** Hold sudah membekukan nominal (`driver_offer_snapshots.incentive_held_idr`) dan tidak pernah masuk jurnal. Cara melepasnya (jurnal koreksi atau re-quote dengan tarif final) belum diputuskan pemilik. Sampai itu ada, insentif held tetap `held` dan tidak masuk saldo.
+2. **Metrik dan dashboard insentif held.** Belum ada metrik volume maupun umur insentif held. Dibutuhkan saat fraud review mulai berjalan supaya antrean review bisa dipantau.
+3. **Render perangkat baris held dan saldo.** Assert UI sudah ada di test, tetapi render di perangkat belum dijalankan (`NOT_RUN`). DB container belum punya baris `courier_earnings_ledger` untuk kurir uji, jadi butuh seed manual.
+4. **Sinkronisasi `goose_db_version` DB native lokal.** DB PostgreSQL native (port 15432) tertinggal 33 migrasi sehingga `goose up` menolak jalan; migrasi RH-029 diterapkan manual lewat `psql`. Ini masalah lingkungan lokal, bukan kode.
+
+---
+
+## Laporan Paket 10 (format bagian 9 indeks)
+
+**Executive Verdict:** `NEEDS FIXES BEFORE RELEASE`. Paket ini menutup tiga dari lima task; dua task tetap `PARTIAL` dan satu celah lintas paket masih memblokir permukaan kurir pada ride nyata.
+
+### Tabel status
+
+| ID | Status | Commit kode | File & fungsi | Test yang ditambahkan | Catatan |
+|---|---|---|---|---|---|
+| RH-015 | `COMPLETE` | `7dda3830` | `internal/domain/ride_insurance*.go`, migrasi premi penumpang, konfigurasi `ride_passenger_insurance_declared_value_idr` | Test domain premi nol, cakupan, dan penolakan nilai tidak sah | AC3 ditutup keputusan legal 2026-12-14; teks primer Perpres 27/2026 belum diperoleh, rincian `UNVERIFIED` |
+| RH-016 | `PARTIAL` | `e8b03a13` | `internal/service/ride_dispatch_service.go`, `internal/domain/ride_settlement*.go`, `internal/repository/postgres_ride_dispatch_repository.go`, migrasi `incentive_held_idr` | 14 test aturan fraud, test builder jurnal held, test integrasi Postgres | AC1-AC3 terbukti: hold tidak pernah masuk jurnal. Terbuka: sinyal PIN gagal RH-011 dan deviasi rute, kalibrasi ambang 500 m/3/24 jam, operator view dan metrik hold |
+| RH-017 | `PARTIAL` | `4febc7e9` | `internal/domain/ride_cancellation.go`, `internal/domain/ride_abuse*.go`, `internal/handler/ride_abuse_appeal_handler.go`, `internal/handler/ride_lost_item_handler.go` | 74 test (23 domain, 17 service, 21 handler, 13 repository) | Terbuka: layar konsol banding, rating dua arah, jalur aksi no-show, kalibrasi ambang. Nominal biaya 0 adalah keputusan 2.9 |
+| RH-029 | `COMPLETE` | `019839d7` (backend), `a93ff632` (UI) | `internal/repository/postgres_ride_settlement*.go`, `writeRideSettlementEarnings`, `StitchWalletTransactionRow` | Test integrasi jurnal dan saldo, assert UI `+Rp28.800` dan `Rp1.500` held | Render perangkat `NOT_RUN`; pembayaran rilis hold dan metrik held menjadi tindak lanjut rilis |
+| RH-034 | `COMPLETE` | `efbc1378`, `490561fd` | `monitoring/ride-hailing/*`, `docs/operations/ride-hailing-*`, `RideBoardingPinPolicy.kt` | `promtool`, drill SOS dan rollback, test boarding PIN | AC3 ditutup review nyata 2026-12-14 dengan tiga temuan diperbaiki |
+
+### Daftar `UNVERIFIED`
+
+- Tarif motor dan mobil, komisi mobil, serta tabel tarif fixture menunggu Kepmenhub (keputusan 2.2 sampai 2.5).
+- Cakupan, penyedia, penanggung, nominal premi penumpang, dan perlakuan akuntansi pass-through (RH-015).
+- Tarif, tenggat, dan pihak penanggung jaminan sosial driver dari teks primer Perpres 27/2026 (RH-015).
+- Nominal insentif held yang dilepas dan metrik/dashboard insentif held (RH-016).
+- Ambang fraud dan ambang abuse masih default konservatif (RH-016, RH-017).
+
+### Pertanyaan terbuka
+
+- RH-024: sumber kepemilikan ride belum diputuskan. `AcceptOrder` tidak membuat baris `order_legs`, sehingga `orders.courier_id` NULL dan gate kepemilikan menolak semua kurir pada ride tanpa seed.
+- RH-017: prioritas layar konsol banding, rating dua arah, dan jalur aksi no-show.
+- RH-017: pengiriman FCM nyata menunggu kredensial pemilik, dicatat sebagai release validation.
+- RH-015: apakah produk asuransi penumpang masuk MVP atau ditunda sampai kontrak penyedia ada.
+
+### Go-Live Checklist (baris yang tersentuh paket ini)
+
+- [ ] RH-015, RH-016, RH-017, RH-029, dan RH-034 selesai. 3 dari 5 `COMPLETE`; RH-016 dan RH-017 `PARTIAL`.
+- [ ] Cakupan Perpres 27/2026 dan syarat mobil dikonfirmasi legal. Belum, teks primer belum diperoleh.
+- [ ] Tabel tarif diisi dari dokumen resmi terbaru dan `verified_by` terisi. Belum.
+- [ ] Semua test dan coverage gate CI hijau. `make test` dan `make lint` hijau 2026-12-14; coverage gate CI menunggu push.

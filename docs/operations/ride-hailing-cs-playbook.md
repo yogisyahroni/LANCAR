@@ -201,5 +201,8 @@ dibuka kembali oleh shift berikutnya.
 
 - Belum ada jalur refund tarif ride untuk perjalanan selesai. Keputusan produk dan
   legal masih terbuka (`UNVERIFIED`).
-- Nominal biaya pembatalan dan tarif resmi masih menunggu keputusan pemilik.
+- Biaya pembatalan, tidak hadir, dan tunggu sudah diputuskan 0 rupiah dalam jendela
+  gratis 2 menit; penalti hanya memicu review, bukan penagihan. Tarif resmi dan
+  tarif acuan zona masih `UNVERIFIED` sampai teks Perpres 27/2026 dan Kepmenhub
+  diperoleh.
 - Panduan ini tidak mengatur food delivery dan paket.

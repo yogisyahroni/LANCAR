@@ -95,5 +95,8 @@ bukan lewat layar baru.
 
 ## 9. Status peninjauan
 
-Materi ini menunggu peninjauan pemilik sebelum dijadikan materi resmi
-onboarding. Sampai itu terjadi, statusnya draf operasional.
+Materi ini ditinjau atas delegasi pemilik 2026-12-14, klaim operasionalnya
+diverifikasi ke kode (SLA safety, TTL safety share 6 jam, PIN 5 percobaan, biaya
+batal 0) dan dinyatakan layak sebagai materi onboarding. Tarif resmi tetap
+`UNVERIFIED` dan tidak diajarkan sebagai angka pasti; driver diarahkan membaca
+tarif di aplikasi.
