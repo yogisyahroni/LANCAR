@@ -185,9 +185,23 @@ penumpang, sehingga penumpang bermasalah tidak punya jejak reputasi.
      jangan mengarang nominal rupiah
    - Pembulatan ke bawah per menit penuh; tidak ada biaya untuk detik
    - Ceiling configurable untuk mencegah penyalahgunaan
-2. Integrasi: komponen tarif **sebelum** snapshot penawaran/settlement. Biaya tunggu
-   adalah bagian **biaya jasa layanan transportasi**, bukan biaya layanan aplikasi —
-   pastikan tidak menambah komisi melebihi batas 8% (`ride_commission_ceiling.go`)
+2. Integrasi — **koreksi 2026-12-14, rencana awal salah**: biaya tunggu TIDAK BISA
+   dilipat ke `driver_offer_snapshots.fare_amount_idr`. Trigger
+   `prevent_driver_offer_snapshot_mutation` melempar
+   `'driver_offer_snapshots pricing columns are immutable'`, dan fare dibekukan saat
+   penawaran (`ride_dispatch.go:277` "written once at offer time") sedangkan biaya
+   tunggu baru timbul **setelah** `driver_arrived`. Urutan yang benar:
+   (a) migrasi menambah `orders.on_trip_at` dan mengisinya pada transisi `on_trip`
+   (saat ini `orders` hanya punya `driver_arrived_at`, tanpa timestamp keberangkatan,
+   sehingga `EvaluateRideWaitingFee` tidak punya `DepartedAt`);
+   (b) putuskan tempat biaya tunggu hidup — kolom append-only baru pada snapshot yang
+   diisi saat finalisasi accept, ATAU leg jurnal tersendiri di settlement. Ini
+   menyentuh kontrak uang, jadi harus dicatat sebagai keputusan, bukan dipilih
+   diam-diam di kode;
+   (c) baru setelah itu baris struk dan pembacaan config.
+   Biaya tunggu tetap bagian **biaya jasa layanan transportasi**, bukan biaya layanan
+   aplikasi, sehingga tidak boleh menambah komisi melebihi batas 8%
+   (`ride_commission_ceiling.go`).
 3. Struk wajib menampilkan baris "biaya tunggu" terpisah
 4. Config: `ride_waiting_fee_per_minute_idr` (default 0), `ride_waiting_grace_seconds`
    (default 300), `ride_waiting_fee_ceiling_idr` (default 0 = tanpa ceiling).
