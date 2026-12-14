@@ -253,6 +253,7 @@ func (r *postgresRepo) transitionOrderTx(ctx context.Context, tx *sql.Tx, reques
 			       picked_up_at = CASE WHEN $4 = 'picked_up' AND service_sub_type = 'food_delivery' THEN COALESCE(picked_up_at, $2) ELSE picked_up_at END,
 			       delivered_at = CASE WHEN $4 = 'delivered' AND service_sub_type = 'food_delivery' THEN COALESCE(delivered_at, $2) ELSE delivered_at END,
 			       driver_arrived_at = CASE WHEN $4 = 'driver_arrived' THEN COALESCE(driver_arrived_at, $2) ELSE driver_arrived_at END,
+			       on_trip_at = CASE WHEN $4 = 'on_trip' THEN COALESCE(on_trip_at, $2) ELSE on_trip_at END,
 			       assigned_at = CASE WHEN $4 = 'accepted' THEN COALESCE(assigned_at, $2) ELSE assigned_at END
 			 WHERE id = $3
 			RETURNING state_version`
@@ -266,6 +267,7 @@ func (r *postgresRepo) transitionOrderTx(ctx context.Context, tx *sql.Tx, reques
 			       picked_up_at = CASE WHEN $4 = 'picked_up' AND service_sub_type = 'food_delivery' THEN COALESCE(picked_up_at, $2) ELSE picked_up_at END,
 			       delivered_at = CASE WHEN $4 = 'delivered' AND service_sub_type = 'food_delivery' THEN COALESCE(delivered_at, $2) ELSE delivered_at END,
 			       driver_arrived_at = CASE WHEN $4 = 'driver_arrived' THEN COALESCE(driver_arrived_at, $2) ELSE driver_arrived_at END,
+			       on_trip_at = CASE WHEN $4 = 'on_trip' THEN COALESCE(on_trip_at, $2) ELSE on_trip_at END,
 			       assigned_at = CASE WHEN $4 = 'accepted' THEN COALESCE(assigned_at, $2) ELSE assigned_at END
 			 WHERE id = $3
 			RETURNING state_version`
