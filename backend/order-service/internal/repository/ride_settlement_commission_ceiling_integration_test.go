@@ -67,6 +67,15 @@ func TestRideSettlementRefusesMotorCommissionAboveCeiling(t *testing.T) {
 
 	orderID := insertRideSettlementOrderWithClass(t, ctx, tx, customerID, domain.RideVehicleMotor)
 
+	// Measured before the settlement attempt, not assumed to be zero. This driver is
+	// the shared fixture pair every test in this package uses (rideSettlementUsers
+	// picks ORDER BY id), and fixture_cleanup_test.go deliberately keeps money
+	// residue for orders that minted history rather than deleting it. Asserting an
+	// absolute zero therefore tests the database's accumulated leftovers, not this
+	// settlement: it passed locally where the wallet row was absent and failed in CI
+	// where an earlier test had left 20.000 on the same driver.
+	balanceBefore := rideDriverWalletBalance(t, ctx, tx, driverID)
+
 	// Total 100.000, commission 9.000: 9% of the total, above the 8% ceiling.
 	// The snapshot balances (100.000 = payout 91.000 + commission 9.000), so the
 	// only rule that can refuse it is the ceiling.
@@ -91,8 +100,13 @@ func TestRideSettlementRefusesMotorCommissionAboveCeiling(t *testing.T) {
 	if journalCount != 0 {
 		t.Fatalf("an over-ceiling settlement booked %d journals", journalCount)
 	}
-	if got := rideDriverWalletBalance(t, ctx, tx, driverID); got != 0 {
-		t.Fatalf("an over-ceiling settlement moved the driver wallet to %d", got)
+	// The invariant is that this refused settlement moved nothing. Checking the
+	// delta proves exactly that while staying independent of whatever residue other
+	// tests legitimately left behind; the previous absolute-zero form was strictly
+	// weaker because it could only hold in an empty database.
+	balanceAfter := rideDriverWalletBalance(t, ctx, tx, driverID)
+	if balanceAfter != balanceBefore {
+		t.Fatalf("an over-ceiling settlement moved the driver wallet from %d to %d", balanceBefore, balanceAfter)
 	}
 }
 
