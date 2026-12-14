@@ -70,3 +70,56 @@ Nominal per menit dan ceiling adalah konfigurasi (`ride_waiting_fee_per_minute_i
 1. Settlement harus memperlakukan biaya tunggu sebagai biaya transportasi; salah klasifikasi akan menggeser batas 8%.
 2. `driver_arrived_at` atau `on_trip_at` yang NULL (data defect) harus menghasilkan biaya nol dan tercatat sebagai anomali data — bukan biaya yang dikarang.
 3. Bila penagihan penumpang kelak terjadi **sebelum** settlement, biaya tunggu harus masuk ke alur capture, bukan ditambahkan setelahnya. Saat ini tidak ada capture di order-service, jadi risiko ini belum aktif.
+
+## TEMUAN 2026-12-14: risiko 3 ternyata SUDAH AKTIF — integrasi settlement diblokir
+
+Risiko nomor 3 di atas ditulis sebagai kemungkinan. Saat hendak menyambung settlement, ternyata ia sudah menjadi keadaan yang berjalan. Bukti terukur dari database:
+
+```text
+payments : status=paid   amount_idr=13260   created_at=2026-12-10 01:18:31   paid_at=01:18:31
+orders   : total_price_idr=13260            created_at=01:04:18              updated_at=01:32:58
+```
+
+Dua hal yang dibuktikan baris itu:
+
+1. **Jumlah tagihan sama persis dengan fare snapshot** (`13260`), bukan fare final. Artinya yang ditagih ke penumpang adalah harga yang dibekukan saat penawaran.
+2. **Tagihan sudah `paid` pada `01:18:31`**, yaitu sekitar 14 menit **sebelum** order tersentuh terakhir pada `01:32:58` (saat completion). Jadi uang penumpang masuk lebih dulu, perjalanan selesai kemudian.
+
+Dan jalur penagihan setelah perjalanan **tidak ada** di order-service:
+
+```text
+# tidak ditemukan sama sekali di backend/order-service/internal
+customer_wallets | customer_wallet_transactions | debitCustomer | chargeCustomer   -> (tidak ada)
+
+# yang ditulis insertRideSettlementLedger hanya:
+INSERT ledger_journals, INSERT ledger_entries,
+INSERT courier_earnings_ledger (x2), INSERT/UPDATE courier_wallets, INSERT courier_wallet_transactions
+```
+
+## Konsekuensi: menulis biaya tunggu di settlement akan mencetak uang
+
+`BuildRideSettlementLegs` sekarang menghitung payout sebagai `Fare + Waiting − Commission`, dan `creditRideDriverWallet` mengkredit driver sebesar payout itu. Bila `WaitingFeeIDR` diisi pada settlement:
+
+- driver menerima uang untuk waktu tunggu,
+- tetapi **tidak ada pemasukan** yang pernah ditagihkan ke penumpang untuk itu,
+- sehingga saldo driver bertambah sementara platform menanggungnya sebagai kerugian tanpa dasar transaksi.
+
+Itu bukan sekadar bug angka; itu memindahkan uang tanpa sumbernya. Karena itu **integrasi settlement DIHENTIKAN di sini secara sengaja**, bukan diselesaikan setengah jalan.
+
+## Yang harus ada sebelum biaya tunggu boleh dijurnal
+
+Urutannya tidak bisa dibalik — menagih dulu, baru menjurnal:
+
+1. **Keputusan produk/legal tentang basis penagihan.** Apakah biaya tunggu ditagih (a) sebagai tagihan tambahan setelah perjalanan, (b) dengan menahan dana (authorize) di awal lalu menagih sesuai pemakaian, atau (c) tidak ditagih sama sekali dan menjadi beban platform. Ketiganya menghasilkan alur uang yang berbeda, dan brief §2.9 belum memutuskan nominalnya.
+2. **Mekanisme penagihan nyata** sesuai pilihan di atas: endpoint capture tambahan, atau alur authorize-and-capture di payment-service, atau keputusan eksplisit bahwa biaya tunggu disubsidi platform (dengan anggaran yang tercatat).
+3. **Baru setelah itu** settlement menulis `orders.waiting_fee_idr` dan mengoper nilainya ke `buildRideSettlementLedgerEntries`.
+
+## Yang TIDAK boleh dilakukan
+
+- Mengisi `WaitingFeeIDR` di settlement tanpa jalur penagihan. Ini yang akan menghasilkan uang tanpa sumber.
+- Mengubah `payments.amount_idr` setelah `paid`. Itu mengubah bukti tagihan yang sudah lunas.
+- Menurunkan nominal menjadi 0 lalu mengklaim fitur selesai. Default 0 berarti "tidak menagih", dan itu bukan F5 selesai — itu F5 belum aktif.
+
+## Status
+
+Aturan, kolom, keputusan penempatan, dan pembentuk leg sudah terbukti (28 test). Integrasi settlement **diblokir** oleh ketiadaan jalur penagihan, dan blokir ini dicatat di `docs/task-evidence/F5.md`.
