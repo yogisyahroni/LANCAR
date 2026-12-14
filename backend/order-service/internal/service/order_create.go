@@ -155,6 +155,55 @@ func (s *orderServiceImpl) CreateOrder(ctx context.Context, userID string, req d
 		initialStatus = domain.StatusPendingAssignment
 	}
 
+	// 5.d F5: kontrak tunggu dibeli penumpang di muka.
+	//
+	// Dihitung di sini, sebelum order dibangun dan sebelum pajak dihitung, karena
+	// tagihan dan pajaknya harus melihat angka yang sama. Kalau nominal ditambahkan
+	// setelah pajak, penumpang membayar PPN atas angka yang lebih kecil daripada
+	// yang ia bayar.
+	//
+	// Harga TIDAK diambil dari klien. Klien hanya mengirim blok mana yang dipilih;
+	// nominalnya dibaca dari konfigurasi ber-versi yang berlaku sekarang, sehingga
+	// klien yang mengirim angka sendiri tidak dapat menetapkan harganya.
+	var waitingContract domain.RideWaitingContract
+	// Versi policy disimpan sebagai ANGKA pada order (kolom waiting_policy_version
+	// bertipe bigint) karena itu yang dipakai untuk menelusuri aturan yang berlaku
+	// saat pembelian. Label string pada kontrak ("ride-pricing-vN") tetap dipakai
+	// di breakdown refund, tempat teks lebih berguna daripada angka.
+	var waitingPolicyVersion int64
+	// totalWithWaitingIDR adalah tagihan yang akan dibayar penumpang. Nominal blok
+	// tunggu TIDAK ditulis ke estimate: estimate milik pemanggil, dan memutasinya
+	// membuat tagihan yang sama terlihat berbeda bagi siapa pun yang membacanya
+	// setelah fungsi ini selesai.
+	totalWithWaitingIDR := estimate.TotalPriceIDR
+	if req.WaitingBlockMinutes > 0 {
+		if domain.ResolveCanonicalServiceCategory(estimate.ServiceCategory, estimate.Model) != domain.CanonicalRideHailing {
+			return nil, fmt.Errorf("%w: kontrak tunggu hanya berlaku untuk ride", domain.ErrRideWaitingContractInvalidInput)
+		}
+		if s.ridePricingRepo == nil {
+			// Menolak lebih jujur daripada menerima lalu menagih nol: driver
+			// dijanjikan dibayar untuk menunggu dari uang yang tidak pernah ditagih.
+			return nil, fmt.Errorf("%w: konfigurasi harga ride belum tersedia", domain.ErrRideWaitingContractInvalidInput)
+		}
+		policy, policyErr := s.ridePricingRepo.CurrentPolicy(ctx)
+		if policyErr != nil {
+			return nil, fmt.Errorf("baca konfigurasi kontrak tunggu: %w", policyErr)
+		}
+		if policy == nil {
+			return nil, fmt.Errorf("%w: konfigurasi harga ride belum ada", domain.ErrRideWaitingContractInvalidInput)
+		}
+		contractPolicy := policy.RideWaitingContractPolicy()
+		waitingContract, err = domain.PurchaseRideWaitingContract(
+			domain.RideWaitingContractBlock(req.WaitingBlockMinutes), contractPolicy)
+		if err != nil {
+			return nil, err
+		}
+		waitingPolicyVersion = policy.Version
+		// Nominal masuk ke tagihan yang dibayar penumpang sekarang juga, karena
+		// kontrak dibeli di muka.
+		totalWithWaitingIDR = estimate.TotalPriceIDR + waitingContract.PrepaidIDR
+	}
+
 	// 6. Create Order object
 	order := &domain.Order{
 		ID:                       uuid.New().String(),
@@ -186,7 +235,7 @@ func (s *orderServiceImpl) CreateOrder(ctx context.Context, userID string, req d
 		DynamicPriceMinor:        estimate.DynamicPriceIDR,
 		DiscountMinor:            estimate.DiscountIDR,
 		PlatformFeeMinor:         estimate.PlatformFeeIDR,
-		TotalPriceMinor:          estimate.TotalPriceMinor,
+		TotalPriceMinor:          totalWithWaitingIDR,
 		DistanceFeeIDR:           estimate.DistanceFeeIDR,
 		BasePriceIDR:             estimate.BasePriceIDR,
 		VolumetricWeightKG:       estimate.VolumetricWeightKG,
@@ -199,7 +248,7 @@ func (s *orderServiceImpl) CreateOrder(ctx context.Context, userID string, req d
 		SurgeMultiplier:          estimate.SurgeMultiplier,
 		WeatherMultiplier:        estimate.WeatherMultiplier,
 		TrafficMultiplier:        estimate.TrafficMultiplier,
-		TotalPriceIDR:            estimate.TotalPriceIDR,
+		TotalPriceIDR:            totalWithWaitingIDR,
 		PlatformFeeIDR:           estimate.PlatformFeeIDR,
 		PlatformFeePct:           estimate.PlatformFeePct,
 		PromoSubsidyIDR:          estimate.PromoSubsidyIDR,
@@ -211,13 +260,22 @@ func (s *orderServiceImpl) CreateOrder(ctx context.Context, userID string, req d
 		UpdatedAt:                time.Now(),
 		QuoteID:                  req.EstimateID,
 		CorrelationID:            uuid.New().String(),
+		// F5: kontrak tunggu yang sudah dibayar di muka ikut tersimpan. Kalau
+		// nominal hanya masuk ke tagihan tetapi tidak tercatat di order, struk dan
+		// sapuan auto-cancel tidak punya sumber untuk membagi uangnya.
+		WaitingBlockMinutes:  waitingContract.BlockMinutes,
+		WaitingPrepaidIDR:    waitingContract.PrepaidIDR,
+		WaitingPolicyVersion: waitingPolicyVersion,
 	}
 	if snapBytes, errSnap := json.Marshal(estimate); errSnap == nil {
 		order.PricingSnapshot = string(snapBytes)
 	}
 
 	// 5.b Calculate Tax Snapshot for On-Demand (isAggregator = false)
-	taxSnapshot, err := s.taxSvc.CalculateOrderTax(ctx, estimate.TotalPriceIDR, estimate.PlatformFeeIDR, false)
+	// Pajak dihitung dari total yang benar-benar dibayar penumpang, termasuk blok
+	// tunggu. Memakai angka sebelum kontrak berarti PPN dihitung dari nominal yang
+	// lebih kecil daripada yang penumpang bayar.
+	taxSnapshot, err := s.taxSvc.CalculateOrderTax(ctx, totalWithWaitingIDR, estimate.PlatformFeeIDR, false)
 	if err == nil {
 		order.TaxRuleCode = taxSnapshot.TaxRuleCode
 		order.PPNRateEffectivePct = taxSnapshot.PPNRateEffectivePct

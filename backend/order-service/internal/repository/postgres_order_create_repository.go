@@ -86,9 +86,15 @@ func (r *postgresRepo) insertOrder(ctx context.Context, q execer, o *domain.Orde
 					order_notes,
 					-- FB-123: NULL = pesan langsung; diisi = terjadwal
 					scheduled_at,
-					service_category, contract_version, quote_id, state_version, correlation_id, service_metadata,
-					created_at, updated_at
-					) VALUES (
+				service_category, contract_version, quote_id, state_version, correlation_id, service_metadata,
+					-- F5: kontrak tunggu yang dibeli penumpang di muka. Disimpan saat
+					-- order dibuat karena nominalnya sudah dibayar di muka; kalau
+					-- ditulis belakangan, ada jendela waktu di mana penumpang sudah
+					-- membayar tetapi order belum mencatat apa yang ia beli.
+					waiting_block_minutes, waiting_prepaid_idr, waiting_policy_version,
+					waiting_contract_started_at, waiting_contract_ends_at,
+				created_at, updated_at
+				) VALUES (
 					$1, $2, $3, $4, $5, 
 					ST_SetSRID(ST_MakePoint($6, $7), 4326), $8, $9, $10,
 					ST_SetSRID(ST_MakePoint($11, $12), 4326), $13, $14, $15,
@@ -97,7 +103,8 @@ func (r *postgresRepo) insertOrder(ctx context.Context, q execer, o *domain.Orde
 					$36, $37, $38, $39, $40, $41, $42, $43, $44,
 					$45, $46, $47, $48, $49, $50, $51, $52, $53, $54, $55,
 					$56, $57, $58, $59, $60,
-					$61, $62, $63, $64, $65, $66, $67, $68, $69
+					$61, $62, $63, $64, $65, $66, $67, $68, $69,
+					$70, $71, $72, $73, $74
 					)`
 
 	// payment_mdr_fixed defaults to the shipped 2500 when no config repository
@@ -141,6 +148,8 @@ func (r *postgresRepo) insertOrder(ctx context.Context, q execer, o *domain.Orde
 		o.OrderNotes,
 		o.ScheduledAt, // FB-123
 		sqlNullableString(string(o.ServiceCategory)), o.ContractVersion, sqlNullableString(o.QuoteID), o.StateVersion, sqlNullableString(o.CorrelationID), serviceMetadata,
+		o.WaitingBlockMinutes, o.WaitingPrepaidIDR, o.WaitingPolicyVersion,
+		o.WaitingContractStartedAt, o.WaitingContractEndsAt,
 		o.CreatedAt, o.UpdatedAt,
 	)
 	if err != nil {

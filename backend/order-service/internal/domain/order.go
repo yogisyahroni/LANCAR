@@ -294,6 +294,14 @@ type CreateOrderRequest struct {
 	// PassengerID opsional: penumpang boleh punya akun, tetapi tidak wajib —
 	// justru orang tanpa akun yang paling sering dipesankan.
 	PassengerID string `json:"passenger_id,omitempty"`
+
+	// F5: blok tunggu yang dibeli penumpang, dalam menit (10/20/30).
+	//
+	// Nol berarti tidak membeli kontrak, dan itu default yang benar: menunggu
+	// bukan sesuatu yang otomatis dibayar, melainkan jasa yang dipilih penumpang.
+	// Nilainya divalidasi dan dihargai ulang di server dari konfigurasi yang
+	// berlaku, bukan dari angka yang dikirim klien.
+	WaitingBlockMinutes int `json:"waiting_block_minutes,omitempty"`
 }
 
 // ─────────────────────────────────────────────────────────────
