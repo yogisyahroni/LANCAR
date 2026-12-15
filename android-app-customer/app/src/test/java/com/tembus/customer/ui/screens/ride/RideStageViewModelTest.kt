@@ -62,6 +62,14 @@ class RideStageViewModelTest {
             cancelCalls += CancelCall(orderId, reason, idempotencyKey)
             return cancelResult
         }
+
+        // L6: struk hanya diminta saat perjalanan COMPLETE. Default "belum
+        // terbit" menjaga test lama tidak berubah perilakunya.
+        var receiptResult: Result<com.tembus.customer.data.model.RideReceipt> =
+            Result.failure(IllegalStateException("receipt not stubbed"))
+
+        override suspend fun rideReceipt(orderId: String): Result<com.tembus.customer.data.model.RideReceipt> =
+            receiptResult
     }
 
     @Before

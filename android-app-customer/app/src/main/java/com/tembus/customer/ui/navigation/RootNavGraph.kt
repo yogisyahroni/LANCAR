@@ -808,6 +808,8 @@ fun RootNavGraph(
                 RideCompleteScreen(
                     orderId = orderId,
                     finalTotalIdr = state.finalTotalIdr,
+                    // L6: struk terperinci dari server; null = belum terbit.
+                    receipt = state.receipt,
                     onBackClick = { navController.popBackStack() },
                     // Rating dan tip adalah dialog yang sudah ada di layar
                     // tracking (rule 13: jangan duplikasi).

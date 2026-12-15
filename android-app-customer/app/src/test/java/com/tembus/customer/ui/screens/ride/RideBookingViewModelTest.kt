@@ -72,6 +72,11 @@ class RideBookingViewModelTest {
                     ),
                 ),
             )
+
+        // L6: struk ride. Default: belum tersedia, karena test booking tidak
+        // menyentuh struk; test yang membutuhkannya mengisi sendiri.
+        override suspend fun rideReceipt(orderId: String): Result<com.tembus.customer.data.model.RideReceipt> =
+            Result.failure(IllegalStateException("ride receipt not stubbed in this test"))
     }
 
     @Before

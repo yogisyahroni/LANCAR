@@ -766,6 +766,17 @@ interface TEMBUSApiService {
         @Body request: CreateRideOrderRequest,
     ): Response<RideOrderCreatedPayload>
 
+    /**
+     * L6 / Perpres 27/2026 Pasal 11 ayat (2): struk ride yang sudah final.
+     *
+     * Angkanya berasal dari settlement server yang sama dengan jurnalnya, jadi
+     * klien tidak menghitung ulang apa pun di sini.
+     */
+    @GET("api/v1/ride/orders/{orderId}/receipt")
+    suspend fun getRideReceipt(
+        @Path("orderId") orderId: String,
+    ): Response<com.tembus.customer.data.model.RideReceiptResponse>
+
     /** RH-025 (C20): kontak darurat — nomor hanya pernah dikirim sekali. */
     @GET("api/v1/customer/safety/emergency-contacts")
     suspend fun listEmergencyContacts(): Response<EmergencyContactsResponse>

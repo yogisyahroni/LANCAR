@@ -5,6 +5,7 @@ import com.tembus.customer.data.model.RideOrderCreated
 import com.tembus.customer.data.model.RideQuote
 import com.tembus.customer.data.model.RideQuoteRequest
 import com.tembus.customer.data.model.RideServiceClassItem
+import com.tembus.customer.data.model.RideReceipt
 
 /**
  * RH-023: contract repository alur booking ride. Interface supaya ViewModel
@@ -21,6 +22,14 @@ interface RideRepository {
      * tanpa hasil geocode tombol "Cari layanan" tetap mati.
      */
     suspend fun geocode(query: String): Result<List<com.tembus.customer.data.model.MapsGeocodeResult>>
+
+    /**
+     * L6: struk ride yang sudah final.
+     *
+     * Angkanya datang dari server yang juga menulis jurnalnya, sehingga struk dan
+     * pembukuan tidak dapat berbeda pendapat. Klien tidak menghitung ulang.
+     */
+    suspend fun rideReceipt(orderId: String): Result<RideReceipt>
 }
 
 class RetrofitRideRepository(
@@ -58,5 +67,13 @@ class RetrofitRideRepository(
             val created = body.toCreated()
             require(created.orderId.isNotBlank()) { "missing order payload" }
             created
+        }
+
+    override suspend fun rideReceipt(orderId: String): Result<RideReceipt> =
+        runCatching {
+            val response = api.getRideReceipt(orderId)
+            val body = response.body() ?: error("empty response")
+            require(response.isSuccessful) { "ride receipt unavailable" }
+            body.data ?: error("missing receipt payload")
         }
 }

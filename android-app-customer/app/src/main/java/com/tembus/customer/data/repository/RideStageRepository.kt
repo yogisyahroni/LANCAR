@@ -1,6 +1,7 @@
 package com.tembus.customer.data.repository
 
 import com.tembus.customer.data.model.OrderTrackingDetail
+import com.tembus.customer.data.model.RideReceipt
 
 /**
  * RH-024: kontrak data stage ride untuk layar searching/driver-found/
@@ -18,6 +19,15 @@ interface RideStageRepository {
         reason: String,
         idempotencyKey: String,
     ): Result<String>
+
+    /**
+     * L6 / Perpres 27/2026 Pasal 11 ayat (2): struk ride yang sudah final.
+     *
+     * Angkanya datang dari settlement server yang juga menulis jurnalnya, jadi
+     * layar tidak pernah menghitung ulang tarif. Kegagalan di sini bukan alasan
+     * menyembunyikan total yang sudah diketahui layar.
+     */
+    suspend fun rideReceipt(orderId: String): Result<RideReceipt>
 }
 
 class RetrofitRideStageRepository(
@@ -46,5 +56,12 @@ class RetrofitRideStageRepository(
         } else {
             error(body.message ?: "Gagal membatalkan perjalanan")
         }
+    }
+
+    override suspend fun rideReceipt(orderId: String): Result<RideReceipt> = runCatching {
+        val response = api.getRideReceipt(orderId)
+        val body = response.body() ?: error("empty receipt payload")
+        require(response.isSuccessful) { "ride receipt unavailable" }
+        body.data ?: error("missing receipt payload")
     }
 }

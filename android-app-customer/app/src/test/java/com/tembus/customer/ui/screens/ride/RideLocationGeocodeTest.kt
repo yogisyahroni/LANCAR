@@ -66,6 +66,12 @@ class RideLocationGeocodeTest {
         ): Result<RideOrderCreated> = Result.failure(IllegalStateException("not used"))
 
         override suspend fun geocode(query: String): Result<List<MapsGeocodeResult>> = geocodeResult
+
+        // L6: struk tidak dipakai di test geocode; default "belum terbit".
+        override suspend fun rideReceipt(
+            orderId: String,
+        ): Result<com.tembus.customer.data.model.RideReceipt> =
+            Result.failure(IllegalStateException("receipt not used in this test"))
     }
 
     @Before

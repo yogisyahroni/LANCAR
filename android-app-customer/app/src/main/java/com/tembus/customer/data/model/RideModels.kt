@@ -151,6 +151,47 @@ data class RideOrderCreatedResponse(
 )
 
 // ============================================================
+// STRUK RIDE (L6 / Perpres 27/2026 Pasal 11 ayat (2))
+//
+// Angka struk datang dari server, bukan dihitung klien: struk dan jurnal
+// settlement harus menyebut angka yang sama, dan hanya server yang memegang
+// keduanya.
+//
+// Dua biaya di sini perlakuannya BERBEDA dan itu disengaja:
+//  - waiting_fee_idr SUDAH ditagih di muka dan menjadi pendapatan driver
+//    (waiting_fee_charged = true), jadi ia berada DI DALAM total.
+//  - pickup_fee_idr DITAMPILKAN tetapi belum ditagih (pickup_fee_charged =
+//    false), jadi ia berada DI LUAR total.
+// Klien tidak boleh menyimpulkan dari nominal nol; gunakan flag-nya.
+// ============================================================
+
+@Serializable
+data class RideReceipt(
+    @SerialName("OrderID") val orderId: String = "",
+    @SerialName("TransportFeeIDR") val transportFeeIdr: Long = 0,
+    @SerialName("ApplicationFeeIDR") val applicationFeeIdr: Long = 0,
+    @SerialName("TotalChargedIDR") val totalChargedIdr: Long = 0,
+    @SerialName("DriverTransportEarningIDR") val driverTransportEarningIdr: Long = 0,
+    @SerialName("DriverIncentiveIDR") val driverIncentiveIdr: Long = 0,
+    @SerialName("DriverTotalCreditedIDR") val driverTotalCreditedIdr: Long = 0,
+    @SerialName("PickupFeeIDR") val pickupFeeIdr: Long = 0,
+    @SerialName("PickupFeeCharged") val pickupFeeCharged: Boolean = false,
+    @SerialName("WaitingFeeIDR") val waitingFeeIdr: Long = 0,
+    @SerialName("WaitingFeeCharged") val waitingFeeCharged: Boolean = false,
+    @SerialName("WaitingBlockMinutes") val waitingBlockMinutes: Int = 0,
+    @SerialName("Currency") val currency: String = "IDR",
+    @SerialName("CurrencyMinorUnit") val currencyMinorUnit: Int = 0,
+    @SerialName("application_fee_share_bps") val applicationFeeShareBps: Long = 0,
+)
+
+@Serializable
+data class RideReceiptResponse(
+    @SerialName("success") val success: Boolean = false,
+    @SerialName("data") val data: RideReceipt? = null,
+    @SerialName("message") val message: String? = null,
+)
+
+// ============================================================
 // KONTAK DARURAT (RH-025, C20) — nomor disimpan server sebagai
 // ciphertext; klien hanya menerima contact_hint tersamaran.
 // ============================================================

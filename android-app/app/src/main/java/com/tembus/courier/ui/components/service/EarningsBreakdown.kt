@@ -39,6 +39,18 @@ data class EarningsData(
     val distanceKm: Double = 0.0,
     val travelFee: Long = 0,
     val tollCost: Long = 0,
+    // F5: biaya tunggu yang dibeli penumpang di muka. Ini PENDAPATAN driver —
+    // sudah ditagih ke penumpang saat order dibuat dan dikreditkan bersama fare.
+    // Ditampilkan terpisah supaya driver melihat bahwa sebagian penghasilannya
+    // adalah bayaran menunggu, bukan tarif perjalanan.
+    val waitingFee: Long = 0,
+    // F5: durasi blok yang dibeli, untuk menjelaskan nominal di atasnya.
+    val waitingMinutes: Int = 0,
+    // F9: biaya jemput. Berbeda dari biaya tunggu: nominal ini DITAGIHKAN KE
+    // PENUMPANG untuk jarak driver menjemput, dan saat ini belum aktif ditagih.
+    // Ditampilkan sebagai keterangan, bukan sebagai penghasilan.
+    val pickupFee: Long = 0,
+    val pickupFeeCharged: Boolean = false,
     val platformCommissionPct: Double = 20.0,
     val platformCommissionAmt: Long = 0,
     val platformServiceFee: Long = 0,
@@ -156,6 +168,27 @@ fun EarningsBreakdown(
             )
             Spacer(Modifier.height(8.dp))
         }
+
+        // F5: biaya tunggu. Ini penghasilan driver dan sudah ditagih ke
+        // penumpang di muka, jadi posisinya di atas garis pendapatan bersih —
+        // ditampilkan terpisah agar driver tahu dari mana angkanya datang.
+        if (data.waitingFee > 0) {
+            EarningRow(
+                label = if (data.waitingMinutes > 0) {
+                    "Biaya Tunggu ${data.waitingMinutes} menit"
+                } else {
+                    "Biaya Tunggu"
+                },
+                amount = data.waitingFee,
+                icon = Icons.Default.Payments
+            )
+            Text(
+                "Dibayar penumpang di muka, masuk ke pendapatan Anda.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+            )
+            Spacer(Modifier.height(8.dp))
+        }
         
         // Net earnings — BIG
         Surface(
@@ -185,6 +218,28 @@ fun EarningsBreakdown(
         }
         
         Spacer(Modifier.height(12.dp))
+
+        // F9: biaya jemput. Berbeda dari biaya tunggu — ini ditagihkan ke
+        // penumpang untuk jarak driver menjemput, dan BUKAN pendapatan driver.
+        // Ditampilkan hanya sebagai keterangan, dengan statusnya dinyatakan
+        // eksplisit supaya tidak terbaca sebagai tambahan penghasilan.
+        if (data.pickupFee > 0) {
+            EarningRow(
+                label = "Biaya Jemput Penumpang",
+                amount = data.pickupFee,
+                icon = Icons.Default.Route
+            )
+            Text(
+                if (data.pickupFeeCharged) {
+                    "Ditagihkan ke penumpang untuk jarak jemput. Bukan bagian pendapatan Anda."
+                } else {
+                    "Belum ditagihkan. Nominal ini tidak masuk tagihan penumpang maupun pendapatan Anda."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+            )
+            Spacer(Modifier.height(8.dp))
+        }
         
         // Education text
         Surface(

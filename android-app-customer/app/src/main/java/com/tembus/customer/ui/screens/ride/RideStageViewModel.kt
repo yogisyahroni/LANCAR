@@ -37,6 +37,9 @@ class RideStageViewModel @Inject constructor(
         val boardingPin: String? = null,
         // Tarif final dari settlement server (C9), bukan hitungan klien.
         val finalTotalIdr: Long? = null,
+        // L6: struk terperinci dari server. Null berarti belum tersedia —
+        // layar menampilkan total saja, bukan mengarang perincian.
+        val receipt: com.tembus.customer.data.model.RideReceipt? = null,
         // ETA dari server (C6). Null berarti server belum punya estimasi.
         val etaMinutes: Int? = null,
         val errorMessage: String? = null,
@@ -120,6 +123,14 @@ class RideStageViewModel @Inject constructor(
                     finalTotalIdr = order.totalPriceIdr,
                     etaMinutes = order.etaMinutes ?: detail.tracking?.etaMinutes,
                 )
+                // L6: struk hanya bermakna setelah perjalanan selesai. Diambil
+                // terpisah dan kegagalannya TIDAK dianggap error layar: struk yang
+                // belum terbit bukan alasan menyembunyikan total yang sudah ada.
+                if (RideFlowResolver.resolveStage(order.status) == RideFlowResolver.RideStage.COMPLETE) {
+                    repository.rideReceipt(orderId).onSuccess { receipt ->
+                        _uiState.value = _uiState.value.copy(receipt = receipt)
+                    }
+                }
             }
             .onFailure { error ->
                 _uiState.value = _uiState.value.copy(

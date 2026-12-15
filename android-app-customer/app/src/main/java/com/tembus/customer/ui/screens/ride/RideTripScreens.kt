@@ -314,6 +314,9 @@ fun DriverFoundScreen(
 fun RideCompleteScreen(
     orderId: String,
     finalTotalIdr: Long?,
+    // L6: struk terperinci dari server. Null berarti belum terbit, dan layar
+    // menampilkan total saja — bukan mengarang perincian.
+    receipt: com.tembus.customer.data.model.RideReceipt? = null,
     onBackClick: () -> Unit,
     onRateClick: () -> Unit,
     onTipClick: () -> Unit,
@@ -352,6 +355,46 @@ fun RideCompleteScreen(
                         liveRegion = LiveRegionMode.Polite
                     },
                 )
+
+                // Perincian komponen. Angkanya dari server yang juga menulis
+                // jurnalnya, jadi penumpang dapat mencocokkan struk dengan
+                // pembukuannya.
+                receipt?.let { r ->
+                    if (r.transportFeeIdr > 0) {
+                        RideReceiptLine(
+                            label = CustomerTextCatalog.translate("Biaya jasa transportasi"),
+                            amountIdr = r.transportFeeIdr,
+                        )
+                    }
+                    if (r.applicationFeeIdr > 0) {
+                        RideReceiptLine(
+                            label = CustomerTextCatalog.translate("Biaya layanan aplikasi"),
+                            amountIdr = r.applicationFeeIdr,
+                        )
+                    }
+                    // F5: biaya tunggu yang benar-benar dibayar. Ditulis eksplisit
+                    // beserta durasinya, karena penumpang membeli sejumlah menit.
+                    if (r.waitingFeeIdr > 0 && r.waitingFeeCharged) {
+                        RideReceiptLine(
+                            label = if (r.waitingBlockMinutes > 0) {
+                                CustomerTextCatalog.translate("Biaya tunggu") + " ${r.waitingBlockMinutes} menit"
+                            } else {
+                                CustomerTextCatalog.translate("Biaya tunggu")
+                            },
+                            amountIdr = r.waitingFeeIdr,
+                        )
+                    }
+                    // F9: biaya jemput. Berbeda dari biaya tunggu — bila belum
+                    // ditagih, dinyatakan apa adanya supaya penumpang tidak
+                    // mengira ia sudah dibebani.
+                    if (r.pickupFeeIdr > 0) {
+                        RideReceiptLine(
+                            label = CustomerTextCatalog.translate("Biaya jemput penumpang"),
+                            amountIdr = r.pickupFeeIdr,
+                            note = if (r.pickupFeeCharged) null else CustomerTextCatalog.translate("belum ditagihkan"),
+                        )
+                    }
+                }
             }
         }
 
@@ -514,5 +557,37 @@ fun RideEmergencyContactsScreen(
         uiState.errorMessage?.let {
             Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
         }
+    }
+}
+
+/**
+ * Satu baris perincian struk.
+ *
+ * `note` dipakai untuk menyatakan status biaya yang TIDAK sama: biaya jemput
+ * yang belum ditagih harus terbaca sebagai keterangan, bukan sebagai tagihan.
+ * Tanpa catatan itu, angka yang tampil akan disangka sudah dibebankan.
+ */
+@Composable
+private fun RideReceiptLine(
+    label: String,
+    amountIdr: Long,
+    note: String? = null,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+            note?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Text(formatRupiah(amountIdr), style = MaterialTheme.typography.bodyMedium)
     }
 }
