@@ -101,7 +101,16 @@ func TestListPendingRideAbuseAppealsFiltersAndOrders(t *testing.T) {
 
 	repo := NewRideAbuseAppealRepository(db)
 
-	got, err := repo.ListPendingRideAbuseAppeals(ctx, 0)
+	// Halaman maksimum, bukan default.
+	//
+	// Default page adalah 50 baris, dan database ini dipakai bersama oleh banyak
+	// test. Setelah beberapa run, sudah ada lebih dari 50 appeal pending lain yang
+	// submitted_at-nya LEBIH TUA dari fixture di sini, sehingga fixture (yang
+	// paling muda) tergusur oleh LIMIT dan test gagal karena antrean penuh — bukan
+	// karena filter status atau urutannya salah. Test ini menguji filter dan
+	// urutan, jadi ia harus meminta halaman yang cukup besar untuk melihat
+	// fixture-nya sendiri; perilaku default dan clamp diuji terpisah di bawah.
+	got, err := repo.ListPendingRideAbuseAppeals(ctx, MaxRideAbuseAppealQueueLimit)
 	if err != nil {
 		t.Fatalf("ListPendingRideAbuseAppeals: %v", err)
 	}
