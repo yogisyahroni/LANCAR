@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -42,6 +43,9 @@ class RideBookingViewModelTest {
             RideOrderCreated(orderId = "order-1", status = "pending"),
         )
         val createKeys = mutableListOf<String>()
+        // F6: request yang benar-benar dikirim, supaya field penumpang dapat
+        // dibuktikan terkirim (atau tidak) alih-alih diasumsikan.
+        val createRequests = mutableListOf<CreateRideOrderRequest>()
         var createCalls = 0
 
         override suspend fun listServiceClasses(pickupLat: Double?, pickupLng: Double?): Result<List<RideServiceClassItem>> =
@@ -52,6 +56,7 @@ class RideBookingViewModelTest {
         override suspend fun createRideOrder(idempotencyKey: String, request: CreateRideOrderRequest): Result<RideOrderCreated> {
             createCalls += 1
             createKeys += idempotencyKey
+            createRequests += request
             return createResult
         }
 
@@ -186,5 +191,102 @@ class RideBookingViewModelTest {
         // Tidak ada order dibuat: quote kedaluwarsa memblokir di gerbang.
         assertEquals(0, repo.createCalls)
         assertEquals("quote_expired", vm.uiState.value.disabledReason)
+    }
+
+    // ── F6: memesan untuk orang lain ─────────────────────────────────────────
+
+    /** Menyetir ViewModel sampai siap menekan "pesan". */
+    private fun readyToConfirm(repo: FakeRideRepository): RideBookingViewModel {
+        val vm = viewModel(repo, mutableListOf())
+        vm.setLocations(
+            RideBookingViewModel.RideLocation(-6.2, 106.8, "Pickup"),
+            RideBookingViewModel.RideLocation(-6.3, 106.9, "Dropoff"),
+        )
+        dispatcher.scheduler.advanceUntilIdle()
+        vm.selectClass(RideServiceClassItem("RH_MOTOR_HEMAT", "MOTOR", 0, true))
+        dispatcher.scheduler.advanceUntilIdle()
+        return vm
+    }
+
+    @Test
+    fun bookingForSelfSendsNoPassengerFields() = runTest {
+        // Jalur lama tidak boleh berubah: tanpa memilih penumpang lain, request
+        // harus identik dengan sebelum fitur ini ada.
+        val repo = FakeRideRepository()
+        val vm = readyToConfirm(repo)
+
+        vm.confirmBooking()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(1, repo.createCalls)
+        val sent = repo.createRequests.single()
+        assertNull(sent.passengerRelationship)
+        assertNull(sent.passengerName)
+        assertNull(sent.passengerPhone)
+        assertEquals(false, sent.passengerConsent)
+    }
+
+    @Test
+    fun bookingForAnotherPersonSendsTheirDetails() = runTest {
+        val repo = FakeRideRepository()
+        val vm = readyToConfirm(repo)
+
+        vm.onPassengerRelationshipChange("family")
+        vm.onPassengerNameChange("Siti Rahma")
+        vm.onPassengerPhoneChange("081234567890")
+        vm.onPassengerConsentChange(true)
+
+        vm.confirmBooking()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(1, repo.createCalls)
+        val sent = repo.createRequests.single()
+        assertEquals("family", sent.passengerRelationship)
+        assertEquals("Siti Rahma", sent.passengerName)
+        assertEquals("081234567890", sent.passengerPhone)
+        assertEquals(true, sent.passengerConsent)
+    }
+
+    @Test
+    fun bookingForAnotherPersonWithoutConsentIsBlockedLocally() = runTest {
+        // Penumpang tidak membuka aplikasi, jadi tanpa pernyataan pemesan server
+        // akan menolak. Klien menolak lebih awal agar pengguna tidak menunggu.
+        val repo = FakeRideRepository()
+        val vm = readyToConfirm(repo)
+
+        vm.onPassengerRelationshipChange("friend")
+        vm.onPassengerNameChange("Budi")
+        vm.onPassengerPhoneChange("081200000000")
+        // consent sengaja tidak dicentang
+
+        vm.confirmBooking()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(0, repo.createCalls)
+        assertNotNull(vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun switchingBackToSelfClearsOtherPassengerData() = runTest {
+        // Data orang lain tidak boleh tertinggal lalu ikut terkirim pada order
+        // berikutnya atas nama pemesan sendiri.
+        val repo = FakeRideRepository()
+        val vm = readyToConfirm(repo)
+
+        vm.onPassengerRelationshipChange("family")
+        vm.onPassengerNameChange("Siti Rahma")
+        vm.onPassengerPhoneChange("081234567890")
+        vm.onPassengerConsentChange(true)
+        vm.onPassengerRelationshipChange("self")
+
+        assertEquals("", vm.uiState.value.passengerName)
+        assertEquals("", vm.uiState.value.passengerPhone)
+        assertEquals(false, vm.uiState.value.passengerConsent)
+
+        vm.confirmBooking()
+        dispatcher.scheduler.advanceUntilIdle()
+        val sent = repo.createRequests.single()
+        assertNull(sent.passengerName)
+        assertNull(sent.passengerPhone)
     }
 }

@@ -116,7 +116,22 @@ data class CreateRideOrderRequest(
     @SerialName("dropoff_address") val dropoffAddress: String = "",
     @SerialName("dropoff_lat") val dropoffLat: Double? = null,
     @SerialName("dropoff_lng") val dropoffLng: Double? = null,
-    @SerialName("market_code") val marketCode: String? = null
+    @SerialName("market_code") val marketCode: String? = null,
+    // F6: memesan ride untuk orang lain.
+    //
+    // Semua opsional dan default null/false supaya pemesanan untuk diri sendiri
+    // terkirim PERSIS seperti sebelumnya. Server memperlakukan relationship yang
+    // kosong sebagai "self", jadi klien lama tidak terpengaruh.
+    //
+    // Nominal tidak pernah dikirim dari sini: server menetapkan harga dari
+    // konfigurasi.
+    @SerialName("passenger_relationship") val passengerRelationship: String? = null,
+    @SerialName("passenger_name") val passengerName: String? = null,
+    @SerialName("passenger_phone") val passengerPhone: String? = null,
+    // Pernyataan bahwa penumpang tahu namanya akan dilihat driver. Tanpa ini
+    // server menolak pesanan untuk orang lain — penumpang tidak membuka aplikasi,
+    // jadi pemesan satu-satunya yang bisa memastikan.
+    @SerialName("passenger_consent") val passengerConsent: Boolean = false,
 )
 
 @Serializable

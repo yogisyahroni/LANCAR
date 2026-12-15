@@ -58,6 +58,15 @@ class RideBookingViewModel @Inject constructor(
         // supaya layar konfirmasi benar-benar ter-recompose lalu pindah ke
         // tahap pencarian driver.
         val createdOrderId: String? = null,
+        // F6: memesan ride untuk orang lain. Null/ false berarti memesan untuk
+        // diri sendiri, dan itu jalur lama yang tidak boleh berubah.
+        val passengerRelationship: String? = null,
+        val passengerName: String = "",
+        val passengerPhone: String = "",
+        // Pemesan wajib menyatakan bahwa penumpang tahu namanya akan dilihat
+        // driver. Penumpang tidak membuka aplikasi, jadi tidak ada cara lain
+        // memastikan selain pernyataan ini.
+        val passengerConsent: Boolean = false,
     ) {
         val inRideGeofence: Boolean get() = quote != null || classes.isNotEmpty()
     }
@@ -70,6 +79,63 @@ class RideBookingViewModel @Inject constructor(
 
     /** Injeksi pabrik idempotency key untuk test deterministik. */
     internal var keyFactory: () -> String = { UUID.randomUUID().toString() }
+
+    // ── F6: memesan untuk orang lain ─────────────────────────────────────────
+
+    /**
+     * Pilih untuk siapa perjalanan ini. `null` berarti untuk diri sendiri, dan
+     * itu mengosongkan data penumpang supaya tidak ada sisa data orang lain yang
+     * ikut terkirim pada order berikutnya.
+     */
+    fun onPassengerRelationshipChange(value: String?) {
+        _uiState.update(_uiState.value) {
+            if (value == null || value == "self") {
+                it.copy(
+                    passengerRelationship = value,
+                    passengerName = "",
+                    passengerPhone = "",
+                    passengerConsent = false,
+                )
+            } else {
+                it.copy(passengerRelationship = value)
+            }
+        }
+    }
+
+    fun onPassengerNameChange(value: String) {
+        _uiState.update(_uiState.value) { it.copy(passengerName = value) }
+    }
+
+    fun onPassengerPhoneChange(value: String) {
+        _uiState.update(_uiState.value) { it.copy(passengerPhone = value) }
+    }
+
+    fun onPassengerConsentChange(value: Boolean) {
+        _uiState.update(_uiState.value) { it.copy(passengerConsent = value) }
+    }
+
+    /**
+     * Alasan pesanan untuk orang lain belum boleh dikirim, atau `null` bila
+     * sudah lengkap.
+     *
+     * Ini cermin aturan server, bukan pengganti: server tetap memvalidasi ulang.
+     * Tujuannya agar pengguna melihat masalahnya sebelum menekan tombol, bukan
+     * setelah perjalanan ditolak.
+     */
+    internal fun passengerValidationError(state: UiState): String? {
+        val relationship = state.passengerRelationship ?: return null
+        if (relationship == "self") return null
+        if (state.passengerName.isBlank()) {
+            return "Nama penumpang wajib diisi: driver perlu tahu siapa yang dijemput."
+        }
+        if (state.passengerPhone.isBlank()) {
+            return "Nomor telepon penumpang wajib diisi agar driver dapat menghubungi."
+        }
+        if (!state.passengerConsent) {
+            return "Konfirmasi bahwa penumpang mengetahui namanya dibagikan ke driver."
+        }
+        return null
+    }
 
     /** RH-023 C1/C2: ubah teks alamat tanpa memicu quote. */
     fun onPickupQueryChange(value: String) {
@@ -242,6 +308,16 @@ class RideBookingViewModel @Inject constructor(
         val pickup = current.pickup ?: return
         val dropoff = current.dropoff ?: return
 
+        // F6: pesanan untuk orang lain ditolak lebih awal di klien supaya
+        // pengguna tidak menunggu sampai server menolak. Server tetap memvalidasi
+        // ulang — ini kenyamanan, bukan pengganti aturan.
+        passengerValidationError(current)?.let { message ->
+            _uiState.update(_uiState.value) { it.copy(errorMessage = message) }
+            return
+        }
+        val bookingForOther = current.passengerRelationship != null &&
+            current.passengerRelationship != "self"
+
         _uiState.update(current) { it.copy(state = RideBookingPolicy.BookingState.SUBMITTING) }
         viewModelScope.launch {
             val key = RideBookingPolicy.idempotencyKeyForAttempt(current.idempotencyKey, keyFactory)
@@ -258,6 +334,13 @@ class RideBookingViewModel @Inject constructor(
                     dropoffAddress = dropoff.address,
                     dropoffLat = dropoff.lat,
                     dropoffLng = dropoff.lng,
+                    // Dikirim hanya bila memang memesan untuk orang lain; jalur
+                    // untuk diri sendiri tetap mengirim request yang sama persis
+                    // seperti sebelumnya.
+                    passengerRelationship = if (bookingForOther) current.passengerRelationship else null,
+                    passengerName = if (bookingForOther) current.passengerName.trim() else null,
+                    passengerPhone = if (bookingForOther) current.passengerPhone.trim() else null,
+                    passengerConsent = bookingForOther && current.passengerConsent,
                 ),
             ).onSuccess { created ->
                 funnel.record(
