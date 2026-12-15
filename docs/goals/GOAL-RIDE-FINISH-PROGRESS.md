@@ -22,7 +22,7 @@ Branch dasar: `staging`. Berkas ini diperbarui setelah tiap item.
 | AUD-009 | PARTIAL (3 butir terbuka) | `3c2aa4ab`, 9 butir berstatus dengan bukti |
 | RH-018 | PARTIAL (memo + legal) | `089075f6`, memo 4 butir + 4 UNVERIFIED |
 | RH-031 | **COMPLETE** | `061b768f`, 4 test render (dibuktikan tidak vacuous), keputusan 2.20 |
-| RH-008 | belum dikerjakan ronde ini | — |
+| RH-008 | PARTIAL → biaya tulis shadow **terukur** | `BUG-RH008.md`, ≈2,8 ms/tulis |
 | RH-009 | belum dikerjakan ronde ini | — |
 | L8–L17 | **naskah selesai, sebagian UNVERIFIED** | `f87a5fb5`, bagian 7.2 `LEGAL-RIDE-2026.md` |
 
@@ -52,8 +52,13 @@ boleh tampil ke driver sebelum L8 selesai. Terverifikasi: nol kecocokan `inciden
 
 ### Yang benar-benar belum, dan alasannya
 
-- **RH-008** (shadow mode): evidence lama menyebut terbuka pada "biaya tulis tabel shadow pada
-  trafik puncak menunggu beban nyata RH-007" — butuh pengukuran beban, bukan kode.
+- **RH-008** (shadow mode): butir biaya tulis tabel shadow **sudah diukur**, bukan lagi menunggu.
+  Benchmark terhadap Postgres nyata memberi ≈2,8 ms per tulis (2.795.985 ns/op) dan ≈357
+  tulis/detik per koneksi, dengan kaveat bahwa pengukuran lewat proksi socat sehingga cenderung
+  lebih tinggi daripada INSERT langsung. Tabel `ride_shadow_records` punya trigger yang menolak
+  DELETE/UPDATE, jadi 41 baris benchmark tertinggal permanen — ditandai `correlation_id`
+  berawalan `rh008-benchmark-` dan dicatat, bukan disembunyikan. Yang tetap terbuka: angka
+  produksi tanpa proksi dan bukti gerbang zona beta di staging.
 - **RH-009** (verifikasi menyeluruh): bergantung pada RH-018 dan RH-008; butir-butirnya
   (authz lintas layanan, konkurensi accept, NIK di DB) belum dijalankan.
 - **L8–L17** (`docs/decisions/LEGAL-RIDE-2026.md`): naskah legal, dan L8 (jaminan sosial driver)
