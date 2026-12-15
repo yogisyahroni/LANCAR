@@ -165,6 +165,16 @@ internal fun EarningsLedgerRow(transaction: CourierEarningsTransaction) {
     val isCredit = transaction.direction == "credit"
     val color = if (isCredit) Success else MaterialTheme.colorScheme.error
     val orderLabel = transaction.orderNumber ?: transaction.source.replace("_", " ").uppercase()
+
+    // F5: biaya tunggu yang dibeli penumpang di muka SUDAH termasuk dalam nominal
+    // kredit ini. Ditampilkan sebagai baris sendiri supaya driver melihat bahwa
+    // sebagian penghasilannya adalah bayaran menunggu, bukan tarif perjalanan —
+    // tanpa angka ini, driver hanya melihat satu total dan tidak tahu asalnya.
+    val waitingFeeIdr = if (isCredit) {
+        transaction.earningBreakdown["waiting_fee_idr"] ?: 0
+    } else {
+        0
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -190,6 +200,15 @@ internal fun EarningsLedgerRow(transaction: CourierEarningsTransaction) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (waitingFeeIdr > 0) {
+                Text(
+                    "termasuk biaya tunggu ${waitingFeeIdr.toRupiahCompact()}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(
