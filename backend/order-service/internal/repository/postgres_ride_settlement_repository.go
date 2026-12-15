@@ -40,6 +40,24 @@ type rideSettlementSnapshot struct {
 	// from orders rather than the snapshot because the snapshot has no class column,
 	// and it is needed to apply the motorcycle-only commission ceiling.
 	VehicleTypeTarget string
+	// WaitingFeeIDR is orders.waiting_prepaid_idr: the waiting block the passenger
+	// already paid up front when the order was created (F5).
+	//
+	// It is read from the order, not the snapshot, because the block is bought
+	// before any driver exists — snapshot time is far too early for it. Without
+	// this the money would sit charged but unpaid: the passenger pays for waiting,
+	// the driver performs it, and nobody credits them.
+	WaitingFeeIDR int64
+}
+
+// driverPayoutTotalIDR adalah uang yang benar-benar dikreditkan ke driver.
+//
+// Payout pada snapshot sengaja TIDAK memuat biaya tunggu: snapshot ditulis saat
+// penawaran, jauh sebelum penumpang bisa membeli blok tunggu. Kalau angka itu
+// dipakai apa adanya, penumpang membayar untuk menunggu dan driver menjalankannya
+// tanpa pernah menerima uangnya — uangnya tertahan di tengah tanpa pemilik.
+func (s rideSettlementSnapshot) driverPayoutTotalIDR() int64 {
+	return s.DriverNetPayoutIDR + s.WaitingFeeIDR
 }
 
 // buildRideSettlementLedgerEntries builds the journal legs for one ride settlement.
@@ -56,7 +74,7 @@ type rideSettlementSnapshot struct {
 // earned one" apart from "one was earned and withheld", and only the second writes
 // a held statement row.
 func buildRideSettlementLedgerEntries(
-	fareIDR, commissionIDR, driverPayoutIDR, incentiveFromPromoIDR, insurancePremiumIDR int64,
+	fareIDR, commissionIDR, driverPayoutIDR, incentiveFromPromoIDR, insurancePremiumIDR, waitingFeeIDR int64,
 	holdIncentive bool,
 	currency string,
 	currencyMinorUnit int,
@@ -67,6 +85,10 @@ func buildRideSettlementLedgerEntries(
 		DriverPayoutIDR:       driverPayoutIDR,
 		IncentiveFromPromoIDR: incentiveFromPromoIDR,
 		InsurancePremiumIDR:   insurancePremiumIDR,
+		// F5: uang tunggu punya barisnya sendiri di jurnal supaya rekonsiliasi
+		// dapat melihat berapa banyak yang dibayar penumpang untuk menunggu,
+		// terpisah dari tarif perjalanan.
+		WaitingFeeIDR: waitingFeeIDR,
 	}, holdIncentive)
 	if err != nil {
 		return nil, err
@@ -98,7 +120,8 @@ func insertRideSettlementLedger(ctx context.Context, tx *sql.Tx, order lockedOrd
 		       s.fare_amount_idr, s.platform_commission_amount_idr,
 		       s.driver_net_payout_idr, s.incentive_from_promo_idr, s.incentive_held_idr,
 		       COALESCE(o.insurance_premium_minor, 0),
-		       COALESCE(o.vehicle_type_target, '')
+		       COALESCE(o.vehicle_type_target, ''),
+		       COALESCE(o.waiting_prepaid_idr, 0)
 		  FROM driver_offer_snapshots s
 		  JOIN orders o ON o.id = s.order_id
 		 WHERE s.order_id = $1 AND s.status = 'finalized'
@@ -107,7 +130,7 @@ func insertRideSettlementLedger(ctx context.Context, tx *sql.Tx, order lockedOrd
 		&snapshot.OrderID, &snapshot.DriverID, &snapshot.OfferSeq, &snapshot.DispatchMode,
 		&snapshot.FareIDR, &snapshot.CommissionIDR, &snapshot.DriverNetPayoutIDR,
 		&snapshot.IncentiveFromPromoIDR, &snapshot.IncentiveHeldIDR,
-		&snapshot.InsurancePremiumIDR, &snapshot.VehicleTypeTarget,
+		&snapshot.InsurancePremiumIDR, &snapshot.VehicleTypeTarget, &snapshot.WaitingFeeIDR,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return uuid.Nil, fmt.Errorf("ride settlement requires a finalized offer snapshot for order %s: %w", order.ID, domain.ErrTransitionLedgerRequired)
@@ -119,7 +142,8 @@ func insertRideSettlementLedger(ctx context.Context, tx *sql.Tx, order lockedOrd
 		return uuid.Nil, fmt.Errorf("ride settlement fare must be positive for order %s: %w", order.ID, domain.ErrTransitionLedgerRequired)
 	}
 	if snapshot.CommissionIDR < 0 || snapshot.DriverNetPayoutIDR < 0 ||
-		snapshot.IncentiveFromPromoIDR < 0 || snapshot.IncentiveHeldIDR < 0 {
+		snapshot.IncentiveFromPromoIDR < 0 || snapshot.IncentiveHeldIDR < 0 ||
+		snapshot.WaitingFeeIDR < 0 {
 		return uuid.Nil, fmt.Errorf("ride settlement snapshot has negative amounts for order %s: %w", order.ID, domain.ErrTransitionLedgerRequired)
 	}
 	// A held subsidy is zero by construction at dispatch. Both together would
@@ -179,9 +203,10 @@ func insertRideSettlementLedger(ctx context.Context, tx *sql.Tx, order lockedOrd
 	entries, err := buildRideSettlementLedgerEntries(
 		snapshot.FareIDR,
 		snapshot.CommissionIDR,
-		snapshot.DriverNetPayoutIDR,
+		snapshot.DriverNetPayoutIDR+snapshot.WaitingFeeIDR,
 		snapshot.IncentiveFromPromoIDR,
 		snapshot.InsurancePremiumIDR,
+		snapshot.WaitingFeeIDR,
 		holdIncentive,
 		currency,
 		currencyMinorUnit,
@@ -214,6 +239,8 @@ func insertRideSettlementLedger(ctx context.Context, tx *sql.Tx, order lockedOrd
 		"fare_idr":                   snapshot.FareIDR,
 		"platform_commission_idr":    snapshot.CommissionIDR,
 		"driver_net_payout_idr":      snapshot.DriverNetPayoutIDR,
+		"waiting_fee_idr":            snapshot.WaitingFeeIDR,
+		"driver_total_credited_idr":  snapshot.driverPayoutTotalIDR(),
 		"promo_incentive_idr":        snapshot.IncentiveFromPromoIDR,
 		"insurance_premium_idr":      snapshot.InsurancePremiumIDR,
 	})
@@ -238,7 +265,7 @@ func insertRideSettlementLedger(ctx context.Context, tx *sql.Tx, order lockedOrd
 		return uuid.Nil, err
 	}
 
-	if snapshot.DriverNetPayoutIDR > 0 {
+	if snapshot.driverPayoutTotalIDR() > 0 {
 		if err := creditRideDriverWallet(ctx, tx, snapshot, journalID, order.ID); err != nil {
 			return uuid.Nil, err
 		}
@@ -253,7 +280,7 @@ func insertRideSettlementLedger(ctx context.Context, tx *sql.Tx, order lockedOrd
 // duplicate them. A held incentive is written as a non-withdrawable credit: it
 // must be visible as "ditahan" without entering the spendable balance.
 func writeRideSettlementEarnings(ctx context.Context, tx *sql.Tx, snapshot rideSettlementSnapshot, journalID uuid.UUID, orderID string) error {
-	if snapshot.DriverNetPayoutIDR <= 0 && snapshot.IncentiveHeldIDR <= 0 {
+	if snapshot.driverPayoutTotalIDR() <= 0 && snapshot.IncentiveHeldIDR <= 0 {
 		return nil
 	}
 
@@ -262,13 +289,16 @@ func writeRideSettlementEarnings(ctx context.Context, tx *sql.Tx, snapshot rideS
 	// accepts users.id, so resolve once and keep the value the caller sent.
 	const resolveCourier = `COALESCE((SELECT cp.user_id FROM courier_profiles cp WHERE cp.id = $1), $1::uuid)`
 
-	if snapshot.DriverNetPayoutIDR > 0 {
+	if snapshot.driverPayoutTotalIDR() > 0 {
 		components, err := json.Marshal(map[string]any{
-			"estimated_total_idr":     snapshot.DriverNetPayoutIDR,
+			"estimated_total_idr":     snapshot.driverPayoutTotalIDR(),
 			"fare_idr":                snapshot.FareIDR,
 			"platform_commission_idr": snapshot.CommissionIDR,
 			"promo_incentive_idr":     snapshot.IncentiveFromPromoIDR,
 			"insurance_premium_idr":   snapshot.InsurancePremiumIDR,
+			// F5: ditampilkan terpisah supaya driver melihat bahwa sebagian
+			// pendapatannya adalah bayaran menunggu, bukan tarif perjalanan.
+			"waiting_fee_idr": snapshot.WaitingFeeIDR,
 		})
 		if err != nil {
 			return fmt.Errorf("encode ride earning components: %w", err)
@@ -297,7 +327,7 @@ func writeRideSettlementEarnings(ctx context.Context, tx *sql.Tx, snapshot rideS
 				  AND cel.direction = 'credit'
 				  AND COALESCE(cel.transaction_type, 'earning_credit') = 'earning_credit'
 			)`,
-			snapshot.DriverID, orderID, snapshot.DriverNetPayoutIDR, string(metadata)); err != nil {
+			snapshot.DriverID, orderID, snapshot.driverPayoutTotalIDR(), string(metadata)); err != nil {
 			return fmt.Errorf("write ride earning statement row: %w", err)
 		}
 	}
@@ -364,22 +394,23 @@ func creditRideDriverWallet(ctx context.Context, tx *sql.Tx, snapshot rideSettle
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE courier_wallets
 		   SET balance = balance + $1, version = version + 1, updated_at = NOW()
-		 WHERE id = $2`, snapshot.DriverNetPayoutIDR, walletID); err != nil {
+		 WHERE id = $2`, snapshot.driverPayoutTotalIDR(), walletID); err != nil {
 		return fmt.Errorf("credit ride driver wallet: %w", err)
 	}
 
 	metadata, _ := json.Marshal(map[string]any{
-		"order_id":       orderID,
-		"offer_seq":      snapshot.OfferSeq,
-		"dispatch_mode":  snapshot.DispatchMode,
-		"journal_id":     journalID.String(),
-		"commission_idr": snapshot.CommissionIDR,
-		"promo_idr":      snapshot.IncentiveFromPromoIDR,
+		"order_id":        orderID,
+		"offer_seq":       snapshot.OfferSeq,
+		"dispatch_mode":   snapshot.DispatchMode,
+		"journal_id":      journalID.String(),
+		"commission_idr":  snapshot.CommissionIDR,
+		"promo_idr":       snapshot.IncentiveFromPromoIDR,
+		"waiting_fee_idr": snapshot.WaitingFeeIDR,
 	})
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO courier_wallet_transactions (wallet_id, type, amount, fee, status, reference_id, metadata)
 		VALUES ($1, 'ADJUSTMENT', $2, 0, 'COMPLETED', $3, $4)`,
-		walletID, snapshot.DriverNetPayoutIDR, "ride-settle:"+orderID, metadata); err != nil {
+		walletID, snapshot.driverPayoutTotalIDR(), "ride-settle:"+orderID, metadata); err != nil {
 		return fmt.Errorf("write ride driver wallet transaction: %w", err)
 	}
 	return nil

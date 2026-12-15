@@ -16,7 +16,7 @@ func TestBuildRideReceiptSplitsTransportAndApplicationFee(t *testing.T) {
 	// A standard ride: total 30.000, platform fee 2.400.
 	// Rider pays 30.000, of which 27.600 is the ride itself and 2.400 is the
 	// platform's application fee.
-	receipt, err := domain.BuildRideReceipt("order-1", 30_000, 2_400, 27_600, 0, 0, false)
+	receipt, err := domain.BuildRideReceipt("order-1", 30_000, 2_400, 27_600, 0, 0, 0, 0, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -47,7 +47,7 @@ func TestBuildRideReceiptSplitsTransportAndApplicationFee(t *testing.T) {
 // own. At exactly 8% of the total it must read 800 bps.
 func TestRideReceiptReportsApplicationFeeShareInBPS(t *testing.T) {
 	// Total 100.000, fee 8.000 is exactly 8%.
-	receipt, err := domain.BuildRideReceipt("order-2", 100_000, 8_000, 92_000, 0, 0, false)
+	receipt, err := domain.BuildRideReceipt("order-2", 100_000, 8_000, 92_000, 0, 0, 0, 0, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -63,7 +63,7 @@ func TestRideReceiptReportsApplicationFeeShareInBPS(t *testing.T) {
 func TestBuildRideReceiptShowsIncentiveSeparately(t *testing.T) {
 	// Total 30.000, fee 1.200, promo incentive 300, so the driver is credited
 	// 28.800 + 300 = 29.100.
-	receipt, err := domain.BuildRideReceipt("order-3", 30_000, 1_200, 29_100, 300, 0, false)
+	receipt, err := domain.BuildRideReceipt("order-3", 30_000, 1_200, 29_100, 300, 0, 0, 0, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -87,7 +87,7 @@ func TestBuildRideReceiptShowsIncentiveSeparately(t *testing.T) {
 // receipt must not promise it. The trusted total still has to reconcile.
 func TestBuildRideReceiptOmitsHeldIncentiveFromCredit(t *testing.T) {
 	// Total 30.000, fee 1.200, incentive withheld: the driver receives 28.800.
-	receipt, err := domain.BuildRideReceipt("order-4", 30_000, 1_200, 28_800, 0, 0, true)
+	receipt, err := domain.BuildRideReceipt("order-4", 30_000, 1_200, 28_800, 0, 0, 0, 0, true)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -102,7 +102,7 @@ func TestBuildRideReceiptOmitsHeldIncentiveFromCredit(t *testing.T) {
 // Zero platform fee is lawful (a fully subsidised or free ride) and must produce a
 // receipt whose application-fee line is zero rather than a divide-by-zero share.
 func TestBuildRideReceiptAllowsZeroApplicationFee(t *testing.T) {
-	receipt, err := domain.BuildRideReceipt("order-5", 20_000, 0, 20_000, 0, 0, false)
+	receipt, err := domain.BuildRideReceipt("order-5", 20_000, 0, 20_000, 0, 0, 0, 0, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -140,7 +140,7 @@ func TestBuildRideReceiptRejectsInconsistentAmounts(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := domain.BuildRideReceipt("order-x", tc.fare, tc.commission, tc.payout, tc.incentive, 0, tc.held); err == nil {
+			if _, err := domain.BuildRideReceipt("order-x", tc.fare, tc.commission, tc.payout, tc.incentive, 0, 0, 0, tc.held); err == nil {
 				t.Fatalf("fare=%d commission=%d payout=%d incentive=%d held=%t must be rejected",
 					tc.fare, tc.commission, tc.payout, tc.incentive, tc.held)
 			}
@@ -161,7 +161,7 @@ func TestRideReceiptIdentitiesHoldAcrossAmounts(t *testing.T) {
 				continue
 			}
 			payout := fare - fee
-			receipt, err := domain.BuildRideReceipt("order-y", fare, fee, payout, 0, 0, false)
+			receipt, err := domain.BuildRideReceipt("order-y", fare, fee, payout, 0, 0, 0, 0, false)
 			if err != nil {
 				t.Fatalf("fare=%d fee=%d: unexpected error: %v", fare, fee, err)
 			}
@@ -194,7 +194,7 @@ func TestBuildRideReceiptBalanceErrorIsMatchable(t *testing.T) {
 // driver's credit. This pins that boundary: the numbers on the receipt stay
 // exactly what the settlement booked, and only the extra line grows.
 func TestBuildRideReceiptShowsUnchargedPickupFee(t *testing.T) {
-	receipt, err := domain.BuildRideReceipt("order-6", 30_000, 2_400, 27_600, 0, 5_000, false)
+	receipt, err := domain.BuildRideReceipt("order-6", 30_000, 2_400, 27_600, 0, 5_000, 0, 0, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -215,7 +215,7 @@ func TestBuildRideReceiptShowsUnchargedPickupFee(t *testing.T) {
 // A ride without a pickup fee must still produce the same receipt as before F9,
 // with the line present at zero and explicitly not charged.
 func TestBuildRideReceiptDefaultsPickupFeeToZero(t *testing.T) {
-	receipt, err := domain.BuildRideReceipt("order-7", 30_000, 2_400, 27_600, 0, 0, false)
+	receipt, err := domain.BuildRideReceipt("order-7", 30_000, 2_400, 27_600, 0, 0, 0, 0, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -227,7 +227,7 @@ func TestBuildRideReceiptDefaultsPickupFeeToZero(t *testing.T) {
 // A negative pickup fee cannot be rendered; it is the one new input F9 adds to
 // the receipt, and it must fail closed like every other amount.
 func TestBuildRideReceiptRejectsNegativePickupFee(t *testing.T) {
-	if _, err := domain.BuildRideReceipt("order-8", 30_000, 2_400, 27_600, 0, -1, false); err == nil {
+	if _, err := domain.BuildRideReceipt("order-8", 30_000, 2_400, 27_600, 0, -1, 0, 0, false); err == nil {
 		t.Fatal("a negative pickup fee must be rejected")
 	}
 }

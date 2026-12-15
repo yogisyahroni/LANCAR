@@ -72,6 +72,23 @@ type RideReceipt struct {
 	PickupFeeIDR     int64
 	PickupFeeCharged bool
 
+	// WaitingFeeIDR adalah biaya kontrak tunggu yang dibeli penumpang di muka (F5).
+	//
+	// Berbeda dari biaya jemput: nominal ini SUDAH ditagih saat order dibuat dan
+	// SUDAH masuk ke pembayaran driver pada settlement. Karena itu ia berada DI
+	// DALAM TotalChargedIDR dan ikut menentukan TransportFeeIDR. Menampilkannya
+	// sebagai angka di luar total akan membuat struk menyembunyikan uang yang
+	// benar-benar berpindah.
+	//
+	// WaitingFeeCharged menyatakan hal itu secara eksplisit, sehingga klien tidak
+	// perlu menyimpulkan dari nominal nol.
+	WaitingFeeIDR     int64
+	WaitingFeeCharged bool
+
+	// WaitingBlockMinutes adalah durasi blok yang dibeli, supaya struk dapat
+	// menjelaskan berapa menit yang dibayar, bukan hanya nominalnya.
+	WaitingBlockMinutes int
+
 	Currency          string
 	CurrencyMinorUnit int
 }
@@ -115,40 +132,59 @@ func (r RideReceipt) Display() RideReceiptDisplay {
 // pickupFeeIDR is display-only (owner decision 2026-12-14): it is carried through
 // to the receipt but is not part of the charged total and not part of the driver
 // payout, so it is never validated against either.
-func BuildRideReceipt(orderID string, fareIDR, commissionIDR, driverPayoutIDR, incentiveIDR, pickupFeeIDR int64, holdIncentive bool) (RideReceipt, error) {
+//
+// waitingFeeIDR is the opposite: the passenger paid it up front when the order was
+// created, and settlement credits it to the driver. It therefore sits INSIDE the
+// charged total and inside the driver's transport earning, which is why the two
+// identities below include it. With waitingFeeIDR zero every figure reduces to
+// exactly what it was before the contract existed.
+func BuildRideReceipt(orderID string, fareIDR, commissionIDR, driverPayoutIDR, incentiveIDR, pickupFeeIDR, waitingFeeIDR int64, waitingBlockMinutes int, holdIncentive bool) (RideReceipt, error) {
 	if fareIDR <= 0 {
 		return RideReceipt{}, fmt.Errorf("ride receipt requires a positive total fare, got %d", fareIDR)
 	}
-	if commissionIDR < 0 || driverPayoutIDR < 0 || incentiveIDR < 0 || pickupFeeIDR < 0 {
+	if commissionIDR < 0 || driverPayoutIDR < 0 || incentiveIDR < 0 || pickupFeeIDR < 0 || waitingFeeIDR < 0 {
 		return RideReceipt{}, fmt.Errorf("ride receipt amounts cannot be negative")
 	}
-	if commissionIDR > fareIDR {
+	if waitingFeeIDR > 0 && waitingBlockMinutes <= 0 {
+		// Biaya tunggu tanpa blok berarti struk akan menagih menunggu tanpa dapat
+		// menjelaskan berapa lama. Itu data rusak, bukan struk yang perlu ditutupi.
+		return RideReceipt{}, fmt.Errorf("ride receipt waiting fee %d without a waiting block", waitingFeeIDR)
+	}
+	// Total yang dibayar penumpang. Sebelum kontrak ada, ini sama dengan fare.
+	totalChargedIDR := fareIDR + waitingFeeIDR
+	if commissionIDR > totalChargedIDR {
 		// The application fee is carved out of the total, so it can never exceed it.
 		// Allowing that would render a negative transport fee on the rider's receipt.
 		return RideReceipt{}, fmt.Errorf(
-			"ride receipt application fee %d exceeds total charged %d", commissionIDR, fareIDR)
+			"ride receipt application fee %d exceeds total charged %d", commissionIDR, totalChargedIDR)
 	}
 
-	expectedPayout := fareIDR - commissionIDR
+	// Uang tunggu adalah biaya jasa transportasi, jadi ia menjadi hak driver dan
+	// ikut menentukan payout yang diharapkan — sama seperti yang dikreditkan
+	// settlement.
+	expectedPayout := totalChargedIDR - commissionIDR
 	if !holdIncentive {
 		expectedPayout += incentiveIDR
 	}
 	if driverPayoutIDR != expectedPayout {
 		return RideReceipt{}, fmt.Errorf(
-			"ride receipt payout %d does not match fare %d - commission %d (+ incentive %d held=%t) = %d",
-			driverPayoutIDR, fareIDR, commissionIDR, incentiveIDR, holdIncentive, expectedPayout)
+			"ride receipt payout %d does not match fare %d + waiting %d - commission %d (+ incentive %d held=%t) = %d",
+			driverPayoutIDR, fareIDR, waitingFeeIDR, commissionIDR, incentiveIDR, holdIncentive, expectedPayout)
 	}
 
 	receipt := RideReceipt{
 		OrderID:                   orderID,
-		TransportFeeIDR:           fareIDR - commissionIDR,
+		TransportFeeIDR:           totalChargedIDR - commissionIDR,
 		ApplicationFeeIDR:         commissionIDR,
-		TotalChargedIDR:           fareIDR,
-		DriverTransportEarningIDR: fareIDR - commissionIDR,
+		TotalChargedIDR:           totalChargedIDR,
+		DriverTransportEarningIDR: totalChargedIDR - commissionIDR,
 		DriverIncentiveIDR:        incentiveIDR,
 		DriverTotalCreditedIDR:    driverPayoutIDR,
 		PickupFeeIDR:              pickupFeeIDR,
 		PickupFeeCharged:          false,
+		WaitingFeeIDR:             waitingFeeIDR,
+		WaitingFeeCharged:         waitingFeeIDR > 0,
+		WaitingBlockMinutes:       waitingBlockMinutes,
 		Currency:                  "IDR",
 		CurrencyMinorUnit:         0,
 	}

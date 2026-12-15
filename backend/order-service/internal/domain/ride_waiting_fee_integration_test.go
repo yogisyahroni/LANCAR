@@ -80,7 +80,10 @@ func TestWaitingFeeKeepsTheReceiptIdentityIntact(t *testing.T) {
 	}
 
 	driverPayout := folded.TotalFareIDR - commission
-	receipt, err := BuildRideReceipt("order-1", folded.TotalFareIDR, commission, driverPayout, 0, 0, false)
+	// Biaya tunggu di sini sudah berada DI DALAM folded.TotalFareIDR (mesin
+	// per-menit melipatnya ke fare), jadi argumen kontrak blok diisi nol. Mengisi
+	// keduanya akan menghitung uang tunggu dua kali.
+	receipt, err := BuildRideReceipt("order-1", folded.TotalFareIDR, commission, driverPayout, 0, 0, 0, 0, false)
 	if err != nil {
 		t.Fatalf("BuildRideReceipt must accept a fare that includes waiting time: %v", err)
 	}
@@ -110,7 +113,7 @@ func TestWaitingFeeDoesNotDistortTheEightPercentCeiling(t *testing.T) {
 		WaitingFeeIDR: totalWithWaiting - baseFare,
 		TotalFareIDR:  totalWithWaiting,
 	}
-	receipt, err := BuildRideReceipt("order-2", folded.TotalFareIDR, commission, folded.TotalFareIDR-commission, 0, 0, false)
+	receipt, err := BuildRideReceipt("order-2", folded.TotalFareIDR, commission, folded.TotalFareIDR-commission, 0, 0, 0, 0, false)
 	if err != nil {
 		t.Fatalf("BuildRideReceipt: %v", err)
 	}

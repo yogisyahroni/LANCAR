@@ -52,12 +52,14 @@ func (r *PostgresRideReceiptRepo) RideReceipt(ctx context.Context, orderID strin
 	}
 
 	var (
-		fare       int64
-		commission int64
-		payout     int64
-		incentive  int64
-		pickupFee  int64
-		category   sql.NullString
+		fare         int64
+		commission   int64
+		payout       int64
+		incentive    int64
+		pickupFee    int64
+		waitingFee   int64
+		waitingBlock int
+		category     sql.NullString
 	)
 
 	err := r.readDB.QueryRowContext(ctx, `
@@ -66,13 +68,15 @@ func (r *PostgresRideReceiptRepo) RideReceipt(ctx context.Context, orderID strin
 		       s.driver_net_payout_idr,
 		       s.incentive_from_promo_idr,
 		       s.pickup_fee_idr,
-		       o.service_category
+		       o.service_category,
+		       COALESCE(o.waiting_prepaid_idr, 0),
+		       COALESCE(o.waiting_block_minutes, 0)
 		  FROM driver_offer_snapshots s
 		  JOIN orders o ON o.id = s.order_id
 		 WHERE s.order_id = $1
 		   AND s.status = 'finalized'
 		 ORDER BY s.offer_seq DESC
-		 LIMIT 1`, orderID).Scan(&fare, &commission, &payout, &incentive, &pickupFee, &category)
+		 LIMIT 1`, orderID).Scan(&fare, &commission, &payout, &incentive, &pickupFee, &category, &waitingFee, &waitingBlock)
 	if errors.Is(err, sql.ErrNoRows) {
 		// Either the ride does not exist or it has not settled; both are "no receipt
 		// yet" from the caller's point of view, and neither should be a 500.
@@ -91,7 +95,14 @@ func (r *PostgresRideReceiptRepo) RideReceipt(ctx context.Context, orderID strin
 	// subsidy before the snapshot is written when RH-016 holds it, so a zero
 	// incentive is the held case. Passing that through keeps the receipt showing
 	// what the driver will actually receive.
-	receipt, err := domain.BuildRideReceipt(orderID, fare, commission, payout, incentive, pickupFee, incentive == 0)
+	// Payout snapshot TIDAK memuat biaya tunggu, karena snapshot ditulis saat
+	// penawaran sementara blok tunggu dibeli jauh setelahnya. Karena itu payout
+	// efektif yang diteruskan ke struk adalah payout + biaya tunggu — angka yang
+	// sama dengan yang dikreditkan settlement, sehingga struk dan jurnal tidak
+	// dapat berbeda pendapat.
+	receipt, err := domain.BuildRideReceipt(
+		orderID, fare, commission, payout+waitingFee, incentive, pickupFee,
+		waitingFee, waitingBlock, incentive == 0)
 	if err != nil {
 		return nil, fmt.Errorf("build ride receipt for order %s: %w", orderID, err)
 	}
