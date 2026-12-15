@@ -35,6 +35,18 @@ type WaitingContractWorker struct {
 	interval time.Duration
 	quit     chan struct{}
 	done     chan struct{}
+	// refunds memproses baris refund yang ditulis sapuan. Sapuan menulis
+	// refunds.status = 'pending' di dalam transaksi pembatalan; tanpa pemanggilan
+	// ini baris itu hanya diam di database dan uang penumpang tidak pernah
+	// kembali. Opsional saat wiring: tanpa pemroses, sapuan tetap membatalkan dan
+	// mencatat refund untuk diproses kemudian — bukan gagal diam-diam.
+	refunds PendingRefundProcessor
+}
+
+// PendingRefundProcessor adalah bagian layanan refund yang dibutuhkan sapuan.
+// Antarmuka sempit supaya worker tidak menyeret seluruh layanan refund.
+type PendingRefundProcessor interface {
+	ProcessPendingRefunds(ctx context.Context) error
 }
 
 // NewWaitingContractWorker membuat worker sapuan. Interval default satu menit:
@@ -55,6 +67,12 @@ func (w *WaitingContractWorker) SetInterval(interval time.Duration) {
 	if interval > 0 {
 		w.interval = interval
 	}
+}
+
+// SetRefundProcessor memasang pemroses refund yang dipanggil setelah batch
+// pembatalan ter-commit.
+func (w *WaitingContractWorker) SetRefundProcessor(p PendingRefundProcessor) {
+	w.refunds = p
 }
 
 func (w *WaitingContractWorker) Start() {
@@ -130,10 +148,31 @@ func (w *WaitingContractWorker) sweep() {
 		if n == 0 {
 			break
 		}
+		// Refund diproses SETELAH transaksi batch ter-commit, bukan di dalamnya.
+		// Pemindahan uang lewat payment-service bisa lambat atau gagal; menaruhnya
+		// di dalam transaksi akan menahan kunci database selama panggilan jaringan
+		// dan membatalkan pembatalan yang sudah sah hanya karena gateway bermasalah.
+		w.processRefunds(ctx)
 	}
 
 	if processed > 0 || failed > 0 {
 		log.Printf("[WaitingContractWorker] sapuan selesai: %d order dibatalkan, %d kegagalan", processed, failed)
+	}
+}
+
+// processRefunds memicu pemrosesan refund yang ditulis sapuan.
+//
+// Sapuan menulis refunds.status = 'pending'. Tanpa langkah ini baris itu tidak
+// pernah diproses dan uang penumpang tidak pernah kembali, meski pembatalannya
+// benar — jadi ini bagian dari fitur, bukan pelengkap.
+func (w *WaitingContractWorker) processRefunds(ctx context.Context) {
+	if w.refunds == nil {
+		return
+	}
+	if err := w.refunds.ProcessPendingRefunds(ctx); err != nil {
+		// Dicatat, tidak menggagalkan sapuan: pembatalan sudah commit dan sah.
+		// Refund yang tertinggal akan dicoba lagi pada putaran berikutnya.
+		log.Printf("[WaitingContractWorker] pemrosesan refund gagal: %v", err)
 	}
 }
 

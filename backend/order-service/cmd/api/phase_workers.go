@@ -43,6 +43,9 @@ func (a *app) phaseWorkers() {
 	// lewat, dan setiap batch memakai transaksi sendiri agar satu order bermasalah
 	// tidak menahan yang lain.
 	a.waitingContractWorker = worker.NewWaitingContractWorker(a.db, a.ridePricingRepo)
+	// Sapuan menulis refund 'pending' saat membatalkan; tanpa pemroses ini baris
+	// itu tidak pernah diproses dan uang penumpang tidak kembali.
+	a.waitingContractWorker.SetRefundProcessor(a.refundSvc)
 	a.waitingContractWorker.Start()
 	a.foodPrepWorker = worker.NewFoodPrepWorker(a.orderSvc) // FOOD-BIKE-022
 	a.foodPrepWorker.Start()
