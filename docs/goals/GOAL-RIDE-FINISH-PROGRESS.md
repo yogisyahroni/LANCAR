@@ -9,7 +9,40 @@ Branch dasar: `staging`. Berkas ini diperbarui setelah tiap item.
 | 1. Refund P0 (klaim, idempotensi, error) | DONE | `a0cea7b4`, `docs/bug-sweep/BUG-REFUND-001.md` |
 | 2. Error ditelan (P0/P1) | DONE | `docs/bug-sweep/BUG-SWALLOW-001.md` (11 lokasi) |
 | 3. CI `-race` + kanari | PARTIAL (kanari DONE, `-race` terblokir) | suite 1180 PASS / 0 FAIL / 7 SKIP |
-| 4. Task inti RH/AUD/L8–L17 | IN_PROGRESS (RH-016 scope item 4 DONE) | 1185 PASS / 0 FAIL / 7 SKIP |
+| 4. Task inti RH/AUD/L8–L17 | IN_PROGRESS | lihat tabel di bawah |
+
+## 4. Task inti — status per task (ronde 60–61)
+
+| Task | Status | Bukti |
+|---|---|---|
+| RH-016 | PARTIAL → sinyal RH-011 selesai | `6102a023`, 4 test sinyal + 1 test integrasi Postgres |
+| RH-017 | PARTIAL → rating terbukti selesai, no-show bertindak | `7f1d5d12`, 13 test handler no-show |
+| RH-033 | PARTIAL (butuh perangkat) | `4855183a`, 2 flow Maestro dua pihak + 6 langkah backlog |
+| AUD-008 | **COMPLETE** | `3cc055f0`, 5 fungsi wallet + 5 test regresi, suite 100 PASS |
+| AUD-009 | PARTIAL (3 butir terbuka) | `3c2aa4ab`, 9 butir berstatus dengan bukti |
+| RH-018 | PARTIAL (memo + legal) | `089075f6`, memo 4 butir + 4 UNVERIFIED |
+| RH-031 | **COMPLETE** | `061b768f`, 4 test render (dibuktikan tidak vacuous), keputusan 2.20 |
+| RH-008 | belum dikerjakan ronde ini | — |
+| RH-009 | belum dikerjakan ronde ini | — |
+| L8–L17 | belum dikerjakan | — |
+
+### Yang benar-benar belum, dan alasannya
+
+- **RH-008** (shadow mode): evidence lama menyebut terbuka pada "biaya tulis tabel shadow pada
+  trafik puncak menunggu beban nyata RH-007" — butuh pengukuran beban, bukan kode.
+- **RH-009** (verifikasi menyeluruh): bergantung pada RH-018 dan RH-008; butir-butirnya
+  (authz lintas layanan, konkurensi accept, NIK di DB) belum dijalankan.
+- **L8–L17** (`docs/decisions/LEGAL-RIDE-2026.md`): naskah legal, dan L8 (jaminan sosial driver)
+  harus selesai sebelum aturan "driver terluka tidak ditanggung" tampil ke driver.
+
+### Koreksi proses yang perlu tercatat
+
+1. **RH-017 evidence usang**: dokumen menyebut rating dua arah "untouched" padahal sudah lengkap di
+   empat lapisan. Sudah dikoreksi dan diverifikasi, bukan diasumsikan.
+2. **Test AUD-008 pertama saya vacuous**: kelima kasus lulus pada kode cacat karena database mati
+   membuat query kedua juga gagal. Ditulis ulang dengan sqlmock; dicatat di `BUG-AUD008.md`.
+3. **Mutasi RH-031 pertama terlalu lemah**: mengganti satu dari empat kondisi ride tidak membuat
+   test gagal. Mutasi penuh (empat kondisi) barulah menangkapnya. Dicatat di `RH-031.md`.
 
 ## 4. Task inti — kemajuan
 
