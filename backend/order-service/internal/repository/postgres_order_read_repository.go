@@ -277,6 +277,11 @@ func (r *postgresRepo) ListRecentTripsByCourier(ctx context.Context, courierID s
 		       COALESCE(NULLIF(o.route_distance_meters, 0),
 		                ROUND(COALESCE(o.distance_km, 0) * 1000)::bigint, 0),
 		       COALESCE(snap.incentive_from_promo_idr, 0) > 0,
+		       COALESCE(o.boarding_pin_locked_until IS NOT NULL, FALSE),
+		       EXISTS (
+		         SELECT 1 FROM ride_safety_alerts rsa
+		          WHERE rsa.order_id = o.id AND rsa.alert_kind = $6
+		       ),
 		       o.created_at
 		  FROM orders o
 		  JOIN LATERAL (
@@ -301,7 +306,8 @@ func (r *postgresRepo) ListRecentTripsByCourier(ctx context.Context, courierID s
 		 LIMIT $5`
 
 	rows, err := r.readDB.QueryContext(ctx, query,
-		courierID, domain.CanonicalRideHailing, string(domain.StatusCompleted), since, limit)
+		courierID, domain.CanonicalRideHailing, string(domain.StatusCompleted), since, limit,
+		domain.RideSafetyAlertRouteDeviation)
 	if err != nil {
 		return nil, err
 	}
@@ -312,7 +318,8 @@ func (r *postgresRepo) ListRecentTripsByCourier(ctx context.Context, courierID s
 		var trip domain.CourierTripSummary
 		if err := rows.Scan(
 			&trip.OrderID, &trip.CustomerID, &trip.CourierID,
-			&trip.DistanceMetres, &trip.HadPickupIncentive, &trip.OccurredAt,
+			&trip.DistanceMetres, &trip.HadPickupIncentive,
+			&trip.BoardingPINLocked, &trip.RouteDeviationAlerted, &trip.OccurredAt,
 		); err != nil {
 			return nil, err
 		}

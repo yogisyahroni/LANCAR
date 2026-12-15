@@ -43,6 +43,23 @@ const (
 	// driver pair inside the window suggest a staged arrangement.
 	RideFraudPairRepeat = 3
 
+	// RideFraudPINLockoutRepeat is how many boarding-PIN lockouts on PAID trips
+	// inside the window turn one mistyped PIN into a pattern.
+	//
+	// Three, matching the other repeat rules rather than using a stricter value:
+	// the PIN is four digits read aloud at a noisy kerb, so a single lockout is
+	// normal. Requiring three keeps an honest driver with bad luck from losing a
+	// subsidy, while a driver deliberately bypassing the PIN reaches three quickly.
+	RideFraudPINLockoutRepeat = 3
+
+	// RideFraudRouteDeviationRepeat is how many route-deviation alerts on PAID
+	// trips inside the window suggest the corridor was billed but not driven.
+	//
+	// Deliberately NOT two. A detour is routine (closures, floods, one-way streets)
+	// and the safety monitor already owns the per-trip alert; this rule only adds
+	// weight where a subsidy is paid AND the deviation keeps happening.
+	RideFraudRouteDeviationRepeat = 3
+
 	// RideFraudWindow is how far back the rules look.
 	RideFraudWindow = 24 * time.Hour
 )
@@ -62,6 +79,22 @@ const (
 	// RideFraudSignalPickupHarvest: offers accepted only to collect the pickup
 	// subsidy, inferred from repeatedly collecting it on tiny trips.
 	RideFraudSignalPickupHarvest RideFraudSignal = "pickup_incentive_harvest"
+	// RideFraudSignalBoardingPINRepeat: boarding-PIN failures that ended in a
+	// lockout, on trips that paid a pickup incentive.
+	//
+	// A driver who cannot start the trip without the passenger's PIN has strong
+	// evidence the trip did happen with a real passenger. Repeated lockouts on
+	// *paid* trips are the opposite signal: the attempt path is being used to move
+	// an order into "on_trip" without the passenger, which is exactly what the
+	// subsidy needs.
+	RideFraudSignalBoardingPINRepeat RideFraudSignal = "boarding_pin_lockout_repeat"
+	// RideFraudSignalRouteDeviationRepeat: route-deviation alerts on trips that
+	// paid a pickup incentive.
+	//
+	// Deviation alone is common (detours, closures), so it is not a signal by
+	// itself. It matters where the subsidy is paid and it repeats: the fare is
+	// billed on the corridor while the driver never actually drives it.
+	RideFraudSignalRouteDeviationRepeat RideFraudSignal = "route_deviation_repeat"
 )
 
 // RideFraudAction is the only decision vocabulary this rule exposes.
@@ -88,7 +121,13 @@ type RideTripObservation struct {
 	DistanceMetres       int64
 	HadPickupIncentive   bool
 	GPSIntegrityViolated bool
-	OccurredAt           time.Time
+	// BoardingPINLocked records that this trip's boarding PIN ended in a lockout
+	// (RH-011). It is a fact read from storage, not an inference here.
+	BoardingPINLocked bool
+	// RouteDeviationAlerted records that a route-deviation alert (RH-011/RH-024)
+	// was raised for this trip.
+	RouteDeviationAlerted bool
+	OccurredAt            time.Time
 }
 
 // RideFraudAssessment is the outcome for one trip. It is returned whether or not
@@ -140,6 +179,7 @@ func AssessRideIncentiveFraud(history []RideTripObservation, current RideTripObs
 	}
 
 	var shortTrips, incentiveShortTrips, samePair int
+	var pinLockouts, incentivePINLockouts, routeDeviations, incentiveRouteDeviations int
 	for i := range history {
 		prior := history[i]
 		if prior.OrderID == current.OrderID {
@@ -162,6 +202,18 @@ func AssessRideIncentiveFraud(history []RideTripObservation, current RideTripObs
 			prior.DriverID != "" && prior.DriverID == current.DriverID {
 			samePair++
 		}
+		if prior.BoardingPINLocked {
+			pinLockouts++
+			if prior.HadPickupIncentive {
+				incentivePINLockouts++
+			}
+		}
+		if prior.RouteDeviationAlerted {
+			routeDeviations++
+			if prior.HadPickupIncentive {
+				incentiveRouteDeviations++
+			}
+		}
 	}
 
 	// The current trip counts toward its own pattern: three suspicious trips is
@@ -174,6 +226,18 @@ func AssessRideIncentiveFraud(history []RideTripObservation, current RideTripObs
 	}
 	if current.CustomerID != "" && current.DriverID != "" {
 		samePair++
+	}
+	if current.BoardingPINLocked {
+		pinLockouts++
+		if current.HadPickupIncentive {
+			incentivePINLockouts++
+		}
+	}
+	if current.RouteDeviationAlerted {
+		routeDeviations++
+		if current.HadPickupIncentive {
+			incentiveRouteDeviations++
+		}
 	}
 
 	// Rule 2: repeated very short trips.
@@ -193,6 +257,23 @@ func AssessRideIncentiveFraud(history []RideTripObservation, current RideTripObs
 	if samePair >= RideFraudPairRepeat {
 		addSignal(RideFraudSignalSamePairRepeat,
 			"the same customer and driver pair completed repeated trips inside the fraud window")
+	}
+
+	// Rule 4 (RH-016 scope item 4): repeated boarding-PIN lockouts on paid trips.
+	//
+	// Both counters are required. A lockout on an unpaid trip costs the platform
+	// nothing, so withholding a subsidy for it would be punishing a driver for a
+	// pattern that cannot be farming. The signal fires on the intersection, which
+	// is the only set where the attempt path protects money.
+	if incentivePINLockouts >= RideFraudPINLockoutRepeat {
+		addSignal(RideFraudSignalBoardingPINRepeat,
+			"repeated boarding-PIN lockouts on trips that paid a pickup incentive")
+	}
+
+	// Rule 5 (RH-016 scope item 4): repeated route deviation on paid trips.
+	if incentiveRouteDeviations >= RideFraudRouteDeviationRepeat {
+		addSignal(RideFraudSignalRouteDeviationRepeat,
+			"repeated route-deviation alerts on trips that paid a pickup incentive")
 	}
 
 	if len(assessment.Signals) > 0 {

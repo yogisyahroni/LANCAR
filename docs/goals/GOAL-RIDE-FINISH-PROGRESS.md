@@ -9,7 +9,28 @@ Branch dasar: `staging`. Berkas ini diperbarui setelah tiap item.
 | 1. Refund P0 (klaim, idempotensi, error) | DONE | `a0cea7b4`, `docs/bug-sweep/BUG-REFUND-001.md` |
 | 2. Error ditelan (P0/P1) | DONE | `docs/bug-sweep/BUG-SWALLOW-001.md` (11 lokasi) |
 | 3. CI `-race` + kanari | PARTIAL (kanari DONE, `-race` terblokir) | suite 1180 PASS / 0 FAIL / 7 SKIP |
-| 4. Task inti RH/AUD/L8–L17 | TODO | — |
+| 4. Task inti RH/AUD/L8–L17 | IN_PROGRESS (RH-016 scope item 4 DONE) | 1185 PASS / 0 FAIL / 7 SKIP |
+
+## 4. Task inti — kemajuan
+
+### RH-016 — scope item 4 DONE (task tetap PARTIAL, alasan berubah)
+
+Sebelumnya RH-016 tercatat PARTIAL karena sinyal RH-011 (failed-PIN dan route-deviation) belum ada
+di kosakata aturan fraud. Sekarang keduanya ada **dan tersambung penuh**:
+
+- kosakata: `boarding_pin_lockout_repeat`, `route_deviation_repeat`
+- sumber data: `orders.boarding_pin_locked_until` (PIN) dan baris `ride_safety_alerts` berjenis
+  `route_deviation` (deviasi rute)
+- `ListRecentTripsByCourier` kini membaca keduanya; dispatch memetakannya ke observasi
+- kedua sinyal menuntut PENGULANGAN **dan** trip berinsentif. Lockout atau detour pada trip tanpa
+  subsidi tidak melindungi uang apa pun, jadi menahannya hanya akan menjadi false positive.
+
+Test: 4 test sinyal (dua di antaranya **gagal** sebelum aturan ditulis), plus test integrasi
+Postgres `TestListRecentTripsByCourierReportsPINLockoutAndRouteDeviation` yang juga menegakkan
+kasus kontrol (trip bersih tidak melaporkan lockout/deviasi).
+
+Sisa RH-016 bukan pekerjaan agent: kalibrasi ambang butuh distribusi ride produksi (pemilik), dan
+tampilan operator untuk hold adalah follow-up rilis, bukan kriteria penerimaan.
 
 ## 2. Error ditelan (DONE)
 

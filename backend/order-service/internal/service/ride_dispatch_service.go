@@ -413,12 +413,14 @@ func (s *rideDispatchServiceImpl) rideFraudAssessment(
 	observations := make([]domain.RideTripObservation, 0, len(history))
 	for _, trip := range history {
 		observations = append(observations, domain.RideTripObservation{
-			OrderID:            trip.OrderID,
-			CustomerID:         trip.CustomerID,
-			DriverID:           trip.CourierID,
-			DistanceMetres:     trip.DistanceMetres,
-			HadPickupIncentive: trip.HadPickupIncentive,
-			OccurredAt:         trip.OccurredAt,
+			OrderID:               trip.OrderID,
+			CustomerID:            trip.CustomerID,
+			DriverID:              trip.CourierID,
+			DistanceMetres:        trip.DistanceMetres,
+			HadPickupIncentive:    trip.HadPickupIncentive,
+			BoardingPINLocked:     trip.BoardingPINLocked,
+			RouteDeviationAlerted: trip.RouteDeviationAlerted,
+			OccurredAt:            trip.OccurredAt,
 		})
 	}
 	return domain.AssessRideIncentiveFraud(observations, current, now)

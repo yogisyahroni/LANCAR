@@ -240,7 +240,13 @@ type CourierTripSummary struct {
 	CourierID          string
 	DistanceMetres     int64
 	HadPickupIncentive bool
-	OccurredAt         time.Time
+	// BoardingPINLocked records that this trip's boarding PIN reached the attempt
+	// ceiling (RH-011), i.e. the PIN was not simply mistyped once.
+	BoardingPINLocked bool
+	// RouteDeviationAlerted records that a route-deviation alert was raised for
+	// this trip by the safety monitor.
+	RouteDeviationAlerted bool
+	OccurredAt            time.Time
 }
 
 type CreateOrderRequest struct {

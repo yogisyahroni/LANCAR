@@ -196,6 +196,81 @@ func TestAssessRideIncentiveFraudGPSViolationWithoutIncentiveDoesNotHold(t *test
 	}
 }
 
+// RH-016 scope item 4: boarding-PIN lockouts (RH-011) are a fraud signal, but only
+// where the subsidy is paid and only when they repeat. A single lockout is a
+// passenger reading the PIN wrong; repeated lockouts on paid trips are the attempt
+// path being used to move an order along without the passenger.
+func TestAssessRideIncentiveFraudRepeatedPINLockoutOnIncentiveHolds(t *testing.T) {
+	history := []RideTripObservation{
+		obs("o-1", "cust-a", "drv-1", 9000, true, 120),
+		obs("o-2", "cust-b", "drv-1", 9000, true, 60),
+	}
+	history[0].BoardingPINLocked = true
+	history[1].BoardingPINLocked = true
+	current := obs("o-3", "cust-c", "drv-1", 9000, true, 0)
+	current.BoardingPINLocked = true
+
+	got := AssessRideIncentiveFraud(history, current, fraudNow)
+
+	if !hasSignal(got, RideFraudSignalBoardingPINRepeat) {
+		t.Fatalf("missing boarding-PIN signal, got %v", got.Signals)
+	}
+	if got.Action != RideFraudActionHold {
+		t.Fatalf("action = %s, want HOLD", got.Action)
+	}
+}
+
+// A single lockout is not a pattern: it must not withhold a subsidy on its own.
+func TestAssessRideIncentiveFraudSinglePINLockoutDoesNotHold(t *testing.T) {
+	current := obs("o-1", "cust-a", "drv-1", 9000, true, 0)
+	current.BoardingPINLocked = true
+
+	got := AssessRideIncentiveFraud(nil, current, fraudNow)
+
+	if hasSignal(got, RideFraudSignalBoardingPINRepeat) {
+		t.Fatal("one lockout is not a pattern; the signal must not fire")
+	}
+	if got.HoldIncentive {
+		t.Fatal("nothing should be held for a single lockout")
+	}
+}
+
+// Route deviation repeats are a signal only where the subsidy is paid: deviation
+// alone is ordinary detour behaviour and is already owned by the safety monitor.
+func TestAssessRideIncentiveFraudRepeatedRouteDeviationOnIncentiveHolds(t *testing.T) {
+	history := []RideTripObservation{
+		obs("o-1", "cust-a", "drv-1", 9000, true, 120),
+		obs("o-2", "cust-b", "drv-1", 9000, true, 60),
+	}
+	history[0].RouteDeviationAlerted = true
+	history[1].RouteDeviationAlerted = true
+	current := obs("o-3", "cust-c", "drv-1", 9000, true, 0)
+	current.RouteDeviationAlerted = true
+
+	got := AssessRideIncentiveFraud(history, current, fraudNow)
+
+	if !hasSignal(got, RideFraudSignalRouteDeviationRepeat) {
+		t.Fatalf("missing route-deviation signal, got %v", got.Signals)
+	}
+}
+
+func TestAssessRideIncentiveFraudRouteDeviationWithoutIncentiveDoesNotHold(t *testing.T) {
+	history := []RideTripObservation{
+		obs("o-1", "cust-a", "drv-1", 9000, false, 120),
+		obs("o-2", "cust-b", "drv-1", 9000, false, 60),
+	}
+	history[0].RouteDeviationAlerted = true
+	history[1].RouteDeviationAlerted = true
+	current := obs("o-3", "cust-c", "drv-1", 9000, false, 0)
+	current.RouteDeviationAlerted = true
+
+	got := AssessRideIncentiveFraud(history, current, fraudNow)
+
+	if hasSignal(got, RideFraudSignalRouteDeviationRepeat) {
+		t.Fatal("deviation without a subsidy is the safety monitor's case, not fraud")
+	}
+}
+
 // History outside the window is stale: the driver has already served any
 // graduated response for it, so re-counting it would be a second, undocumented
 // punishment for the same samples.
