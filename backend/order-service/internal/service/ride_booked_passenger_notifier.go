@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -37,6 +38,19 @@ type rideBookedPassengerPushNotifier struct {
 	push    domain.PushService
 	repo    domain.RideBookedPassengerRepository
 	orderOf func(ctx context.Context, orderID string) (*domain.Order, error)
+	// inApp adalah kanal yang TIDAK membutuhkan kredensial vendor: notification
+	// service menyimpan notifikasi dan klien membacanya. Opsional, karena ia hanya
+	// berguna bila penumpang punya akun.
+	inApp PassengerInAppNotifier
+}
+
+// PassengerInAppNotifier menyalurkan kabar ke akun penumpang lewat notification
+// service internal.
+//
+// Antarmuka sempit dan didefinisikan di sini supaya service tidak bergantung pada
+// implementasi HTTP-nya, dan supaya test dapat menyuntikkan penyalur palsu.
+type PassengerInAppNotifier interface {
+	NotifyPassengerBookedForOther(ctx context.Context, orderID, passengerUserID string) error
 }
 
 // NewRideBookedPassengerNotifier merangkai jalur pemberitahuan penumpang (F6).
@@ -50,8 +64,13 @@ func NewRideBookedPassengerNotifier(
 	push domain.PushService,
 	repo domain.RideBookedPassengerRepository,
 	lookupOrder func(ctx context.Context, orderID string) (*domain.Order, error),
+	inApp ...PassengerInAppNotifier,
 ) domain.RideBookedPassengerNotifier {
-	return &rideBookedPassengerPushNotifier{push: push, repo: repo, orderOf: lookupOrder}
+	n := &rideBookedPassengerPushNotifier{push: push, repo: repo, orderOf: lookupOrder}
+	if len(inApp) > 0 {
+		n.inApp = inApp[0]
+	}
+	return n
 }
 
 // NotifyRideBookedForPassenger mengirim satu pemberitahuan untuk satu order.
@@ -65,22 +84,32 @@ func (n *rideBookedPassengerPushNotifier) NotifyRideBookedForPassenger(
 	orderID string,
 	details domain.RidePassengerDetails,
 ) error {
-	if n.push == nil {
-		return fmt.Errorf("push service belum tersedia")
-	}
-
-	// RidePushNotifier adalah antarmuka terpisah supaya implementasi push yang
-	// belum mendukung ride tetap kompatibel. Kalau tidak ada, kita laporkan
-	// dengan jelas — bukan menganggap pemberitahuan terkirim.
-	ridePush, ok := n.push.(domain.RidePushNotifier)
-	if !ok {
-		return fmt.Errorf("push service tidak mendukung notifikasi ride")
-	}
-
 	orderNo := ""
 	if n.orderOf != nil {
 		if order, err := n.orderOf(ctx, orderID); err == nil && order != nil {
 			orderNo = order.OrderNumber
+		}
+	}
+
+	// Dua kanal dicoba secara INDEPENDEN, karena keduanya punya syarat berbeda:
+	// in-app hanya butuh akun penumpang dan tidak butuh kredensial apa pun,
+	// sedangkan FCM butuh device terdaftar dan kredensial Firebase milik pemilik.
+	// Menuntut keduanya berarti kabar tertahan oleh syarat yang paling sulit.
+	delivered := false
+	var lastErr error
+
+	if n.inApp != nil {
+		switch err := n.inApp.NotifyPassengerBookedForOther(ctx, orderID, details.PassengerID); {
+		case err == nil:
+			delivered = true
+			slog.Info("ride_booked_passenger_inapp_sent", "order_id", orderID)
+		case errors.Is(err, domain.ErrPassengerNoAccount):
+			// Bukan kegagalan: penumpang memang tidak punya akun, dan itu inti
+			// fiturnya. Dicatat supaya tidak terbaca sebagai sudah diberi tahu.
+			slog.Info("ride_booked_passenger_inapp_skipped", "order_id", orderID, "reason", "no_account")
+		default:
+			lastErr = err
+			slog.Warn("ride_booked_passenger_inapp_failed", "order_id", orderID, "error", err)
 		}
 	}
 
@@ -102,10 +131,28 @@ func (n *rideBookedPassengerPushNotifier) NotifyRideBookedForPassenger(
 	// benar: membuka jalur itu akan membuat service bisa mengirim apa pun ke siapa
 	// pun. Karena itu pemberitahuan penumpang dikirim lewat penanda order, dan
 	// klien yang menampilkannya hanya bila akun penumpang tertaut ke order ini.
-	if err := ridePush.NotifyCustomerRideBookedForPassenger(ctx, orderID, payload); err != nil {
-		slog.Warn("ride_booked_passenger_push_failed", "order_id", orderID, "error", err)
-		return err
+	switch ridePush, ok := n.push.(domain.RidePushNotifier); {
+	case n.push == nil:
+		lastErr = fmt.Errorf("push service belum tersedia")
+	case !ok:
+		lastErr = fmt.Errorf("push service tidak mendukung notifikasi ride")
+	default:
+		if err := ridePush.NotifyCustomerRideBookedForPassenger(ctx, orderID, payload); err != nil {
+			slog.Warn("ride_booked_passenger_push_failed", "order_id", orderID, "error", err)
+			lastErr = err
+		} else {
+			delivered = true
+			slog.Info("ride_booked_passenger_push_sent", "order_id", orderID, "type", payload["type"])
+		}
 	}
-	slog.Info("ride_booked_passenger_push_sent", "order_id", orderID, "type", payload["type"])
-	return nil
+
+	if delivered {
+		return nil
+	}
+	// Tidak ada satu pun kanal yang berhasil. Ini harus terlihat sebagai gagal:
+	// penumpang tidak diberi tahu, dan pemanggil tidak boleh menandainya sudah.
+	if lastErr == nil {
+		lastErr = domain.ErrNoNotificationChannel
+	}
+	return lastErr
 }

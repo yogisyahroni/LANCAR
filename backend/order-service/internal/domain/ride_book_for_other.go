@@ -72,6 +72,16 @@ type RidePassengerDetails struct {
 	// Phone disimpan dalam bentuk yang sudah dinormalisasi, dan pemanggil wajib
 	// memperlakukannya sebagai data sensitif: jangan dicatat ke log mentah.
 	Phone string
+	// PassengerID adalah akun penumpang bila pemesan menunjuk akun yang dikenal.
+	//
+	// Kosong adalah keadaan yang sah: penumpang mungkin tidak punya akun, dan itu
+	// memang inti fiturnya. Konsekuensinya hanya satu — notifikasi in-app tidak
+	// punya tujuan, dan itu harus dilaporkan apa adanya, bukan dipalsukan
+	// sebagai terkirim. Nomor telepon TIDAK boleh dipakai sebagai pengganti:
+	// mengirim pesan ke nomor butuh kredensial provider SMS, dan menebak akun
+	// dari nomor berarti menyampaikan data perjalanan ke orang yang belum tentu
+	// pemiliknya.
+	PassengerID string
 }
 
 // ValidateRideBookForOther memutuskan apakah pesanan boleh diterima dan data apa
@@ -139,6 +149,7 @@ func ValidateRideBookForOther(in RideBookForOtherInput) (RidePassengerDetails, e
 		Relationship: relationship,
 		Name:         name,
 		Phone:        phone,
+		PassengerID:  strings.TrimSpace(in.PassengerID),
 	}, nil
 }
 

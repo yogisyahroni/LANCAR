@@ -7,6 +7,7 @@ import (
 
 	"tembus/order-service/internal/domain"
 	"tembus/order-service/internal/handler"
+	"tembus/order-service/internal/infrastructure"
 	"tembus/order-service/internal/repository"
 	"tembus/order-service/internal/service"
 
@@ -193,10 +194,25 @@ func (a *app) phaseHandlers() {
 	if configurable, ok := a.orderSvc.(interface {
 		SetRideBookedPassengerNotifier(domain.RideBookedPassengerNotifier)
 	}); ok {
+		// F6: kanal in-app dipasang di samping FCM.
+		//
+		// Ini penting karena keduanya punya syarat berbeda: FCM butuh kredensial
+		// Firebase dan device terdaftar, sedangkan notification-service tidak butuh
+		// kredensial apa pun — ia menyimpan notifikasi dan klien membacanya. Tanpa
+		// kanal ini, kabar ke penumpang tertahan oleh syarat yang paling sulit
+		// meski jalur yang mudah tersedia.
+		inAppNotifier := infrastructure.NewInAppPassengerNotifier(
+			infrastructure.NotificationServiceURLFromEnv(),
+			infrastructure.NotifierAPIKeyFromEnv(),
+		)
+		if inAppNotifier == nil {
+			log.Println("[wiring] NOTIFICATION_SERVICE_URL kosong: notifikasi penumpang hanya lewat FCM")
+		}
 		configurable.SetRideBookedPassengerNotifier(service.NewRideBookedPassengerNotifier(
 			a.pushSvc,
 			bookedPassengerRepo,
 			a.pgRepo.GetByID,
+			inAppNotifier,
 		))
 	} else {
 		log.Println("[wiring] orderSvc tidak menerima SetRideBookedPassengerNotifier: penumpang tidak akan diberi tahu (F6)")
