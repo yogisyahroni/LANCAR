@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -196,5 +197,135 @@ func TestRideNoShowAboardWinsOverElapsedClock(t *testing.T) {
 	data := noShowData(t, body)
 	if data["outcome"] != string(domain.RideNoShowAboard) {
 		t.Fatalf("outcome = %v, want ABOARD", data["outcome"])
+	}
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The acting no-show path.
+//
+// Until now this endpoint only reported. That left the confirmed case with no
+// consequence: the driver waited out the clock and the ride stayed open, so the
+// passenger's absence cost nobody anything and the driver stayed blocked.
+//
+// The ride matrix has no `no_show` member, and inventing one would mean a state
+// the rest of the system does not understand. It DOES allow
+// driver_arrived -> cancelled_by_customer, so the ride is closed through the edge
+// that already exists. The actor is the platform rather than the courier: the
+// driver reports an absence, and booking that as "the driver cancelled" would
+// misattribute the reason on every later report.
+// ─────────────────────────────────────────────────────────────────────────────
+
+type noShowTransitionRecorder struct {
+	calls          int
+	orderID        string
+	status         domain.OrderStatus
+	actorID        string
+	actor          domain.OrderActor
+	reason         string
+	idempotencyKey string
+	err            error
+}
+
+func (r *noShowTransitionRecorder) change(ctx context.Context, orderID string, status domain.OrderStatus, actorID string, actor domain.OrderActor, reason, idempotencyKey string) error {
+	r.calls++
+	r.orderID = orderID
+	r.status = status
+	r.actorID = actorID
+	r.actor = actor
+	r.reason = reason
+	r.idempotencyKey = idempotencyKey
+	return r.err
+}
+
+func newActingNoShowHandler(order *domain.Order, arrivedAt *time.Time, rec *noShowTransitionRecorder) *RideNoShowHandler {
+	h := NewRideNoShowHandler(&cancelOrderReaderStub{order: order}, rec.change)
+	h.now = func() time.Time { return time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC) }
+	return h
+}
+
+// A confirmed no-show must actually close the ride, exactly once.
+func TestRideNoShowConfirmedCancelsTheRide(t *testing.T) {
+	now := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
+	arrived := now.Add(-10 * time.Minute)
+	rec := &noShowTransitionRecorder{}
+	h := newActingNoShowHandler(noShowOrder(domain.StatusDriverArrived, &arrived), &arrived, rec)
+
+	code, body := noShowServe(t, h, noShowRequest(noShowCourierID, "courier", http.MethodPost))
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", code)
+	}
+	data := noShowData(t, body)
+	if data["outcome"] != string(domain.RideNoShowConfirmed) {
+		t.Fatalf("outcome = %v, want CONFIRMED", data["outcome"])
+	}
+
+	if rec.calls != 1 {
+		t.Fatalf("transisi dipanggil %d kali untuk satu no-show, mau 1", rec.calls)
+	}
+	if rec.status != domain.StatusCancelledByCustomer {
+		t.Fatalf("status target = %q, mau %q (edge yang sah dari driver_arrived)", rec.status, domain.StatusCancelledByCustomer)
+	}
+	// The platform acts; the courier only reports. Attributing this to the courier
+	// would read as "the driver cancelled" on every later report.
+	if rec.actor != domain.OrderActorPlatform {
+		t.Fatalf("actor = %q, mau platform: kurir melaporkan, bukan membatalkan", rec.actor)
+	}
+	if rec.reason == "" {
+		t.Fatal("alasan transisi wajib diisi supaya pembatalan bisa dipertanggungjawabkan")
+	}
+	if !strings.Contains(rec.reason, "no-show") {
+		t.Fatalf("alasan %q harus menyebut no-show agar terbedakan dari pembatalan biasa", rec.reason)
+	}
+	if rec.idempotencyKey == "" {
+		t.Fatal("idempotency key wajib ada: polling berulang tidak boleh membatalkan dua kali")
+	}
+}
+
+// Still waiting: nothing may be written.
+func TestRideNoShowNotYetWritesNothing(t *testing.T) {
+	now := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
+	arrived := now.Add(-2 * time.Minute)
+	rec := &noShowTransitionRecorder{}
+	h := newActingNoShowHandler(noShowOrder(domain.StatusDriverArrived, &arrived), &arrived, rec)
+
+	code, body := noShowServe(t, h, noShowRequest(noShowCourierID, "courier", http.MethodPost))
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", code)
+	}
+	if noShowData(t, body)["outcome"] != string(domain.RideNoShowNotYet) {
+		t.Fatalf("outcome salah: %v", noShowData(t, body)["outcome"])
+	}
+	if rec.calls != 0 {
+		t.Fatalf("transisi dipanggil %d kali padahal penumpang masih ditunggu", rec.calls)
+	}
+}
+
+// Already aboard: nothing may be written, whatever the clock says.
+func TestRideNoShowAboardWritesNothing(t *testing.T) {
+	now := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
+	arrived := now.Add(-10 * time.Minute)
+	rec := &noShowTransitionRecorder{}
+	h := newActingNoShowHandler(noShowOrder(domain.StatusOnTrip, &arrived), &arrived, rec)
+
+	if code, _ := noShowServe(t, h, noShowRequest(noShowCourierID, "courier", http.MethodPost)); code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", code)
+	}
+	if rec.calls != 0 {
+		t.Fatalf("transisi dipanggil %d kali padahal penumpang sudah naik", rec.calls)
+	}
+}
+
+// A transition failure must be reported, not disguised as a successful no-show:
+// otherwise the app shows "closed" while the ride is still open.
+func TestRideNoShowReportsTransitionFailure(t *testing.T) {
+	now := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
+	arrived := now.Add(-10 * time.Minute)
+	rec := &noShowTransitionRecorder{err: errors.New("state conflict")}
+	h := newActingNoShowHandler(noShowOrder(domain.StatusDriverArrived, &arrived), &arrived, rec)
+
+	rec2 := httptest.NewRecorder()
+	h.Check(rec2, noShowRequest(noShowCourierID, "courier", http.MethodPost))
+	if rec2.Code == http.StatusOK {
+		t.Fatal("kegagalan transisi dilaporkan sebagai sukses 200")
 	}
 }

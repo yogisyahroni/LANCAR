@@ -77,7 +77,12 @@ func (a *app) phaseHandlers() {
 	// RH-017 (paket 10) scope item 1: the driver-facing no-show check reads the
 	// same order the cancellation path reads, so it shares the service rather
 	// than growing a second read path.
-	a.rideNoShowHandler = handler.NewRideNoShowHandler(a.orderSvc)
+	//
+	// It also receives the same transition closure, because a CONFIRMED no-show
+	// has to actually close the ride. Without it the endpoint would only report,
+	// which is what left the confirmed case without a consequence: the driver
+	// waited out the clock and the ride stayed open.
+	a.rideNoShowHandler = handler.NewRideNoShowHandler(a.orderSvc, rideCancelChange)
 	// RH-017 (paket 10) scope item 2: the abuse ladder and the appeal against it.
 	// This is what finally gives domain.EvaluateRideAbuseEscalation a caller —
 	// until now it was a tested library, so a REFER_TO_REVIEW verdict never
