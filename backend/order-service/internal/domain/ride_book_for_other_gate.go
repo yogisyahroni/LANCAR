@@ -35,6 +35,15 @@ import (
 
 var ErrRideBookForOtherNotVerified = errors.New("ride book for other requires a verified booker account")
 
+// ErrBookerVerificationUnavailable menandakan bukti verifikasi pemesan tidak dapat
+// dibaca.
+//
+// Dipisahkan dari ErrRideBookForOtherNotVerified karena keduanya fakta berbeda:
+// yang pertama adalah gangguan yang bisa dicoba ulang, yang kedua adalah keadaan
+// akun. Menyamakan keduanya akan menghukum pemesan yang mungkin sudah terverifikasi
+// hanya karena database sedang tersendat.
+var ErrBookerVerificationUnavailable = errors.New("booker verification evidence is unavailable")
+
 // RideBookForOtherGatePolicy adalah kebijakan pemilik tentang siapa yang boleh
 // memesan bagi orang lain.
 type RideBookForOtherGatePolicy struct {

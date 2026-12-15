@@ -330,7 +330,7 @@ func (s *orderServiceImpl) CreateOrder(ctx context.Context, userID string, req d
 		bookedForOther       bool
 	)
 	if domain.CanonicalServiceCategoryForModel(estimate.Model) == string(domain.CanonicalRideHailing) {
-		ridePassengerDetails, bookedForOther, err = s.resolveRidePassenger(userID, req)
+		ridePassengerDetails, bookedForOther, err = s.resolveRidePassenger(ctx, userID, req)
 		if err != nil {
 			return nil, err
 		}

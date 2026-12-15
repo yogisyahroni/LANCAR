@@ -1,6 +1,9 @@
 package service
 
 import (
+	"context"
+	"time"
+
 	"tembus/order-service/internal/domain"
 	"tembus/order-service/internal/domain/queue"
 	"tembus/order-service/internal/featureflags"
@@ -24,6 +27,11 @@ type orderServiceRepoDeps struct {
 	// bookedPassengerRepo menyimpan data penumpang untuk ride yang dipesan orang
 	// lain (F6). Operasi idempoten pada order_id.
 	bookedPassengerRepo domain.RideBookedPassengerRepository
+	// bookerVerification membaca bukti verifikasi telepon PEMESAN (F6). Tanpa
+	// ini gerbang pemesanan bagi orang lain tidak punya bukti apa pun, dan
+	// gerbang tanpa bukti hanya dua pilihan buruk: selalu terbuka (tidak
+	// melindungi) atau selalu tertutup (mematikan fitur).
+	bookerVerification BookedForOtherVerificationReader
 	// ridePricingRepo membaca konfigurasi harga ride, termasuk harga blok tunggu
 	// (F5). Tanpa ini order tidak dapat menagih kontrak tunggu di muka, dan
 	// auto-cancel pada akhirnya tidak punya uang untuk dibagi.
@@ -173,6 +181,24 @@ func (s *orderServiceImpl) SetRideBookedPassengerNotifier(n domain.RideBookedPas
 // dari uang yang tidak pernah ditagih.
 func (s *orderServiceImpl) SetRidePricingRepository(r domain.RidePricingRepository) {
 	s.ridePricingRepo = r
+}
+
+// BookedForOtherVerificationReader membaca bukti verifikasi telepon pemesan.
+//
+// Antarmuka sempit dan didefinisikan di sini (bukan di repository) supaya service
+// tidak bergantung pada implementasi penyimpanan, dan supaya test dapat
+// menyuntikkan bukti palsu tanpa database.
+type BookedForOtherVerificationReader interface {
+	BookerPhoneVerifiedAt(ctx context.Context, userID string) (time.Time, error)
+}
+
+// SetBookerVerificationReader memasang pembaca bukti verifikasi pemesan (F6).
+//
+// Tanpa pembaca ini gerbang pemesanan bagi orang lain sengaja tetap MATI: gerbang
+// yang menyala tanpa sumber bukti akan menolak semua pemesanan, dan itu bukan
+// perlindungan.
+func (s *orderServiceImpl) SetBookerVerificationReader(r BookedForOtherVerificationReader) {
+	s.bookerVerification = r
 }
 
 // SetAvailabilityRepository injects the operational capability and state

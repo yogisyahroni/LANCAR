@@ -60,7 +60,7 @@ func ridePassengerBookingInput(userID string, req domain.CreateOrderRequest) dom
 // Mengembalikan details beserta bool apakah ini pesanan untuk orang lain. Bool
 // itu yang dipakai pemanggil untuk memutuskan perlu-tidaknya menyimpan dan
 // memberitahu — bukan membandingkan relationship lagi di tempat lain.
-func (s *orderServiceImpl) resolveRidePassenger(userID string, req domain.CreateOrderRequest) (domain.RidePassengerDetails, bool, error) {
+func (s *orderServiceImpl) resolveRidePassenger(ctx context.Context, userID string, req domain.CreateOrderRequest) (domain.RidePassengerDetails, bool, error) {
 	details, err := domain.ValidateRideBookForOther(ridePassengerBookingInput(userID, req))
 	if err != nil {
 		return domain.RidePassengerDetails{}, false, err
@@ -69,17 +69,34 @@ func (s *orderServiceImpl) resolveRidePassenger(userID string, req domain.Create
 
 	// F6/F7: batas siapa yang boleh memesan bagi orang lain.
 	//
-	// Kebijakannya DEFAULT MATI, dan itu keputusan yang disengaja: di sistem ini
-	// belum ada tempat menyimpan bukti verifikasi pemesan (users.is_verified true
-	// untuk seluruh akun, dan tidak ada tabel verifikasi customer). Menyalakan
-	// gerbang sekarang akan menolak SEMUA pemesanan bagi orang lain — bukan
-	// mengamankannya.
+	// Bukti verifikasi tidak perlu sistem baru: auth-service sudah mencatat setiap
+	// OTP di customer_otp_challenges, dan baris yang `used_at`-nya terisi untuk
+	// purpose registration_phone berarti orang itu benar-benar memasukkan kode
+	// yang dikirim ke nomornya. Itu bukti penguasaan nomor, bukan klaim.
 	//
-	// Karena itu bukti yang dikirim ke gerbang sengaja KOSONG: itu keadaan yang
-	// sebenarnya. Begitu sumber bukti verifikasi ada, isi variabel `evidence` di
-	// bawah dan nyalakan policy — aturannya sudah teruji untuk kedua keadaan.
+	// Gerbang hanya DINYALAKAN bila pembaca bukti benar-benar ter-wire. Gerbang
+	// yang menyala tanpa sumber bukti akan menolak semua pemesanan bagi orang
+	// lain, dan itu bukan perlindungan melainkan pemadaman.
 	gatePolicy := domain.DefaultRideBookForOtherGatePolicy()
-	gateEvidence := domain.PassengerBadgeEvidence{}
+	gatePolicy.RequireVerifiedBooker = s.bookerVerification != nil
+
+	var gateEvidence domain.PassengerBadgeEvidence
+	if bookedForOther && s.bookerVerification != nil {
+		verifiedAt, verifyErr := s.bookerVerification.BookerPhoneVerifiedAt(ctx, userID)
+		if verifyErr != nil {
+			// Gangguan membaca bukti TIDAK BOLEH berubah menjadi "lolos" maupun
+			// "tidak terverifikasi". Meloloskan berarti gerbang bisa ditembus saat
+			// database tersendat; menuduh pemesan tidak terverifikasi berarti
+			// menghukum orang yang mungkin sudah verifikasi. Keduanya salah, jadi
+			// permintaan ditolak dengan alasan yang jelas dan bisa dicoba lagi.
+			slog.Error("ride_book_for_other_verification_unavailable",
+				"order_booked_for_other", true, "error", verifyErr)
+			return domain.RidePassengerDetails{}, false, fmt.Errorf(
+				"%w: bukti verifikasi pemesan tidak dapat dibaca", domain.ErrBookerVerificationUnavailable)
+		}
+		gateEvidence.PhoneVerifiedAt = verifiedAt
+	}
+
 	gateDecision, gateErr := domain.EvaluateRideBookForOtherGate(bookedForOther, gateEvidence, gatePolicy, time.Now())
 	if gateErr != nil {
 		return domain.RidePassengerDetails{}, false, gateErr
