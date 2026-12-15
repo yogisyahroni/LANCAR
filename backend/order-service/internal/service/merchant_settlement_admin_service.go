@@ -50,7 +50,16 @@ func (s *merchantSettlementService) MarkDisputed(ctx context.Context, settlement
 	if !moved {
 		return fmt.Errorf("MarkDisputed: settlement %s is not in HOLDING status or already processed", settlementID)
 	}
-	_ = s.repo.UpdateFailed(ctx, settlementID, fmt.Sprintf("DISPUTED by admin %s: %s", adminID, reason))
+	// Status sudah berpindah secara atomik di atas; yang tersisa adalah mencatat
+	// ALASAN sengketa. Kegagalan mencatat alasan bukan alasan mengulang operasi
+	// (statusnya sudah DISPUTED, dan mengulang akan gagal karena tidak lagi
+	// HOLDING), tetapi juga tidak boleh hilang: tanpa alasan, sengketa ini tidak
+	// dapat dipertanggungjawabkan saat diperiksa.
+	if err := s.repo.UpdateFailed(ctx, settlementID, fmt.Sprintf("DISPUTED by admin %s: %s", adminID, reason)); err != nil {
+		slog.ErrorContext(ctx, "merchant_settlement: DISPUTED tetapi alasan gagal dicatat",
+			"settlement_id", settlementID, "admin_id", adminID, "error", err)
+		return fmt.Errorf("settlement %s sudah DISPUTED, tetapi alasan sengketa gagal dicatat: %w", settlementID, err)
+	}
 	slog.InfoContext(ctx, "merchant_settlement: marked DISPUTED", "settlement_id", settlementID, "admin_id", adminID)
 	return nil
 }
@@ -82,7 +91,13 @@ func (s *merchantSettlementService) ChargebackByOrder(ctx context.Context, order
 		return nil
 	}
 
-	_ = s.repo.UpdateFailed(ctx, settlement.ID, fmt.Sprintf("CHARGEBACK by admin %s: %s", adminID, reason))
+	if err := s.repo.UpdateFailed(ctx, settlement.ID, fmt.Sprintf("CHARGEBACK by admin %s: %s", adminID, reason)); err != nil {
+		// Alasan chargeback adalah bukti saat dana merchant dipotong kemudian.
+		// Tanpa catatan itu, potongan tidak dapat dijelaskan kepada merchant.
+		slog.ErrorContext(ctx, "merchant_settlement: chargeback diterapkan tetapi alasannya gagal dicatat",
+			"settlement_id", settlement.ID, "order_id", orderID, "admin_id", adminID, "error", err)
+		return fmt.Errorf("settlement %s sudah DISPUTED karena chargeback, tetapi alasan gagal dicatat: %w", settlement.ID, err)
+	}
 	slog.InfoContext(ctx, "merchant_settlement: chargeback applied (DISPUTED)",
 		"order_id", orderID, "settlement_id", settlement.ID, "admin_id", adminID)
 	return nil

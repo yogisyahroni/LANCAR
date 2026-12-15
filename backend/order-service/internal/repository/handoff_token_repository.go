@@ -104,11 +104,23 @@ func (r *postgresRepo) ConsumeHandoffToken(ctx context.Context, tokenHash, order
 		return domain.ErrHandoffTokenConsumed
 	}
 	if !now.Before(token.ExpiresAt) {
-		_, _ = tx.ExecContext(ctx, `UPDATE handoff_tokens SET status = 'expired', updated_at = NOW() WHERE id = $1`, token.ID)
+		// Penandaan status ikut menentukan keamanan token.
+		//
+		// Kalau UPDATE ini gagal tetapi kita tetap mengembalikan ErrHandoffTokenExpired,
+		// token tetap terlihat AKTIF di database sementara pemanggil diberi tahu
+		// sudah kedaluwarsa. Status dan jawaban harus sepakat, jadi kegagalannya
+		// diteruskan.
+		if _, err := tx.ExecContext(ctx, `UPDATE handoff_tokens SET status = 'expired', updated_at = NOW() WHERE id = $1`, token.ID); err != nil {
+			return fmt.Errorf("tandai handoff token %s expired: %w", token.ID, err)
+		}
 		return domain.ErrHandoffTokenExpired
 	}
 	if token.Attempts >= token.MaxAttempts {
-		_, _ = tx.ExecContext(ctx, `UPDATE handoff_tokens SET status = 'blocked', updated_at = NOW() WHERE id = $1`, token.ID)
+		// Alasan yang sama: token yang diblokir tetapi gagal ditandai akan terus
+		// menerima percobaan, dan penghitungnya tidak lagi mencerminkan kenyataan.
+		if _, err := tx.ExecContext(ctx, `UPDATE handoff_tokens SET status = 'blocked', updated_at = NOW() WHERE id = $1`, token.ID); err != nil {
+			return fmt.Errorf("blokir handoff token %s: %w", token.ID, err)
+		}
 		return domain.ErrHandoffTokenAttemptsLimit
 	}
 	if token.OrderID != orderID {

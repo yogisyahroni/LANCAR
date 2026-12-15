@@ -139,7 +139,13 @@ func (s *orderServiceImpl) UpdateStatus(ctx context.Context, orderID string, sta
 	// (`accepted`) tidak pernah settle → gate active_jobs dispatch menghitung
 	// courier masih punya pekerjaan → courier tak dapat offer baru.
 	if status == domain.StatusDelivered || status == domain.StatusCancelled {
-		_ = s.orderRepo.UpdateLegsStatus(ctx, orderID, status)
+		// Kegagalan ini TIDAK boleh ditelan, dan komentarnya sendiri menjelaskan
+		// mengapa: leg yang tetap `accepted` membuat gate active_jobs menganggap
+		// courier masih memegang pekerjaan, sehingga ia tidak pernah menerima offer
+		// baru. Courier itu berhenti mendapat pekerjaan tanpa pesan error apa pun.
+		if legErr := s.orderRepo.UpdateLegsStatus(ctx, orderID, status); legErr != nil {
+			return fmt.Errorf("order %s berstatus %s tetapi leg aktif gagal difinalkan: %w", orderID, status, legErr)
+		}
 	}
 
 	// Fetch order to get UserID for the event

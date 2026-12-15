@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/google/uuid"
 	"log/slog"
@@ -241,24 +242,53 @@ func (s *merchantSettlementService) markFailed(ctx context.Context, settlement *
 	if settlement.RetryCount < maxRetry {
 		// Masih bisa retry: set ulang ke HOLDING dengan delay
 		retryAt := time.Now().Add(time.Duration(retryDelayHours) * time.Hour)
+
+		// Urutan dan jumlah panggilan di sini menentukan uang merchant.
+		//
+		// Sebelumnya RequeueForRetry dipanggil DUA kali untuk satu kegagalan
+		// (sekali dengan error ditangani, sekali lagi dengan `_ =`) dan
+		// UpdateFailed ditelan. Panggilan kedua tidak menambah nilai apa pun: ia
+		// hanya menimpa jadwal retry yang sudah benar dengan nilai yang sama, dan
+		// bila berbeda ia menyesatkan. Yang benar: catat kegagalan SEKALI, jadwalkan
+		// retry SEKALI, dan jangan sembunyikan kegagalan keduanya.
+		var persistErrs []error
+		if updateErr := s.repo.UpdateFailed(ctx, settlement.ID, reason); updateErr != nil {
+			slog.ErrorContext(ctx, "merchant_settlement: UpdateFailed failed",
+				"settlement_id", settlement.ID, "error", updateErr)
+			persistErrs = append(persistErrs, fmt.Errorf("catat kegagalan settlement: %w", updateErr))
+		}
 		if requeueErr := s.repo.RequeueForRetry(ctx, settlement.ID, retryAt); requeueErr != nil {
 			slog.ErrorContext(ctx, "merchant_settlement: RequeueForRetry failed",
-				"settlement_id", settlement.ID, "error", requeueErr)
+				"settlement_id", settlement.ID, "retry_at", retryAt, "error", requeueErr)
+			persistErrs = append(persistErrs,
+				fmt.Errorf("jadwalkan ulang settlement (retry_at %s): %w", retryAt.Format(time.RFC3339), requeueErr))
 		}
-		// Update failure reason dan increment retry_count
-		_ = s.repo.UpdateFailed(ctx, settlement.ID, reason)
-		// Segera requeue ke HOLDING lagi
-		_ = s.repo.RequeueForRetry(ctx, settlement.ID, retryAt)
-		return fmt.Errorf("settlement %s failed (retry %d/%d): %s", settlement.ID, settlement.RetryCount+1, maxRetry, reason)
+
+		baseErr := fmt.Errorf("settlement %s failed (retry %d/%d): %s",
+			settlement.ID, settlement.RetryCount+1, maxRetry, reason)
+		if len(persistErrs) > 0 {
+			// Kegagalan menyimpan status TIDAK boleh hilang: tanpa catatan,
+			// settlement ini tidak akan pernah dicoba lagi dan tidak ada yang tahu.
+			return errors.Join(append([]error{baseErr}, persistErrs...)...)
+		}
+		return baseErr
 	}
 
 	// Retry habis: set FAILED permanen
+	var updateErr error
 	if err := s.repo.UpdateFailed(ctx, settlement.ID, reason); err != nil {
 		slog.ErrorContext(ctx, "merchant_settlement: UpdateFailed failed",
 			"settlement_id", settlement.ID, "error", err)
+		updateErr = err
 	}
 	alerting.AlertMerchantSettlementPermanentFailure(settlement.ID.String(), maxRetry)
 	slog.ErrorContext(ctx, "merchant_settlement: PERMANENTLY FAILED — manual intervention required",
 		"settlement_id", settlement.ID, "merchant_id", settlement.MerchantID, "reason", reason)
-	return fmt.Errorf("settlement %s PERMANENTLY FAILED after %d retries: %s", settlement.ID, maxRetry, reason)
+	baseErr := fmt.Errorf("settlement %s PERMANENTLY FAILED after %d retries: %s", settlement.ID, maxRetry, reason)
+	if updateErr != nil {
+		// Settlement yang gagal permanen TETAPI statusnya tidak tersimpan akan
+		// terus terlihat "PROCESSING" dan dipungut ulang oleh sapuan berikutnya.
+		return errors.Join(baseErr, fmt.Errorf("catat status FAILED permanen: %w", updateErr))
+	}
+	return baseErr
 }

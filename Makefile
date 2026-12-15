@@ -149,6 +149,18 @@ check-lint: ## Cepat: cuma golangci-lint errcheck + migration + tsc
 	@cd admin-dashboard && npx tsc --noEmit 2>&1 && echo "  ✅ OK"
 	@cd backend/admin-service && npx tsc --noEmit 2>&1 && echo "  ✅ OK"
 
+lint-money-path: ## errcheck pada jalur uang order-service (gagal keras, tidak ditutupi)
+	@echo "→ errcheck jalur uang (order-service: repository + service)..."
+	@cd backend/order-service && golangci-lint run --disable-all --enable=errcheck \
+		./internal/repository/... ./internal/service/...
+
+money-path-swallow-audit: ## Cari penulisan DB yang error-nya dibuang di jalur uang
+	@echo "→ audit '_ =' pada tulisan database jalur uang..."
+	@grep -rn --include='*.go' -E '_ = (s\.|m\.|r\.)[A-Za-z]*repo[A-Za-z]*\.(Update|Create|Credit|Debit|Settle|Refund|Insert|Delete|Exec)' \
+		backend/order-service/internal/repository backend/order-service/internal/service \
+		| grep -v '_test.go' \
+		|| echo "  ✅ tidak ada tulisan DB yang ditelan"
+
 ## ─────────────────────────────────────────────
 ## BUILD
 ## ─────────────────────────────────────────────

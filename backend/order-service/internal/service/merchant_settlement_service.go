@@ -79,8 +79,16 @@ func (s *merchantSettlementService) HandleDeliveryConfirmed(ctx context.Context,
 		// Order ini bukan dari payment link (bisa dari order normal/on-demand)
 		slog.InfoContext(ctx, "merchant_settlement: order has no associated payment link, skipping",
 			"order_id", order.ID)
-		// Update delivery_confirmed_at tetap dilakukan
-		_ = s.repo.UpdateOrderDeliveryConfirmed(ctx, order.ID, req.ConfirmedAt, req.PodURL)
+		// Update delivery_confirmed_at tetap dilakukan, dan kegagalannya TIDAK
+		// ditelan.
+		//
+		// Order ini mungkin tidak punya settlement, tetapi timestamp konfirmasi
+		// delivery adalah bukti operasional yang dipakai jalur lain (POD, sengketa,
+		// rekonsiliasi). Mengembalikan nil ketika penyimpanan gagal membuat
+		// pemanggil mengira POD sudah tercatat, padahal tidak.
+		if err := s.repo.UpdateOrderDeliveryConfirmed(ctx, order.ID, req.ConfirmedAt, req.PodURL); err != nil {
+			return fmt.Errorf("HandleDeliveryConfirmed: catat delivery_confirmed_at order %q: %w", order.ID, err)
+		}
 		return nil
 	}
 

@@ -173,7 +173,16 @@ func (s *payoutService) CalculateOrderLegPayout(ctx context.Context, orderLegID 
 			Currency:  "IDR", CurrencyMinorUnit: 0,
 			CreatedAt: now,
 		}
-		_ = s.ledgerRepo.CreateJournalWithEntries(ctx, journal, entries)
+		// Jurnal akrual dibuat SEBELUM uang berpindah, jadi kegagalannya harus
+		// menggagalkan pembuatan payout record.
+		//
+		// Kalau jurnal ini gagal tetapi payout tetap dibuat, sistem berutang kepada
+		// courier tanpa catatan utang di buku besar. Rekonsiliasi kemudian
+		// menemukan selisih yang tidak bisa dijelaskan, dan payout yang sama tidak
+		// akan pernah dijurnal ulang karena recordnya sudah ada.
+		if err := s.ledgerRepo.CreateJournalWithEntries(ctx, journal, entries); err != nil {
+			return nil, fmt.Errorf("jurnal akrual payout %s: %w", payoutID, err)
+		}
 	}
 
 	return record, nil
@@ -193,6 +202,11 @@ func (s *payoutService) TriggerBatchPayout(ctx context.Context) error {
 		log.Println("[PayoutService] No pending payouts to process.")
 		return nil
 	}
+
+	// journalFailures mengumpulkan pencairan yang dananya SUDAH berpindah tetapi
+	// jurnalnya gagal dibuat. Dikumpulkan, bukan langsung dikembalikan, supaya satu
+	// courier bermasalah tidak menghentikan courier lain pada batch yang sama.
+	var journalFailures []error
 
 	// 2. Group by courier and currency. Summing records from different
 	// currencies would create a financially meaningless integer.
@@ -318,7 +332,24 @@ func (s *payoutService) TriggerBatchPayout(ctx context.Context) error {
 					Currency:  totalMoney.Currency, CurrencyMinorUnit: totalMoney.MinorUnit,
 					CreatedAt: now,
 				}
-				_ = s.ledgerRepo.CreateJournalWithEntries(ctx, journal, entries)
+				// Jurnal ini dibuat SETELAH dana benar-benar dikirim ke bank courier.
+				//
+				// Karena itu ia TIDAK boleh ditelan: tanpa jurnal, buku besar
+				// melaporkan saldo yang lebih tinggi daripada kenyataan, dan selisih
+				// itu tidak akan pernah muncul sebagai kegagalan — hanya sebagai
+				// angka yang tidak cocok saat rekonsiliasi.
+				//
+				// Kegagalannya tidak boleh menggagalkan seluruh batch: dana sudah
+				// berpindah, dan mengulang disbursement akan membayar dua kali. Yang
+				// benar adalah menandainya butuh rekonsiliasi, dengan konteks yang
+				// cukup untuk menemukan payout ini.
+				if journalErr := s.ledgerRepo.CreateJournalWithEntries(ctx, journal, entries); journalErr != nil {
+					log.Printf("[PayoutService] CRITICAL: dana sudah dicairkan tetapi jurnal gagal dibuat "+
+						"(butuh rekonsiliasi manual) courier=%s ref=%s amount_minor=%d currency=%s error=%v",
+						courierID, ref, totalMoney.AmountMinor, totalMoney.Currency, journalErr)
+					journalFailures = append(journalFailures, fmt.Errorf(
+						"courier %s ref %s: dana tercairkan tetapi jurnal gagal: %w", courierID, ref, journalErr))
+				}
 			}
 		}
 
@@ -330,6 +361,13 @@ func (s *payoutService) TriggerBatchPayout(ctx context.Context) error {
 		}
 	}
 
+	// Kegagalan jurnal pasca-pencairan dilaporkan ke pemanggil, tetapi sebagai
+	// kondisi yang butuh rekonsiliasi — bukan sebagai alasan mengulang batch.
+	// Mengulang akan mencairkan dana yang sudah berpindah.
+	if len(journalFailures) > 0 {
+		return fmt.Errorf("%d pencairan berhasil tetapi jurnalnya gagal dibuat dan memerlukan rekonsiliasi manual: %w",
+			len(journalFailures), errors.Join(journalFailures...))
+	}
 	return nil
 }
 

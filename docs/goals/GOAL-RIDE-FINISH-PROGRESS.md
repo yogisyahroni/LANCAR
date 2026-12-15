@@ -6,10 +6,39 @@ Branch dasar: `staging`. Berkas ini diperbarui setelah tiap item.
 
 | Item | Status | Bukti |
 |---|---|---|
-| 1. Refund P0 (klaim, idempotensi, error) | IN_PROGRESS | — |
-| 2. Error ditelan (P0/P1) | TODO | — |
+| 1. Refund P0 (klaim, idempotensi, error) | DONE | `a0cea7b4`, `docs/bug-sweep/BUG-REFUND-001.md` |
+| 2. Error ditelan (P0/P1) | DONE | `docs/bug-sweep/BUG-SWALLOW-001.md` (11 lokasi) |
 | 3. CI `-race` + kanari | TODO | — |
 | 4. Task inti RH/AUD/L8–L17 | TODO | — |
+
+## 2. Error ditelan (DONE)
+
+Empat lokasi dari goal diperbaiki, lalu sapuan mandiri (`make money-path-swallow-audit`) menemukan
+**tujuh lokasi tambahan**, dua di antaranya lebih berbahaya daripada daftar awal:
+
+- `payout_service.go:176` jurnal akrual payout — utang courier tanpa catatan di buku besar
+- `payout_service.go:321` jurnal pencairan SETELAH dana terkirim — buku besar melaporkan saldo
+  lebih tinggi dari kenyataan
+- `order_read.go:142` finalisasi leg — courier berhenti menerima offer baru tanpa error apa pun
+- plus alasan DISPUTED/CHARGEBACK (2), expiry payment link, dan `delivery_confirmed_at`
+
+Audit sekarang bersih: tidak ada `_ = <repo>.<Write>` di jalur uang order-service.
+Test regresi (gagal sebelum perbaikan, lulus sesudah): `TestMarkFailedRequeuesOncePerFailure`,
+`TestMarkFailedSurfacesUpdateFailure`, `TestMarkFailedSurfacesRequeueFailure`,
+`TestMarkFailedPermanentFailureSurfacesUpdateError`.
+
+Aturan lint baru: `make lint-money-path` (errcheck gagal keras, tanpa `|| echo OK` seperti
+`check-lint` yang lama) dan `make money-path-swallow-audit`.
+
+## Catatan lingkungan yang memblokir sebagian kriteria
+
+- `go test -race` TIDAK BISA dijalankan di mesin ini: `CGO_ENABLED=0` dan `gcc` tidak ada di PATH
+  (`-race requires cgo`). Uji konkurensi dijalankan tanpa `-race`. Perintah untuk mesin ber-gcc:
+  `CGO_ENABLED=1 go test ./internal/service -run ProcessPendingRefunds -race`.
+- `go test ./internal/repository` gagal pada `TestListPendingRideAbuseAppealsFiltersAndOrders`,
+  tetapi test itu **juga gagal di HEAD tanpa perubahan saya** — bukan regresi pekerjaan ini.
+- Insiden: `git stash pop` yang salah pernah menerapkan stash milik orang lain ke pohon kerja (14
+  berkas ter-staged, 4 konflik). Sudah dikembalikan seluruhnya ke HEAD; stash aslinya tetap utuh.
 
 ## 1. Refund (P0)
 

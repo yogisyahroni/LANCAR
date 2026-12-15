@@ -217,8 +217,19 @@ func (s *paymentLinkServiceImpl) GetLink(ctx context.Context, id string) (*domai
 	// Auto-expire check during read if it's pending and past expiry time
 	if link.Status == domain.PaymentLinkStatusPending && time.Now().After(link.ExpiredAt) {
 		link.Status = domain.PaymentLinkStatusExpired
-		// Best-effort update
-		_ = s.repo.UpdateStatus(ctx, link.ID, domain.PaymentLinkStatusExpired)
+		// Penandaan expired di sini terjadi pada jalur BACA, jadi ia sengaja
+		// best-effort: pembaca tidak boleh gagal hanya karena penulisan status
+		// gagal, karena jawaban yang benar (link sudah kedaluwarsa) tetap bisa
+		// diberikan dari waktunya.
+		//
+		// Tetapi "best-effort" bukan berarti "tanpa jejak". Kalau penulisan gagal,
+		// link tetap PENDING di database dan akan terus terlihat bisa dibayar oleh
+		// pemeriksaan lain yang tidak menghitung waktu. Kegagalannya dilaporkan
+		// supaya operator bisa membereskannya, bukan hilang.
+		if err := s.repo.UpdateStatus(ctx, link.ID, domain.PaymentLinkStatusExpired); err != nil {
+			slog.ErrorContext(ctx, "payment_link: link sudah kedaluwarsa tetapi status gagal disimpan",
+				"payment_link_id", link.ID, "error", err)
+		}
 	}
 
 	link.PaymentURL = s.configRepo.GetStringConfig(ctx, "payment_link_base_url", "https://tembus.id/pay") + "/" + link.ID

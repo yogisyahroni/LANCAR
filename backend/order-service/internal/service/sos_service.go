@@ -257,16 +257,31 @@ func (s *DefaultSosService) CheckAndResolveConsensus(ctx context.Context, incide
 		// No one reported, just close it
 		incident.Status = domain.SosStatusAbandoned
 		incident.UpdatedAt = now
-		_ = s.sosRepo.UpdateIncident(ctx, incident)
-		// Set helpers to abandoned
+		// Kegagalan menyimpan status TIDAK boleh ditelan: insiden yang tetap
+		// terlihat aktif akan terus disapu sebagai kedaluwarsa, dan pemanggil
+		// mengira sudah ditutup.
+		if err := s.sosRepo.UpdateIncident(ctx, incident); err != nil {
+			return fmt.Errorf("tutup insiden SOS %s sebagai abandoned: %w", incident.ID, err)
+		}
+		// Set helpers to abandoned. Satu helper gagal tidak boleh menyembunyikan
+		// sisanya, tetapi kegagalannya tetap harus dilaporkan.
+		var helperErrs []error
 		for _, h := range helpers {
-			_ = s.sosRepo.UpdateHelperStatus(ctx, incidentID, h.HelperCourierID, string(domain.SosStatusAbandoned))
+			if err := s.sosRepo.UpdateHelperStatus(ctx, incidentID, h.HelperCourierID, string(domain.SosStatusAbandoned)); err != nil {
+				helperErrs = append(helperErrs, fmt.Errorf("helper %s: %w", h.HelperCourierID, err))
+			}
+		}
+		if len(helperErrs) > 0 {
+			return fmt.Errorf("insiden %s ditutup tetapi status %d helper gagal dicatat: %w",
+				incident.ID, len(helperErrs), errors.Join(helperErrs...))
 		}
 		return nil
 	} else if isTimeout && fakeCount == realCount {
 		incident.Status = domain.SosStatusDisputed
 		incident.UpdatedAt = now
-		_ = s.sosRepo.UpdateIncident(ctx, incident)
+		if err := s.sosRepo.UpdateIncident(ctx, incident); err != nil {
+			return fmt.Errorf("tandai insiden SOS %s sebagai disputed: %w", incident.ID, err)
+		}
 		return nil
 	}
 
