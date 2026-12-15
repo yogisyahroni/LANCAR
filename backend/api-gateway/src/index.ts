@@ -256,6 +256,16 @@ const directProxyPolicies: DirectProxyPolicy[] = [
     bulkhead: new Bulkhead(resolveBulkheadLimit('admin-service')), observeResponse: true,
   },
   {
+    // F1/F7: passenger rating and passenger verification belong to order-service.
+    // Without this entry the broad courier policy gates them against admin-service
+    // while the proxy forwards them to order-service.
+    matches: (path) =>
+      path.startsWith('/api/v1/courier/orders/') &&
+      (path.endsWith('/passenger-rating') || path.endsWith('/passenger-verification')),
+    serviceName: 'order-service', breaker: orderBreaker,
+    bulkhead: new Bulkhead(resolveBulkheadLimit('order-service')), observeResponse: true,
+  },
+  {
     matches: (path) => path.startsWith('/api/v1/mobile/notifications') || path.startsWith('/api/v1/mobile/feature-flags') || (path.startsWith('/api/v1/courier/') && !path.startsWith('/api/v1/courier/service-report')),
     serviceName: 'admin-service', breaker: adminBreaker,
     bulkhead: new Bulkhead(resolveBulkheadLimit('admin-service')), observeResponse: true,
@@ -1272,6 +1282,10 @@ app.use(createProxyMiddleware({
     pathname.startsWith('/api/v1/customer/roadside') ||
     pathname.startsWith('/api/v1/customer/rating-reminders') ||
     pathname.startsWith('/api/v1/courier/service-report') ||
+    // F1/F7: ride passenger endpoints are order-service routes that sit inside
+    // the /api/v1/courier/orders prefix proxied to admin-service further down.
+    (pathname.startsWith('/api/v1/courier/orders/') &&
+      (pathname.endsWith('/passenger-rating') || pathname.endsWith('/passenger-verification'))) ||
     (pathname.startsWith('/api/v1/customer/couriers/')) ||
     pathname === '/api/v1/order/settlement',
   target: ORDER_SERVICE_URL,
