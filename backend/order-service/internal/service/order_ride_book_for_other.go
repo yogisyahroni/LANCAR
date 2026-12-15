@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"tembus/order-service/internal/domain"
 )
@@ -65,6 +66,37 @@ func (s *orderServiceImpl) resolveRidePassenger(userID string, req domain.Create
 		return domain.RidePassengerDetails{}, false, err
 	}
 	bookedForOther := details.Relationship != domain.RidePassengerSelf
+
+	// F6/F7: batas siapa yang boleh memesan bagi orang lain.
+	//
+	// Kebijakannya DEFAULT MATI, dan itu keputusan yang disengaja: di sistem ini
+	// belum ada tempat menyimpan bukti verifikasi pemesan (users.is_verified true
+	// untuk seluruh akun, dan tidak ada tabel verifikasi customer). Menyalakan
+	// gerbang sekarang akan menolak SEMUA pemesanan bagi orang lain — bukan
+	// mengamankannya.
+	//
+	// Karena itu bukti yang dikirim ke gerbang sengaja KOSONG: itu keadaan yang
+	// sebenarnya. Begitu sumber bukti verifikasi ada, isi variabel `evidence` di
+	// bawah dan nyalakan policy — aturannya sudah teruji untuk kedua keadaan.
+	gatePolicy := domain.DefaultRideBookForOtherGatePolicy()
+	gateEvidence := domain.PassengerBadgeEvidence{}
+	gateDecision, gateErr := domain.EvaluateRideBookForOtherGate(bookedForOther, gateEvidence, gatePolicy, time.Now())
+	if gateErr != nil {
+		return domain.RidePassengerDetails{}, false, gateErr
+	}
+	if !gateDecision.Allowed {
+		return domain.RidePassengerDetails{}, false, fmt.Errorf(
+			"%w: %s", domain.ErrRideBookForOtherNotVerified, gateDecision.Reason)
+	}
+	// Dicatat hanya ketika gerbang menyala: pada keadaan sekarang setiap attempt
+	// akan mencetak baris ini, dan log yang selalu berbunyi akan diabaikan orang.
+	if gateDecision.Enforced || bookedForOther {
+		slog.Info("ride_book_for_other_gate",
+			"order_booked_for_other", bookedForOther,
+			"enforced", gateDecision.Enforced,
+			"reason", gateDecision.Reason)
+	}
+
 	return details, bookedForOther, nil
 }
 
