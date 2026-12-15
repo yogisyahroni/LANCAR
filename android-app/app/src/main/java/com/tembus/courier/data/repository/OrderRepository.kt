@@ -5,6 +5,7 @@ import com.tembus.courier.data.db.SafetyIncidentDao
 import com.tembus.courier.data.db.OrderDao
 import com.tembus.courier.data.model.CourierActiveRoutePlan
 import com.tembus.courier.data.model.Order
+import com.tembus.courier.data.model.PassengerRatingRequest
 import com.tembus.courier.data.model.isRideHailingOrder
 import com.tembus.courier.data.model.StatusUpdateRequest
 import com.tembus.courier.data.model.ServiceAdjustment
@@ -260,6 +261,38 @@ class OrderRepository @Inject constructor(
             return@withContext
         }
         orderDao.updateStatus(orderId, status)
+    }
+
+    /**
+     * F1: rate the passenger of a completed ride.
+     *
+     * The key is derived from the order, so a retry after a dropped connection
+     * replays the stored response instead of creating a second rating. A 409
+     * means the ride was already rated and is surfaced as a typed rejection so
+     * the screen can close instead of showing an error the driver cannot fix.
+     */
+    suspend fun submitPassengerRating(
+        orderId: String,
+        score: Int,
+        comment: String,
+        tags: List<String>
+    ) = withContext(Dispatchers.IO) {
+        val response = apiService.submitPassengerRating(
+            orderId = orderId,
+            idempotencyKey = passengerRatingIdempotencyKey(orderId),
+            request = PassengerRatingRequest(
+                score = score,
+                comment = comment.trim(),
+                tags = tags
+            )
+        )
+        if (!response.isSuccessful || response.body()?.success != true) {
+            throw ServerStatusRejection(
+                httpStatus = response.code(),
+                serverMessage = response.body()?.message
+            )
+        }
+        return@withContext
     }
 
     /**
@@ -767,6 +800,10 @@ class OrderRepository @Inject constructor(
 
     private fun statusIdempotencyKey(orderId: String, status: String): String {
         return "courier-status-$orderId-${status.trim().lowercase()}"
+    }
+
+    private fun passengerRatingIdempotencyKey(orderId: String): String {
+        return "courier-passenger-rating-$orderId"
     }
 
     private fun offerAcceptIdempotencyKey(targetId: String): String {

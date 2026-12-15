@@ -51,6 +51,9 @@ func (a *app) phaseHandlers() {
 		rideLostItemSvc.SetDriverNotifier(notifier)
 	}
 	a.rideLostItemHandler = handler.NewRideLostItemHandler(rideLostItemSvc)
+	// F1: driver-to-passenger rating on a completed ride. The service is the
+	// composed order facade; the handler only needs the one method.
+	a.ridePassengerRatingHandler = handler.NewRidePassengerRatingHandler(a.orderSvc)
 	// RH-017 (paket 10) scope item 1: the passenger-facing ride cancellation
 	// endpoint. The rule is evaluated inside the handler BEFORE any write, so a
 	// refused cancellation leaves the order untouched. The transition is a
@@ -207,6 +210,19 @@ func (a *app) phaseHandlers() {
 		configurable.SetRidePricingRepository(a.ridePricingRepo)
 	} else {
 		log.Println("[wiring] orderSvc tidak menerima SetRidePricingRepository: kontrak tunggu (F5) tidak dapat ditagih di muka")
+	}
+	// F6: bukti verifikasi pemesan untuk pemesanan bagi orang lain.
+	//
+	// Tanpa pembaca ini gerbangnya tetap mati, dan itu disengaja: gerbang yang
+	// menyala tanpa sumber bukti akan menolak SEMUA pemesanan bagi orang lain.
+	// Bukti yang dibaca berasal dari OTP yang sudah tercatat auth-service, bukan
+	// dari tabel verifikasi baru.
+	if configurable, ok := a.orderSvc.(interface {
+		SetBookerVerificationReader(service.BookedForOtherVerificationReader)
+	}); ok {
+		configurable.SetBookerVerificationReader(repository.NewBookerVerificationRepo(a.db))
+	} else {
+		log.Println("[wiring] orderSvc tidak menerima SetBookerVerificationReader: gerbang verifikasi pemesan (F6) akan tetap mati")
 	}
 	a.tambalBanHandler = handler.NewTambalBanHandler(a.settlementSvc, a.availabilitySvc, a.vehicleValidator, a.serviceReportSvc)
 	a.towingHandler = handler.NewTowingHandler(a.serviceReportSvc)

@@ -44,6 +44,9 @@ type OrderCourierService interface {
 	// SubmitRating menerima penilaian 1-5 bintang dari customer terhadap kurir.
 	// Validasi: order harus berstatus delivered, dan belum pernah di-rating.
 	SubmitRating(ctx context.Context, customerID string, orderID string, req SubmitRatingRequest) error
+	// SubmitPassengerRating menerima penilaian driver terhadap penumpang pada
+	// ride yang sudah completed (F1). Satu penilaian per driver per order.
+	SubmitPassengerRating(ctx context.Context, driverUserID string, orderID string, req SubmitPassengerRatingRequest) error
 	GetCourierPerformanceStats(ctx context.Context, courierID string) (*CourierPerformanceStats, error)
 }
 

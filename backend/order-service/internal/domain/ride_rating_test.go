@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -221,5 +222,121 @@ func TestApplyRideRatingRecordsTheDirection(t *testing.T) {
 	}
 	if summary.RatedByDir != RideRaterDriver {
 		t.Fatalf("arah = %q, mau driver", summary.RatedByDir)
+	}
+}
+
+// Tag adalah himpunan tertutup. Yang diuji: kelimanya diterima, tag asing
+// ditolak, duplikat tidak menggandakan label, dan arah customer tidak memakai
+// label ini.
+func TestValidateRideRatingAcceptsTheClosedTagSet(t *testing.T) {
+	all := []RidePassengerRatingTag{
+		RidePassengerTagLateAtPickup,
+		RidePassengerTagRude,
+		RidePassengerTagSafetyConcern,
+		RidePassengerTagUnclean,
+		RidePassengerTagNoShowRisk,
+	}
+	in := validDriverToCustomer()
+	in.Tags = all
+	got, err := ValidateRideRating(in)
+	if err != nil {
+		t.Fatalf("kelima tag sah ditolak: %v", err)
+	}
+	if len(got.Tags) != len(all) {
+		t.Fatalf("tag tersimpan = %d, mau %d", len(got.Tags), len(all))
+	}
+}
+
+func TestValidateRideRatingRejectsUnknownTag(t *testing.T) {
+	in := validDriverToCustomer()
+	in.Tags = []RidePassengerRatingTag{"bau"}
+	if _, err := ValidateRideRating(in); !errors.Is(err, ErrRideRatingInvalidInput) {
+		t.Fatalf("tag asing diterima: %v", err)
+	}
+}
+
+func TestValidateRideRatingDropsDuplicateTags(t *testing.T) {
+	// Mengirim tag yang sama dua kali tidak membuat keluhan dua kali lebih berat.
+	in := validDriverToCustomer()
+	in.Tags = []RidePassengerRatingTag{RidePassengerTagRude, RidePassengerTagRude}
+	got, err := ValidateRideRating(in)
+	if err != nil {
+		t.Fatalf("duplikat tag ditolak, mau dibuang saja: %v", err)
+	}
+	if len(got.Tags) != 1 {
+		t.Fatalf("tag tersimpan = %d, mau 1", len(got.Tags))
+	}
+}
+
+func TestValidateRideRatingRejectsTagsForTheCustomerDirection(t *testing.T) {
+	// Labelnya menjelaskan penumpang, bukan driver.
+	in := validDriverToCustomer()
+	in.Direction.Rater = RideRaterCustomer
+	in.Direction.Ratee = RideRaterDriver
+	in.Direction.RaterID = "customer-1"
+	in.Direction.RateeID = "driver-1"
+	in.Tags = []RidePassengerRatingTag{RidePassengerTagRude}
+	if _, err := ValidateRideRating(in); !errors.Is(err, ErrRideRatingInvalidInput) {
+		t.Fatalf("tag pada arah customer->driver diterima: %v", err)
+	}
+}
+
+func TestValidateRideRatingBoundsTheComment(t *testing.T) {
+	cases := []struct {
+		name    string
+		comment string
+		wantErr bool
+	}{
+		{"kosong boleh", "", false},
+		{"terlalu pendek", "pendek", true},
+		{"sembilan karakter", "123456789", true},
+		{"batas bawah", "1234567890", false},
+		{"batas atas", strings.Repeat("a", MaxRideRatingCommentRunes), false},
+		{"lewat batas atas", strings.Repeat("a", MaxRideRatingCommentRunes+1), true},
+		{"spasi tidak dihitung", "   12345678901   ", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := validDriverToCustomer()
+			in.Comment = tc.comment
+			_, err := ValidateRideRating(in)
+			if tc.wantErr && err == nil {
+				t.Fatalf("komentar %q diterima, mau ditolak", tc.comment)
+			}
+			if !tc.wantErr && err != nil {
+				t.Fatalf("komentar %q ditolak: %v", tc.comment, err)
+			}
+		})
+	}
+}
+
+func TestValidateRideRatingStoresTheTrimmedComment(t *testing.T) {
+	in := validDriverToCustomer()
+	in.Comment = "   penumpang tepat waktu   "
+	got, err := ValidateRideRating(in)
+	if err != nil {
+		t.Fatalf("validate: %v", err)
+	}
+	if got.Comment != "penumpang tepat waktu" {
+		t.Fatalf("komentar tersimpan %q, mau tanpa spasi tepi", got.Comment)
+	}
+}
+
+// Ambang tinjauan: bintang 1-2 memicu pemeriksaan, bintang 3 ke atas tidak.
+func TestIsLowPassengerRating(t *testing.T) {
+	cases := []struct {
+		score float64
+		want  bool
+	}{
+		{1, true},
+		{2, true},
+		{3, false},
+		{4, false},
+		{5, false},
+	}
+	for _, tc := range cases {
+		if got := IsLowPassengerRating(tc.score); got != tc.want {
+			t.Fatalf("IsLowPassengerRating(%v) = %v, mau %v", tc.score, got, tc.want)
+		}
 	}
 }

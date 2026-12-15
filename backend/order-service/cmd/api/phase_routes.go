@@ -57,6 +57,11 @@ func (a *app) phaseRoutes() {
 	// field, and rate-limited because it writes a row into the operator queue.
 	a.mux.HandleFunc("POST /api/v1/ride/orders/{id}/lost-item",
 		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideLostItemHandler.Report))))
+	// F1: driver rates the passenger once the ride is completed. Idempotent by
+	// header, authenticated because the driver comes from the session, and the
+	// service refuses a driver who was not assigned to the ride.
+	a.mux.HandleFunc("POST /api/v1/courier/orders/{id}/passenger-rating",
+		middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "rating.passenger.create", middleware.LimitByIP(a.rdb)(a.ridePassengerRatingHandler.Submit)))))
 	// L6 / Perpres 27/2026 Pasal 11 ayat (2): the itemised receipt for a settled
 	// ride. Behind auth like every other ride read, and rate-limited because it is
 	// a per-order document a client may poll. It answers 409 rather than 404 for a

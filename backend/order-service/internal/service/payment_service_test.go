@@ -197,6 +197,12 @@ func (m *mockOrderRepo) SaveOrderRating(ctx context.Context, orderID string, cou
 func (m *mockOrderRepo) SaveMerchantRating(ctx context.Context, orderID string, merchantID string, ratedBy string, rating float64, comment string) error {
 	return nil
 }
+func (m *mockOrderRepo) SavePassengerRating(ctx context.Context, orderID string, driverID string, customerID string, score int, comment string, tags []string) error {
+	return nil
+}
+func (m *mockOrderRepo) GetPassengerRatingSummary(ctx context.Context, customerID string) (domain.RideRatingSummary, error) {
+	return domain.RideRatingSummary{}, nil
+}
 func (m *mockOrderRepo) GetDeliveredUnratedOrders(ctx context.Context, customerID string, maxReminder int, reminderIntervalHours int) ([]*domain.Order, error) {
 	return nil, nil
 }

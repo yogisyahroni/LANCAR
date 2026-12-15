@@ -58,6 +58,7 @@ import com.tembus.courier.data.model.LoginRequest
 import com.tembus.courier.data.model.MapsProviderConfig
 import com.tembus.courier.data.model.Order
 import com.tembus.courier.data.model.OrderStatusTransition
+import com.tembus.courier.data.model.PassengerRatingRequest
 import com.tembus.courier.data.model.ProofRequirementDto
 import com.tembus.courier.data.model.ProofTokenIssueRequest
 import com.tembus.courier.data.model.ProofTokenIssueResponse
@@ -407,6 +408,17 @@ interface TEMBUSApiService {
         @Header("X-Idempotency-Key") idempotencyKey: String,
         @Body request: Map<String, String> = mapOf("reason" to "courier_rejected")
     ): Response<ApiResponse<Boolean>>
+
+    /**
+     * F1: rate the passenger after a completed ride. Idempotent per order, so a
+     * retry replays the stored response instead of creating a second rating.
+     */
+    @POST("api/v1/courier/orders/{orderId}/passenger-rating")
+    suspend fun submitPassengerRating(
+        @Path("orderId") orderId: String,
+        @Header("X-Idempotency-Key") idempotencyKey: String,
+        @Body request: PassengerRatingRequest
+    ): Response<ApiResponse<JsonElement>>
 
     /**
      * Update order status

@@ -350,6 +350,14 @@ type SubmitRatingRequest struct {
 	Comment string  `json:"comment,omitempty"`
 }
 
+// SubmitPassengerRatingRequest adalah request body dari driver untuk menilai
+// penumpang pada ride yang sudah selesai (F1).
+type SubmitPassengerRatingRequest struct {
+	Score   int      `json:"score"`
+	Comment string   `json:"comment,omitempty"`
+	Tags    []string `json:"tags,omitempty"`
+}
+
 type BulkOrderDestination struct {
 	EstimateID      string `json:"estimate_id" validate:"required"`
 	ItemDescription string `json:"item_description" validate:"required,min=5"`
@@ -407,6 +415,11 @@ type OrderRepository interface {
 	SaveOrderRating(ctx context.Context, orderID string, courierID string, rating float64, comment string) error
 	// SaveMerchantRating menyimpan rating makanan ke merchant_ratings (FOOD-BIKE-059/060).
 	SaveMerchantRating(ctx context.Context, orderID string, merchantID string, ratedBy string, rating float64, comment string) error
+	// SavePassengerRating menyimpan penilaian driver terhadap penumpang (F1).
+	// Satu baris per arah per order via UNIQUE (order_id, driver_id).
+	SavePassengerRating(ctx context.Context, orderID string, driverID string, customerID string, score int, comment string, tags []string) error
+	// GetPassengerRatingSummary menghitung agregat penilaian penumpang oleh driver.
+	GetPassengerRatingSummary(ctx context.Context, customerID string) (RideRatingSummary, error)
 	// GetDeliveredUnratedOrders mengambil order dengan status delivered, belum di-rating
 	// (courier_rating IS NULL), reminder_count < maxReminder, dan last_rating_reminder_at
 	// lebih dari 12 jam yang lalu (atau NULL). Dipakai oleh worker notifikasi.

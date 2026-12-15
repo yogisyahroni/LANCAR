@@ -3,9 +3,10 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
-// F1: rating dua arah — driver menilai penumpang.
+// F1: rating dua arah, driver menilai penumpang.
 //
 // Sampai sekarang hanya ada satu arah. Customer menilai driver lewat
 // orders.courier_rating, dan itu satu kolom yang memang milik customer. Menaruh
@@ -14,8 +15,8 @@ import (
 // lain.
 //
 // Berkas ini hanya memuat aturannya, bukan penyimpanannya. Aturan dan penyimpanan
-// dipisah karena aturannya yang perlu diuji di batas — siapa boleh menilai siapa,
-// kapan, berapa kali — dan itu keputusan yang tidak boleh bergantung pada tabel
+// dipisah karena aturannya yang perlu diuji di batas (siapa boleh menilai siapa,
+// kapan, berapa kali) dan itu keputusan yang tidak boleh bergantung pada tabel
 // mana yang akhirnya dipakai.
 //
 // Alasan fiturnya penting: tanpa arah balik, satu-satunya pihak yang punya jejak
@@ -36,6 +37,50 @@ const (
 	RideRaterDriver RideRaterRole = "driver"
 )
 
+// RidePassengerRatingTag adalah alasan singkat di balik rating driver ke
+// penumpang. Himpunannya tertutup supaya label yang dipakai untuk menandai
+// tinjauan tidak menjadi teks bebas: teks bebas tidak bisa dihitung, tidak bisa
+// diterjemahkan, dan cepat berubah menjadi tempat menuliskan keluhan panjang
+// yang seharusnya masuk jalur banding.
+type RidePassengerRatingTag string
+
+const (
+	RidePassengerTagLateAtPickup  RidePassengerRatingTag = "late_at_pickup"
+	RidePassengerTagRude          RidePassengerRatingTag = "rude"
+	RidePassengerTagSafetyConcern RidePassengerRatingTag = "safety_concern"
+	RidePassengerTagUnclean       RidePassengerRatingTag = "unclean"
+	RidePassengerTagNoShowRisk    RidePassengerRatingTag = "no_show_risk"
+)
+
+// ridePassengerRatingTags adalah satu-satunya sumber kebenaran himpunan tag.
+var ridePassengerRatingTags = map[RidePassengerRatingTag]struct{}{
+	RidePassengerTagLateAtPickup:  {},
+	RidePassengerTagRude:          {},
+	RidePassengerTagSafetyConcern: {},
+	RidePassengerTagUnclean:       {},
+	RidePassengerTagNoShowRisk:    {},
+}
+
+const (
+	// MinRideRatingCommentRunes dan MaxRideRatingCommentRunes membatasi komentar
+	// rating. Batas bawah mengikuti pola MinRideAbuseReviewNoteRunes: komentar
+	// yang lebih pendek dari itu tidak memberi tahu apa pun yang tidak sudah
+	// dikatakan bintang dan tag.
+	MinRideRatingCommentRunes = 10
+	MaxRideRatingCommentRunes = 500
+)
+
+// IsLowPassengerRating menandai rating yang memicu tinjauan. Ambang 2 dipilih
+// karena bintang 1-2 berarti pengalaman yang tidak boleh diulang; bintang 3
+// masih bisa berarti "biasa saja".
+//
+// Nilai di luar 1..5 tidak mungkin tersimpan (CHECK di DB dan ValidateRideRating
+// menolaknya), jadi fungsi ini tidak mengembalikan error: nilai apa pun yang
+// tidak sah cenderung ke arah ditinjau, bukan ke arah diabaikan.
+func IsLowPassengerRating(score float64) bool {
+	return score <= 2
+}
+
 // RideRatingDirection menjelaskan siapa menilai siapa, sehingga satu fungsi tidak
 // bisa dipakai untuk arah yang salah hanya karena parameternya mirip.
 type RideRatingDirection struct {
@@ -55,6 +100,9 @@ type RideRatingInput struct {
 	// tidak lagi dapat dijelaskan ke pengguna.
 	Rating  float64
 	Comment string
+	// Tags hanya berlaku untuk arah driver ke penumpang. Arah customer ke
+	// driver sudah punya jalur sendiri dan tidak memakai label ini.
+	Tags []RidePassengerRatingTag
 	// OrderCompleted menandakan perjalanan sudah selesai.
 	OrderCompleted bool
 	// AlreadyRated menandakan arah ini sudah pernah dinilai untuk order tersebut.
@@ -71,13 +119,14 @@ type RideRating struct {
 	// Rating disimpan sebagai nilai yang sudah dipotong ke rentang sah.
 	Rating  float64
 	Comment string
+	Tags    []RidePassengerRatingTag
 }
 
 // ValidateRideRating memutuskan apakah sebuah penilaian boleh dicatat.
 //
 // Urutan pemeriksaan disengaja: identitas dulu, baru status, baru nilai. Kalau
 // nilai diperiksa lebih dulu, orang yang tidak berhak menilai tetap mendapat
-// pesan tentang rentang bintang — dan itu membocorkan bahwa endpoint-nya hidup.
+// pesan tentang rentang bintang, dan itu membocorkan bahwa endpoint-nya hidup.
 func ValidateRideRating(in RideRatingInput) (RideRating, error) {
 	if err := validateRatingDirection(in.Direction); err != nil {
 		return RideRating{}, err
@@ -91,7 +140,7 @@ func ValidateRideRating(in RideRatingInput) (RideRating, error) {
 	if in.AlreadyRated {
 		// Satu arah, satu penilaian. Dua penilaian dari pihak yang sama akan
 		// menggeser rata-rata hanya dengan mengulang, bukan karena pengalaman
-		// baru — dan bagi driver itu berarti penumpang bisa "memperbaiki" diri
+		// baru, dan bagi driver itu berarti penumpang bisa "memperbaiki" diri
 		// dengan mengirim ulang.
 		return RideRating{}, fmt.Errorf("%w: arah ini sudah dinilai untuk order tersebut", ErrRideRatingInvalidInput)
 	}
@@ -103,6 +152,20 @@ func ValidateRideRating(in RideRatingInput) (RideRating, error) {
 	if in.Rating != float64(int(in.Rating)) {
 		return RideRating{}, fmt.Errorf("%w: rating harus bilangan bulat, diterima %.2f", ErrRideRatingInvalidInput, in.Rating)
 	}
+	// Komentar boleh kosong: bintang dan tag sudah cukup untuk penilaian normal.
+	// Kalau diisi, isinya harus cukup panjang untuk menjelaskan sesuatu.
+	comment := strings.TrimSpace(in.Comment)
+	if comment != "" {
+		runes := len([]rune(comment))
+		if runes < MinRideRatingCommentRunes || runes > MaxRideRatingCommentRunes {
+			return RideRating{}, fmt.Errorf("%w: komentar harus %d-%d karakter, diterima %d",
+				ErrRideRatingInvalidInput, MinRideRatingCommentRunes, MaxRideRatingCommentRunes, runes)
+		}
+	}
+	tags, err := validatePassengerRatingTags(in.Direction.Ratee, in.Tags)
+	if err != nil {
+		return RideRating{}, err
+	}
 
 	return RideRating{
 		Rater:   in.Direction.Rater,
@@ -111,8 +174,35 @@ func ValidateRideRating(in RideRatingInput) (RideRating, error) {
 		RaterID: in.Direction.RaterID,
 		RateeID: in.Direction.RateeID,
 		Rating:  in.Rating,
-		Comment: in.Comment,
+		Comment: comment,
+		Tags:    tags,
 	}, nil
+}
+
+// validatePassengerRatingTags memeriksa label terhadap himpunan tertutup.
+// Duplikat dibuang karena tag adalah himpunan: mengirim "rude" dua kali tidak
+// membuat keluhan dua kali lebih berat, dan menyimpannya dua kali hanya membuat
+// hitungan label di laporan membingungkan.
+func validatePassengerRatingTags(ratee RideRaterRole, tags []RidePassengerRatingTag) ([]RidePassengerRatingTag, error) {
+	if len(tags) == 0 {
+		return nil, nil
+	}
+	if ratee != RideRaterCustomer {
+		return nil, fmt.Errorf("%w: tag hanya untuk penilaian driver ke penumpang", ErrRideRatingInvalidInput)
+	}
+	seen := make(map[RidePassengerRatingTag]struct{}, len(tags))
+	out := make([]RidePassengerRatingTag, 0, len(tags))
+	for _, tag := range tags {
+		if _, ok := ridePassengerRatingTags[tag]; !ok {
+			return nil, fmt.Errorf("%w: tag %q tidak dikenal", ErrRideRatingInvalidInput, tag)
+		}
+		if _, dup := seen[tag]; dup {
+			continue
+		}
+		seen[tag] = struct{}{}
+		out = append(out, tag)
+	}
+	return out, nil
 }
 
 func validateRatingDirection(d RideRatingDirection) error {
@@ -154,7 +244,7 @@ type RideRatingSummary struct {
 // ApplyRideRating menambahkan satu penilaian ke agregat secara inkremental.
 //
 // Nilai awal untuk pihak yang belum punya penilaian adalah rata-rata 5,0 dengan
-// hitungan nol — sama seperti courier_profiles.avg_rating yang sudah dipakai —
+// hitungan nol, sama seperti courier_profiles.avg_rating yang sudah dipakai,
 // sehingga penilaian pertama menggantikan nilai awal itu, bukan mencampurnya.
 func ApplyRideRating(summary RideRatingSummary, rating RideRating) (RideRatingSummary, error) {
 	if rating.Rater == "" || rating.Ratee == "" {

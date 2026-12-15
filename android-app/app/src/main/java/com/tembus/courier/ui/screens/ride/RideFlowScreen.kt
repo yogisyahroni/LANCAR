@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,11 +24,13 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,6 +39,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +57,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.tembus.courier.domain.CourierNextActionType
 import com.tembus.courier.domain.CourierStage
 import com.tembus.courier.domain.RideBoardingPinPolicy
+import com.tembus.courier.domain.RidePassengerRatingPolicy
 import com.tembus.courier.ui.localization.CourierText as Text
 import com.tembus.courier.ui.theme.TembusComponentDefaults
 import com.tembus.courier.ui.theme.TembusRadius
@@ -92,6 +98,11 @@ fun RideFlowScreen(
         onSubmitPin = viewModel::submitPin,
         onArrived = viewModel::markArrived,
         onCompleteRide = viewModel::completeRide,
+        onRatingScore = viewModel::onRatingScore,
+        onRatingTagToggle = viewModel::onRatingTagToggle,
+        onRatingComment = viewModel::onRatingComment,
+        onSubmitRating = viewModel::submitRating,
+        onSkipRating = viewModel::skipRating,
         onContactSupport = onContactSupport
     )
 }
@@ -110,6 +121,11 @@ internal fun RideFlowContent(
     onSubmitPin: () -> Unit = {},
     onArrived: () -> Unit = {},
     onCompleteRide: () -> Unit = {},
+    onRatingScore: (Int) -> Unit = {},
+    onRatingTagToggle: (String) -> Unit = {},
+    onRatingComment: (String) -> Unit = {},
+    onSubmitRating: () -> Unit = {},
+    onSkipRating: () -> Unit = {},
     onContactSupport: () -> Unit = {}
 ) {
     Scaffold(
@@ -164,6 +180,17 @@ internal fun RideFlowContent(
 
             if (uiState.pinLocked || uiState.stage == CourierStage.PICKUP_PIN_LOCKED) {
                 LockedPinCard(onContactSupport = onContactSupport)
+            }
+
+            if (uiState.stage == CourierStage.DELIVERED && !uiState.ratingHandled) {
+                PassengerRatingCard(
+                    uiState = uiState,
+                    onScore = onRatingScore,
+                    onTagToggle = onRatingTagToggle,
+                    onComment = onRatingComment,
+                    onSubmit = onSubmitRating,
+                    onSkip = onSkipRating
+                )
             }
 
             Spacer(Modifier.height(TembusSpacing.Small))
@@ -361,6 +388,91 @@ private fun LockedPinCard(onContactSupport: () -> Unit) {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Hubungi Operasional")
+            }
+        }
+    }
+}
+
+/**
+ * RH-017 poin 3: rating dua arah. The form itself is the way out of DELIVERED,
+ * because the canonical state machine offers no further action on that stage.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PassengerRatingCard(
+    uiState: RideFlowUiState,
+    onScore: (Int) -> Unit,
+    onTagToggle: (String) -> Unit,
+    onComment: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onSkip: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(TembusRadius.Card),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(Modifier.padding(TembusSpacing.Medium), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Nilai penumpang", fontWeight = FontWeight.SemiBold)
+            Text(
+                "Perjalanan sudah selesai. Penilaian membantu menjaga keamanan pengguna lain.",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                (1..5).forEach { value ->
+                    IconButton(onClick = { onScore(value) }) {
+                        Icon(
+                            Icons.Filled.Star,
+                            contentDescription = "$value bintang",
+                            tint = if (value <= uiState.ratingScore) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RidePassengerRatingPolicy.TAGS.forEach { tag ->
+                    FilterChip(
+                        selected = tag.code in uiState.ratingTags,
+                        onClick = { onTagToggle(tag.code) },
+                        label = { Text(tag.label) }
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = uiState.ratingComment,
+                onValueChange = onComment,
+                label = { Text("Komentar (opsional)") },
+                minLines = 2,
+                isError = uiState.ratingCommentError != null,
+                modifier = Modifier.fillMaxWidth()
+            )
+            uiState.ratingCommentError?.let { message ->
+                Text(message, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+            }
+            Text(
+                "Penilaian rendah ditinjau manual oleh tim operasional sebelum ada tindakan.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Button(
+                onClick = onSubmit,
+                enabled = uiState.canSubmitRating,
+                modifier = Modifier.fillMaxWidth(),
+                colors = TembusComponentDefaults.primaryButtonColors()
+            ) {
+                Text(if (uiState.ratingSubmitting) "Mengirim penilaian…" else "Kirim Penilaian")
+            }
+            TextButton(
+                onClick = onSkip,
+                enabled = !uiState.ratingSubmitting,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Lewati")
             }
         }
     }

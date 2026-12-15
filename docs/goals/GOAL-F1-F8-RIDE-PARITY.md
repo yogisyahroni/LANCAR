@@ -33,7 +33,7 @@ eksekusi ulang pada `e0486e70`, bukan dari catatan lama.
 
 | ID | Fitur | Status | Bukti terukur |
 |---|---|---|---|
-| F1 | Rating dua arah | **PARTIAL** | rule + 12 test (`ride_rating.go`), belum ada penyimpanan/endpoint |
+| F1 | Rating dua arah | **COMPLETE** | tabel `ride_passenger_rating` + endpoint `POST /api/v1/courier/orders/{id}/passenger-rating` + kartu rating Android; 19 test domain, 7 service, 6 handler (8 subtest), 4 subtest integrasi Postgres, 7 test Android, migrasi UP/DOWN, runtime 201/400/401/403/404/409 (`docs/task-evidence/F1.md`) |
 | F2 | Share trip | **SUDAH ADA** | 2 tabel token + 5 route ter-mount (lihat koreksi di bawah) |
 | F3 | Heat map | **SUDAH ADA** | rollup + endpoint + dipakai app driver (lihat koreksi) |
 | F4 | Deteksi anomali perjalanan | **PARTIAL** | 2 rule + 7 test; belum persisten, belum ada endpoint |
@@ -273,6 +273,12 @@ tidak pernah cocok. Assertion tidak boleh dilonggarkan.
 ---
 
 ## F1 — Rating dua arah (driver menilai penumpang)
+
+**Status: COMPLETE** (`docs/task-evidence/F1.md`). Catatan implementasi: rencana di bawah
+menyebut berkas baru `internal/domain/ride_passenger_rating.go`. Implementasi nyata memakai
+ulang `internal/domain/ride_rating.go` yang sudah ada (rule dua arah, `ValidateRideRating`,
+`ApplyRideRating`) supaya tidak ada dua sumber aturan rating. Rencana ini dipertahankan apa
+adanya sebagai riwayat; repo menentukan arsitektur.
 
 **Masalah:** hanya ada penumpang→kurir (`SubmitCourierRating`). Driver tidak bisa menilai
 penumpang, sehingga penumpang bermasalah tidak punya jejak reputasi.

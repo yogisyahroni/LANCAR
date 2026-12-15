@@ -1390,6 +1390,22 @@ data class ProofRequirementDto(
 )
 
 /**
+ * F1: driver-to-passenger rating body. The driver and the order come from the
+ * session and the path, so they are never part of the body.
+ */
+@Serializable
+data class PassengerRatingRequest(
+    @SerialName("score")
+    val score: Int,
+
+    @SerialName("comment")
+    val comment: String,
+
+    @SerialName("tags")
+    val tags: List<String> = emptyList()
+)
+
+/**
  * Order Status Update Request
  */
 @Serializable

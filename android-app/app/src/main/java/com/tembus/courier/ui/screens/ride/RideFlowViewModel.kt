@@ -13,6 +13,7 @@ import com.tembus.courier.domain.CourierStage
 import com.tembus.courier.domain.RideBoardingPinFailure
 import com.tembus.courier.domain.RideBoardingPinPolicy
 import com.tembus.courier.domain.RideOfferPolicy
+import com.tembus.courier.domain.RidePassengerRatingPolicy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +21,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+private const val MAX_RATING_COMMENT_STORED = RidePassengerRatingPolicy.MAX_COMMENT_CHARS + 2
 
 data class RideFlowUiState(
     val isLoading: Boolean = true,
@@ -43,6 +46,11 @@ data class RideFlowUiState(
     val pinSubmitting: Boolean = false,
     val pinLocked: Boolean = false,
     val pinAttemptsUsed: Int = 0,
+    val ratingScore: Int = 0,
+    val ratingTags: Set<String> = emptySet(),
+    val ratingComment: String = "",
+    val ratingSubmitting: Boolean = false,
+    val ratingHandled: Boolean = false,
     val completed: Boolean = false,
     val error: String? = null
 ) {
@@ -51,6 +59,17 @@ data class RideFlowUiState(
 
     val canSubmitPin: Boolean
         get() = RideBoardingPinPolicy.canSubmit(pinEntry, pinSubmitting, pinLocked)
+
+    val ratingCommentError: String?
+        get() = RidePassengerRatingPolicy.commentError(ratingComment)
+
+    val canSubmitRating: Boolean
+        get() = RidePassengerRatingPolicy.canSubmit(
+            score = ratingScore,
+            comment = ratingComment,
+            submitting = ratingSubmitting,
+            handled = ratingHandled
+        )
 }
 
 /**
@@ -157,6 +176,71 @@ class RideFlowViewModel @Inject constructor(
 
     fun completeRide() = advance("completed")
 
+    fun onRatingScore(score: Int) {
+        _uiState.update { it.copy(ratingScore = score.coerceIn(1, 5)) }
+    }
+
+    fun onRatingTagToggle(code: String) {
+        _uiState.update {
+            it.copy(
+                ratingTags = if (code in it.ratingTags) {
+                    it.ratingTags - code
+                } else {
+                    it.ratingTags + code
+                }
+            )
+        }
+    }
+
+    fun onRatingComment(text: String) {
+        _uiState.update { it.copy(ratingComment = text.takeCodePoints(MAX_RATING_COMMENT_STORED)) }
+    }
+
+    fun submitRating() {
+        val state = _uiState.value
+        if (!state.canSubmitRating) return
+        _uiState.update { it.copy(ratingSubmitting = true, error = null) }
+        viewModelScope.launch {
+            try {
+                orderRepository.submitPassengerRating(
+                    orderId = orderId,
+                    score = state.ratingScore,
+                    comment = state.ratingComment,
+                    tags = state.ratingTags.toList()
+                )
+                closeAfterRating()
+            } catch (e: ServerStatusRejection) {
+                // 409 means the ride was already rated: on a retry the first
+                // attempt did land, so the screen closes instead of asking again.
+                if (e.httpStatus == 409) {
+                    closeAfterRating()
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            ratingSubmitting = false,
+                            error = e.message ?: "Penilaian belum tersimpan. Coba lagi."
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        ratingSubmitting = false,
+                        error = e.message ?: "Penilaian belum tersimpan. Periksa koneksi."
+                    )
+                }
+            }
+        }
+    }
+
+    fun skipRating() {
+        closeAfterRating()
+    }
+
+    private fun closeAfterRating() {
+        _uiState.update { it.copy(ratingSubmitting = false, ratingHandled = true, completed = true) }
+    }
+
     private fun advance(status: String) {
         viewModelScope.launch {
             _uiState.update { it.copy(error = null, pinSubmitting = true) }
@@ -204,8 +288,20 @@ private fun RideFlowUiState.merge(order: Order): RideFlowUiState {
         customerName = order.customerName,
         customerPhone = order.phoneNumber.orEmpty(),
         fareIdr = order.estimatedNetEarningsIdr().toLong(),
-        completed = flow.stage == CourierStage.DELIVERED,
+        // The trip is not over for the driver until the passenger is rated or
+        // skipped, so DELIVERED only closes the screen once the form is handled.
+        completed = flow.stage == CourierStage.DELIVERED && ratingHandled,
         pinLocked = pinLocked || flow.stage == CourierStage.PICKUP_PIN_LOCKED,
         error = null
     )
+}
+
+/**
+ * Trims by code point so a pasted emoji is never cut in half, and keeps a little
+ * slack above the server ceiling so the "maksimal 500" hint can appear instead of
+ * the extra text vanishing without explanation.
+ */
+private fun String.takeCodePoints(max: Int): String {
+    val total = codePointCount(0, length)
+    return if (total <= max) this else substring(0, offsetByCodePoints(0, max))
 }

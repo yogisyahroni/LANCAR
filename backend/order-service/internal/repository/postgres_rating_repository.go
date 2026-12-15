@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"tembus/order-service/internal/domain"
+
+	"github.com/lib/pq"
 )
 
 // SaveOrderRating menyimpan rating (1-5) dan comment ke tabel orders.
@@ -85,6 +87,49 @@ func (r *postgresRepo) SaveMerchantRating(ctx context.Context, orderID string, m
 	}
 
 	return tx.Commit()
+}
+
+// SavePassengerRating menyimpan penilaian driver terhadap penumpang (F1).
+//
+// Idempotent via UNIQUE (order_id, driver_id) sehingga penilaian kedua pada
+// order yang sama ditolak sebagai konflik, bukan menimpa nilai sebelumnya.
+// Tidak ada tabel agregat yang diperbarui: ringkasan penumpang dibaca langsung
+// dari tabel ini karena penumpang belum punya tabel profil sendiri.
+func (r *postgresRepo) SavePassengerRating(ctx context.Context, orderID string, driverID string, customerID string, score int, comment string, tags []string) error {
+	query := `
+		INSERT INTO ride_passenger_rating (order_id, driver_id, customer_id, score, comment, tags)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		ON CONFLICT (order_id, driver_id) DO NOTHING
+		RETURNING id`
+	var insertedID string
+	if tags == nil {
+		// pq.Array(nil) menulis NULL, sedangkan kolom tags NOT NULL.
+		tags = []string{}
+	}
+	if err := r.db.QueryRowContext(ctx, query, orderID, driverID, customerID, score, comment, pq.Array(tags)).Scan(&insertedID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: penumpang sudah dinilai untuk order ini", domain.ErrConflict)
+		}
+		return err
+	}
+	return nil
+}
+
+// GetPassengerRatingSummary menghitung agregat penilaian seorang penumpang
+// pada arah driver menilai penumpang.
+func (r *postgresRepo) GetPassengerRatingSummary(ctx context.Context, customerID string) (domain.RideRatingSummary, error) {
+	query := `
+		SELECT COALESCE(AVG(score), 0), COUNT(*)
+		FROM ride_passenger_rating
+		WHERE customer_id = $1`
+	summary := domain.RideRatingSummary{
+		Ratee:      domain.RideRaterCustomer,
+		RatedByDir: domain.RideRaterDriver,
+	}
+	if err := r.readDB.QueryRowContext(ctx, query, customerID).Scan(&summary.Average, &summary.Count); err != nil {
+		return domain.RideRatingSummary{}, err
+	}
+	return summary, nil
 }
 
 // GetDeliveredUnratedOrders mengambil order dengan status delivered, belum di-rating.
