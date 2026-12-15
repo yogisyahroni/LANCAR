@@ -1,0 +1,111 @@
+# RH-033: skenario DUA PIHAK - customer memesan, driver menjalankan.
+#
+# Kenapa flow ini ada: lima flow ride yang sudah ada semuanya satu sisi. Masing-masing
+# membuktikan layarnya sendiri, tetapi tidak satu pun membuktikan bahwa dua klien berbeda
+# melihat perjalanan YANG SAMA pada saat yang sama. Justru itu yang diminta RH-033, dan
+# justru itu yang tidak bisa dibuktikan oleh tangkapan layar satu perangkat.
+#
+# Batas kejujuran flow ini: Maestro menjalankan satu perangkat pada satu waktu. Flow ini
+# TIDAK menjalankan dua klien serentak; ia menjalankan sisi customer sampai tawaran
+# dikirim, lalu berpindah ke sisi driver. Bukti dua pihak yang sesungguhnya (dua perangkat
+# bersamaan, satu penumpang + satu driver) tercatat di docs/DEVICE_TEST_BACKLOG.md bagian
+# RH-033 dan HARUS dijalankan di perangkat fisik sebelum task ini boleh disebut COMPLETE.
+#
+# Prasyarat (di luar kendali repo):
+#   - backend uji hidup dan terjangkau kedua aplikasi (DEBUG_BASE_URL),
+#   - flag `ride_hailing` MENYALA untuk akun/market uji,
+#   - akun customer dan akun driver sama-sama berada di geofence yang sama,
+#   - minimal satu kelas ride aktif, metode bayar tersimpan pada akun customer,
+#   - driver dalam keadaan online dan menerima tawaran.
+#
+# Jalankan (customer):
+#   maestro test android-app-customer/maestro/ride-two-party-customer.yaml
+# Jalankan (driver), setelah tawaran muncul:
+#   maestro test android-app/maestro/ride-two-party-driver.yaml
+appId: com.tembus.customer
+name: Ride dua pihak - sisi customer (pesan sampai driver menerima)
+tags:
+  - ride
+  - rh033
+  - two-party
+  - customer
+
+---
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 8000
+# Sesi sebelumnya bisa meninggalkan layar ride; kembali ke beranda dulu.
+- runFlow:
+    when:
+      visible: "Pesan ride|Mencari driver terdekat"
+    commands:
+      - pressKey: back
+      - waitForAnimationToEnd:
+          timeout: 5000
+- extendedWaitUntil:
+    visible: "Layanan Utama"
+    timeout: 90000
+
+- runFlow:
+    when:
+      visible: "Masuk"
+    commands:
+      - tapOn: "Email"
+      - inputText: ${MAESTRO_RIDE_EMAIL}
+      - tapOn: "Password"
+      - inputText: ${MAESTRO_RIDE_PASSWORD}
+      - tapOn: "Masuk"
+      - waitForAnimationToEnd:
+          timeout: 15000
+
+- tapOn: "TEMBUS Ride"
+- assertVisible: "Titik jemput"
+
+# Rute tetap (Sudirman -> Thamrin) supaya kedua sisi melihat koridor yang sama.
+- tapOn: "Titik jemput"
+- inputText: "Jl. Sudirman Jakarta"
+- hideKeyboard
+- tapOn: "Cari Titik jemput"
+- extendedWaitUntil:
+    visible: "Koordinat siap"
+    timeout: 20000
+
+- tapOn: "Mau ke mana?"
+- inputText: "Jl. Thamrin Jakarta"
+- hideKeyboard
+- tapOn: "Cari Mau ke mana?"
+- extendedWaitUntil:
+    visible: "Pilih layanan"
+    timeout: 25000
+
+- tapOn: "RH_MOTOR.*"
+- extendedWaitUntil:
+    visible: "Konfirmasi pesanan"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "Total"
+    timeout: 20000
+
+# Bukti dua pihak butir 1: order dibuat dari klien customer.
+- tapOn: "Pesan sekarang"
+- waitForAnimationToEnd:
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "Mencari driver terdekat"
+    timeout: 40000
+- takeScreenshot: ride-two-party-01-customer-searching
+
+# Bukti dua pihak butir 2: setelah driver menerima (dijalankan oleh flow driver),
+# layar customer berpindah dari pencarian ke informasi driver. Tunggu cukup lama
+# karena driver dijalankan pada proses terpisah.
+- extendedWaitUntil:
+    notVisible: "Mencari driver terdekat"
+    timeout: 180000
+- takeScreenshot: ride-two-party-02-customer-driver-found
+
+# Bukti dua pihak butir 3: PIN naik sampai ke penumpang dan dapat dibacakan ke driver.
+# PIN tampil pada layar tracking sebagai angka; flow ini hanya memastikan kartunya ada,
+# karena nilainya acak per order.
+- assertVisible:
+    text: "PIN.*"
+- takeScreenshot: ride-two-party-03-customer-pin

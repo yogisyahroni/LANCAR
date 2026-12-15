@@ -1,0 +1,85 @@
+# RH-033: skenario DUA PIHAK - sisi driver.
+#
+# Pasangan dari android-app-customer/maestro/ride-two-party-customer.yaml. Flow ini
+# dijalankan SETELAH flow customer membuat order, sehingga tawaran untuk order itu ada
+# di aplikasi driver.
+#
+# Sama seperti sisi customer, flow ini menjalankan satu perangkat. Ia membuktikan driver
+# dapat menerima dan menjalankan order yang dibuat klien lain - bukan bahwa dua klien
+# bergerak serentak. Uji serentak dua perangkat ada di docs/DEVICE_TEST_BACKLOG.md bagian
+# RH-033 dan wajib dijalankan sebelum task ini boleh disebut COMPLETE.
+#
+# Prasyarat tambahan:
+#   - driver online dan menerima tawaran untuk order yang baru dibuat customer,
+#   - PIN naik dibacakan dari layar customer ke driver (nilai acak per order).
+#
+# Jalankan:
+#   maestro test android-app/maestro/ride-two-party-driver.yaml
+appId: com.tembus.courier
+name: Ride dua pihak - sisi driver (terima, tiba, PIN, selesai)
+tags:
+  - ride
+  - rh033
+  - two-party
+  - driver
+
+---
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 8000
+- runFlow: courier-login.yaml
+
+# Bukti butir 4: tawaran ride yang berasal dari order customer sampai ke driver.
+- extendedWaitUntil:
+    visible: "TEMBUS Ride|Ride|Tawaran"
+    timeout: 120000
+- takeScreenshot: ride-two-party-04-driver-offer
+
+- tapOn:
+    text: "Terima|Ambil"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 15000
+
+# Bukti butir 5: kartu penumpang menunjukkan nama yang dikirim pemesan, dan kontak
+# tersedia HANYA lewat kanal in-app. Nomor telepon pelanggan tidak boleh tampil:
+# aplikasi kurir memang tidak menerimanya (dibuktikan test driver 153/153).
+- extendedWaitUntil:
+    visible: "Penumpang"
+    timeout: 60000
+- assertNotVisible:
+    text: "\\+62.*|08[0-9]{8,}"
+- takeScreenshot: ride-two-party-05-driver-passenger
+
+# Bukti butir 6: layar ride menyediakan tiba di titik jemput, yang memulai jam tunggu
+# (orders.driver_arrived_at) dan membuka PIN naik.
+- extendedWaitUntil:
+    visible: "Titik jemput"
+    timeout: 60000
+- tapOn:
+    text: "Tiba|Sampai|Arrived"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 15000
+
+# Bukti butir 7: PIN naik diminta sebelum perjalanan boleh dimulai. Field ini hanya
+# muncul pada tahap PICKUP_PIN_REQUIRED.
+- extendedWaitUntil:
+    visible: "PIN naik"
+    timeout: 90000
+- takeScreenshot: ride-two-party-06-driver-pin
+
+# PIN dibacakan penumpang; nilainya acak per order sehingga tidak bisa ditulis di sini.
+# Isi lewat env MAESTRO_RIDE_BOARDING_PIN setelah dibaca dari layar customer.
+- runFlow:
+    when:
+      visible: "PIN naik"
+    commands:
+      - tapOn:
+          text: "PIN .* angka"
+      - inputText: ${MAESTRO_RIDE_BOARDING_PIN}
+      - hideKeyboard
+      - tapOn: "Mulai Perjalanan"
+      - waitForAnimationToEnd:
+          timeout: 20000
+- takeScreenshot: ride-two-party-07-driver-on-trip

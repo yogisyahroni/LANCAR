@@ -78,6 +78,25 @@ evidence task terkait dan centang baris ini.
 
 ---
 
+## 5. Skenario dua pihak (RH-033)
+
+RH-033 meminta bukti dua klien pada perjalanan yang sama. Flow Maestro untuk kedua sisi
+sudah ada di repo (`android-app-customer/maestro/ride-two-party-customer.yaml` dan
+`android-app/maestro/ride-two-party-driver.yaml`), tetapi Maestro hanya menggerakkan satu
+perangkat per flow — jadi bukti **serentak** hanya bisa dihasilkan di sini.
+
+| # | Uji | Kriteria lulus | Prasyarat | Task terkait |
+|---|-----|----------------|-----------|--------------|
+| 5.1 | Customer memesan, driver menerima tawaran | Layar customer berpindah dari "Mencari driver terdekat" ke informasi driver; driver melihat order yang sama | 2 perangkat (atau 1 perangkat + emulator), 2 akun berbeda, geofence sama, driver online | RH-033 |
+| 5.2 | PIN naik menyeberang antar perangkat | PIN pada layar customer sama dengan yang diminta aplikasi driver; perjalanan mulai hanya setelah PIN benar | Sama seperti 5.1 | RH-033, RH-011 |
+| 5.3 | Nomor pelanggan TIDAK tampil di perangkat driver | Kartu penumpang pada aplikasi driver menampilkan nama, tanpa nomor telepon (+62/08) di layar mana pun; kontak hanya lewat chat dan panggilan in-app | Sama seperti 5.1 | RH-033, PARITY-2026-006 |
+| 5.4 | Perjalanan berjalan bersamaan | Kedua perangkat menunjukkan tahap yang sama pada saat yang sama; tidak ada layar yang tertinggal tahap | Sama seperti 5.1 | RH-033 |
+| 5.5 | Ketahanan: aplikasi customer dimatikan di tengah perjalanan | Driver tetap dapat menyelesaikan perjalanan; status order tidak menggantung; customer yang membuka ulang aplikasi kembali ke tahap yang benar | Sama seperti 5.1 | RH-033 |
+| 5.6 | Ketahanan: koneksi driver terputus sementara | Setelah tersambung lagi, driver kembali ke tahap yang benar tanpa membuat order ganda | Sama seperti 5.1, plus cara mematikan data seluler | RH-033 |
+
+Hasil yang diharapkan dicatat di `docs/task-evidence/RH-033.md` bagian "Bukti perangkat",
+beserta tangkapan layar `ride-two-party-01` … `ride-two-party-07` yang dihasilkan flow.
+
 ## Setelah uji dijalankan
 
 1. Update evidence task terkait (`docs/task-evidence/RH-0XX.md`) — tambahkan bagian
