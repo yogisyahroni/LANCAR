@@ -62,6 +62,11 @@ func (a *app) phaseRoutes() {
 	// service refuses a driver who was not assigned to the ride.
 	a.mux.HandleFunc("POST /api/v1/courier/orders/{id}/passenger-rating",
 		middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "rating.passenger.create", middleware.LimitByIP(a.rdb)(a.ridePassengerRatingHandler.Submit)))))
+	// F7: badge verifikasi penumpang, order-scoped dan hanya untuk kurir yang
+	// ditugaskan pada perjalanan itu. GET, jadi tanpa idempotency key, tetapi
+	// tetap di belakang auth dan rate-limited karena klien bisa mem-poll.
+	a.mux.HandleFunc("GET /api/v1/courier/orders/{id}/passenger-verification",
+		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.ridePassengerVerificationHandler.Get))))
 	// L6 / Perpres 27/2026 Pasal 11 ayat (2): the itemised receipt for a settled
 	// ride. Behind auth like every other ride read, and rate-limited because it is
 	// a per-order document a client may poll. It answers 409 rather than 404 for a

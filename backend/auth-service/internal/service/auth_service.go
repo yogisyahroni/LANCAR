@@ -676,6 +676,11 @@ func (s *AuthService) VerifyOTP(ctx context.Context, phoneNumber, code, deviceID
 	span.SetAttributes(attribute.Bool("auth.is_new_user", isNewUser))
 
 	_ = s.userRepo.MarkVerified(ctx, user.ID)
+	// F7: hanya dicap kalau kode OTP benar-benar diperiksa dan identitasnya nomor
+	// telepon. Mode bypass dan login lewat email bukan bukti nomor terverifikasi.
+	if otpRequired && !strings.Contains(phoneNumber, "@") {
+		_ = s.userRepo.MarkPhoneVerified(ctx, user.ID)
+	}
 	user.IsVerified = true
 	if user.Status == domain.StatusPendingVerification {
 		user.Status = domain.StatusActive

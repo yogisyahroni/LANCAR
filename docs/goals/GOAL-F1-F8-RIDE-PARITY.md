@@ -39,7 +39,7 @@ eksekusi ulang pada `e0486e70`, bukan dari catatan lama.
 | F4 | Deteksi anomali perjalanan | **PARTIAL** | 2 rule + 7 test; belum persisten, belum ada endpoint |
 | F5 | Biaya tunggu | **PARTIAL** | rule + integrasi + migrasi + leg settlement, 28 test; settlement belum di-wire |
 | F6 | Pesan untuk orang lain | **BELUM** | benar-benar nol: tak ada kolom `passenger_name`/`booked_for` |
-| F7 | Badge verifikasi penumpang | **PARTIAL** | rule + 10 test (`passenger_badge.go`), belum ada sumber bukti |
+| F7 | Badge verifikasi penumpang | **COMPLETE** | rule `passenger_badge.go` (10 test) + kolom `users.phone_verified_at` + stamp OTP di auth-service + endpoint `GET /api/v1/courier/orders/{id}/passenger-verification` + gateway; 7 test service (5 subtest), 4 handler (7 subtest), 4 integrasi Postgres (3 subtest), 3 test stamp, migrasi UP/DOWN, runtime 200 `UNVERIFIED`/`PHONE_VERIFIED`/reset, 400/401/403/404 lewat gateway (`docs/task-evidence/F7.md`) |
 | F8 | Perekaman audio | **BELUM** | flag OFF, menunggu legal |
 | F9 | Pickup fee penumpang | **COMPLETE** | display-only sesuai keputusan pemilik: rule + config admin + migrasi + snapshot + struk + tampilan customer. Runtime order `a50bda8f`: jarak 1947 m, pickup 2000, snapshot `finalized`; struk `PickupFeeIDR=2000`, `PickupFeeCharged=false`. Test Go 14 domain + 6 handler + 6 repo + 3 service, Gradle 8 + 9, Jest 2. Bukti: `docs/task-evidence/F9.md` |
 
@@ -377,6 +377,21 @@ penumpang, sehingga penumpang bermasalah tidak punya jejak reputasi.
 4. Penanda "dipesan untuk: <nama>" di sisi driver
 
 ## F7 — Badge verifikasi penumpang
+
+**Status: COMPLETE** (`docs/task-evidence/F7.md`). Catatan implementasi: rencana di bawah
+menyebut berkas baru `internal/domain/ride_passenger_verification.go` dan level
+`UNVERIFIED`/`PHONE_VERIFIED`/`ID_VERIFIED` langsung di domain. Implementasi nyata memakai
+ulang `internal/domain/passenger_badge.go` (level `""`/`phone`/`identity`) supaya tidak ada
+dua sumber aturan badge, lalu memetakannya ke tiga status API yang diminta AC. Level
+`identity` tidak diklaim untuk customer karena belum ada sumber dokumen customer; hanya
+`phone` yang punya bukti (`users.phone_verified_at`). Rencana dipertahankan apa adanya
+sebagai riwayat.
+
+Celah gateway: endpoint F1 dan F7 berada di dalam prefix `/api/v1/courier/orders` yang
+sebelumnya diproksikan ke admin-service, sehingga 404 lewat `api-gateway` walau order-service
+benar. Ditutup 2026-12-15 dengan filter path presisi di `backend/api-gateway/src/index.ts`
+(dua suffix `passenger-rating` dan `passenger-verification` diklaim order-service sebelum
+proxy admin-service), dikunci oleh `scripts/courierRideRouting.test.js`.
 
 1. Domain `internal/domain/ride_passenger_verification.go`:
    - Status tertutup: `UNVERIFIED`, `PHONE_VERIFIED`, `ID_VERIFIED`

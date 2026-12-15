@@ -103,6 +103,20 @@ func (r *postgresRepo) MarkVerified(ctx context.Context, userID string) error {
 	return sql.ErrNoRows
 }
 
+// MarkPhoneVerified menyimpan bukti verifikasi nomor telepon (F7). Timestamp
+// diisi saat OTP benar-benar diperiksa, bukan saat tombol kirim ditekan.
+func (r *postgresRepo) MarkPhoneVerified(ctx context.Context, userID string) error {
+	query := `UPDATE users SET phone_verified_at = $1, updated_at = $1 WHERE id = $2`
+	res, err := r.db.ExecContext(ctx, query, time.Now(), userID)
+	if err != nil {
+		return err
+	}
+	if count, _ := res.RowsAffected(); count > 0 {
+		return nil
+	}
+	return sql.ErrNoRows
+}
+
 func (r *postgresRepo) UpdatePasswordHash(ctx context.Context, userID, passwordHash string) error {
 	query := `UPDATE users SET password_hash = $1, updated_at = $2 WHERE id = $3`
 	res, err := r.db.ExecContext(ctx, query, passwordHash, time.Now(), userID)

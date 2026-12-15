@@ -55,6 +55,11 @@ func (a *app) phaseHandlers() {
 	// F1: driver-to-passenger rating on a completed ride. The service is the
 	// composed order facade; the handler only needs the one method.
 	a.ridePassengerRatingHandler = handler.NewRidePassengerRatingHandler(a.orderSvc)
+	// F7: badge verifikasi penumpang untuk driver. Bukti telepon dibaca dari
+	// kolom users.phone_verified_at lewat pembaca sempit; order dari pgRepo.
+	a.ridePassengerVerificationHandler = handler.NewRidePassengerVerificationHandler(
+		service.NewRidePassengerVerificationService(a.pgRepo, repository.NewPassengerVerificationRepo(a.readDB)),
+	)
 	// RH-017 (paket 10) scope item 1: the passenger-facing ride cancellation
 	// endpoint. The rule is evaluated inside the handler BEFORE any write, so a
 	// refused cancellation leaves the order untouched. The transition is a

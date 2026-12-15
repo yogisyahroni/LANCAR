@@ -66,6 +66,7 @@ type GoogleAuthRepository interface {
 	GetByID(ctx context.Context, id string) (*domain.User, error)
 	Create(ctx context.Context, user *domain.User) error
 	MarkVerified(ctx context.Context, userID string) error
+	MarkPhoneVerified(ctx context.Context, userID string) error
 	SetReferralCode(ctx context.Context, userID, code string) error
 	UpdateLastLogin(ctx context.Context, userID string) error
 	GetPermissionsByRole(ctx context.Context, role string) ([]string, error)
@@ -1015,6 +1016,12 @@ func (s *GoogleAuthService) issueOTPVerifySession(ctx context.Context, user *dom
 
 	_ = s.repo.TrustDevice(ctx, user.ID, string(domain.RoleCustomer), deviceIDHash, deviceInfoJSON)
 	_ = s.repo.UpdateLastLogin(ctx, user.ID)
+	// F7: OTP customer selalu dikirim ke nomor telepon (WA/SMS), jadi sesi yang
+	// terbit setelah kode diperiksa adalah bukti nomor itu masih dikuasai user.
+	// Mode bypass tidak mencap karena tidak ada kode yang diperiksa.
+	if s.repo.IsCustomerAuthOTPRequired(ctx) && !strings.Contains(user.PhoneNumber, "@") {
+		_ = s.repo.MarkPhoneVerified(ctx, user.ID)
+	}
 
 	emailStr := ""
 	if user.Email != nil {
