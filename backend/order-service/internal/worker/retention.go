@@ -5,12 +5,15 @@
 //	RETENTION_TRACKING_DAYS       — max age for GPS tracking data (default: 30)
 //	RETENTION_NOTIFICATIONS_DAYS  — max age for push notifications (default: 90)
 //	RETENTION_AUDIT_LOGS_DAYS     — max age for audit/security logs (default: 365)
+//	RETENTION_PASSENGER_PHONE_DAYS — max age for another person's phone number
+//	                                on a booked ride (default: 30)
 //	RETENTION_CLEANUP_INTERVAL_H  — cleanup interval in hours (default: 24)
 //	RETENTION_BATCH_SIZE          — max rows per cleanup batch (default: 1000)
 //	RETENTION_ENABLED             — enable/disable cleanup (default: true)
 package worker
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"log"
@@ -18,26 +21,37 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"tembus/order-service/internal/repository"
 )
 
 type CleanupConfig struct {
 	TrackingDays      int
 	NotificationsDays int
 	AuditLogsDays     int
-	CleanupIntervalH  int
-	BatchSize         int
-	Enabled           bool
+	// PassengerPhoneDays adalah berapa lama nomor telepon penumpang yang dipesan
+	// orang lain boleh disimpan setelah perjalanannya final.
+	//
+	// Ini data pribadi pihak ketiga yang tidak membuka aplikasi kita, jadi ia
+	// tidak boleh disimpan selama riwayat perjalanan. Nama tetap disimpan karena
+	// dibutuhkan untuk menjawab "siapa yang menaiki kendaraan ini" pada sengketa;
+	// nomor tidak punya kegunaan setelah perjalanan selesai.
+	PassengerPhoneDays int
+	CleanupIntervalH   int
+	BatchSize          int
+	Enabled            bool
 }
 
 // LoadConfig reads retention configuration from environment variables.
 func LoadConfig() CleanupConfig {
 	return CleanupConfig{
-		TrackingDays:      envInt("RETENTION_TRACKING_DAYS", 30),
-		NotificationsDays: envInt("RETENTION_NOTIFICATIONS_DAYS", 90),
-		AuditLogsDays:     envInt("RETENTION_AUDIT_LOGS_DAYS", 365),
-		CleanupIntervalH:  envInt("RETENTION_CLEANUP_INTERVAL_H", 24),
-		BatchSize:         envInt("RETENTION_BATCH_SIZE", 1000),
-		Enabled:           strings.ToLower(os.Getenv("RETENTION_ENABLED")) != "false",
+		TrackingDays:       envInt("RETENTION_TRACKING_DAYS", 30),
+		NotificationsDays:  envInt("RETENTION_NOTIFICATIONS_DAYS", 90),
+		AuditLogsDays:      envInt("RETENTION_AUDIT_LOGS_DAYS", 365),
+		PassengerPhoneDays: envInt("RETENTION_PASSENGER_PHONE_DAYS", 30),
+		CleanupIntervalH:   envInt("RETENTION_CLEANUP_INTERVAL_H", 24),
+		BatchSize:          envInt("RETENTION_BATCH_SIZE", 1000),
+		Enabled:            strings.ToLower(os.Getenv("RETENTION_ENABLED")) != "false",
 	}
 }
 
@@ -117,6 +131,26 @@ func runCleanup(db *sql.DB, cfg CleanupConfig) {
 		totalDeleted += deleted
 	}
 
+	// 6. F6: hapus nomor telepon penumpang yang dipesan orang lain.
+	//
+	// Ini satu-satunya kategori di sini yang menghapus NILAI, bukan baris: riwayat
+	// perjalanan tetap utuh dan nama penumpang tetap ada untuk menjawab sengketa,
+	// tetapi nomor teleponnya hilang setelah kegunaannya habis. Nomor itu milik
+	// orang yang tidak pernah membuka aplikasi kita, jadi menyimpannya selama
+	// riwayat perjalanan bukan pilihan yang dapat dipertahankan.
+	//
+	// Memakai fungsi repository yang sudah teruji (dan sudah menghormati status
+	// final order) alih-alih menulis SQL kedua di sini.
+	if cfg.PassengerPhoneDays > 0 {
+		cutoff := time.Now().AddDate(0, 0, -cfg.PassengerPhoneDays)
+		purged, purgeErr := purgeExpiredPassengerPhones(db, cutoff)
+		if purgeErr != nil {
+			log.Printf("[retention] Failed to purge passenger phone numbers: %v", purgeErr)
+		} else if purged > 0 {
+			log.Printf("[retention] Purged %d passenger phone numbers older than %d days", purged, cfg.PassengerPhoneDays)
+		}
+	}
+
 	elapsed := time.Since(start)
 	log.Printf("[retention] Cleanup complete — %d rows deleted in %v", totalDeleted, elapsed)
 }
@@ -127,6 +161,18 @@ func cleanupAuditLogs(db *sql.DB, maxAgeDays, batchSize int) (int, error) {
 		return 0, err
 	}
 	return int(deleted), nil
+}
+
+// purgeExpiredPassengerPhones membersihkan nomor telepon penumpang yang dipesan
+// orang lain untuk order yang sudah final sebelum `cutoff`.
+//
+// Membungkus repository alih-alih menulis UPDATE di sini: aturan "hanya order
+// final, dan hanya nomornya — bukan riwayatnya" sudah ditegakkan dan diuji di
+// repository. Menyalinnya ke sini berarti dua tempat yang bisa berbeda pendapat
+// tentang kapan data pribadi boleh dihapus.
+func purgeExpiredPassengerPhones(db *sql.DB, cutoff time.Time) (int64, error) {
+	repo := repository.NewRideBookedPassengerRepository(db)
+	return repo.PurgeExpiredRideBookedPassengerPhones(context.Background(), cutoff)
 }
 
 func cleanupTable(db *sql.DB, table, column string, maxAgeDays, batchSize int) (int, error) {
