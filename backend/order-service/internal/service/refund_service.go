@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -297,22 +298,38 @@ func (s *refundService) CalculateAndTriggerRefund(ctx context.Context, orderID u
 		return nil, fmt.Errorf("failed to create refund record: %w", err)
 	}
 
-	// For MVP, we process synchronously immediately
-	_ = s.ProcessPendingRefunds(ctx)
+	// Proses segera. Kegagalannya TIDAK boleh ditelan.
+	//
+	// Refund sudah tercatat pada titik ini, dan catatan itu tidak dibatalkan bila
+	// pemrosesan gagal: menghapusnya justru menghilangkan bukti uang yang sudah
+	// dijanjikan ke penumpang. Yang tidak boleh terjadi adalah gagal diam-diam —
+	// refund yang tetap 'pending' tanpa ada yang tahu harus diproses ulang.
+	if processErr := s.ProcessPendingRefunds(ctx); processErr != nil {
+		slog.Error("refund_processing_failed_after_create",
+			"refund_id", record.ID.String(),
+			"order_id", record.OrderID.String(),
+			"error", processErr)
+	}
 	return record, nil
 }
 
 func (s *refundService) ProcessPendingRefunds(ctx context.Context) error {
-	pending, err := s.refundRepo.GetPendingRefunds(ctx)
+	// Klaim baris lebih dulu. Tanpa klaim, dua pemanggil melihat himpunan pending
+	// yang sama dan keduanya memindahkan uang untuk refund yang sama.
+	claimed, err := s.refundRepo.ClaimPendingRefunds(ctx, 50)
 	if err != nil {
-		return fmt.Errorf("failed to get pending refunds: %w", err)
+		return fmt.Errorf("failed to claim pending refunds: %w", err)
 	}
 
-	for _, r := range pending {
+	var processErr error
+	for _, r := range claimed {
 		// Get payment to find the gateway ref to refund if available
 		payment, err := s.paymentRepo.GetByOrderID(ctx, r.OrderID.String())
 		if err != nil {
 			log.Printf("Skipping refund %s, payment not found: %v", r.ID, err)
+			// Belum ada uang berpindah: kembalikan ke pending agar dicoba lagi,
+			// bukan tertahan selamanya dalam status processing.
+			s.requeueRefund(ctx, r.ID, "payment not found")
 			continue
 		}
 		paymentRef := ""
@@ -330,14 +347,25 @@ func (s *refundService) ProcessPendingRefunds(ctx context.Context) error {
 		money, moneyErr := domain.NewMoney(currency, amountMinor)
 		if moneyErr != nil {
 			log.Printf("Skipping refund %s, invalid money context: %v", r.ID, moneyErr)
+			s.requeueRefund(ctx, r.ID, "invalid money context")
 			continue
 		}
+
+		// Reference ke provider memakai REFUND ID, bukan order ID.
+		//
+		// Inilah yang membuat idempotensi bermakna: satu order bisa punya beberapa
+		// refund (mis. sebagian item, lalu sisanya). Memakai order ID membuat
+		// provider menganggap refund kedua sebagai replay refund pertama, sehingga
+		// uangnya tidak pernah berpindah. Sebaliknya, mengulang refund yang SAMA
+		// tetap memakai reference yang sama dan tetap dikreditkan sekali.
+		refundRef := r.ID.String()
+
 		var ref string
 		var gatewayErr error
 		if moneyGateway, ok := s.gateway.(domain.MoneyRefundGateway); ok {
-			ref, gatewayErr = moneyGateway.ProcessRefundMoney(ctx, r.OrderID.String(), paymentRef, money, r.Reason)
+			ref, gatewayErr = moneyGateway.ProcessRefundMoney(ctx, refundRef, paymentRef, money, r.Reason)
 		} else if money.Currency == "IDR" {
-			ref, gatewayErr = s.gateway.ProcessRefund(ctx, r.OrderID.String(), paymentRef, int(money.AmountMinor), r.Reason)
+			ref, gatewayErr = s.gateway.ProcessRefund(ctx, refundRef, paymentRef, int(money.AmountMinor), r.Reason)
 		} else {
 			gatewayErr = fmt.Errorf("refund provider is not currency-aware for %s", money.Currency)
 		}
@@ -351,10 +379,37 @@ func (s *refundService) ProcessPendingRefunds(ctx context.Context) error {
 			log.Printf("Failed to process refund %s: %v", r.ID, gatewayErr)
 		}
 
-		_ = s.refundRepo.UpdateRefundStatus(ctx, r.ID, status, &ref, errReason)
+		// Kegagalan mencatat status TIDAK boleh ditelan.
+		//
+		// Pada titik ini uang mungkin sudah berpindah. Kalau status gagal dicatat,
+		// refund tetap 'processing' dan tidak akan pernah diproses lagi — uang
+		// penumpang hilang tanpa jejak. Karena itu kegagalan dicatat dengan
+		// konteks lengkap dan diteruskan ke pemanggil agar bisa dicoba ulang.
+		if updateErr := s.refundRepo.UpdateRefundStatus(ctx, r.ID, status, &ref, errReason); updateErr != nil {
+			slog.Error("refund_status_update_failed",
+				"refund_id", r.ID.String(),
+				"order_id", r.OrderID.String(),
+				"intended_status", string(status),
+				"gateway_ref", ref,
+				"money_moved", gatewayErr == nil,
+				"error", updateErr)
+			if processErr == nil {
+				processErr = fmt.Errorf("refund %s diproses tetapi status gagal dicatat: %w", r.ID, updateErr)
+			}
+			continue
+		}
 	}
 
-	return nil
+	return processErr
+}
+
+// requeueRefund mengembalikan refund ke pending ketika gagal SEBELUM uang
+// berpindah. Kegagalan requeue dicatat: refund yang tertahan di processing akan
+// diam selamanya, dan itu harus terlihat di log, bukan hilang.
+func (s *refundService) requeueRefund(ctx context.Context, id uuid.UUID, reason string) {
+	if err := s.refundRepo.RequeueRefund(ctx, id, reason); err != nil {
+		slog.Error("refund_requeue_failed", "refund_id", id.String(), "reason", reason, "error", err)
+	}
 }
 
 // ReconcileRefund proves that an internal refund action reached a provider

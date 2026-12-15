@@ -50,6 +50,19 @@ type RefundRepository interface {
 	UpdateRefundStatus(ctx context.Context, id uuid.UUID, status RefundStatus, ref *string, errReason *string) error
 	GetRefundsByOrder(ctx context.Context, orderID uuid.UUID) ([]RefundRecord, error)
 	GetPendingRefunds(ctx context.Context) ([]RefundRecord, error)
+	// ClaimPendingRefunds mengambil refund pending dan MENANDAINYA processing
+	// dalam satu transaksi, memakai baris yang terkunci.
+	//
+	// Kenapa klaim, bukan sekadar baca: `GetPendingRefunds` hanya membaca, jadi dua
+	// pemroses melihat himpunan yang sama dan keduanya memprosesnya. Uang keluar
+	// dua kali untuk satu refund. Locking read + update status dalam satu
+	// transaksi membuat hanya satu pemroses yang memiliki satu baris.
+	ClaimPendingRefunds(ctx context.Context, limit int) ([]RefundRecord, error)
+	// RequeueRefund mengembalikan refund processing ke pending agar dicoba lagi.
+	//
+	// Dipakai ketika pemrosesan gagal SEBELUM uang berpindah. Refund yang tidak
+	// dikembalikan akan tertahan selamanya dalam status processing.
+	RequeueRefund(ctx context.Context, id uuid.UUID, reason string) error
 }
 
 type RefundGateway interface {

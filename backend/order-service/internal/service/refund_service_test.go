@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,6 +13,10 @@ import (
 
 type mockRefundRepo struct {
 	refunds map[uuid.UUID]*domain.RefundRecord
+	// mu melindungi map dan status baris. Test konkurensi menjalankan beberapa
+	// pemroses sekaligus terhadap repo ini, dan tanpa kunci map Go akan panik
+	// (concurrent map writes) — panic itu akan menyamarkan bug yang ingin diuji.
+	mu sync.Mutex
 }
 
 func newMockRefundRepo() *mockRefundRepo {
@@ -19,11 +24,15 @@ func newMockRefundRepo() *mockRefundRepo {
 }
 
 func (m *mockRefundRepo) CreateRefund(ctx context.Context, record *domain.RefundRecord) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.refunds[record.ID] = record
 	return nil
 }
 
 func (m *mockRefundRepo) UpdateRefundStatus(ctx context.Context, id uuid.UUID, status domain.RefundStatus, ref *string, errReason *string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if r, ok := m.refunds[id]; ok {
 		r.Status = status
 		r.GatewayRef = ref
@@ -33,6 +42,8 @@ func (m *mockRefundRepo) UpdateRefundStatus(ctx context.Context, id uuid.UUID, s
 }
 
 func (m *mockRefundRepo) GetRefundsByOrder(ctx context.Context, orderID uuid.UUID) ([]domain.RefundRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	var res []domain.RefundRecord
 	for _, r := range m.refunds {
 		if r.OrderID == orderID {
@@ -43,6 +54,8 @@ func (m *mockRefundRepo) GetRefundsByOrder(ctx context.Context, orderID uuid.UUI
 }
 
 func (m *mockRefundRepo) GetPendingRefunds(ctx context.Context) ([]domain.RefundRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	var res []domain.RefundRecord
 	for _, r := range m.refunds {
 		if r.Status == domain.RefundStatusPending {
@@ -50,6 +63,40 @@ func (m *mockRefundRepo) GetPendingRefunds(ctx context.Context) ([]domain.Refund
 		}
 	}
 	return res, nil
+}
+
+// ClaimPendingRefunds meniru kontrak database: baris pending diklaim SEKALI.
+//
+// Ini penting untuk test konkurensi. Kalau mock di sini hanya membaca (seperti
+// GetPendingRefunds), dua pemroses akan sama-sama mendapat baris yang sama dan
+// test tetap lulus meski produksi mencetak uang dua kali. Klaim harus benar-benar
+// mengubah status di dalam kunci.
+func (m *mockRefundRepo) ClaimPendingRefunds(ctx context.Context, limit int) ([]domain.RefundRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if limit <= 0 {
+		limit = 50
+	}
+	var res []domain.RefundRecord
+	for _, r := range m.refunds {
+		if len(res) >= limit {
+			break
+		}
+		if r.Status == domain.RefundStatusPending {
+			r.Status = domain.RefundStatusProcessing
+			res = append(res, *r)
+		}
+	}
+	return res, nil
+}
+
+func (m *mockRefundRepo) RequeueRefund(ctx context.Context, id uuid.UUID, reason string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if r, ok := m.refunds[id]; ok && r.Status == domain.RefundStatusProcessing {
+		r.Status = domain.RefundStatusPending
+	}
+	return nil
 }
 
 func TestRefundService_ReconcileRefundRequiresTerminalGatewayAndLedgerProof(t *testing.T) {
@@ -85,15 +132,18 @@ func TestRefundService_ReconcileRefundRequiresTerminalGatewayAndLedgerProof(t *t
 
 type mockRefundGateway struct {
 	processedCount int
-	lastOrderID    string
-	lastAmount     int
+	// lastReferenceID adalah reference yang dikirim ke provider. Namanya sengaja
+	// bukan "orderID": setelah perbaikan BUG-REFUND-002, reference adalah REFUND id,
+	// dan nama lama akan menyesatkan pembaca berikutnya.
+	lastReferenceID string
+	lastAmount      int
 }
 
-func (m *mockRefundGateway) ProcessRefund(ctx context.Context, orderID string, paymentRef string, amount int, reason string) (string, error) {
+func (m *mockRefundGateway) ProcessRefund(ctx context.Context, referenceID string, paymentRef string, amount int, reason string) (string, error) {
 	m.processedCount++
-	m.lastOrderID = orderID
+	m.lastReferenceID = referenceID
 	m.lastAmount = amount
-	return "wallet-ref-" + orderID, nil
+	return "wallet-ref-" + referenceID, nil
 }
 
 func TestRefundService_CalculateAndTriggerRefund_WalletPayment(t *testing.T) {
@@ -135,8 +185,17 @@ func TestRefundService_CalculateAndTriggerRefund_WalletPayment(t *testing.T) {
 	if gateway.processedCount != 1 {
 		t.Errorf("expected gateway called once, got %d", gateway.processedCount)
 	}
-	if gateway.lastOrderID != orderID.String() {
-		t.Errorf("expected gateway called with orderID %s, got %s", orderID.String(), gateway.lastOrderID)
+	// Reference ke provider HARUS refund ID, bukan order ID.
+	//
+	// Satu order dapat memiliki beberapa refund. Memakai order ID membuat provider
+	// menganggap refund kedua sebagai replay refund pertama, sehingga uangnya tidak
+	// pernah berpindah padahal statusnya "processed". Test ini dulu menegaskan
+	// order ID — yaitu mengunci bug tersebut sebagai perilaku yang benar.
+	if gateway.lastReferenceID != rec.ID.String() {
+		t.Errorf("expected gateway reference to be refund id %s, got %s", rec.ID.String(), gateway.lastReferenceID)
+	}
+	if gateway.lastReferenceID == orderID.String() {
+		t.Error("gateway dipanggil dengan order id; refund kedua pada order yang sama akan dianggap replay")
 	}
 	if rec.Status != domain.RefundStatusProcessed {
 		t.Errorf("expected status processed, got %s", rec.Status)
