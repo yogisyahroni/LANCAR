@@ -48,7 +48,7 @@ func renderIssuedMitraAgreement(t *testing.T) (string, domain.PartnershipAgreeme
 func TestIssuedMitraAgreementCoversEveryVerifiedProvision(t *testing.T) {
 	html, _ := renderIssuedMitraAgreement(t)
 
-	// Each letter a..j must appear as an explicit reference in the document.
+	// Each letter a..n must appear as an explicit reference in the document.
 	letters := []string{
 		"Pasal 4 ayat (2) huruf a",
 		"Pasal 4 ayat (2) huruf b",
@@ -60,6 +60,10 @@ func TestIssuedMitraAgreementCoversEveryVerifiedProvision(t *testing.T) {
 		"Pasal 4 ayat (2) huruf h",
 		"Pasal 4 ayat (2) huruf i",
 		"Pasal 4 ayat (2) huruf j",
+		"Pasal 4 ayat (2) huruf k",
+		"Pasal 4 ayat (2) huruf l",
+		"Pasal 4 ayat (2) huruf m",
+		"Pasal 4 ayat (2) huruf n",
 	}
 	for _, letter := range letters {
 		if !strings.Contains(html, letter) {
@@ -72,6 +76,16 @@ func TestIssuedMitraAgreementCoversEveryVerifiedProvision(t *testing.T) {
 	if len(verified) != len(letters) {
 		t.Fatalf("verified provisions = %d but the document was checked for %d letters",
 			len(verified), len(letters))
+	}
+
+	// Butir k..n berasal dari instruksi pemilik, bukan dari pembacaan teks Perpres.
+	// Naskah yang dikirim ke driver WAJIB menyatakan itu; kalau penandanya hilang,
+	// driver membaca klaim kelengkapan yang tidak pernah dibuat siapa pun.
+	if !strings.Contains(html, "belum diverifikasi") {
+		t.Fatal("naskah tidak menyatakan bahwa butir k..n belum diverifikasi terhadap teks resmi")
+	}
+	if !strings.Contains(html, "14 pasal") && !strings.Contains(html, "a sampai n") {
+		t.Fatal("naskah tidak menyebut cakupan 14 butir (a sampai n)")
 	}
 }
 

@@ -20,11 +20,18 @@ import (
 // wording itself is UNVERIFIED until counsel reviews it — no code can make a
 // contract lawful.
 //
-// Verified from the Perpres text (docs/decisions/LEGAL-RIDE-2026.md §6): Pasal
-// 4(2) letters a through j. The extraction truncates at "k. mekanisme …", so the
-// remaining letters of the list are UNKNOWN, and the commonly cited count of 14 is
-// itself unproven. The coverage checker below therefore reports exactly which of
-// the KNOWN provisions are present and refuses to claim completeness.
+// Sumber daftar ini, dinyatakan apa adanya karena dua sumber berbeda:
+//
+//   - Huruf a–j TERBACA dari ekstraksi teks Perpres (docs/decisions/LEGAL-RIDE-2026.md §6).
+//   - Huruf k–n berasal dari daftar yang diberikan pemilik proyek pada 2026-12-15
+//     (instruksi goal), BUKAN dari kutipan Perpres yang saya baca sendiri. Agent ini
+//     tidak punya akses web, jadi kebenaran huruf k–n terhadap teks resmi tetap
+//     UNVERIFIED sampai counsel atau pemilik mengonfirmasi ke Perpres aslinya.
+//
+// Perbedaan itu penting dan sengaja tidak diratakan: daftar 14 butir sekarang
+// lengkap menurut instruksi pemilik, tetapi kelengkapannya terhadap Perpres belum
+// terbukti secara hukum. Kode tidak boleh menyamakan "sudah diminta" dengan
+// "sudah terverifikasi".
 
 // PartnershipProvision identifies one provision Pasal 4(2) requires.
 type PartnershipProvision string
@@ -40,6 +47,12 @@ const (
 	PartnershipProvisionSocialSecurity  PartnershipProvision = "h_pelindungan_jaminan_sosial"
 	PartnershipProvisionTransactionData PartnershipProvision = "i_akses_data_transaksi"
 	PartnershipProvisionAlgorithm       PartnershipProvision = "j_sistem_otomatis_algoritma"
+	// k–n: diberikan pemilik 2026-12-15, bukan hasil pembacaan teks Perpres oleh
+	// agent (lihat komentar di atas). Statusnya UNVERIFIED terhadap teks resmi.
+	PartnershipProvisionComplaint    PartnershipProvision = "k_pengaduan"
+	PartnershipProvisionTermsChange  PartnershipProvision = "l_perubahan_syarat"
+	PartnershipProvisionAccountLimit PartnershipProvision = "m_pembatasan_akun"
+	PartnershipProvisionTermination  PartnershipProvision = "n_berakhirnya_perjanjian"
 )
 
 // VerifiedPartnershipProvisions are the Pasal 4(2) letters actually read in the
@@ -57,7 +70,24 @@ func VerifiedPartnershipProvisions() []PartnershipProvision {
 		PartnershipProvisionSocialSecurity,
 		PartnershipProvisionTransactionData,
 		PartnershipProvisionAlgorithm,
+		PartnershipProvisionComplaint,
+		PartnershipProvisionTermsChange,
+		PartnershipProvisionAccountLimit,
+		PartnershipProvisionTermination,
 	}
+}
+
+// PartnershipProvisionProvenance menyatakan dari mana daftar butir di atas berasal.
+//
+// Dipisahkan sebagai fungsi, bukan komentar saja, supaya perbedaan asal-usul itu
+// bisa diuji: kode dan dokumen tidak boleh diam-diam naik status dari "diminta
+// pemilik" menjadi "terverifikasi terhadap Perpres". Nilainya sengaja memuat kata
+// UNVERIFIED agar hilangnya penanda itu menggagalkan test.
+func PartnershipProvisionProvenance() string {
+	return "letters a..j were read from the Perpres text; k..n were supplied by the project owner " +
+		"on 2026-12-15 (goal instruction), not read from the Perpres by this agent. " +
+		"The full 14-letter set is therefore UNVERIFIED against the official legal text " +
+		"until counsel or the owner confirms it."
 }
 
 // PartnershipAgreementVersion is one published version of the mitra agreement.

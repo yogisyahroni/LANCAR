@@ -277,11 +277,21 @@ merujuk PP 50/2025 sebagaimana disebut eksplisit di Pasal 26 huruf a.
 eksplisit ("1 (satu) atau lebih Perusahaan Aplikasi"), sehingga L5 bukan tafsiran
 melainkan kutipan langsung.
 
-**UNVERIFIED:** daftar Pasal 4(2) terpotong pada butir `k. mekanisme …` di hasil
-ekstraksi. Butir a–j terverifikasi; jumlah total butir (klaim "14 butir" pada
-instruksi kerja) **belum terbukti** dari teks yang berhasil diekstrak. Karena itu
-perjanjian kemitraan tidak boleh diklaim sudah memuat "14 butir Pasal 4(2)"
-sampai sisa daftar terbaca dari sumber.
+**Status daftar butir, diperbarui 2026-12-15.** Ekstraksi teks yang saya baca
+terpotong pada `k. mekanisme …`, sehingga awalnya hanya a–j yang terverifikasi dan
+klaim "14 butir" tidak dapat dibuktikan. Pemilik proyek kemudian memberikan keempat
+belas butirnya secara eksplisit (a–n), dan daftar itu kini dipakai:
+
+- **a–j** — terbaca dari teks Perpres (kutipan di atas).
+- **k–n** — diberikan pemilik lewat instruksi kerja 2026-12-15: pengaduan,
+  perubahan syarat, pembatasan akun, berakhirnya perjanjian.
+
+**Yang tetap UNVERIFIED:** kebenaran huruf k–n terhadap teks resmi, karena agent ini
+tidak membaca Perpres itu sendiri. Karena itu perjanjian kemitraan **belum boleh**
+diklaim "sesuai Pasal 4(2)" secara hukum; yang dapat dikatakan adalah: naskah memuat
+empat belas ketentuan a–n sesuai daftar pemilik, dan penandaan itu tercetak di dalam
+naskah yang dibaca pengemudi (lihat `PartnershipProvisionProvenance()` dan
+pemberitahuan di templat perjanjian).
 
 ### 6.1 L5 — mekanisme perjanjian kemitraan
 
@@ -512,6 +522,39 @@ PASS=17 FAIL=0
 3. **Alert ke operator belum dikirim ke kanal mana pun.** Status alert dihitung dan
    benar, tetapi belum ada pengiriman notifikasi — sehingga "alert" saat ini berarti
    "dapat diketahui", bukan "telah diberitahukan".
+
+### 7.2 L8–L17 — daftar kepatuhan lanjutan
+
+Bagian ini melengkapi L1–L7 di atas. Sumber setiap butir dinyatakan; yang tidak dapat
+saya verifikasi tanpa akses ke teks resmi atau penasihat hukum ditandai **UNVERIFIED**
+dan tidak diberi angka yang dikarang.
+
+| Kode | Kewajiban | Dasar | Status |
+|---|---|---|---|
+| **L8** | Jaminan sosial pengemudi: kesehatan, kecelakaan kerja, kematian; iuran JKK/JKM mengikuti PP 50/2025 | Pasal 14; Pasal 26 huruf a | **Sebagian terbukti.** Tiga jenis jaminan ada di naskah perjanjian (Pasal 8) dan di `courier_insurance` / `InsuranceService.EnrollBPJSTK`. Angka iuran dan cakupan aktual **UNVERIFIED** — menunggu teks PP 50/2025. |
+| **L9** | Penyelesaian pengaduan dalam batas waktu, dengan kode alasan dan jalur keberatan | Pasal 16, Pasal 19 | **Terbukti.** L7 sudah membangun SLA, kode alasan, dan jalur banding (`RideAbuseAppeal`, `RideComplaint`, 17 test). |
+| **L10** | Akses pengemudi terhadap data transaksi miliknya | Pasal 4(2) huruf i | **Terbukti.** Ringkasan penghasilan (`GetCourierEarnings`) dan struk terperinci (L6). |
+| **L11** | Penjelasan sistem otomatis berbasis algoritma yang berdampak pada layanan | Pasal 4(2) huruf j | **Sebagian.** Aturan dan kode alasan siap; halaman penjelasan untuk pengemudi belum dibangun (lihat butir 1 di atas). |
+| **L12** | Perubahan perjanjian wajib disertai ringkasan dan persetujuan ulang | Pasal 4(2) huruf l | **Terbukti di mekanisme.** `PartnershipAgreementVersion` menolak versi >1 tanpa `RevisionSummary`; persetujuan dicatat per versi. Naskah hukumnya **UNVERIFIED**. |
+| **L13** | Pembatasan akun wajib disertai alasan tertulis, kode alasan, dan jalur keberatan | Pasal 4(2) huruf m | **Sebagian.** Jalur keberatan ada (L9); alasan pembatasan akun saat ini dicatat sebagai teks bebas, belum kode alasan tertutup. |
+| **L14** | Pelindungan penyandang disabilitas pada layanan | Pasal 6 huruf g | **UNVERIFIED.** Kewajiban disebut di Pasal 6, tetapi bentuk pemenuhannya (atribut kendaraan, pelatihan) tidak diatur di teks yang saya baca. |
+| **L15** | Keselamatan dan keamanan penyelenggaraan | Pasal 3 ayat (2) | **Terbukti.** Toolkit keselamatan ride (SOS, kontak darurat, share trip, alert deviasi rute) beserta test-nya. |
+| **L16** | Larangan penyalahgunaan data pribadi konsumen oleh pengemudi | UU PDP; Pasal 4(2) huruf c | **Terbukti sebagian.** Nomor telepon konsumen tidak lagi sampai ke perangkat pengemudi (dihapus dari state ride dan lima layar roadside), kontak hanya in-app, dan purge terjadwal 30 hari. Kewajiban hukum lain di luar lingkup ride. |
+| **L17** | Kesiapan transisi: penyesuaian perjanjian dan sistem informasi paling lambat 31 Desember 2026 | Pasal 26 huruf b dan c | **Sebagian.** Struk, laporan penghasilan, dan pemisahan pencatatan sudah ada; perjanjian versi 14 butir sudah terbit di mekanisme, tetapi **belum ditinjau legal** dan butir k–n **UNVERIFIED**. |
+
+**Batas yang harus dihormati (dari keputusan pemilik 2026-12-15):** aturan
+"pengemudi terluka tidak ditanggung" **tidak boleh ditampilkan kepada pengemudi**
+sebelum **L8** selesai. Saat ini aturan itu hanya hidup di backend
+(`domain/incident_liability.go`) dan tidak memiliki permukaan aplikasi pengemudi —
+diverifikasi: nol kecocokan `incident_liability`/`IncidentLiability` di `android-app`.
+Urutan itu karena alasan yang jelas: memberi tahu pengemudi bahwa ia tidak ditanggung,
+sebelum jaminan sosialnya benar-benar berjalan, berarti memindahkan risiko kepadanya
+tanpa jaring yang dijanjikan Pasal 14.
+
+**UNVERIFIED yang tidak bisa saya tutup di sini:** teks lengkap PP 50/2025 (angka
+iuran), rincian kewajiban penyandang disabilitas, dan seluruh naskah perjanjian
+kemitraan sampai ditinjau konselor hukum. Agent ini tidak punya akses web; menuliskan
+angka atau kutipan yang tidak terbaca akan menjadi karangan.
 
 ## 8. Pasal 26 — tenggat 31 Desember 2026
 > Pasal 26

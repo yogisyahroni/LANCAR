@@ -397,9 +397,10 @@ const mitraAgreementTemplate = `
 
 <p style="border:1px solid #999;padding:8pt;background:#f7f7f7;">
   <strong>PEMBERITAHUAN:</strong> Naskah perjanjian ini <strong>belum ditinjau penasihat hukum</strong>
-  dan masih berstatus <em>UNVERIFIED</em>. Daftar ketentuan Pasal 4 ayat (2) Peraturan Presiden
-  Nomor 27 Tahun 2026 yang terverifikasi baru butir a sampai j; butir selebihnya belum terbaca
-  dari teks resmi sehingga kelengkapan belum dapat dinyatakan.
+  dan masih berstatus <em>UNVERIFIED</em>. Ketentuan Pasal 4 ayat (2) Peraturan Presiden
+  Nomor 27 Tahun 2026 dimuat dalam 14 pasal (huruf a sampai n). Butir a sampai j terbaca dari teks
+  resmi; butir k sampai n diberikan oleh pemilik proyek dan <strong>belum diverifikasi</strong>
+  terhadap teks resmi, sehingga kelengkapan terhadap Perpres belum dapat dinyatakan.
 </p>
 
 <h2>PARA PIHAK</h2>
@@ -477,13 +478,39 @@ dinamis, insentif, dan penilaian. PIHAK KEDUA berhak memperoleh penjelasan atas 
 tersebut sepanjang berdampak terhadap pelaksanaan layanan, serta berhak menyampaikan keberatan atas
 keputusan yang timbul darinya.</p>
 
-<h2>PASAL 11 — KEMITRAAN NON-EKSKLUSIF (Pasal 3 ayat (1))</h2>
+<h2>PASAL 11 — MEKANISME PENGADUAN (Pasal 4 ayat (2) huruf k)</h2>
+<p>PIHAK KEDUA berhak menyampaikan pengaduan melalui kanal yang tersedia pada Aplikasi, termasuk
+kanal dukungan dan pesan dalam Aplikasi. Setiap pengaduan memperoleh nomor rujukan, kode alasan yang
+dapat dibaca, dan batas waktu penyelesaian yang diumumkan. PIHAK KEDUA berhak memperoleh penjelasan
+atas hasil penyelesaian pengaduan.</p>
+
+<h2>PASAL 12 — PERUBAHAN SYARAT (Pasal 4 ayat (2) huruf l)</h2>
+<p>Setiap perubahan Perjanjian ini diterbitkan sebagai versi baru yang memuat ringkasan perubahan.
+PIHAK KEDUA diberitahukan sebelum perubahan berlaku dan diminta menyetujui versi baru. Persetujuan
+atas versi lama tidak dianggap sebagai persetujuan atas versi baru. Apabila PIHAK KEDUA tidak
+menyetujui, ia dapat mengakhiri Perjanjian ini tanpa kewajiban yang merugikan.</p>
+
+<h2>PASAL 13 — PEMBATASAN AKUN (Pasal 4 ayat (2) huruf m)</h2>
+<p>Pembatasan atau penonaktifan akun hanya dilakukan dengan alasan yang disampaikan secara tertulis
+beserta kode alasan yang dapat dibaca. PIHAK KEDUA berhak memperoleh penjelasan atas alasan tersebut
+dan berhak mengajukan keberatan melalui mekanisme pengaduan sebagaimana Pasal 11. Pembatasan yang
+berkaitan dengan dugaan pelanggaran serius dapat disertai penangguhan sementara dengan batas waktu
+yang jelas.</p>
+
+<h2>PASAL 14 — BERAKHIRNYA PERJANJIAN (Pasal 4 ayat (2) huruf n)</h2>
+<p>Perjanjian ini berakhir apabila: (a) para pihak sepakat mengakhirinya; (b) PIHAK KEDUA berhenti
+bermitra; (c) jangka waktu yang disepakati berakhir; atau (d) terjadi keadaan yang membuat
+Perjanjian ini tidak dapat dilaksanakan. Pengakhiran tidak menghapus kewajiban penyelesaian
+penghasilan yang telah menjadi hak PIHAK KEDUA, maupun kewajiban lain yang menurut sifatnya tetap
+berlaku setelah Perjanjian berakhir.</p>
+
+<h2>PASAL 15 — KEMITRAAN NON-EKSKLUSIF (Pasal 3 ayat (1))</h2>
 <p><strong>Perjanjian ini bersifat NON-EKSKLUSIF.</strong> PIHAK KEDUA dapat melakukan Hubungan
 Kemitraan Platform dengan 1 (satu) atau lebih Perusahaan Aplikasi. Tidak ada ketentuan dalam
 Perjanjian ini yang melarang, membatasi, atau mempersulit PIHAK KEDUA untuk bermitra dengan
 Perusahaan Aplikasi lain.</p>
 
-<h2>PASAL 12 — PENYELESAIAN SENGKETA</h2>
+<h2>PASAL 16 — PENYELESAIAN SENGKETA</h2>
 <p>Para Pihak sepakat untuk menyelesaikan sengketa secara musyawarah terlebih dahulu. Jika tidak
 tercapai, sengketa diselesaikan melalui Pengadilan Negeri yang berwenang dengan hukum Negara
 Republik Indonesia sebagai hukum yang berlaku.</p>

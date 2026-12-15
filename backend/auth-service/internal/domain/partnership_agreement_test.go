@@ -63,17 +63,54 @@ func TestPartnershipVersionRequiresEachVerifiedProvision(t *testing.T) {
 	}
 }
 
-// The evidence boundary matters: the checker covers exactly the letters read from
-// the Perpres and must not silently claim the list is complete.
-func TestVerifiedPartnershipProvisionsAreExactlyTheReadLetters(t *testing.T) {
+// Butir Pasal 4(2) yang ditegakkan harus tepat 14, dan asal-usulnya harus jujur.
+//
+// Sebelumnya test ini menuntut 10 butir dan menolak 14, karena huruf k–n belum
+// pernah terbaca dari teks Perpres. Pemilik proyek kemudian memberikan keempat
+// belas butirnya secara eksplisit (2026-12-15), sehingga daftar yang lengkap
+// sekarang punya sumber — tetapi sumbernya adalah instruksi pemilik, bukan
+// pembacaan agent atas teks resmi.
+//
+// Karena itu test ini menjaga DUA hal sekaligus: jumlahnya 14, DAN asal-usulnya
+// tetap tercatat sebagai belum terverifikasi terhadap Perpres. Menghapus penjaga
+// yang lama tanpa menambah yang kedua akan mengubah "belum terbukti secara hukum"
+// menjadi klaim yang tidak pernah dibuat siapa pun.
+func TestVerifiedPartnershipProvisionsCoverAllFourteenLetters(t *testing.T) {
 	all := domain.VerifiedPartnershipProvisions()
-	if len(all) != 10 {
-		t.Fatalf("verified provisions = %d, want the 10 letters (a..j) actually read from Pasal 4(2)", len(all))
+	if len(all) != 14 {
+		t.Fatalf("provisions = %d, want 14 (a..n) sesuai daftar pemilik 2026-12-15", len(all))
 	}
-	// The Perpres extraction truncates at "k", so the commonly cited total of 14 is
-	// unproven. This test records that the code does not pretend otherwise.
-	if len(all) == 14 {
-		t.Fatal("the code claims 14 provisions but only a..j were read; that would be fabrication")
+
+	// Huruf-huruf k–n wajib ada: itulah yang dulu tidak diketahui, dan kehilangan
+	// salah satunya berarti perjanjian bisa terbit tanpa butir pengaduan,
+	// perubahan syarat, pembatasan akun, atau berakhirnya perjanjian.
+	want := map[domain.PartnershipProvision]bool{
+		domain.PartnershipProvisionComplaint:    false,
+		domain.PartnershipProvisionTermsChange:  false,
+		domain.PartnershipProvisionAccountLimit: false,
+		domain.PartnershipProvisionTermination:  false,
+	}
+	for _, provision := range all {
+		if _, ok := want[provision]; ok {
+			want[provision] = true
+		}
+	}
+	for provision, seen := range want {
+		if !seen {
+			t.Fatalf("provision %s wajib ada tetapi tidak terdaftar", provision)
+		}
+	}
+}
+
+// Daftar 14 butir berasal dari instruksi pemilik, bukan dari kutipan Perpres yang
+// dibaca agent. Test ini mengunci bahwa perbedaan itu tidak hilang dari kode.
+func TestPartnershipProvisionsProvenanceIsRecorded(t *testing.T) {
+	source := domain.PartnershipProvisionProvenance()
+	if source == "" {
+		t.Fatal("asal-usul daftar butir wajib tercatat: a..j terbaca, k..n dari instruksi pemilik")
+	}
+	if !strings.Contains(strings.ToLower(source), "unverified") {
+		t.Fatalf("asal-usul harus menyatakan status UNVERIFIED terhadap teks Perpres, dapat %q", source)
 	}
 }
 
