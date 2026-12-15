@@ -35,7 +35,7 @@ eksekusi ulang pada `e0486e70`, bukan dari catatan lama.
 |---|---|---|---|
 | F1 | Rating dua arah | **COMPLETE** | tabel `ride_passenger_rating` + endpoint `POST /api/v1/courier/orders/{id}/passenger-rating` + kartu rating Android; 19 test domain, 7 service, 6 handler (8 subtest), 4 subtest integrasi Postgres, 7 test Android, migrasi UP/DOWN, runtime 201/400/401/403/404/409 (`docs/task-evidence/F1.md`) |
 | F2 | Share trip | **SUDAH ADA** | 2 tabel token + 5 route ter-mount (lihat koreksi di bawah) |
-| F3 | Heat map | **SUDAH ADA** | rollup + endpoint + dipakai app driver (lihat koreksi) |
+| F3 | Heat map | **COMPLETE** | rollup + endpoint `GET /api/v1/courier/on-demand/hotspots` + dipakai app driver; 5 test controller (3 hotspot), 1 test kontrak F3, 2 test Android, 809 test admin-service, migrasi UP/DOWN/UP, uji SQL banding, runtime 401/200 lewat gateway (`docs/task-evidence/F3.md`) |
 | F4 | Deteksi anomali perjalanan | **PARTIAL** | 2 rule + 7 test; belum persisten, belum ada endpoint |
 | F5 | Biaya tunggu | **PARTIAL** | rule + integrasi + migrasi + leg settlement, 28 test; settlement belum di-wire |
 | F6 | Pesan untuk orang lain | **BELUM** | benar-benar nol: tak ada kolom `passenger_name`/`booked_for` |
