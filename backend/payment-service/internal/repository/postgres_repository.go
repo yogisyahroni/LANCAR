@@ -179,10 +179,14 @@ func (r *postgresWalletRepository) UpdateHold(ctx context.Context, walletID uuid
 	          WHERE id = $3 AND version = $4`
 
 	res, err := r.execContext(ctx, query, holdDelta, time.Now(), walletID, version)
-	if err == nil {
-		if count, _ := res.RowsAffected(); count > 0 {
-			return nil
-		}
+	if err != nil {
+		// AUD-008: error database BUKAN "wallet ini bukan milik customer".
+		// Menelannya lalu mencoba tabel courier membuat error koneksi hilang dan
+		// bisa menulis hold ke tabel wallet yang salah.
+		return fmt.Errorf("update hold customer wallet %s: %w", walletID, err)
+	}
+	if count, rowsErr := res.RowsAffected(); rowsErr == nil && count > 0 {
+		return nil
 	}
 
 	// Try courier_wallets
@@ -211,10 +215,12 @@ func (r *postgresWalletRepository) UpdateHoldMinimum(ctx context.Context, wallet
 	query := `UPDATE customer_wallets SET hold_minimum_required = $1, version = version + 1, updated_at = $2 
 	          WHERE id = $3`
 	res, err := r.execContext(ctx, query, minimum, time.Now(), walletID)
-	if err == nil {
-		if count, _ := res.RowsAffected(); count > 0 {
-			return nil
-		}
+	if err != nil {
+		// AUD-008: alasan yang sama seperti UpdateHold.
+		return fmt.Errorf("update hold minimum customer wallet %s: %w", walletID, err)
+	}
+	if count, rowsErr := res.RowsAffected(); rowsErr == nil && count > 0 {
+		return nil
 	}
 
 	query = `UPDATE courier_wallets SET hold_minimum_required = $1, version = version + 1, updated_at = $2 
@@ -242,10 +248,14 @@ func (r *postgresWalletRepository) UpdateBalance(ctx context.Context, walletID u
 	          WHERE id = $3 AND version = $4`
 
 	res, err := r.execContext(ctx, query, amount, time.Now(), walletID, version)
-	if err == nil {
-		if count, _ := res.RowsAffected(); count > 0 {
-			return nil
-		}
+	if err != nil {
+		// AUD-008: fallback ke tabel courier hanya sah ketika tabel customer
+		// benar-benar TIDAK punya barisnya. Error database diteruskan apa adanya,
+		// karena menyamarkannya bisa memindahkan saldo ke wallet yang salah.
+		return fmt.Errorf("update customer wallet balance %s: %w", walletID, err)
+	}
+	if count, rowsErr := res.RowsAffected(); rowsErr == nil && count > 0 {
+		return nil
 	}
 
 	// Try courier_wallets
@@ -300,9 +310,16 @@ func (r *postgresWalletRepository) CreateTransaction(ctx context.Context, tx *do
 	// Determine if wallet_id is customer or courier
 	var exists bool
 	err := r.queryRowContext(ctx, false, "SELECT EXISTS(SELECT 1 FROM customer_wallets WHERE id = $1)", tx.WalletID).Scan(&exists)
-
+	if err != nil {
+		// AUD-008: EXISTS yang gagal bukan berarti "wallet ini milik courier".
+		// Menebak tabel dari sebuah error berarti menulis transaksi wallet ke
+		// buku milik wallet lain — dan transaksi itulah yang dipakai rekonsiliasi
+		// saldo. Error-nya diteruskan supaya pemanggil tahu transaksi tidak tercatat.
+		return fmt.Errorf("tentukan pemilik wallet %s: %w", tx.WalletID, err)
+	}
 	table := "customer_wallet_transactions"
-	if err != nil || !exists {
+	if !exists {
+		// Fallback sah: wallet ini memang tidak ada di tabel customer.
 		table = "courier_wallet_transactions"
 	}
 
@@ -336,13 +353,11 @@ func (r *postgresWalletRepository) GetTransactions(ctx context.Context, walletID
 
 	rows, err := r.queryContext(ctx, false, query, walletID, limit, offset)
 	if err != nil {
-		// Try courier transactions
-		query = `SELECT ` + walletTransactionColumns + `
-		          FROM courier_wallet_transactions WHERE wallet_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3`
-		rows, err = r.queryContext(ctx, false, query, walletID, limit, offset)
-		if err != nil {
-			return nil, err
-		}
+		// AUD-008: kegagalan membaca tabel customer BUKAN bukti bahwa transaksi
+		// ini milik courier. Dulu kode lanjut membaca tabel courier, sehingga
+		// error koneksi tampil sebagai "tidak ada transaksi" — dan pada
+		// rekonsiliasi saldo, "tidak ada transaksi" adalah kesimpulan yang salah.
+		return nil, fmt.Errorf("baca transaksi customer wallet %s: %w", walletID, err)
 	}
 	defer rows.Close()
 
