@@ -424,7 +424,6 @@ fun TowingFlowScreen(
             // ===== KARTU PELANGGAN (standar industri: nama, telepon, alamat) =====
             CustomerInfoCard(
                 customerName = uiState.customerName,
-                customerPhone = uiState.customerPhone,
                 address = uiState.activeAddress
             )
 
@@ -507,13 +506,8 @@ fun TowingFlowScreen(
 @Composable
 private fun CustomerInfoCard(
     customerName: String,
-    customerPhone: String,
     address: String
 ) {
-    val context = LocalContext.current
-    val phone = customerPhone.trim().replace(Regex("[^0-9+]"), "")
-    val canCall = phone.isNotEmpty()
-
     Card(
         shape = RoundedCornerShape(TembusRadius.Card),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -535,18 +529,6 @@ private fun CustomerInfoCard(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
-                if (canCall) {
-                    IconButton(onClick = {
-                        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
-                        context.startActivity(intent)
-                    }) {
-                        Icon(
-                            Icons.Default.Phone,
-                            contentDescription = CourierTextCatalog.translate("Telepon pelanggan"),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
             }
 
             Spacer(Modifier.height(8.dp))
@@ -572,14 +554,6 @@ private fun CustomerInfoCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            if (canCall) {
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                "Telepon: $customerPhone",
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
                     }
                 }
             }

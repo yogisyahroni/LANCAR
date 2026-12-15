@@ -39,9 +39,13 @@ data class TowingFlowUiState(
     val stage: TowingStage = TowingStage.NAVIGATING_TO_PICKUP,
     val earnings: EarningsData? = null,
     val error: String? = null,
-    // Info pelanggan (standar industri: nama, telepon, alamat di halaman arrived)
+    // Info pelanggan untuk halaman arrived: nama dan alamat saja.
+    //
+    // Nomor telepon pelanggan SENGAJA tidak ada di sini. Kontak antara kurir dan
+    // pelanggan hanya lewat chat dan telepon di aplikasi; nomor pribadi tidak
+    // pernah dikirim ke device kurir. Nomor tetap disimpan server untuk
+    // verifikasi identitas.
     val customerName: String = "",
-        val customerPhone: String = "",
         val activeAddress: String = "",
         val pickupAddress: String = "",
         val dropoffAddress: String = "",
@@ -113,7 +117,6 @@ class TowingFlowViewModel @Inject constructor(
                                                 nextActionType = flowState.nextAction.type,
                                                 stage = flowState.stage,
                                                  customerName = order.customerName,
-                                                                             customerPhone = order.phoneNumber.orEmpty(),
                                                                              activeAddress = activeAddress,
                                                                              pickupAddress = flowState.pickupAddress,
                                                                              dropoffAddress = flowState.dropoffAddress,

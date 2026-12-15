@@ -76,11 +76,12 @@ fun TambalBanExecutionScreen(
     uiState: TambalBanFlowUiState,
     onBackClick: () -> Unit,
     onOpenCompletion: () -> Unit,
+    // Kontak ke pelanggan HANYA lewat kanal in-app. Nomor telepon pelanggan
+    // tidak pernah dikirim ke device kurir, jadi tidak ada dialer maupun SMS
+    // yang bisa dibuka dari sini.
+    onContactCustomer: () -> Unit = {},
 ) {
-    val context = LocalContext.current
     val vehicle = uiState.customerVehicle
-    val phone = uiState.customerPhone.trim().replace(Regex("[^0-9+]"), "")
-    val canContact = phone.isNotBlank()
     val ticket = uiState.orderNumber.ifBlank { orderId.take(8).uppercase() }
     val vehicleLabel = listOf(vehicle?.make.orEmpty(), vehicle?.model.orEmpty())
         .filter { it.isNotBlank() }
@@ -143,13 +144,8 @@ fun TambalBanExecutionScreen(
                 customerName = uiState.customerName,
                 vehicleLabel = vehicleLabel,
                 address = uiState.activeAddress,
-                canContact = canContact,
-                onCall = {
-                    context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
-                },
-                onMessage = {
-                    context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$phone")))
-                },
+                canContact = true,
+                onContact = onContactCustomer,
             )
 
             SafetyProtocolCard()
@@ -212,8 +208,7 @@ private fun ExecutionTicketCard(
     vehicleLabel: String,
     address: String,
     canContact: Boolean,
-    onCall: () -> Unit,
-    onMessage: () -> Unit,
+    onContact: () -> Unit,
 ) {
     ExecutionCard {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -252,11 +247,11 @@ private fun ExecutionTicketCard(
                 Text(vehicleLabel, color = ExecutionMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (canContact) {
-                IconButton(onClick = onCall) {
-                    Icon(Icons.Default.Call, contentDescription = "Telepon pelanggan", tint = ExecutionForest)
-                }
-                IconButton(onClick = onMessage) {
-                    Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Kirim pesan", tint = ExecutionOrange)
+                // Satu tombol, satu kanal: chat in-app. Nomor pelanggan tidak
+                // tersedia di device ini, sehingga tidak ada yang bisa ditelepon
+                // atau dikirimi SMS.
+                IconButton(onClick = onContact) {
+                    Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Hubungi pelanggan lewat chat aplikasi", tint = ExecutionOrange)
                 }
             }
         }

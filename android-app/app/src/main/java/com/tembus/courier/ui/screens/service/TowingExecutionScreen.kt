@@ -100,11 +100,11 @@ fun TowingExecutionScreen(
     onInspectionPhotoCaptured: (Bitmap) -> Unit,
     onLoadingPhotoCaptured: (Bitmap) -> Unit,
     onUnloadingPhotoCaptured: (Bitmap) -> Unit,
+    // Kontak ke pelanggan HANYA lewat kanal in-app. Nomor telepon pelanggan tidak
+    // pernah dikirim ke device kurir, jadi tidak ada dialer maupun SMS di sini.
+    onContactCustomer: () -> Unit = {},
 ) {
-    val context = LocalContext.current
     val vehicle = uiState.customerVehicle
-    val phone = uiState.customerPhone.trim().replace(Regex("[^0-9+]"), "")
-    val canContact = phone.isNotBlank()
     val ticket = uiState.orderNumber.ifBlank { orderId.take(8).uppercase() }
     val vehicleLabel = listOf(vehicle?.make.orEmpty(), vehicle?.model.orEmpty())
         .filter(String::isNotBlank)
@@ -167,7 +167,7 @@ fun TowingExecutionScreen(
 
             ExecutionLocationCard(uiState)
             TowingSafetyProtocolCard(uiState)
-            TowingUnitCard(uiState, vehicleLabel, canContact, phone, context)
+            TowingUnitCard(uiState, vehicleLabel, onContactCustomer)
             TowingCustomerVehicleCard(uiState, vehicleLabel)
 
             if (actionStage == TowingStage.INSPECT_VEHICLE) {
@@ -279,7 +279,11 @@ private fun TowingSafetyProtocolCard(uiState: TowingFlowUiState) {
 }
 
 @Composable
-private fun TowingUnitCard(uiState: TowingFlowUiState, vehicleLabel: String, canContact: Boolean, phone: String, context: android.content.Context) {
+private fun TowingUnitCard(
+    uiState: TowingFlowUiState,
+    vehicleLabel: String,
+    onContactCustomer: () -> Unit,
+) {
     val initials = uiState.customerName.trim().split(Regex("\\s+")).mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString("").ifBlank { "CU" }
     ExecutionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -291,13 +295,10 @@ private fun TowingUnitCard(uiState: TowingFlowUiState, vehicleLabel: String, can
                 Text(uiState.customerName.ifBlank { "Pelanggan" }, color = TowingExecutionInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text("Permintaan towing • $vehicleLabel", color = TowingExecutionMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (canContact) {
-                IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))) }) {
-                    Icon(Icons.Default.Call, contentDescription = "Telepon pelanggan", tint = TowingExecutionGreen)
-                }
-                IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$phone"))) }) {
-                    Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Kirim pesan", tint = TowingExecutionOrange)
-                }
+            // Satu tombol, satu kanal: chat in-app. Tidak ada nomor yang bisa
+            // ditelepon atau dikirimi SMS dari device ini.
+            IconButton(onClick = onContactCustomer) {
+                Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Hubungi pelanggan lewat chat aplikasi", tint = TowingExecutionOrange)
             }
         }
     }

@@ -40,9 +40,13 @@ data class TambalBanFlowUiState(
     val stage: TambalBanStage = TambalBanStage.NAVIGATING_TO_LOCATION,
     val earnings: EarningsData? = null,
     val error: String? = null,
-    // Info pelanggan (standar industri: nama, telepon, alamat di halaman arrived)
+    // Info pelanggan untuk halaman arrived: nama dan alamat saja.
+    //
+    // Nomor telepon pelanggan SENGAJA tidak ada di sini. Kontak antara kurir dan
+    // pelanggan hanya lewat chat dan telepon di aplikasi; nomor pribadi tidak
+    // pernah dikirim ke device kurir, sehingga tidak bisa bocor lewat tangkapan
+    // layar maupun log. Nomor tetap disimpan server untuk verifikasi identitas.
     val customerName: String = "",
-    val customerPhone: String = "",
     val activeAddress: String = "",
     // Resi publik (TMBSxxxxxx) — tampil utk kurir/customer, bukan UUID panjang
         val orderNumber: String = "",
@@ -110,7 +114,6 @@ class TambalBanFlowViewModel @Inject constructor(
                                                 nextActionType = flowState.nextAction.type,
                                                 stage = flowState.stage,
                                                 customerName = order.customerName,
-                                                                            customerPhone = order.phoneNumber.orEmpty(),
                                                 activeAddress = flowState.activeAddress,
                                                 customerVehicle = order.vehicleDetails,
                                                 vehicleVerified = flowState.stage != TambalBanStage.VERIFY_IDENTITY && flowState.stage != TambalBanStage.INSPECT_TIRE,

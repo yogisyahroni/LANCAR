@@ -125,8 +125,6 @@ internal fun FigmaTowingOfferScreen(
     val payout = order.estimatedNetEarningsIdr()
     val payoutLabel = payout.takeIf { it > 0 }?.toRupiahCompact() ?: "Menunggu tarif server"
     val customerName = order.customerName.trim().ifBlank { "Pelanggan" }
-    val customerPhone = order.phoneNumber?.trim().orEmpty()
-    val phone = customerPhone.replace(Regex("[^0-9+]"), "")
     val customerVehicle = listOf(vehicle?.make, vehicle?.model)
         .mapNotNull { it?.trim()?.takeIf(String::isNotBlank) }
         .joinToString(" ")
@@ -320,9 +318,7 @@ internal fun FigmaTowingOfferScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(customerName, color = TowingOfferInk, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black)
                             Text(customerVehicle, color = TowingOfferMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (customerPhone.isNotBlank()) Text(customerPhone, color = TowingOfferMuted, style = MaterialTheme.typography.labelSmall)
                         }
-                        if (phone.isNotBlank()) Icon(Icons.Default.Phone, contentDescription = "Telepon pelanggan", tint = TowingOfferGreen, modifier = Modifier.size(22.dp))
                     }
                     Surface(color = TowingOfferOrangeSoft.copy(alpha = 0.55f), shape = RoundedCornerShape(12.dp)) {
                         Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
