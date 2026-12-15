@@ -23,7 +23,7 @@ Branch dasar: `staging`. Berkas ini diperbarui setelah tiap item.
 | RH-018 | PARTIAL (memo + legal) | `089075f6`, memo 4 butir + 4 UNVERIFIED |
 | RH-031 | **COMPLETE** | `061b768f`, 4 test render (dibuktikan tidak vacuous), keputusan 2.20 |
 | RH-008 | PARTIAL → biaya tulis shadow **terukur** | `BUG-RH008.md`, ≈2,8 ms/tulis |
-| RH-009 | belum dikerjakan ronde ini | — |
+| RH-009 | PARTIAL → bukti diperkuat | `e2640ef5`, 58 baris aditif |
 | L8–L17 | **naskah selesai, sebagian UNVERIFIED** | `f87a5fb5`, bagian 7.2 `LEGAL-RIDE-2026.md` |
 
 ### L5 dan L8–L17 — apa yang benar-benar berubah
@@ -59,8 +59,15 @@ boleh tampil ke driver sebelum L8 selesai. Terverifikasi: nol kecocokan `inciden
   DELETE/UPDATE, jadi 41 baris benchmark tertinggal permanen — ditandai `correlation_id`
   berawalan `rh008-benchmark-` dan dicatat, bukan disembunyikan. Yang tetap terbuka: angka
   produksi tanpa proksi dan bukti gerbang zona beta di staging.
-- **RH-009** (verifikasi menyeluruh): bergantung pada RH-018 dan RH-008; butir-butirnya
-  (authz lintas layanan, konkurensi accept, NIK di DB) belum dijalankan.
+- **RH-009** (verifikasi menyeluruh): evidence-nya sudah ada lengkap (1007 baris, 11 butir
+  berstatus) dan diperkuat ronde ini dengan tiga bukti yang **dijalankan**, bukan diwarisi:
+  7 test konkurensi terhadap Postgres nyata (accept ganda satu pemenang, insentif konkuren satu
+  liabilitas, cancellation fee menyerialkan settlement), pembulatan uang pada `EvaluateRidePickupFee`
+  (`math.Ceil` ke km utuh → `int64`, float64 tidak pernah membawa nominal), dan NIK yang ternyata
+  ada di **dua** tabel (bukan satu) dengan nol nilai mentah di keduanya serta `maskNIK` membuktikan
+  itu disengaja. Sisa kerja RH-009 masih lokal, bukan menunggu pihak lain: enumerasi authz per
+  endpoint, triase 19 temuan gitleaks ter-track, 14 tulisan DB yang menelan error di luar jalur
+  uang, dan 3 dari 12 `http.Client` tanpa timeout.
 - **L8–L17** (`docs/decisions/LEGAL-RIDE-2026.md`): naskah legal, dan L8 (jaminan sosial driver)
   harus selesai sebelum aturan "driver terluka tidak ditanggung" tampil ke driver.
 
