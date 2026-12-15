@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 
 	"tembus/order-service/internal/domain"
@@ -117,5 +118,36 @@ func TestSetPromoBudgetRejectsNegativeBudgetBeforeWriting(t *testing.T) {
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatalf("validation must fail before any SQL: %v", err)
+	}
+}
+
+func TestRecentConfigAuditAcceptsNullPreviousConfig(t *testing.T) {
+	repo, mock := newRidePricingRepo(t)
+	createdAt := time.Now().UTC()
+	id := uuid.New()
+	newConfig := []byte(`{"version":1}`)
+
+	mock.ExpectQuery("SELECT id, entity, action, actor_id, reason, previous_version, new_version,").
+		WithArgs(20).
+		WillReturnRows(sqlmock.NewRows([]string{
+			"id", "entity", "action", "actor_id", "reason", "previous_version",
+			"new_version", "previous_config", "new_config", "created_at",
+		}).AddRow(id.String(), "policy", "seed", nil, nil, nil, int64(1), nil, newConfig, createdAt))
+
+	audit, err := repo.RecentConfigAudit(context.Background(), 20)
+	if err != nil {
+		t.Fatalf("seed row with NULL previous_config must scan: %v", err)
+	}
+	if len(audit) != 1 {
+		t.Fatalf("expected one audit row, got %d", len(audit))
+	}
+	if audit[0].PreviousConfig != nil {
+		t.Fatalf("NULL previous_config must scan to nil, got %s", string(*audit[0].PreviousConfig))
+	}
+	if audit[0].NewConfig == nil || string(*audit[0].NewConfig) != string(newConfig) {
+		t.Fatalf("new_config not preserved: %#v", audit[0].NewConfig)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
 	}
 }

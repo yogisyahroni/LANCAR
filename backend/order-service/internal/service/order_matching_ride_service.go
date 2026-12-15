@@ -29,9 +29,21 @@ func (s *orderServiceImpl) prepareRideOfferSnapshot(ctx context.Context, order *
 // other chained reservation, because one driver may only hold one trip. It runs
 // after the accept transaction commits, so its failure cannot undo the accept.
 func (s *orderServiceImpl) finalizeRideOffer(ctx context.Context, order *domain.Order, courierID, correlationID string) {
-	driverID, err := uuid.Parse(courierID)
+	// courierID comes from the JWT (users.id), while offer snapshots and chained
+	// reservations are keyed by courier_profiles.id. Resolve it or the UPDATE
+	// matches zero rows and the snapshot never becomes final.
+	profileID, err := s.orderRepo.GetCourierIDByUserID(ctx, courierID)
 	if err != nil {
-		log.Printf("[RideDispatch] courier id %q is not a uuid; cannot finalize offer for order %s (correlation_id=%s): %v", courierID, order.ID, correlationID, err)
+		log.Printf("[RideDispatch] resolve courier profile failed user_id=%s order_id=%s correlation_id=%s: %v", courierID, order.ID, correlationID, err)
+		return
+	}
+	if profileID == "" {
+		log.Printf("[RideDispatch] no courier profile for user_id=%s; cannot finalize offer order_id=%s correlation_id=%s", courierID, order.ID, correlationID)
+		return
+	}
+	driverID, err := uuid.Parse(profileID)
+	if err != nil {
+		log.Printf("[RideDispatch] courier profile id %q is not a uuid; cannot finalize offer for order %s (correlation_id=%s): %v", profileID, order.ID, correlationID, err)
 		return
 	}
 	orderID, err := uuid.Parse(order.ID)

@@ -15,16 +15,19 @@ import (
 // on purpose: the admin console needs to show who changed a live price and why,
 // and nothing in the service is allowed to rewrite that record.
 type RidePricingConfigAudit struct {
-	ID              uuid.UUID       `db:"id" json:"id"`
-	Entity          string          `db:"entity" json:"entity"`
-	Action          string          `db:"action" json:"action"`
-	ActorID         *uuid.UUID      `db:"actor_id" json:"actor_id,omitempty"`
-	Reason          *string         `db:"reason" json:"reason,omitempty"`
-	PreviousVersion *int64          `db:"previous_version" json:"previous_version,omitempty"`
-	NewVersion      *int64          `db:"new_version" json:"new_version,omitempty"`
-	PreviousConfig  json.RawMessage `db:"previous_config" json:"previous_config,omitempty"`
-	NewConfig       json.RawMessage `db:"new_config" json:"new_config,omitempty"`
-	CreatedAt       time.Time       `db:"created_at" json:"created_at"`
+	ID              uuid.UUID  `db:"id" json:"id"`
+	Entity          string     `db:"entity" json:"entity"`
+	Action          string     `db:"action" json:"action"`
+	ActorID         *uuid.UUID `db:"actor_id" json:"actor_id,omitempty"`
+	Reason          *string    `db:"reason" json:"reason,omitempty"`
+	PreviousVersion *int64     `db:"previous_version" json:"previous_version,omitempty"`
+	NewVersion      *int64     `db:"new_version" json:"new_version,omitempty"`
+	// The audit columns are nullable jsonb: the first row for an entity has no
+	// previous config. They are pointers so a NULL scans to nil instead of
+	// failing the whole admin snapshot.
+	PreviousConfig *json.RawMessage `db:"previous_config" json:"previous_config,omitempty"`
+	NewConfig      *json.RawMessage `db:"new_config" json:"new_config,omitempty"`
+	CreatedAt      time.Time        `db:"created_at" json:"created_at"`
 }
 
 // RidePricingConfigSnapshot is everything an operator must be able to see
