@@ -24,7 +24,31 @@ Branch dasar: `staging`. Berkas ini diperbarui setelah tiap item.
 | RH-031 | **COMPLETE** | `061b768f`, 4 test render (dibuktikan tidak vacuous), keputusan 2.20 |
 | RH-008 | belum dikerjakan ronde ini | — |
 | RH-009 | belum dikerjakan ronde ini | — |
-| L8–L17 | belum dikerjakan | — |
+| L8–L17 | **naskah selesai, sebagian UNVERIFIED** | `f87a5fb5`, bagian 7.2 `LEGAL-RIDE-2026.md` |
+
+### L5 dan L8–L17 — apa yang benar-benar berubah
+
+**L5 (Pasal 4(2) a–n).** Kode sebelumnya sengaja berhenti di 10 butir dan punya test yang
+**gagal** bila daftar diklaim 14 — penjaga yang benar, karena huruf k–n memang belum terbaca dari
+teks Perpres. Pemilik kemudian memberikan keempat belas butirnya (2026-12-15). Penjaganya **tidak
+dihapus**, tetapi diganti dengan penjaga yang lebih ketat: 14 butir wajib ada, k–n wajib terdaftar,
+dan asal-usulnya wajib menyatakan **UNVERIFIED** terhadap teks resmi.
+
+- `PartnershipProvisionProvenance()` menyatakan a–j terbaca dari Perpres, k–n dari instruksi
+  pemilik; test gagal bila kata UNVERIFIED hilang dari provenance.
+- Naskah perjanjian kini memuat **Pasal 1–14** untuk a–n, plus pemberitahuan bahwa k–n belum
+  diverifikasi. Test templat memeriksa setiap huruf a–n dan memastikan pemberitahuan itu tercetak.
+
+**L8–L17.** Bagian 7.2 di `docs/decisions/LEGAL-RIDE-2026.md`, dengan status per butir:
+terbukti (L9, L10, L15), sebagian (L8, L11, L12, L13, L16, L17), dan **UNVERIFIED** (L14).
+
+**UNVERIFIED yang tidak saya tutup:** teks PP 50/2025 (angka iuran JKK/JKM), bentuk pemenuhan
+kewajiban penyandang disabilitas, dan seluruh naskah perjanjian sampai ditinjau konselor hukum.
+Menuliskan angka atau kutipan yang tidak terbaca akan menjadi karangan.
+
+**Urutan yang diperiksa, bukan diasumsikan:** aturan "pengemudi terluka tidak ditanggung" tidak
+boleh tampil ke driver sebelum L8 selesai. Terverifikasi: nol kecocokan `incident_liability` /
+`IncidentLiability` di `android-app`, jadi aturan itu masih backend-only dan urutannya utuh.
 
 ### Yang benar-benar belum, dan alasannya
 
