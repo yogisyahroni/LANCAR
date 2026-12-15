@@ -73,6 +73,31 @@ func (p IncidentLiabilityPolicy) Validate() error {
 	return nil
 }
 
+// InsidenDefaultsDeathBenefitIDR adalah santunan kematian yang berlaku bila
+// konfigurasi tidak menyebut angka lain.
+//
+// Keputusan pemilik 2026-12-15: Rp1.000.000.
+//
+// Angka ini hidup di backend dan SENGAJA tidak muncul di aplikasi mana pun.
+// Santunan bukan alur produk: ia diproses lewat jalur klaim manusia, dengan
+// dokumen dan verifikasi yang tidak bisa diwakili satu tombol. Menampilkannya di
+// aplikasi akan menciptakan harapan bahwa uangnya datang otomatis, dan itu bukan
+// yang dijanjikan.
+//
+// Nilai ini adalah DEFAULT, bukan satu-satunya kemungkinan: policy yang tersimpan
+// (bila ada) tetap menang. Yang dijaga di sini adalah agar kasus kematian tidak
+// berhenti di peninjauan manual hanya karena belum ada yang mengisi angka.
+const InsidenDefaultsDeathBenefitIDR int64 = 1_000_000
+
+// DefaultIncidentLiabilityPolicy adalah policy yang dipakai bila tidak ada
+// konfigurasi tersimpan.
+func DefaultIncidentLiabilityPolicy() IncidentLiabilityPolicy {
+	return IncidentLiabilityPolicy{
+		DeathBenefitIDR: InsidenDefaultsDeathBenefitIDR,
+		PolicyVersion:   "incident-liability-v1",
+	}
+}
+
 // IncidentCoverage menyatakan SIAPA yang menanggung kerugian.
 type IncidentCoverage string
 

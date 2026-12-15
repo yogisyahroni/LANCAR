@@ -39,7 +39,6 @@ data class RideFlowUiState(
     val pickupAddress: String = "",
     val destinationArea: String = "",
     val customerName: String = "",
-    val customerPhone: String = "",
     val fareIdr: Long = 0L,
     val pinEntry: String = "",
     val pinFailure: RideBoardingPinFailure = RideBoardingPinFailure.NONE,
@@ -286,7 +285,6 @@ private fun RideFlowUiState.merge(order: Order): RideFlowUiState {
             RideOfferPolicy.areaOnly(order.dropAddress)
         },
         customerName = order.customerName,
-        customerPhone = order.phoneNumber.orEmpty(),
         fareIdr = order.estimatedNetEarningsIdr().toLong(),
         // The trip is not over for the driver until the passenger is rated or
         // skipped, so DELIVERED only closes the screen once the form is handled.

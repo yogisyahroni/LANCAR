@@ -158,7 +158,10 @@ func (h *Handler) EnqueueNotification(w http.ResponseWriter, r *http.Request) {
 	if duplicate {
 		status = "duplicate"
 	}
-	w.WriteHeader(http.StatusCreated)
+	// Cukup satu penulisan status: writeJSON sudah menulis header. Memanggil
+	// WriteHeader di sini sebelumnya membuat respons menulis status dua kali dan
+	// memunculkan "superfluous response.WriteHeader call" di log pada SETIAP
+	// enqueue yang berhasil.
 	writeJSON(w, http.StatusCreated, map[string]string{"notification_id": id, "status": status})
 }
 

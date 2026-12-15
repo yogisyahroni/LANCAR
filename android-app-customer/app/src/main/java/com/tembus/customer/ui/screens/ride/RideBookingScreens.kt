@@ -21,7 +21,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -371,6 +373,13 @@ fun RideConfirmScreen(
             )
         }
 
+        // F6: memesan untuk orang lain.
+        //
+        // Opsional dan MATI secara default: pemesanan untuk diri sendiri tidak
+        // boleh berubah sedikit pun. Blok ini hanya muncul setelah pengguna
+        // menyatakan perjalanan ini untuk pihak lain.
+        RideBookForOtherSection(viewModel = viewModel, uiState = uiState)
+
         Button(
             onClick = viewModel::confirmBooking,
             enabled = gate.enabled,
@@ -410,6 +419,102 @@ private fun FareLine(label: String, amountIdr: Long, bold: Boolean = false) {
             formatRupiah(amountIdr),
             fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
         )
+    }
+}
+
+/**
+ * F6: bagian "untuk orang lain" pada layar konfirmasi.
+ *
+ * Kenapa MATI secara default: mayoritas perjalanan adalah untuk diri sendiri, dan
+ * formulir yang selalu terbuka akan menambah tiga field yang harus dilewati setiap
+ * kali memesan. Yang tidak boleh terjadi justru sebaliknya — data penumpang
+ * tertinggal dari pesanan sebelumnya lalu terkirim atas nama orang yang salah.
+ * Karena itu memilih "diri sendiri" mengosongkan field-nya di ViewModel.
+ *
+ * Nomor telepon diisi di sini tetapi TIDAK PERNAH diteruskan ke driver: kontak
+ * hanya lewat chat dan telepon in-app. Nomor dipakai server untuk identitas dan
+ * pemberitahuan, bukan sebagai kanal kontak.
+ */
+@Composable
+private fun RideBookForOtherSection(
+    viewModel: RideBookingViewModel,
+    uiState: RideBookingViewModel.UiState,
+) {
+    // Pilihan hubungan. "self" adalah keadaan awal dan tidak membuka formulir.
+    val relationships = listOf(
+        "self" to "Diri sendiri",
+        "family" to "Keluarga",
+        "friend" to "Teman",
+        "colleague" to "Rekan kerja",
+        "other" to "Orang lain",
+    )
+
+    Text(
+        text = CustomerTextCatalog.translate("Perjalanan ini untuk siapa?"),
+        fontWeight = FontWeight.Bold,
+    )
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        relationships.forEach { (value, label) ->
+            FilterChip(
+                selected = (uiState.passengerRelationship ?: "self") == value,
+                onClick = {
+                    viewModel.onPassengerRelationshipChange(if (value == "self") null else value)
+                },
+                label = { Text(CustomerTextCatalog.translate(label)) },
+            )
+        }
+    }
+
+    // Formulir hanya muncul untuk pihak lain.
+    if (uiState.passengerRelationship == null || uiState.passengerRelationship == "self") {
+        return
+    }
+
+    OutlinedTextField(
+        value = uiState.passengerName,
+        onValueChange = viewModel::onPassengerNameChange,
+        label = { Text(CustomerTextCatalog.translate("Nama penumpang")) },
+        supportingText = {
+            Text(CustomerTextCatalog.translate("Nama ini yang dilihat driver saat menjemput."))
+        },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    OutlinedTextField(
+        value = uiState.passengerPhone,
+        onValueChange = viewModel::onPassengerPhoneChange,
+        label = { Text(CustomerTextCatalog.translate("Nomor telepon penumpang")) },
+        // Driver TIDAK menghubungi nomor ini: kontak hanya lewat chat dan telepon
+        // in-app. Nomor dipakai server untuk identitas dan pemberitahuan.
+        supportingText = {
+            Text(CustomerTextCatalog.translate("Tidak dibagikan ke driver. Kontak hanya lewat chat dan telepon di aplikasi."))
+        },
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+            keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone,
+        ),
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(
+            checked = uiState.passengerConsent,
+            onCheckedChange = viewModel::onPassengerConsentChange,
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = CustomerTextCatalog.translate("Penumpang sudah tahu namanya dibagikan ke driver"),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = CustomerTextCatalog.translate("Penumpang tidak membuka aplikasi, jadi hanya kamu yang bisa memastikan."),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

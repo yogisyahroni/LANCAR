@@ -51,8 +51,8 @@ func (s *PostgresStore) Enqueue(req domain.EnqueueRequest) (string, bool, error)
 	// Fast path: replay of a known intent.
 	var existingID string
 	err := s.db.QueryRow(
-		`SELECT n.id FROM notification_intents i
-		 JOIN notifications n ON n.intent_id = i.id
+		`SELECT n.id FROM notification_pilot_intents i
+		 JOIN notification_pilot_notifications n ON n.intent_id = i.id
 		 WHERE i.idempotency_key = $1 LIMIT 1`,
 		req.IdempotencyKey,
 	).Scan(&existingID)
@@ -71,7 +71,7 @@ func (s *PostgresStore) Enqueue(req domain.EnqueueRequest) (string, bool, error)
 
 	var intentID int64
 	err = tx.QueryRow(
-		`INSERT INTO notification_intents (idempotency_key, user_id, channel, purpose, title, body, correlation_id, deep_link)
+		`INSERT INTO notification_pilot_intents (idempotency_key, user_id, channel, purpose, title, body, correlation_id, deep_link)
 		 VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''), NULLIF($8, ''))
 		 RETURNING id`,
 		req.IdempotencyKey, req.UserID, req.Channel, req.Purpose, req.Title,
@@ -90,7 +90,7 @@ func (s *PostgresStore) Enqueue(req domain.EnqueueRequest) (string, bool, error)
 		return "", false, err
 	}
 	if _, err := tx.Exec(
-		`INSERT INTO notifications (id, intent_id, user_id, channel, purpose, title, body, deep_link, status)
+		`INSERT INTO notification_pilot_notifications (id, intent_id, user_id, channel, purpose, title, body, deep_link, status)
 		 VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), NULLIF($8, ''), 'pending')`,
 		id, intentID, req.UserID, req.Channel, req.Purpose, req.Title, req.Body, req.DeepLink,
 	); err != nil {
@@ -116,7 +116,7 @@ var errUniqueViolation = errors.New("duplicate key value violates unique constra
 func (s *PostgresStore) List(userID string, limit int) ([]domain.Notification, error) {
 	rows, err := s.db.Query(
 		`SELECT id, user_id, channel, purpose, title, COALESCE(body, ''), status, read_at, to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SSOF')
-		 FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2`,
+		 FROM notification_pilot_notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2`,
 		userID, limit,
 	)
 	if err != nil {
@@ -136,7 +136,7 @@ func (s *PostgresStore) List(userID string, limit int) ([]domain.Notification, e
 
 func (s *PostgresStore) MarkRead(notificationID string) error {
 	res, err := s.db.Exec(
-		`UPDATE notifications SET status = 'read', read_at = now()
+		`UPDATE notification_pilot_notifications SET status = 'read', read_at = now()
 		 WHERE id = $1 AND status <> 'read'`,
 		notificationID,
 	)
@@ -146,7 +146,7 @@ func (s *PostgresStore) MarkRead(notificationID string) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		// Either unknown id or already read (idempotent). Distinguish honestly.
 		var exists bool
-		if err := s.db.QueryRow(`SELECT true FROM notifications WHERE id = $1`, notificationID).Scan(&exists); err != nil {
+		if err := s.db.QueryRow(`SELECT true FROM notification_pilot_notifications WHERE id = $1`, notificationID).Scan(&exists); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return domain.ErrUnknownNotification
 			}

@@ -212,8 +212,12 @@ func TestPassengerDetailsForDriverIsScopedToTheTrip(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got := PassengerDetailsForDriver(details, tc.driverAssigned, tc.tripActive)
 			if tc.wantFull {
-				if got.Name != details.Name || got.Phone != details.Phone {
-					t.Fatalf("data tidak diteruskan padahal seharusnya: %+v", got)
+				if got.Name != details.Name {
+					t.Fatalf("nama tidak diteruskan padahal seharusnya: %+v", got)
+				}
+				// Nama boleh; nomor TIDAK, bahkan pada kondisi paling permisif.
+				if got.Phone != "" {
+					t.Fatalf("nomor penumpang ikut ke driver: %+v", got)
 				}
 				return
 			}
@@ -224,5 +228,30 @@ func TestPassengerDetailsForDriverIsScopedToTheTrip(t *testing.T) {
 				t.Fatalf("hubungan hilang padahal bukan data sensitif: %+v", got)
 			}
 		})
+	}
+}
+
+// Keputusan pemilik 2026-12-15: driver dan penumpang hanya boleh berhubungan
+// lewat chat in-app dan telepon in-app. Nomor pribadi tidak boleh sampai ke
+// device driver dalam keadaan apa pun, karena aplikasi yang tidak pernah menerima
+// nomor tidak bisa salah memakainya.
+func TestPassengerPhoneNeverReachesTheDriver(t *testing.T) {
+	details := RidePassengerDetails{
+		Relationship: RidePassengerFriend,
+		Name:         "Budi",
+		Phone:        "081298765432",
+		PassengerID:  "11111111-1111-4111-8111-111111111111",
+	}
+
+	// Sapuan seluruh kombinasi keadaan: tidak ada satu pun yang boleh membawa
+	// nomor. Ini lebih kuat daripada memeriksa satu kondisi yang dianggap penting.
+	for _, driverAssigned := range []bool{false, true} {
+		for _, tripActive := range []bool{false, true} {
+			got := PassengerDetailsForDriver(details, driverAssigned, tripActive)
+			if got.Phone != "" {
+				t.Fatalf("nomor bocor ke driver (driverAssigned=%t tripActive=%t): %+v",
+					driverAssigned, tripActive, got)
+			}
+		}
 	}
 }

@@ -180,3 +180,63 @@ func TestIncidentLiabilityPolicyRequiresVersion(t *testing.T) {
 		t.Fatal("policy tanpa versi diterima, mau ditolak")
 	}
 }
+
+// Keputusan pemilik 2026-12-15: santunan kematian Rp1.000.000 sebagai default.
+//
+// Yang diuji bukan angkanya, melainkan AKIBATNYA: kasus kematian driver tidak
+// boleh lagi berhenti di peninjauan manual hanya karena belum ada yang mengisi
+// konfigurasi.
+func TestDefaultIncidentLiabilityPolicySettlesDriverDeath(t *testing.T) {
+	policy := DefaultIncidentLiabilityPolicy()
+	if policy.DeathBenefitIDR != 1_000_000 {
+		t.Fatalf("santunan default = %d, mau 1000000", policy.DeathBenefitIDR)
+	}
+	if err := policy.Validate(); err != nil {
+		t.Fatalf("policy default harus sah: %v", err)
+	}
+
+	decision, err := EvaluateIncidentLiability(IncidentLiabilityInput{
+		Victim:  IncidentVictimDriver,
+		Outcome: IncidentOutcomeDeath,
+	}, policy)
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
+	if decision.RequiresHumanReview {
+		t.Fatal("dengan default terisi, kematian driver tidak boleh lagi berhenti di peninjauan")
+	}
+	if !decision.Covered || decision.BenefitIDR != 1_000_000 {
+		t.Fatalf("keputusan = %+v, mau ditanggung dengan santunan 1000000", decision)
+	}
+}
+
+// Policy tersimpan menang atas default: angka pemilik bisa berubah tanpa deploy,
+// dan default tidak boleh menimpanya.
+func TestStoredIncidentPolicyOverridesDefault(t *testing.T) {
+	stored := IncidentLiabilityPolicy{DeathBenefitIDR: 2_500_000, PolicyVersion: "stored-v2"}
+	decision, err := EvaluateIncidentLiability(IncidentLiabilityInput{
+		Victim:  IncidentVictimDriver,
+		Outcome: IncidentOutcomeDeath,
+	}, stored)
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
+	if decision.BenefitIDR != 2_500_000 {
+		t.Fatalf("santunan = %d, mau nilai tersimpan 2500000", decision.BenefitIDR)
+	}
+}
+
+// Driver yang cedera TETAP tidak ditanggung meski default sudah terisi: santunan
+// hanya untuk kematian, dan default tidak boleh memperlebar cakupan.
+func TestDefaultPolicyDoesNotCoverInjuredDriver(t *testing.T) {
+	decision, err := EvaluateIncidentLiability(IncidentLiabilityInput{
+		Victim:  IncidentVictimDriver,
+		Outcome: IncidentOutcomeInjury,
+	}, DefaultIncidentLiabilityPolicy())
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
+	if decision.Covered {
+		t.Fatal("default santunan memperlebar cakupan ke driver cedera")
+	}
+}

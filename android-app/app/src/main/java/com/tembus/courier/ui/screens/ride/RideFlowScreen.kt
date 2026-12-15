@@ -1,7 +1,5 @@
 package com.tembus.courier.ui.screens.ride
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,9 +18,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
@@ -47,7 +45,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -154,7 +151,7 @@ internal fun RideFlowContent(
             if (uiState.customerName.isNotBlank()) {
                 PassengerCard(
                     name = uiState.customerName,
-                    phone = uiState.customerPhone
+                    onContactPassenger = onContactSupport
                 )
             }
 
@@ -237,8 +234,7 @@ private fun RideStageHeader(stage: CourierStage, title: String, instruction: Str
 }
 
 @Composable
-private fun PassengerCard(name: String, phone: String) {
-    val context = LocalContext.current
+private fun PassengerCard(name: String, onContactPassenger: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(TembusRadius.Card),
@@ -253,18 +249,14 @@ private fun PassengerCard(name: String, phone: String) {
                 Text("Penumpang", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(name, fontWeight = FontWeight.Medium)
             }
-            if (phone.isNotBlank()) {
-                // ACTION_DIAL only opens the dialer prefilled: no CALL_PHONE permission
-                // is requested for a number the driver may not own.
-                IconButton(onClick = {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
-                        )
-                    }
-                }) {
-                    Icon(Icons.Filled.Phone, contentDescription = "Telepon penumpang")
-                }
+            // Kontak ke penumpang HANYA lewat kanal in-app (chat dan panggilan di
+            // aplikasi). Nomor telepon pribadi tidak pernah dikirim ke device
+            // driver, sehingga dialer tidak lagi punya nomor untuk dibuka — dan
+            // memang tidak boleh: menghubungi nomor pribadi dilarang.
+            IconButton(
+                onClick = onContactPassenger,
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = "Chat penumpang")
             }
         }
     }

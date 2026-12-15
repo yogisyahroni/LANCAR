@@ -229,6 +229,19 @@ func normalizePassengerPhone(raw string) (string, error) {
 // diterima", sedangkan fungsi ini menjawab "apa yang boleh dibagikan". Tanpa
 // pemisahan itu, aturan seperti "jangan kirim nomor sebelum driver ditugaskan"
 // akan tercampur ke validasi dan mudah hilang saat validasi diubah.
+//
+// LARANGAN KONTAK (keputusan pemilik 2026-12-15): nomor telepon penumpang TIDAK
+// PERNAH dibagikan ke driver, bahkan ketika perjalanan sedang berjalan.
+//
+// Alasannya bukan sekadar minimisasi data. Menghubungi nomor pribadi adalah jalur
+// yang dilarang; satu-satunya kanal yang sah antara driver dan penumpang adalah
+// chat in-app dan telepon in-app. Nomor yang tidak pernah sampai ke device driver
+// membuat larangan itu ditegakkan oleh bentuk data, bukan oleh niat baik aplikasi
+// — aplikasi yang tidak pernah menerima nomor tidak bisa salah memakainya, dan
+// tangkapan layar atau log di device driver juga tidak bisa membocorkannya.
+//
+// Nomor tetap disimpan di server karena dibutuhkan untuk identitas, sengketa, dan
+// pemberitahuan; ia hanya tidak pernah ikut ke arah driver.
 func PassengerDetailsForDriver(details RidePassengerDetails, driverAssigned bool, tripActive bool) RidePassengerDetails {
 	// Sebelum ada driver, tidak ada yang perlu melihat data penumpang. Membagikan
 	// lebih awal berarti data pribadi penumpang berpindah ke pihak yang belum
@@ -242,5 +255,12 @@ func PassengerDetailsForDriver(details RidePassengerDetails, driverAssigned bool
 		// hanya menambah risiko.
 		return RidePassengerDetails{Relationship: details.Relationship}
 	}
-	return details
+	// Driver hanya menerima nama dan hubungan. Nomornya tidak: kontak hanya lewat
+	// chat in-app dan telepon in-app, jadi tidak ada alasan sah bagi device driver
+	// untuk memegang nomor pribadi penumpang.
+	return RidePassengerDetails{
+		Relationship: details.Relationship,
+		Name:         details.Name,
+		PassengerID:  details.PassengerID,
+	}
 }
