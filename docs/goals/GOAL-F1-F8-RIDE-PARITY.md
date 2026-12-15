@@ -26,7 +26,7 @@ Acuan industri:
 
 ---
 
-## Status implementasi (diperbarui 2026-12-14)
+## Status implementasi (diperbarui 2026-12-15)
 
 Bagian ini hanya memuat yang **sudah terbukti dijalankan**. Angka test diambil dari
 eksekusi ulang pada `e0486e70`, bukan dari catatan lama.
@@ -41,7 +41,7 @@ eksekusi ulang pada `e0486e70`, bukan dari catatan lama.
 | F6 | Pesan untuk orang lain | **BELUM** | benar-benar nol: tak ada kolom `passenger_name`/`booked_for` |
 | F7 | Badge verifikasi penumpang | **PARTIAL** | rule + 10 test (`passenger_badge.go`), belum ada sumber bukti |
 | F8 | Perekaman audio | **BELUM** | flag OFF, menunggu legal |
-| F9 | Pickup fee penumpang | **PARTIAL** | rule + config admin + migrasi, 17 test; belum masuk quote/struk |
+| F9 | Pickup fee penumpang | **COMPLETE** | display-only sesuai keputusan pemilik: rule + config admin + migrasi + snapshot + struk + tampilan customer. Runtime order `a50bda8f`: jarak 1947 m, pickup 2000, snapshot `finalized`; struk `PickupFeeIDR=2000`, `PickupFeeCharged=false`. Test Go 14 domain + 6 handler + 6 repo + 3 service, Gradle 8 + 9, Jest 2. Bukti: `docs/task-evidence/F9.md` |
 
 ### Koreksi audit 2026-12-14 — F2 dan F3 SUDAH ADA
 
