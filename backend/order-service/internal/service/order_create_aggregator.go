@@ -88,8 +88,8 @@ func (s *orderServiceImpl) CreateInternalAggregatorOrder(ctx context.Context, us
 		Message:   fmt.Sprintf("Order 3PL dibuat via %s", req.LogisticsProvider),
 		CreatedAt: time.Now(),
 	}
-	_ = s.eventRepo.SaveEvent(ctx, event)
-	_ = s.eventBus.Publish(ctx, "order.updates", event)
+	saveOrderEvent(ctx, s.eventRepo, event)
+	publishOrderEventBus(ctx, s.eventBus, "order.updates", event)
 
 	if s.taskQueue != nil {
 		_ = s.taskQueue.Push(ctx, queue.Task{

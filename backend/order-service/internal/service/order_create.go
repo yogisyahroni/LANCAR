@@ -383,8 +383,8 @@ func (s *orderServiceImpl) CreateOrder(ctx context.Context, userID string, req d
 		Message:   "Order created, awaiting payment",
 		CreatedAt: time.Now(),
 	}
-	_ = s.eventRepo.SaveEvent(ctx, event)
-	_ = s.eventBus.Publish(ctx, "order.updates", event)
+	saveOrderEvent(ctx, s.eventRepo, event)
+	publishOrderEventBus(ctx, s.eventBus, "order.updates", event)
 
 	// 8. Push to persistent task queue
 	if s.taskQueue != nil {

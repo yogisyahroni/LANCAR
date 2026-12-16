@@ -68,8 +68,8 @@ func (s *orderServiceImpl) StartMatching(ctx context.Context, orderID string) er
 		Message:   "Payment confirmed. Searching for nearest courier...",
 		CreatedAt: time.Now(),
 	}
-	_ = s.eventRepo.SaveEvent(ctx, event)
-	_ = s.eventBus.Publish(ctx, "order.updates", event)
+	saveOrderEvent(ctx, s.eventRepo, event)
+	publishOrderEventBus(ctx, s.eventBus, "order.updates", event)
 
 	// 5. Trigger finding logic asynchronously to not block the internal API caller
 	go func() {

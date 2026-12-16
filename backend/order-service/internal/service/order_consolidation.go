@@ -297,8 +297,8 @@ func (s *orderServiceImpl) ScanPackage(ctx context.Context, scannedBy string, sc
 		Message:   eventMsg,
 		CreatedAt: time.Now(),
 	}
-	_ = s.eventRepo.SaveEvent(ctx, event)
-	_ = s.eventBus.Publish(ctx, "order.updates", event)
+	saveOrderEvent(ctx, s.eventRepo, event)
+	publishOrderEventBus(ctx, s.eventBus, "order.updates", event)
 
 	// 4. Notify customer
 	title := "Package Scan Event"
@@ -384,7 +384,7 @@ func (s *orderServiceImpl) scanPackageThroughBoundary(ctx context.Context, order
 		CreatedAt: time.Now().UTC(),
 	}
 	if s.eventBus != nil {
-		_ = s.eventBus.Publish(ctx, "order.updates", event)
+		publishOrderEventBus(ctx, s.eventBus, "order.updates", event)
 	}
 	if targetStatus == domain.StatusDelivered && order.MerchantID != nil && s.settlementSvc != nil {
 		if err := s.settlementSvc.HandleFoodOrderDelivered(ctx, order.ID); err != nil {

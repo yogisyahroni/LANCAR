@@ -404,8 +404,8 @@ func (s *orderServiceImpl) CreateDineInOrder(ctx context.Context, customerID, re
 		Message:   "Dine-in order created",
 		CreatedAt: now,
 	}
-	_ = s.eventRepo.SaveEvent(ctx, event)
-	_ = s.eventBus.Publish(ctx, "order.updates", event)
+	saveOrderEvent(ctx, s.eventRepo, event)
+	publishOrderEventBus(ctx, s.eventBus, "order.updates", event)
 
 	if s.notificationSvc != nil {
 		_ = s.notificationSvc.Send(ctx, domain.NotificationRequest{

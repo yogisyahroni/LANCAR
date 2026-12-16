@@ -161,8 +161,8 @@ func (s *orderServiceImpl) UpdateStatus(ctx context.Context, orderID string, sta
 			Message:   fmt.Sprintf("Order status updated to %s", status),
 			CreatedAt: time.Now(),
 		}
-		_ = s.eventRepo.SaveEvent(ctx, event)
-		_ = s.eventBus.Publish(ctx, "order.updates", event)
+		saveOrderEvent(ctx, s.eventRepo, event)
+		publishOrderEventBus(ctx, s.eventBus, "order.updates", event)
 
 		// Push to task queue for persistent background processing (notifications)
 		if s.taskQueue != nil {
@@ -295,7 +295,7 @@ func (s *orderServiceImpl) updateStatusThroughBoundary(ctx context.Context, requ
 		CreatedAt: domain.TransitionEventTime(),
 	}
 	if s.eventBus != nil {
-		_ = s.eventBus.Publish(ctx, "order.updates", event)
+		publishOrderEventBus(ctx, s.eventBus, "order.updates", event)
 	}
 	if s.taskQueue != nil {
 		_ = s.taskQueue.Push(ctx, queue.Task{

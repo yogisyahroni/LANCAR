@@ -139,8 +139,8 @@ func (s *orderServiceImpl) CreateBulkOrder(ctx context.Context, userID string, r
 			Message:   "Bulk Order created, awaiting payment",
 			CreatedAt: time.Now(),
 		}
-		_ = s.eventRepo.SaveEvent(ctx, event)
-		_ = s.eventBus.Publish(ctx, "order.updates", event)
+		saveOrderEvent(ctx, s.eventRepo, event)
+		publishOrderEventBus(ctx, s.eventBus, "order.updates", event)
 
 		if s.taskQueue != nil {
 			_ = s.taskQueue.Push(ctx, queue.Task{

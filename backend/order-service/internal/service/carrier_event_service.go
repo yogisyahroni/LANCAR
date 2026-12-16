@@ -154,7 +154,7 @@ func (s *carrierEventService) Process(ctx context.Context, event *domain.Carrier
 			return fmt.Errorf("apply carrier event status: %w", err)
 		}
 		if s.eventRepo != nil {
-			_ = s.eventRepo.SaveEvent(ctx, domain.OrderEvent{OrderID: order.ID, UserID: order.CustomerID, Status: target, Message: event.RawDescription, CreatedAt: event.ReceivedAt})
+			saveOrderEvent(ctx, s.eventRepo, domain.OrderEvent{OrderID: order.ID, UserID: order.CustomerID, Status: target, Message: event.RawDescription, CreatedAt: event.ReceivedAt})
 		}
 	}
 	return nil
