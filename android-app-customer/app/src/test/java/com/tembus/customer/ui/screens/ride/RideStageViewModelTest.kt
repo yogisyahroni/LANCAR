@@ -70,6 +70,25 @@ class RideStageViewModelTest {
 
         override suspend fun rideReceipt(orderId: String): Result<com.tembus.customer.data.model.RideReceipt> =
             receiptResult
+
+        // F8: status rekaman audio. Default gagal supaya test lama tidak
+        // menampilkan kartu audio tanpa diminta.
+        var audioResult: Result<com.tembus.customer.data.model.RideAudioStatusView> =
+            Result.failure(IllegalStateException("audio not stubbed"))
+        val consentPolicyVersions = mutableListOf<String>()
+        var consentResult: Result<Unit> = Result.success(Unit)
+
+        override suspend fun audioRecordingStatus(
+            orderId: String,
+        ): Result<com.tembus.customer.data.model.RideAudioStatusView> = audioResult
+
+        override suspend fun consentToAudioRecording(
+            orderId: String,
+            policyVersion: String,
+        ): Result<Unit> {
+            consentPolicyVersions += policyVersion
+            return consentResult
+        }
     }
 
     @Before
@@ -282,6 +301,91 @@ class RideStageViewModelTest {
         dispatcher.scheduler.runCurrent()
 
         assertEquals(1, funnel.events.count { it.first == RideFunnelTelemetry.CANCELLED })
+        vm.stop()
+    }
+
+    // ── F8: persetujuan dan status rekaman audio dua pihak ──
+
+    @Test
+    fun audioStatusIsLoadedWithTrackingAndFailureIsSilent() = runTest {
+        val repo = FakeRideStageRepository()
+        repo.detail = detail("accepted", driverName = "Budi")
+        repo.audioResult = Result.success(
+            com.tembus.customer.data.model.RideAudioStatusView(
+                enabled = true,
+                dualConsentRequired = true,
+                retentionDays = 5,
+                customerConsented = false,
+                courierConsented = true,
+            ),
+        )
+        val vm = RideStageViewModel(repo, funnel)
+        vm.start("o1")
+        dispatcher.scheduler.runCurrent()
+
+        val audio = vm.uiState.value.audio
+        assertTrue(audio!!.enabled)
+        assertEquals(5, audio.retentionDays)
+        assertFalse(audio.customerConsented)
+        // Kegagalan baca status tidak boleh menimpa stage atau memunculkan error.
+        repo.audioResult = Result.failure(IllegalStateException("offline"))
+        vm.refresh("o1")
+        dispatcher.scheduler.runCurrent()
+        assertEquals(RideFlowResolver.RideStage.WAITING_ARRIVAL, vm.uiState.value.stage)
+        assertNull(vm.uiState.value.errorMessage)
+        vm.stop()
+    }
+
+    @Test
+    fun consentToRecordingSendsPolicyVersionAndRefreshesStatus() = runTest {
+        val repo = FakeRideStageRepository()
+        repo.detail = detail("accepted", driverName = "Budi")
+        repo.audioResult = Result.success(
+            com.tembus.customer.data.model.RideAudioStatusView(
+                enabled = true,
+                dualConsentRequired = true,
+                retentionDays = 5,
+                customerConsented = false,
+                courierConsented = false,
+            ),
+        )
+        val vm = RideStageViewModel(repo, funnel)
+        vm.start("o1")
+        dispatcher.scheduler.runCurrent()
+
+        repo.audioResult = Result.success(
+            com.tembus.customer.data.model.RideAudioStatusView(
+                enabled = true,
+                dualConsentRequired = true,
+                retentionDays = 5,
+                customerConsented = true,
+                courierConsented = false,
+            ),
+        )
+        vm.consentToRecording("o1")
+        dispatcher.scheduler.runCurrent()
+
+        assertEquals(listOf("ride-audio-v1"), repo.consentPolicyVersions)
+        assertTrue(vm.uiState.value.audio!!.customerConsented)
+        assertFalse(vm.uiState.value.audioConsentSubmitting)
+        assertNull(vm.uiState.value.audioConsentError)
+        vm.stop()
+    }
+
+    @Test
+    fun consentFailureShowsErrorAndStopsSubmitting() = runTest {
+        val repo = FakeRideStageRepository()
+        repo.detail = detail("accepted", driverName = "Budi")
+        repo.consentResult = Result.failure(IllegalStateException("consent_failed"))
+        val vm = RideStageViewModel(repo, funnel)
+        vm.start("o1")
+        dispatcher.scheduler.runCurrent()
+
+        vm.consentToRecording("o1")
+        dispatcher.scheduler.runCurrent()
+
+        assertFalse(vm.uiState.value.audioConsentSubmitting)
+        assertEquals("consent_failed", vm.uiState.value.audioConsentError)
         vm.stop()
     }
 }

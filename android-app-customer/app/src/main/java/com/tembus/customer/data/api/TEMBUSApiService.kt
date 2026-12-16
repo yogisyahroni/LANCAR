@@ -792,4 +792,27 @@ interface TEMBUSApiService {
         @Path("id") contactId: String,
         @Header("Idempotency-Key") idempotencyKey: String,
     ): Response<ApiResponse<EmergencyContactRevocation>>
+
+    // ============================================================
+    // F8: PEREKAMAN AUDIO DUA PIHAK
+    // ============================================================
+
+    /**
+     * Persetujuan customer untuk perekaman perjalanan ini. Server menyimpan
+     * timestamp dan versi kebijakan; klien hanya mengirim niat.
+     */
+    @POST("api/v1/ride/orders/{orderId}/audio/consent")
+    suspend fun submitRideAudioConsent(
+        @Path("orderId") orderId: String,
+        @Body request: RideAudioConsentRequest,
+    ): Response<ApiResponse<RideAudioConsentResult>>
+
+    /**
+     * Status rekaman + persetujuan. `enabled` false berarti fitur mati di
+     * server dan layar tidak boleh menampilkan kontrol apa pun.
+     */
+    @GET("api/v1/ride/orders/{orderId}/audio")
+    suspend fun getRideAudioStatus(
+        @Path("orderId") orderId: String,
+    ): Response<ApiResponse<RideAudioStatusView>>
 }

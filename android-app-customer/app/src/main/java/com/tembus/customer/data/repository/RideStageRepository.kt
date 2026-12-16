@@ -1,6 +1,8 @@
 package com.tembus.customer.data.repository
 
 import com.tembus.customer.data.model.OrderTrackingDetail
+import com.tembus.customer.data.model.RideAudioConsentRequest
+import com.tembus.customer.data.model.RideAudioStatusView
 import com.tembus.customer.data.model.RideReceipt
 
 /**
@@ -28,6 +30,18 @@ interface RideStageRepository {
      * menyembunyikan total yang sudah diketahui layar.
      */
     suspend fun rideReceipt(orderId: String): Result<RideReceipt>
+
+    /**
+     * F8: persetujuan customer. Server tetap yang menentukan boleh merekam
+     * atau tidak; hasil di sini hanya "tercatat" atau gagal.
+     */
+    suspend fun consentToAudioRecording(orderId: String, policyVersion: String): Result<Unit>
+
+    /**
+     * F8: status rekaman dua pihak. `enabled == false` berarti fitur mati di
+     * server dan layar tidak menampilkan indikator maupun tombol consent.
+     */
+    suspend fun audioRecordingStatus(orderId: String): Result<RideAudioStatusView>
 }
 
 class RetrofitRideStageRepository(
@@ -63,5 +77,29 @@ class RetrofitRideStageRepository(
         val body = response.body() ?: error("empty receipt payload")
         require(response.isSuccessful) { "ride receipt unavailable" }
         body.data ?: error("missing receipt payload")
+    }
+
+    override suspend fun consentToAudioRecording(
+        orderId: String,
+        policyVersion: String,
+    ): Result<Unit> = runCatching {
+        val response = api.submitRideAudioConsent(
+            orderId = orderId,
+            request = RideAudioConsentRequest(
+                party = "CUSTOMER",
+                policyVersion = policyVersion,
+            ),
+        )
+        val body = response.body() ?: error("empty consent payload")
+        if (!response.isSuccessful || !body.success) {
+            error(body.message ?: body.code ?: "audio consent rejected")
+        }
+    }
+
+    override suspend fun audioRecordingStatus(orderId: String): Result<RideAudioStatusView> = runCatching {
+        val response = api.getRideAudioStatus(orderId)
+        val body = response.body() ?: error("empty audio status payload")
+        require(response.isSuccessful && body.success) { "audio status unavailable" }
+        body.data ?: error("missing audio status payload")
     }
 }

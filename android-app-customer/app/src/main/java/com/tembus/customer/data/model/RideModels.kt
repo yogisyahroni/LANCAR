@@ -224,3 +224,56 @@ data class EmergencyContactRevocation(
     @SerialName("id") val id: String = "",
     @SerialName("revoked") val revoked: Boolean = false
 )
+
+// ============================================================
+// F8: PEREKAMAN AUDIO DUA PIHAK (default OFF, di balik flag server).
+//
+// Klien tidak pernah memutuskan boleh merekam. Status datang dari server:
+// `enabled` false berarti kontrol disembunyikan, dan `recording` null berarti
+// belum ada rekaman. Indikator hanya tampil saat `status == "RECORDING"`.
+// ============================================================
+
+@Serializable
+data class RideAudioConsentRequest(
+    @SerialName("party") val party: String = "CUSTOMER",
+    @SerialName("policy_version") val policyVersion: String,
+)
+
+/**
+ * Versi kebijakan yang disetujui customer. Server menyimpan versi ini bersama
+ * timestamp sebagai bukti persetujuan, jadi nilainya hanya boleh berubah
+ * bersamaan dengan teks kebijakan yang ditampilkan.
+ */
+const val RIDE_AUDIO_POLICY_VERSION = "ride-audio-v1"
+
+@Serializable
+data class RideAudioConsentResult(
+    @SerialName("status") val status: String = "",
+)
+
+@Serializable
+data class RideAudioRecordingMeta(
+    @SerialName("id") val id: String = "",
+    @SerialName("order_id") val orderId: String = "",
+    @SerialName("courier_id") val courierId: String = "",
+    @SerialName("status") val status: String = "",
+    @SerialName("incident_id") val incidentId: String? = null,
+    @SerialName("retention_until") val retentionUntil: String = "",
+    @SerialName("purged_at") val purgedAt: String? = null,
+    @SerialName("sha256") val sha256: String? = null,
+    @SerialName("size_bytes") val sizeBytes: Long? = null,
+    @SerialName("duration_seconds") val durationSeconds: Long? = null,
+    @SerialName("content_type") val contentType: String = "",
+    @SerialName("recorded_at") val recordedAt: String? = null,
+    @SerialName("has_ciphertext") val hasCiphertext: Boolean = false,
+)
+
+@Serializable
+data class RideAudioStatusView(
+    @SerialName("enabled") val enabled: Boolean = false,
+    @SerialName("dual_consent_required") val dualConsentRequired: Boolean = false,
+    @SerialName("retention_days") val retentionDays: Int = 0,
+    @SerialName("customer_consented") val customerConsented: Boolean = false,
+    @SerialName("courier_consented") val courierConsented: Boolean = false,
+    @SerialName("recording") val recording: RideAudioRecordingMeta? = null,
+)

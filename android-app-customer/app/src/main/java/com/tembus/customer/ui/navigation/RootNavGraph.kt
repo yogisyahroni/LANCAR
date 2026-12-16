@@ -797,6 +797,11 @@ fun RootNavGraph(
                     cancelSubmitting = cancelState.submitting,
                     cancelError = cancelState.errorMessage,
                     isOnline = isOnline,
+                    // F8: persetujuan dan indikator rekaman audio dua pihak.
+                    audio = state.audio,
+                    audioConsentSubmitting = state.audioConsentSubmitting,
+                    audioConsentError = state.audioConsentError,
+                    onAudioConsentClick = { stageViewModel.consentToRecording(orderId) },
                 )
             }
             composable(Screen.RideComplete.route) { entry ->

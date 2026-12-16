@@ -158,6 +158,12 @@ fun DriverFoundScreen(
     cancelSubmitting: Boolean = false,
     cancelError: String? = null,
     isOnline: Boolean = true,
+    // F8: status rekaman dua pihak dari server. Null atau `enabled == false`
+    // berarti kontrol tidak ditampilkan sama sekali.
+    audio: com.tembus.customer.data.model.RideAudioStatusView? = null,
+    audioConsentSubmitting: Boolean = false,
+    audioConsentError: String? = null,
+    onAudioConsentClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var cancellationOpen by remember(orderId) { mutableStateOf(false) }
@@ -244,6 +250,72 @@ fun DriverFoundScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+        }
+
+        // F8: perekaman audio dua pihak. Kontrol hanya muncul saat server
+        // menyatakan fitur aktif; tanpa status server tidak ada yang ditampilkan.
+        audio?.takeIf { it.enabled }?.let { status ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = CustomerTextCatalog.translate("Perekaman audio perjalanan"),
+                        fontWeight = FontWeight.Bold,
+                    )
+                    val recordingActive = status.recording?.status == "RECORDING"
+                    if (recordingActive) {
+                        Text(
+                            text = CustomerTextCatalog.translate("Rekaman aktif"),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
+                    Text(
+                        text = CustomerTextCatalog.translate(
+                            "Audio disimpan maksimal ${status.retentionDays} hari dan hanya dibuka jika ada laporan insiden.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    when {
+                        // Saat rekaman berjalan, layar hanya menjadi indikator.
+                        recordingActive -> Unit
+                        status.customerConsented -> Text(
+                            text = CustomerTextCatalog.translate("Persetujuanmu tercatat."),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        else -> {
+                            Text(
+                                text = CustomerTextCatalog.translate(
+                                    "Driver hanya dapat merekam setelah kamu dan driver menyetujui.",
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Button(
+                                onClick = onAudioConsentClick,
+                                enabled = !audioConsentSubmitting,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .criticalAction("Setujui perekaman audio perjalanan"),
+                            ) {
+                                Text(
+                                    CustomerTextCatalog.translate(
+                                        if (audioConsentSubmitting) "Menyimpan persetujuan" else "Setujui perekaman",
+                                    ),
+                                )
+                            }
+                            audioConsentError?.let {
+                                Text(
+                                    text = CustomerTextCatalog.translate("Gagal menyimpan persetujuan. Coba lagi."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

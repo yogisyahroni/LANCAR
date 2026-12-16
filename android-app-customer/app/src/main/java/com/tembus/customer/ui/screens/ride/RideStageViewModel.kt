@@ -2,6 +2,7 @@ package com.tembus.customer.ui.screens.ride
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tembus.customer.data.model.RIDE_AUDIO_POLICY_VERSION
 import com.tembus.customer.data.repository.RideStageRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -42,6 +43,11 @@ class RideStageViewModel @Inject constructor(
         val receipt: com.tembus.customer.data.model.RideReceipt? = null,
         // ETA dari server (C6). Null berarti server belum punya estimasi.
         val etaMinutes: Int? = null,
+        // F8: status rekaman audio dua pihak. Null selama belum pernah
+        // berhasil dibaca; `enabled == false` berarti fitur mati di server.
+        val audio: com.tembus.customer.data.model.RideAudioStatusView? = null,
+        val audioConsentSubmitting: Boolean = false,
+        val audioConsentError: String? = null,
         val errorMessage: String? = null,
     )
 
@@ -80,6 +86,7 @@ class RideStageViewModel @Inject constructor(
         pollJob = viewModelScope.launch {
             while (true) {
                 fetchTracking(orderId)
+                fetchAudioStatus(orderId)
                 delay(pollIntervalMillis)
             }
         }
@@ -137,6 +144,47 @@ class RideStageViewModel @Inject constructor(
                     errorMessage = error.message ?: "tracking_unavailable",
                 )
             }
+    }
+
+    /**
+     * F8: status rekaman hanya pelengkap layar. Kegagalan baca tidak boleh
+     * menampilkan error tracking, dan tidak boleh memunculkan kontrol apa pun:
+     * tanpa status dari server, klien tidak punya dasar menampilkan indikator.
+     */
+    private suspend fun fetchAudioStatus(orderId: String) {
+        repository.audioRecordingStatus(orderId).onSuccess { status ->
+            _uiState.value = _uiState.value.copy(audio = status)
+        }
+    }
+
+    /**
+     * F8: persetujuan customer. Versi kebijakan dikirim dari klien karena
+     * server menyimpan teks yang disetujui pada versi itu. Server tetap
+     * memutuskan boleh merekam atau tidak; hasil di sini hanya "tercatat".
+     */
+    fun consentToRecording(orderId: String) {
+        if (_uiState.value.audioConsentSubmitting) return
+        _uiState.value = _uiState.value.copy(
+            audioConsentSubmitting = true,
+            audioConsentError = null,
+        )
+        viewModelScope.launch {
+            repository.consentToAudioRecording(
+                orderId = orderId,
+                policyVersion = RIDE_AUDIO_POLICY_VERSION,
+            ).fold(
+                onSuccess = {
+                    _uiState.value = _uiState.value.copy(audioConsentSubmitting = false)
+                    fetchAudioStatus(orderId)
+                },
+                onFailure = { error ->
+                    _uiState.value = _uiState.value.copy(
+                        audioConsentSubmitting = false,
+                        audioConsentError = error.message ?: "audio_consent_failed",
+                    )
+                },
+            )
+        }
     }
 
     private fun applyStage(status: String?) {
