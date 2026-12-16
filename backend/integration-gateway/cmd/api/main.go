@@ -14,6 +14,7 @@ import (
 
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
+	"tembus/integration-gateway/internal/authz"
 	"tembus/integration-gateway/internal/domain"
 	"tembus/integration-gateway/internal/handler"
 	"tembus/integration-gateway/internal/provider"
@@ -120,19 +121,14 @@ func main() {
 	// ─────────────────────────────────────────────
 	mux := http.NewServeMux()
 
-	// Middleware for Internal API Key (Simple authentication between microservices)
+	// Middleware for Internal API Key (authentication between microservices).
+	//
+	// Gagal-tertutup: kunci yang tidak dikonfigurasi menolak melayani rute
+	// internal, bukan membukanya. Lihat internal/authz untuk alasannya dan untuk
+	// test yang mengunci perilakunya.
+	internalKey := os.Getenv("INTERNAL_API_KEY")
 	authMiddleware := func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			expectedKey := os.Getenv("INTERNAL_API_KEY")
-			if expectedKey != "" {
-				providedKey := r.Header.Get("X-Internal-Api-Key")
-				if providedKey != expectedKey {
-					http.Error(w, "Unauthorized internal request", http.StatusUnauthorized)
-					return
-				}
-			}
-			next.ServeHTTP(w, r)
-		})
+		return authz.InternalKeyMiddleware(internalKey, next)
 	}
 
 	otpHandler := handler.NewOTPHandler(otpProv)

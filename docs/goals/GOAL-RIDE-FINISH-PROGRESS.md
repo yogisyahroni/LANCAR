@@ -10,6 +10,34 @@ Branch dasar: `staging`. Berkas ini diperbarui setelah tiap item.
 | 2. Error ditelan (P0/P1) | DONE (seluruh backend) | `BUG-SWALLOW-001.md` (11) + `BUG-SWALLOW-002.md` (14) |
 | 3. CI `-race` + kanari | PARTIAL (kanari DONE, `-race` terblokir) | suite 1180 PASS / 0 FAIL / 7 SKIP |
 | 4. Task inti RH/AUD/L8–L17 | IN_PROGRESS | lihat tabel di bawah |
+| 5. Sapu authz seluruh service | IN_PROGRESS | `docs/bug-sweep/AUTHZ-SWEEP.md` — 11 service + api-gateway, 1 celah tinggi ditutup |
+
+### 5. Sapu authz — ronde 70
+
+Seluruh service sudah punya baris di `AUTHZ-SWEEP.md`; tidak ada lagi "belum diperiksa".
+
+**Temuan tertinggi: integration-gateway gagal-TERBUKA.** Middleware kunci internal berbunyi
+`if expectedKey != "" { ...periksa... }`, sehingga kunci yang tidak dikonfigurasi berarti **tidak
+ada pemeriksaan sama sekali** — dan `INTERNAL_API_KEY` tidak divalidasi saat start. Enam belas dari
+dua puluh rute terbungkus middleware itu, termasuk `/api/internal/payment/disburse` (memindahkan
+uang), `/payment/invoice`, `/otp/send-wa` (membakar biaya OTP), dan `/logistics/create-order`.
+
+Ditutup dengan mengekstrak middleware ke `internal/authz` (sebelumnya closure di `main`, tidak
+dapat diuji) lalu menjadikannya gagal-tertutup: kunci kosong → 503, perbandingan
+`subtle.ConstantTimeCompare`. Tiga test: kunci kosong (gagal sebelum perbaikan), kunci salah,
+kunci benar.
+
+**api-gateway diperiksa, tidak ada celah ditemukan:** `stripInternalIdentityHeaders` terpasang
+sebelum autentikasi dan membuang `x-user-id`/`x-user-role` kiriman klien; JWT memakai algorithm
+pinning `HS256` + validasi `iss`; `/api/v1/internal/*` dijaga `createInternalApiKeyGate` dengan
+`timingSafeEqual`.
+
+**Catatan metode yang harus dibaca:** deteksi otomatis saya salah **tiga kali** sebelum laporan ini
+(guard multi-baris, kosakata kurang seperti `PermissionChain`/`adminOnly`, dan gate yang berada di
+dalam handler). Setiap service yang dilaporkan 0 gate diverifikasi tangan sebelum ditulis.
+
+**Sisa:** test regresi authz baru ada di 2 dari 11 service; topologi jaringan (klaim "downstream
+tidak terjangkau langsung") belum diverifikasi.
 
 ## 4. Task inti — status per task (ronde 60–61)
 
