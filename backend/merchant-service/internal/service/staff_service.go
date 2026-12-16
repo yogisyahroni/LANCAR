@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"log/slog"
 	"time"
 
 	"tembus/merchant-service/internal/domain"
@@ -190,7 +191,15 @@ func (s *staffServiceImpl) AcceptInvite(ctx context.Context, userID, token strin
 			return nil, err
 		}
 		if err := s.staffRepo.SetUserRole(ctx, userID, "merchant_staff"); err != nil {
-			_ = s.staffRepo.UpdateStatus(ctx, st.ID, string(domain.StaffStatusRevoked))
+			// Compensating rollback: staf sudah telanjur diaktifkan, jadi harus
+			// dicabut lagi. Bila pencabutan GAGAL, hasil akhirnya staf tetap aktif
+			// dengan role merchant_staff sementara pemanggil membaca bahwa undangan
+			// gagal — akses yang tidak diinginkan tanpa jejak. Karena itu kegagalan
+			// pencabutan dicatat, bukan dibuang.
+			if revErr := s.staffRepo.UpdateStatus(ctx, st.ID, string(domain.StaffStatusRevoked)); revErr != nil {
+				slog.ErrorContext(ctx, "staff invite rollback FAILED — staff may remain active with merchant_staff role",
+					"staff_id", st.ID, "user_id", userID, "error", revErr)
+			}
 			return nil, fmt.Errorf("set staff user role: %w", err)
 		}
 		return st, nil
@@ -206,7 +215,10 @@ func (s *staffServiceImpl) AcceptInvite(ctx context.Context, userID, token strin
 		return nil, errors.New("undangan sudah digunakan atau dicabut")
 	}
 	if !st.InviteExpiresAt.IsZero() && !time.Now().UTC().Before(st.InviteExpiresAt) {
-		_ = s.staffRepo.UpdateStatus(ctx, st.ID, string(domain.StaffStatusRevoked))
+		if revErr := s.staffRepo.UpdateStatus(ctx, st.ID, string(domain.StaffStatusRevoked)); revErr != nil {
+			slog.ErrorContext(ctx, "expired invite NOT marked revoked — invite stays visible as pending",
+				"staff_id", st.ID, "error", revErr)
+		}
 		return nil, errors.New("undangan sudah kedaluwarsa")
 	}
 	if err := s.staffRepo.SetUserAndActivate(ctx, st.ID, userID); err != nil {
@@ -214,7 +226,10 @@ func (s *staffServiceImpl) AcceptInvite(ctx context.Context, userID, token strin
 	}
 	// Promote role user → merchant_staff (login sebagai staff).
 	if err := s.staffRepo.SetUserRole(ctx, userID, "merchant_staff"); err != nil {
-		_ = s.staffRepo.UpdateStatus(ctx, st.ID, string(domain.StaffStatusRevoked))
+		if revErr := s.staffRepo.UpdateStatus(ctx, st.ID, string(domain.StaffStatusRevoked)); revErr != nil {
+			slog.ErrorContext(ctx, "staff invite rollback FAILED — staff may remain active with merchant_staff role",
+				"staff_id", st.ID, "user_id", userID, "error", revErr)
+		}
 		return nil, err
 	}
 	// Re-fetch untuk response.
