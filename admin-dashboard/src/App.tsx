@@ -13,6 +13,7 @@ import CatalogModeration from './pages/CatalogModeration'
 import MerchantStaff from './pages/MerchantStaff'
 import CourierFaceVerifications from './pages/CourierFaceVerifications'
 import CourierSafetyEvents from './pages/CourierSafetyEvents'
+import IncidentBenefits from './pages/IncidentBenefits'
 import CourierGrowthConfig from './pages/CourierGrowthConfig'
 import CourierMarketConfig from './pages/CourierMarketConfig'
 import CourierPerformance from './pages/CourierPerformance'
@@ -240,6 +241,14 @@ function App() {
             element={
               <ProtectedRoute>
                 <CourierSafetyEvents />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/incident-benefits"
+            element={
+              <ProtectedRoute>
+                <IncidentBenefits />
               </ProtectedRoute>
             }
           />

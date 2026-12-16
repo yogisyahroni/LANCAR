@@ -398,6 +398,23 @@ export function WalletFeesPanel({ data }: { data: SettingsData }) {
                         Lantai komisi platform untuk ride. Nol berarti tanpa lantai.
                       </p>
                     </div>
+                    <div className="space-y-4">
+                      <label className="text-xs font-bold text-foreground-muted tracking-wide">Incident Death Benefit (IDR)</label>
+                      <div className="relative">
+                        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-foreground-muted font-bold">Rp</span>
+                        <input
+                          type="number"
+                          aria-label="Incident Death Benefit (IDR)"
+                          min="0"
+                          defaultValue={getConfig('incident_death_benefit_idr', 1000000)}
+                          onBlur={(e) => updateConfigMutation.mutate({ key: 'incident_death_benefit_idr', value: Number(e.target.value) })}
+                          className="w-full bg-surface-subtle border border-border rounded-2xl py-4 pl-12 pr-4 text-foreground-muted font-black focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
+                        />
+                      </div>
+                      <p className="text-xs text-foreground-muted font-bold italic">
+                        Santunan kematian. Nol berarti belum diatur dan wajib ditinjau manusia — bukan berarti tidak ada santunan.
+                      </p>
+                    </div>
                   </div>
                 </div>
               </motion.div>
