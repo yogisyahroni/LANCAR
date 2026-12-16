@@ -186,3 +186,26 @@ tertangkap, lalu tiga run berikutnya bersih. Penyebabnya flake integrasi yang be
 keadaan yang sudah tercatat di evidence RH-009 ("suite penuh `internal/repository` flaky 2/5 run"),
 bukan regresi dari perubahan di sini. Saya mencatatnya alih-alih melaporkan "hijau" seolah tidak
 pernah terjadi.
+
+### `make lint` masih gagal di Windows, dan penyebabnya satu kelas dengan cacat di atas
+
+`make lint` (target penuh) **gagal** di mesin ini dengan `npm error Missing script: "lint"`. Itu bukan
+akibat perubahan di berkas ini: target yang saya sentuh lulus sendiri-sendiri —
+
+```text
+$ make check-line-budget
+OK: every hand-written order-service .go file is within 650 lines.        exit 0
+
+$ bash scripts/check-money-path-swallow.sh
+✅ tidak ada tulisan DB yang ditelan (seluruh backend)                      exit 0
+```
+
+Penyebabnya cacat lama yang bentuknya sama persis dengan cacat penjaga yang saya perbaiki di atas:
+resep `cd backend/admin-service && npm run lint || true`. Di cmd.exe Windows, `true` bukan perintah,
+jadi penjaga `|| true` tidak menyelamatkan apa pun dan justru menggagalkannya. Di Linux (CI) resep itu
+berjalan normal — itulah sebabnya CI hijau sementara `make lint` lokal tidak.
+
+Saya **tidak** memperbaiki target npm itu di sini: itu lint infra di luar lingkup item errcheck, dan
+mengubahnya menyentuh semua layanan Node. Yang saya lakukan: memastikan penjaga yang menjadi tanggung
+jawab item ini berjalan dan bisa gagal, lalu mencatat sisa cacatnya dengan bukti supaya tidak
+terbaca sebagai "lint sudah hijau".
