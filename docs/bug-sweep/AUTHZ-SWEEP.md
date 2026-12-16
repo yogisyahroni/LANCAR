@@ -130,8 +130,9 @@ verifikasi dari konfigurasi deploy — jadi ini **UNVERIFIED**.
 | order-service | `internal/handler/admin_money_authz_test.go` | 5 rute uang menolak peran non-admin; **membaca berkas rute** sehingga rute baru tanpa guard menggagalkan test |
 | integration-gateway | `internal/authz/internal_auth_test.go` | kunci kosong/salah/benar |
 | ads-service | `internal/handler/ads_authz_test.go` | peran non-admin 403, peran admin diterima, identitas tak sah 401 (termasuk UUID nol), rute penagihan tetap terdaftar |
+| payment-service | `internal/handler/authz_guard_test.go` | identitas wallet tak sah ditolak (header hilang/bukan UUID/UUID nol), identitas sah diteruskan, kunci internal kosong/salah ditolak dan kunci benar diteruskan |
 
-Tiga dari sebelas service. Delapan sisanya belum punya test regresi khusus authz — itu **sisa
+Empat dari sebelas service. Tujuh sisanya belum punya test regresi khusus authz — itu **sisa
 pekerjaan**, bukan klaim selesai — lihat §Sisa pekerjaan.
 
 ## Temuan 3 — ads-service: UUID nol lolos sebagai identitas admin (DITUTUP)
@@ -153,8 +154,10 @@ eksplisit; bukti test di `BUG-AUTHZ-ads-service.md`.
 
 ## Sisa pekerjaan
 
-1. **Test regresi authz untuk 8 service lain.** Baru dua service yang punya; sisanya masih
-   bergantung pada pembacaan tangan.
+1. **Test regresi authz untuk 7 service lain.** Baru empat service yang punya (order-service,
+   integration-gateway, ads-service, payment-service); sisanya masih bergantung pada pembacaan
+   tangan: auth-service, merchant-service, search-service, notification-service,
+   developer-platform-service, support-ai-service, routing-service.
 2. **Verifikasi topologi jaringan.** Klaim "downstream tidak dapat dijangkau langsung" bergantung
    pada konfigurasi compose/ingress yang belum diperiksa.
 3. **Rute `/api/v1/routing/model` tanpa identitas.** Risiko rendah (komputasi rute, tanpa PII
