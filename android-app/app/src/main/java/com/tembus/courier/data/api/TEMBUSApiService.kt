@@ -88,6 +88,10 @@ import com.tembus.courier.data.model.AppNotification
 import com.tembus.courier.data.model.RoadsideVehicleVerificationResult
 import com.tembus.courier.data.model.UnreadCountData
 import kotlinx.serialization.json.JsonElement
+import com.tembus.courier.data.model.RideAudioConsentRequest
+import com.tembus.courier.data.model.RideAudioConsentResult
+import com.tembus.courier.data.model.RideAudioSession
+import com.tembus.courier.data.model.RideAudioStatusView
 
 /**
  * TEMBUS API Service Interface
@@ -418,6 +422,41 @@ interface TEMBUSApiService {
         @Path("orderId") orderId: String,
         @Header("X-Idempotency-Key") idempotencyKey: String,
         @Body request: PassengerRatingRequest
+    ): Response<ApiResponse<JsonElement>>
+
+    /**
+     * F8: catat persetujuan kurir untuk perekaman audio trip ini. Idempoten per
+     * order dan pihak; versi kebijakan harus sama dengan yang disetujui customer.
+     */
+    @POST("api/v1/ride/orders/{orderId}/audio/consent")
+    suspend fun submitRideAudioConsent(
+        @Path("orderId") orderId: String,
+        @Body request: RideAudioConsentRequest
+    ): Response<ApiResponse<RideAudioConsentResult>>
+
+    /** F8: status rekaman untuk kedua pihak. Tetap menjawab saat flag server OFF. */
+    @GET("api/v1/ride/orders/{orderId}/audio")
+    suspend fun getRideAudioStatus(
+        @Path("orderId") orderId: String
+    ): Response<ApiResponse<RideAudioStatusView>>
+
+    /** F8: buka sesi rekaman. Hanya kurir pemilik order; duplikat dijawab 409. */
+    @POST("api/v1/courier/orders/{orderId}/audio/start")
+    suspend fun startRideAudioRecording(
+        @Path("orderId") orderId: String,
+        @Header("X-Idempotency-Key") idempotencyKey: String
+    ): Response<ApiResponse<RideAudioSession>>
+
+    /**
+     * F8: unggah audio mentah. Content-Type ikut dari [body] dan server memakai
+     * dua header ini sebagai metadata; tanpa keduanya server menjawab 400.
+     */
+    @POST("api/v1/courier/orders/{orderId}/audio")
+    suspend fun uploadRideAudioRecording(
+        @Path("orderId") orderId: String,
+        @Header("X-Recorded-At") recordedAt: String,
+        @Header("X-Recording-Duration-Seconds") durationSeconds: Long,
+        @Body body: RequestBody
     ): Response<ApiResponse<JsonElement>>
 
     /**

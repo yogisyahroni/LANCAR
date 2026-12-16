@@ -1,5 +1,10 @@
 package com.tembus.courier.ui.screens.ride
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,8 +16,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -27,6 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -43,16 +51,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.tembus.courier.domain.CourierNextActionType
 import com.tembus.courier.domain.CourierStage
+import com.tembus.courier.domain.RideAudioPolicy
 import com.tembus.courier.domain.RideBoardingPinPolicy
 import com.tembus.courier.domain.RidePassengerRatingPolicy
 import com.tembus.courier.ui.localization.CourierText as Text
@@ -76,6 +89,19 @@ fun RideFlowScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    var micPermissionGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        micPermissionGranted = granted
+        if (granted) viewModel.startAudioRecording()
+    }
 
     LaunchedEffect(orderId) { viewModel.loadOrder(orderId) }
 
@@ -100,6 +126,16 @@ fun RideFlowScreen(
         onRatingComment = viewModel::onRatingComment,
         onSubmitRating = viewModel::submitRating,
         onSkipRating = viewModel::skipRating,
+        onAudioConsent = viewModel::submitAudioConsent,
+        onStartAudio = {
+            if (micPermissionGranted) {
+                viewModel.startAudioRecording()
+            } else {
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        },
+        onStopAudio = viewModel::stopAudioRecording,
+        onRetryAudioUpload = viewModel::retryAudioUpload,
         onContactSupport = onContactSupport
     )
 }
@@ -123,6 +159,10 @@ internal fun RideFlowContent(
     onRatingComment: (String) -> Unit = {},
     onSubmitRating: () -> Unit = {},
     onSkipRating: () -> Unit = {},
+    onAudioConsent: () -> Unit = {},
+    onStartAudio: () -> Unit = {},
+    onStopAudio: () -> Unit = {},
+    onRetryAudioUpload: () -> Unit = {},
     onContactSupport: () -> Unit = {}
 ) {
     Scaffold(
@@ -166,6 +206,16 @@ internal fun RideFlowContent(
                     ),
                 fareIdr = uiState.fareIdr
             )
+
+            if (uiState.audioVisible) {
+                RideAudioCard(
+                    uiState = uiState,
+                    onConsent = onAudioConsent,
+                    onStart = onStartAudio,
+                    onStop = onStopAudio,
+                    onRetryUpload = onRetryAudioUpload
+                )
+            }
 
             if (uiState.stage == CourierStage.PICKUP_PIN_REQUIRED) {
                 BoardingPinCard(
@@ -382,6 +432,151 @@ private fun LockedPinCard(onContactSupport: () -> Unit) {
                 Text("Hubungi Operasional")
             }
         }
+    }
+}
+
+/**
+ * F8: perekaman audio dua pihak. Boleh atau tidaknya merekam diputuskan server
+ * dan [RideAudioPolicy]; kartu ini hanya menampilkan status dan meneruskan niat
+ * kurir. Indikator titik hanya tampil saat perekaman benar-benar aktif.
+ */
+@Composable
+private fun RideAudioCard(
+    uiState: RideFlowUiState,
+    onConsent: () -> Unit,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onRetryUpload: () -> Unit
+) {
+    val audio = uiState.audio ?: return
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(TembusRadius.Card),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(Modifier.padding(TembusSpacing.Medium), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Rekaman audio", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (uiState.audioRecordingActive) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .background(MaterialTheme.colorScheme.error, CircleShape)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "Merekam",
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            Text(
+                "Rekaman hanya berjalan selama perjalanan, disimpan terenkripsi, dan dihapus " +
+                    "otomatis dalam ${audio.retentionDays} hari bila tidak ada laporan insiden.",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            ConsentRow(label = "Penumpang", consented = audio.customerConsented)
+            ConsentRow(label = "Kurir", consented = uiState.audioConsentGiven)
+            if (uiState.audioBusy || uiState.audioConsentSubmitting) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Memproses…",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            when {
+                !uiState.audioConsentGiven -> Button(
+                    onClick = onConsent,
+                    enabled = !uiState.audioConsentSubmitting,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    colors = TembusComponentDefaults.primaryButtonColors()
+                ) {
+                    Text("Setujui Rekaman")
+                }
+
+                uiState.audioRecordingActive -> Button(
+                    onClick = onStop,
+                    enabled = !uiState.audioBusy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    colors = TembusComponentDefaults.primaryButtonColors()
+                ) {
+                    Text("Selesai dan Kirim Rekaman")
+                }
+
+                uiState.audioPendingUpload -> Button(
+                    onClick = onRetryUpload,
+                    enabled = !uiState.audioBusy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Text("Unggah Ulang Rekaman")
+                }
+
+                uiState.canStartAudioRecording -> Button(
+                    onClick = onStart,
+                    enabled = !uiState.audioBusy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    colors = TembusComponentDefaults.primaryButtonColors()
+                ) {
+                    Text("Mulai Merekam")
+                }
+
+                !RideAudioPolicy.stageAllowsRecording(uiState.stage) -> Text(
+                    "Perekaman tersedia saat perjalanan berlangsung.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                audio.dualConsentRequired && !audio.customerConsented -> Text(
+                    "Menunggu persetujuan penumpang.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            uiState.audioError?.let { message ->
+                Text(message, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConsentRow(label: String, consented: Boolean) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .background(
+                    if (consented) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.outline
+                    },
+                    CircleShape
+                )
+        )
+        Text(
+            "$label: ${if (consented) "sudah setuju" else "belum setuju"}",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

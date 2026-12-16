@@ -1,8 +1,12 @@
 package com.tembus.courier.ui.screens.ride
 
+import android.content.Context
+import android.media.MediaRecorder
+import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tembus.courier.data.model.Order
+import com.tembus.courier.data.model.RideAudioStatusView
 import com.tembus.courier.data.model.estimatedNetEarningsIdr
 import com.tembus.courier.data.repository.OrderRepository
 import com.tembus.courier.data.repository.ServerStatusRejection
@@ -10,19 +14,29 @@ import com.tembus.courier.domain.CourierFlowResolver
 import com.tembus.courier.domain.CourierFlowState
 import com.tembus.courier.domain.CourierNextActionType
 import com.tembus.courier.domain.CourierStage
+import com.tembus.courier.domain.RideAudioPolicy
 import com.tembus.courier.domain.RideBoardingPinFailure
 import com.tembus.courier.domain.RideBoardingPinPolicy
 import com.tembus.courier.domain.RideOfferPolicy
 import com.tembus.courier.domain.RidePassengerRatingPolicy
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.File
+import java.time.Instant
 import javax.inject.Inject
 
 private const val MAX_RATING_COMMENT_STORED = RidePassengerRatingPolicy.MAX_COMMENT_CHARS + 2
+
+/** Persetujuan penumpang datang dari perangkat lain, jadi status dibaca ulang. */
+private const val AUDIO_POLL_INTERVAL_MS = 5_000L
 
 data class RideFlowUiState(
     val isLoading: Boolean = true,
@@ -51,6 +65,12 @@ data class RideFlowUiState(
     val ratingSubmitting: Boolean = false,
     val ratingHandled: Boolean = false,
     val completed: Boolean = false,
+    val audio: RideAudioStatusView? = null,
+    val audioConsentSubmitting: Boolean = false,
+    val audioBusy: Boolean = false,
+    val audioRecordingStartedAtMs: Long? = null,
+    val audioPendingUpload: Boolean = false,
+    val audioError: String? = null,
     val error: String? = null
 ) {
     val pinMessage: String
@@ -69,6 +89,23 @@ data class RideFlowUiState(
             submitting = ratingSubmitting,
             handled = ratingHandled
         )
+
+    /** Kartu audio hanya muncul saat server menyatakan fitur aktif. */
+    val audioVisible: Boolean
+        get() = audio?.enabled == true
+
+    val audioConsentGiven: Boolean
+        get() = audio?.courierConsented == true
+
+    val audioRecordingActive: Boolean
+        get() = audioRecordingStartedAtMs != null
+
+    val canStartAudioRecording: Boolean
+        get() = RideAudioPolicy.canStart(
+            status = audio,
+            stage = stage,
+            busy = audioBusy || audioConsentSubmitting
+        )
 }
 
 /**
@@ -79,10 +116,16 @@ data class RideFlowUiState(
  */
 @HiltViewModel
 class RideFlowViewModel @Inject constructor(
-    private val orderRepository: OrderRepository
+    private val orderRepository: OrderRepository,
+    @ApplicationContext private val appContext: Context
 ) : ViewModel() {
 
     private var orderId: String = ""
+
+    private var audioPollJob: Job? = null
+    private var recorder: MediaRecorder? = null
+    private var recordingFile: File? = null
+    private var recordingStartedAtMs: Long = 0L
 
     private val _uiState = MutableStateFlow(RideFlowUiState())
     val uiState: StateFlow<RideFlowUiState> = _uiState.asStateFlow()
@@ -90,6 +133,13 @@ class RideFlowViewModel @Inject constructor(
     fun loadOrder(orderId: String) {
         this.orderId = orderId
         refresh()
+        audioPollJob?.cancel()
+        audioPollJob = viewModelScope.launch {
+            while (isActive) {
+                loadAudioStatus()
+                delay(AUDIO_POLL_INTERVAL_MS)
+            }
+        }
     }
 
     private fun refresh() {
@@ -238,6 +288,166 @@ class RideFlowViewModel @Inject constructor(
 
     private fun closeAfterRating() {
         _uiState.update { it.copy(ratingSubmitting = false, ratingHandled = true, completed = true) }
+    }
+
+    fun refreshAudio() {
+        viewModelScope.launch { loadAudioStatus() }
+    }
+
+    /**
+     * Status audio dibaca ulang berkala karena persetujuan penumpang dan tautan
+     * insiden datang dari perangkat atau panel lain, bukan dari layar ini.
+     */
+    private suspend fun loadAudioStatus() {
+        if (orderId.isBlank()) return
+        val status = orderRepository.rideAudioStatus(orderId) ?: return
+        _uiState.update { it.copy(audio = status) }
+    }
+
+    fun submitAudioConsent() {
+        val state = _uiState.value
+        if (!state.audioVisible || state.audioConsentSubmitting) return
+        _uiState.update { it.copy(audioConsentSubmitting = true, audioError = null) }
+        viewModelScope.launch {
+            try {
+                orderRepository.submitRideAudioConsent(orderId)
+                _uiState.update { it.copy(audioConsentSubmitting = false) }
+                loadAudioStatus()
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        audioConsentSubmitting = false,
+                        audioError = e.message ?: "Persetujuan belum tersimpan. Coba lagi."
+                    )
+                }
+            }
+        }
+    }
+
+    fun startAudioRecording() {
+        val state = _uiState.value
+        if (!state.canStartAudioRecording) return
+        _uiState.update { it.copy(audioBusy = true, audioError = null) }
+        viewModelScope.launch {
+            try {
+                orderRepository.startRideAudioRecording(orderId)
+                val startedAt = System.currentTimeMillis()
+                val file = File(appContext.cacheDir, RideAudioPolicy.fileName(orderId, startedAt))
+                val rec = newRecorder()
+                rec.setAudioSource(MediaRecorder.AudioSource.MIC)
+                rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                rec.setOutputFile(file.absolutePath)
+                rec.prepare()
+                rec.start()
+                recorder = rec
+                recordingFile = file
+                recordingStartedAtMs = startedAt
+                _uiState.update {
+                    it.copy(audioBusy = false, audioRecordingStartedAtMs = startedAt, audioPendingUpload = false)
+                }
+                loadAudioStatus()
+            } catch (e: Exception) {
+                releaseRecorder()
+                _uiState.update {
+                    it.copy(
+                        audioBusy = false,
+                        audioError = e.message ?: "Perekaman belum bisa dimulai. Coba lagi."
+                    )
+                }
+            }
+        }
+    }
+
+    /** Rekaman berhenti saat kurir menekan selesai atau layar perjalanan ditutup. */
+    fun stopAudioRecording() {
+        val startedAt = _uiState.value.audioRecordingStartedAtMs ?: return
+        val file = recordingFile
+        val rec = recorder
+        recorder = null
+        _uiState.update { it.copy(audioRecordingStartedAtMs = null) }
+        if (file == null || rec == null) {
+            uploadAudio(file, startedAt)
+            return
+        }
+        val stopped = runCatching { rec.stop() }.isSuccess
+        rec.release()
+        if (!stopped || !file.exists() || file.length() <= 0L) {
+            file.delete()
+            recordingFile = null
+            _uiState.update {
+                it.copy(audioError = "Rekaman terlalu pendek. Mulai ulang perekaman.")
+            }
+            return
+        }
+        uploadAudio(file, startedAt)
+    }
+
+    fun retryAudioUpload() {
+        val file = recordingFile ?: return
+        if (!file.exists()) {
+            recordingFile = null
+            _uiState.update {
+                it.copy(audioPendingUpload = false, audioError = "Berkas rekaman sudah tidak ada. Mulai ulang.")
+            }
+            return
+        }
+        uploadAudio(file, recordingStartedAtMs)
+    }
+
+    private fun uploadAudio(file: File?, startedAtMs: Long) {
+        if (file == null) {
+            _uiState.update { it.copy(audioPendingUpload = false) }
+            return
+        }
+        _uiState.update { it.copy(audioBusy = true, audioError = null) }
+        viewModelScope.launch {
+            try {
+                val durationSeconds = RideAudioPolicy.durationSeconds(System.currentTimeMillis() - startedAtMs)
+                orderRepository.uploadRideAudioRecording(
+                    orderId = orderId,
+                    audioFile = file,
+                    recordedAtIso = Instant.ofEpochMilli(startedAtMs).toString(),
+                    durationSeconds = durationSeconds
+                )
+                file.delete()
+                recordingFile = null
+                _uiState.update { it.copy(audioBusy = false, audioPendingUpload = false) }
+                loadAudioStatus()
+            } catch (e: Exception) {
+                recordingFile = file
+                _uiState.update {
+                    it.copy(
+                        audioBusy = false,
+                        audioPendingUpload = true,
+                        audioError = e.message ?: "Rekaman belum terkirim. Coba unggah ulang."
+                    )
+                }
+            }
+        }
+    }
+
+    private fun newRecorder(): MediaRecorder =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            MediaRecorder(appContext)
+        } else {
+            @Suppress("DEPRECATION")
+            MediaRecorder()
+        }
+
+    private fun releaseRecorder() {
+        val rec = recorder ?: return
+        recorder = null
+        runCatching { rec.stop() }
+        runCatching { rec.release() }
+    }
+
+    override fun onCleared() {
+        audioPollJob?.cancel()
+        releaseRecorder()
+        recordingFile?.delete()
+        recordingFile = null
+        super.onCleared()
     }
 
     private fun advance(status: String) {

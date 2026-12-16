@@ -1584,3 +1584,64 @@ data class CourierIdentityDocumentUploadData(
       @SerialName("material_inventory") val materialInventory: Map<String, Int>,
       @SerialName("price_per_hole_idr") val pricePerHoleIdr: Long
   )
+
+// ============================================================
+// F8: PEREKAMAN AUDIO DUA PIHAK (default OFF, di balik flag server).
+//
+// Server yang memutuskan boleh merekam. Klien kurir hanya membaca status:
+// `enabled` false berarti kontrol disembunyikan, dan `recording` null berarti
+// belum ada rekaman. Indikator hanya tampil saat `recording.status == "RECORDING"`.
+// ============================================================
+
+/** Versi kebijakan yang dikirim bersama persetujuan kurir; harus sama dengan customer. */
+const val RIDE_AUDIO_POLICY_VERSION = "ride-audio-v1"
+
+@Serializable
+data class RideAudioConsentRequest(
+    @SerialName("party") val party: String = "COURIER",
+    @SerialName("policy_version") val policyVersion: String = RIDE_AUDIO_POLICY_VERSION
+)
+
+@Serializable
+data class RideAudioConsentResult(
+    @SerialName("status") val status: String = ""
+)
+
+/**
+ * Respons start. Server menulis field tanpa json tag, jadi namanya PascalCase
+ * di JSON. Tidak ada `id` di sini: klien memakai orderId yang ia sudah punya.
+ */
+@Serializable
+data class RideAudioSession(
+    @SerialName("OrderID") val orderId: String = "",
+    @SerialName("CourierID") val courierId: String = "",
+    @SerialName("Status") val status: String = "",
+    @SerialName("RetentionUntil") val retentionUntil: String = ""
+)
+
+@Serializable
+data class RideAudioRecordingMeta(
+    @SerialName("id") val id: String = "",
+    @SerialName("order_id") val orderId: String = "",
+    @SerialName("courier_id") val courierId: String = "",
+    @SerialName("status") val status: String = "",
+    @SerialName("incident_id") val incidentId: String? = null,
+    @SerialName("retention_until") val retentionUntil: String = "",
+    @SerialName("purged_at") val purgedAt: String? = null,
+    @SerialName("sha256") val sha256: String? = null,
+    @SerialName("size_bytes") val sizeBytes: Long? = null,
+    @SerialName("duration_seconds") val durationSeconds: Long? = null,
+    @SerialName("content_type") val contentType: String = "",
+    @SerialName("recorded_at") val recordedAt: String? = null,
+    @SerialName("has_ciphertext") val hasCiphertext: Boolean = false
+)
+
+@Serializable
+data class RideAudioStatusView(
+    @SerialName("enabled") val enabled: Boolean = false,
+    @SerialName("dual_consent_required") val dualConsentRequired: Boolean = false,
+    @SerialName("retention_days") val retentionDays: Int = 0,
+    @SerialName("customer_consented") val customerConsented: Boolean = false,
+    @SerialName("courier_consented") val courierConsented: Boolean = false,
+    @SerialName("recording") val recording: RideAudioRecordingMeta? = null
+)

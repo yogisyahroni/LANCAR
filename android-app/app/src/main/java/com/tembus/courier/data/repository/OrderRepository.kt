@@ -6,6 +6,9 @@ import com.tembus.courier.data.db.OrderDao
 import com.tembus.courier.data.model.CourierActiveRoutePlan
 import com.tembus.courier.data.model.Order
 import com.tembus.courier.data.model.PassengerRatingRequest
+import com.tembus.courier.data.model.RideAudioConsentRequest
+import com.tembus.courier.data.model.RideAudioSession
+import com.tembus.courier.data.model.RideAudioStatusView
 import com.tembus.courier.data.model.isRideHailingOrder
 import com.tembus.courier.data.model.StatusUpdateRequest
 import com.tembus.courier.data.model.ServiceAdjustment
@@ -25,6 +28,7 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.Response
+import java.io.File
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -285,6 +289,73 @@ class OrderRepository @Inject constructor(
                 comment = comment.trim(),
                 tags = tags
             )
+        )
+        if (!response.isSuccessful || response.body()?.success != true) {
+            throw ServerStatusRejection(
+                httpStatus = response.code(),
+                serverMessage = response.body()?.message
+            )
+        }
+        return@withContext
+    }
+
+    /**
+     * F8: status rekaman audio trip. `null` berarti status tidak terbaca; layar
+     * memperlakukan itu sebagai "belum tahu" dan tidak menampilkan kontrol.
+     */
+    suspend fun rideAudioStatus(orderId: String): RideAudioStatusView? = withContext(Dispatchers.IO) {
+        val response = apiService.getRideAudioStatus(orderId)
+        val body = response.body()
+        if (!response.isSuccessful || body?.success != true) null else body.data
+    }
+
+    /** F8: catat persetujuan kurir. Duplikat dijawab server sebagai sukses. */
+    suspend fun submitRideAudioConsent(orderId: String) = withContext(Dispatchers.IO) {
+        val response = apiService.submitRideAudioConsent(
+            orderId = orderId,
+            request = RideAudioConsentRequest()
+        )
+        if (!response.isSuccessful || response.body()?.success != true) {
+            throw ServerStatusRejection(
+                httpStatus = response.code(),
+                serverMessage = response.body()?.message
+            )
+        }
+        return@withContext
+    }
+
+    /**
+     * F8: buka sesi rekaman. 409 berarti sesi sudah ada; layar cukup memuat
+     * ulang status daripada menampilkan error yang tidak bisa diperbaiki kurir.
+     */
+    suspend fun startRideAudioRecording(orderId: String): RideAudioSession =
+        withContext(Dispatchers.IO) {
+            val response = apiService.startRideAudioRecording(
+                orderId = orderId,
+                idempotencyKey = audioStartIdempotencyKey(orderId)
+            )
+            val body = response.body()
+            if (!response.isSuccessful || body?.success != true || body.data == null) {
+                throw ServerStatusRejection(
+                    httpStatus = response.code(),
+                    serverMessage = body?.message
+                )
+            }
+            body.data
+        }
+
+    /** F8: unggah audio yang sudah direkam. Metadata ikut sebagai header. */
+    suspend fun uploadRideAudioRecording(
+        orderId: String,
+        audioFile: File,
+        recordedAtIso: String,
+        durationSeconds: Long
+    ) = withContext(Dispatchers.IO) {
+        val response = apiService.uploadRideAudioRecording(
+            orderId = orderId,
+            recordedAt = recordedAtIso,
+            durationSeconds = durationSeconds,
+            body = audioFile.readBytes().toRequestBody("audio/mp4".toMediaTypeOrNull())
         )
         if (!response.isSuccessful || response.body()?.success != true) {
             throw ServerStatusRejection(
@@ -804,6 +875,10 @@ class OrderRepository @Inject constructor(
 
     private fun passengerRatingIdempotencyKey(orderId: String): String {
         return "courier-passenger-rating-$orderId"
+    }
+
+    private fun audioStartIdempotencyKey(orderId: String): String {
+        return "courier-ride-audio-start-$orderId"
     }
 
     private fun offerAcceptIdempotencyKey(targetId: String): String {
