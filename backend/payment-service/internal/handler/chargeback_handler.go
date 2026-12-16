@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -118,10 +119,22 @@ func (h *ChargebackHandler) Ingest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !domain.CanTransitionChargeback(currentState, req.State) {
-		_, _ = tx.ExecContext(r.Context(), `INSERT INTO payment_reconciliation_exceptions
+		// Jejak rekonsiliasi untuk transisi yang ditolak dicatat, dan kegagalan
+		// mencatatnya TIDAK ditelan.
+		//
+		// Insert ini ikut ter-commit bersama transaksi di bawah, jadi kegagalannya
+		// berarti tidak ada baris yang dapat ditelusuri ketika transisi chargeback
+		// yang ditolak ini dipertanyakan kemudian. Handler tetap membalas 409
+		// (keputusan bisnisnya tidak berubah), tetapi kegagalan penyimpanan dicatat
+		// supaya jejak yang bolong tidak hilang tanpa diketahui.
+		if _, excErr := tx.ExecContext(r.Context(), `INSERT INTO payment_reconciliation_exceptions
 			(intent_id, provider, provider_reference, exception_type, expected_state, actual_state, currency, metadata)
 			VALUES ($1,$2,$3,'CHARGEBACK_STATE_REGRESSION',$4,$5,$6,$7::jsonb)
-			ON CONFLICT DO NOTHING`, req.IntentID, req.Provider, req.CaseReference, currentState, req.State, req.Currency, string(req.Payload))
+			ON CONFLICT DO NOTHING`, req.IntentID, req.Provider, req.CaseReference, currentState, req.State, req.Currency, string(req.Payload)); excErr != nil {
+			slog.ErrorContext(r.Context(), "chargeback state-regression exception not recorded",
+				"intent_id", req.IntentID, "provider_reference", req.CaseReference,
+				"expected_state", currentState, "actual_state", req.State, "error", excErr)
+		}
 		if err = tx.Commit(); err != nil {
 			writePaymentIntentError(w, http.StatusServiceUnavailable, "ERR_CHARGEBACK_UNAVAILABLE")
 			return

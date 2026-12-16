@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -132,10 +133,18 @@ func (h *RefundEventHandler) Ingest(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !canTransitionRefund(currentStatus, req.NormalizedStatus) {
-		_, _ = tx.ExecContext(r.Context(), `INSERT INTO payment_reconciliation_exceptions
+		// Jejak untuk transisi refund yang ditolak dicatat, dan kegagalan
+		// mencatatnya tidak ditelan. Insert ini ikut ter-commit di bawah, jadi
+		// kegagalannya berarti tidak ada baris yang bisa ditelusuri saat
+		// regresi status refund ini dipertanyakan kemudian.
+		if _, excErr := tx.ExecContext(r.Context(), `INSERT INTO payment_reconciliation_exceptions
 			(intent_id, provider, provider_reference, exception_type, expected_state, actual_state, expected_amount_minor, actual_amount_minor, currency, metadata)
 			SELECT $1, COALESCE(pi.provider, 'unknown'), $2, 'REFUND_STATE_REGRESSION', $3, $4, $5, $5, $6, $7::jsonb
-			FROM payment_intents pi WHERE pi.id = $1 ON CONFLICT DO NOTHING`, intentID, req.ProviderReference, currentStatus, req.NormalizedStatus, amount, currency, string(req.Payload))
+			FROM payment_intents pi WHERE pi.id = $1 ON CONFLICT DO NOTHING`, intentID, req.ProviderReference, currentStatus, req.NormalizedStatus, amount, currency, string(req.Payload)); excErr != nil {
+			slog.ErrorContext(r.Context(), "refund state-regression exception not recorded",
+				"intent_id", intentID, "provider_reference", req.ProviderReference,
+				"expected_state", currentStatus, "actual_state", req.NormalizedStatus, "error", excErr)
+		}
 		if err = tx.Commit(); err != nil {
 			writePaymentIntentError(w, http.StatusServiceUnavailable, "ERR_REFUND_UNAVAILABLE")
 			return

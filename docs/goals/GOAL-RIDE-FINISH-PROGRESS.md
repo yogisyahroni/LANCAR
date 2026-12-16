@@ -7,7 +7,7 @@ Branch dasar: `staging`. Berkas ini diperbarui setelah tiap item.
 | Item | Status | Bukti |
 |---|---|---|
 | 1. Refund P0 (klaim, idempotensi, error) | DONE | `a0cea7b4`, `docs/bug-sweep/BUG-REFUND-001.md` |
-| 2. Error ditelan (P0/P1) | DONE | `docs/bug-sweep/BUG-SWALLOW-001.md` (11 lokasi) |
+| 2. Error ditelan (P0/P1) | DONE (seluruh backend) | `BUG-SWALLOW-001.md` (11) + `BUG-SWALLOW-002.md` (14) |
 | 3. CI `-race` + kanari | PARTIAL (kanari DONE, `-race` terblokir) | suite 1180 PASS / 0 FAIL / 7 SKIP |
 | 4. Task inti RH/AUD/L8–L17 | IN_PROGRESS | lihat tabel di bawah |
 
@@ -113,6 +113,23 @@ Empat lokasi dari goal diperbaiki, lalu sapuan mandiri (`make money-path-swallow
 - plus alasan DISPUTED/CHARGEBACK (2), expiry payment link, dan `delivery_confirmed_at`
 
 Audit sekarang bersih: tidak ada `_ = <repo>.<Write>` di jalur uang order-service.
+
+**Lanjutan ronde 63 — seluruh backend.** Item 2 goal menuntut backend, bukan hanya order-service.
+Sapuan yang sama dengan pola `_, _ =` (bentuk yang tidak tertangkap sebelumnya) menemukan **14
+lokasi lain** di empat layanan, dan sapuan ulang kini **nol**:
+
+- `payment_service.go` (order-service) — 7× audit webhook; kegagalannya kini dicatat berkonteks,
+  sengaja tidak menggagalkan webhook karena uang sudah berpindah dan retry provider lebih berbahaya
+- `postgres_order_transition_boarding_pin.go` — event PIN berhasil; dicatat, transisi tidak ditolak
+  karena PIN-nya sudah benar
+- `chargeback_handler.go` + `refund_event_handler.go` — exception regresi state kini tercatat
+- `postgres_repository.go` (payment) — log rekonsiliasi kini **mengembalikan error**, karena baris
+  itu adalah bukti rekonsiliasi pernah dijalankan
+- `postgres_merchant_staff_repository.go` — **cacat perilaku**: revoke undangan kedaluwarsa berjalan
+  di dalam transaksi yang selalu di-rollback, jadi tidak pernah tersimpan; kini dipindah ke luar
+  transaksi dan benar-benar tersimpan
+- `ads-service` — dua tulisan juga ter-rollback; **tidak** saya ubah karena mengubah alur penagihan
+  iklan adalah keputusan pemilik, dan itu dicatat apa adanya di evidence
 Test regresi (gagal sebelum perbaikan, lulus sesudah): `TestMarkFailedRequeuesOncePerFailure`,
 `TestMarkFailedSurfacesUpdateFailure`, `TestMarkFailedSurfacesRequeueFailure`,
 `TestMarkFailedPermanentFailureSurfacesUpdateError`.

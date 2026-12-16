@@ -598,7 +598,16 @@ func (r *postgresWalletRepository) ReconcileWalletLedger(ctx context.Context, wa
 		INSERT INTO wallet_reconciliation_logs (wallet_type, wallet_id, wallet_balance_idr, ledger_sum_idr, mismatch_idr, status, reconciled_at)
 		VALUES ($1, $2, $3, $4, $5, $6, NOW())
 	`
-	_, _ = r.execContext(ctx, logQuery, walletType, walletID, balanceIDR, ledgerSumIDR, mismatch, status)
+	// Baris log ini ADALAH bukti bahwa rekonsiliasi pernah dijalankan.
+	//
+	// Sebelumnya error-nya dibuang, sehingga rekonsiliasi bisa melaporkan hasil
+	// (termasuk ditemukannya selisih) tanpa meninggalkan satu baris pun yang dapat
+	// diaudit. Rekonsiliasi yang tidak tercatat sama saja dengan rekonsiliasi yang
+	// tidak pernah terjadi ketika seseorang memeriksanya nanti. Karena itu
+	// kegagalannya dikembalikan, bukan ditelan.
+	if _, logErr := r.execContext(ctx, logQuery, walletType, walletID, balanceIDR, ledgerSumIDR, mismatch, status); logErr != nil {
+		return nil, fmt.Errorf("catat hasil rekonsiliasi wallet %s: %w", walletID, logErr)
+	}
 
 	return res, nil
 }

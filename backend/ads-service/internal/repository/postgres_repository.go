@@ -443,8 +443,21 @@ func (r *PostgresRepository) RecordBillableEvent(ctx context.Context, event doma
 		return false, errors.New("currency mismatch; locale is not a currency source")
 	}
 	if event.CostMinor > 0 && (spent+event.CostMinor > total || dailySpent+event.CostMinor > daily) {
-		_, _ = tx.ExecContext(ctx, `UPDATE promo_campaigns SET status='budget_exhausted', updated_at=NOW() WHERE id=$1::uuid AND status='active'`, event.CampaignID)
-		_, _ = tx.ExecContext(ctx, `INSERT INTO ads_billing_events(campaign_id,account_id,placement,event_type,delivery_token_hash,actor_hash,session_hash,cost_minor,currency_code,billing_model,campaign_version,attribution_window_minutes,status,reason,idempotency_key) SELECT $1,owner_account_id,$2,$3,$4,$5,$6,$7,$8,$9,$10,attribution_window_minutes,'rejected','budget_exhausted',$11 FROM promo_campaigns WHERE id=$1::uuid`, event.CampaignID, event.Placement, event.EventType, event.TokenHash, event.UserHash, event.SessionHash, event.CostMinor, event.Currency, billing, version, event.IdempotencyKey)
+		// Kegagalan kedua tulisan ini TIDAK ditelan lagi.
+		//
+		// Catatan jujur yang harus dibaca bersama perbaikan ini: tulisan ini berada
+		// di dalam transaksi yang SELALU di-rollback, karena fungsi mengembalikan
+		// ErrBudgetExhausted di bawah sehingga `defer tx.Rollback()` berjalan.
+		// Artinya penandaan budget_exhausted dan baris 'rejected' itu tidak pernah
+		// tersimpan — cacat perilaku yang terpisah dari penelanan error dan TIDAK
+		// saya ubah di sini, karena mengubahnya berarti mengubah alur penagihan.
+		// Yang saya perbaiki: kegagalannya kini terlihat, bukan hilang tanpa jejak.
+		if _, markErr := tx.ExecContext(ctx, `UPDATE promo_campaigns SET status='budget_exhausted', updated_at=NOW() WHERE id=$1::uuid AND status='active'`, event.CampaignID); markErr != nil {
+			return false, fmt.Errorf("tandai kampanye %s budget_exhausted: %w", event.CampaignID, markErr)
+		}
+		if _, evErr := tx.ExecContext(ctx, `INSERT INTO ads_billing_events(campaign_id,account_id,placement,event_type,delivery_token_hash,actor_hash,session_hash,cost_minor,currency_code,billing_model,campaign_version,attribution_window_minutes,status,reason,idempotency_key) SELECT $1,owner_account_id,$2,$3,$4,$5,$6,$7,$8,$9,$10,attribution_window_minutes,'rejected','budget_exhausted',$11 FROM promo_campaigns WHERE id=$1::uuid`, event.CampaignID, event.Placement, event.EventType, event.TokenHash, event.UserHash, event.SessionHash, event.CostMinor, event.Currency, billing, version, event.IdempotencyKey); evErr != nil {
+			return false, fmt.Errorf("catat event billing ditolak untuk kampanye %s: %w", event.CampaignID, evErr)
+		}
 		return false, service.ErrBudgetExhausted
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO ads_billing_events(campaign_id,account_id,placement,event_type,delivery_token_hash,actor_hash,session_hash,cost_minor,currency_code,billing_model,campaign_version,attribution_model,attribution_version,attribution_window_minutes,status,idempotency_key,occurred_at) SELECT $1,owner_account_id,$2,$3,$4,$5,$6,$7,$8,$9,$10,attribution_model,attribution_version,attribution_window_minutes,'charged',$11,$12 FROM promo_campaigns WHERE id=$1::uuid`, event.CampaignID, event.Placement, event.EventType, event.TokenHash, event.UserHash, event.SessionHash, event.CostMinor, event.Currency, billing, version, event.IdempotencyKey, event.CreatedAt); err != nil {

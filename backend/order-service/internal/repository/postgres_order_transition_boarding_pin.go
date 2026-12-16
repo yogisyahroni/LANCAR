@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"os"
 	"strconv"
 	"strings"
@@ -41,9 +42,21 @@ func (r *postgresRepo) verifyBoardingPINForTransition(ctx context.Context, tx *s
 			order.ID); err != nil {
 			return fmt.Errorf("reset boarding pin attempts: %w", err)
 		}
-		_, _ = tx.ExecContext(ctx,
+		// Jejak PIN yang berhasil diverifikasi dicatat, tetapi kegagalannya TIDAK
+		// menggagalkan transisi.
+		//
+		// Alasannya berbeda dari jalur lain di berkas ini: di sini PIN-nya SUDAH
+		// benar dan pemanggil berhak memulai perjalanan. Menolak transisi karena
+		// satu baris audit gagal akan mengunci driver di titik jemput karena
+		// masalah penyimpanan yang tidak ada hubungannya dengan keamanan.
+		// Tetapi `_, _ =` membuatnya tak terlihat sama sekali, sehingga jejak yang
+		// bolong tidak pernah ketahuan; kegagalannya kini dicatat.
+		if _, eventErr := tx.ExecContext(ctx,
 			`INSERT INTO ride_boarding_pin_events (order_id, courier_id, event, attempts) VALUES ($1, NULLIF($2, '')::uuid, 'pin_verified', 0)`,
-			order.ID, request.ActorID)
+			order.ID, request.ActorID); eventErr != nil {
+			slog.ErrorContext(ctx, "ride boarding pin verified event not recorded",
+				"order_id", order.ID, "actor_id", request.ActorID, "error", eventErr)
+		}
 		return nil
 	}
 

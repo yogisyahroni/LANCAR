@@ -38,6 +38,37 @@ func stringPtr(value string) *string {
 	return &value
 }
 
+// updateWebhookAudit mencatat hasil pemrosesan webhook tanpa menelannya bila gagal.
+//
+// Kenapa kegagalannya TIDAK menggagalkan webhook: pada titik-titik ini uang sudah
+// berpindah (atau status pembayaran sudah tersimpan). Mengembalikan error karena
+// audit gagal akan membuat provider mengirim ulang notifikasi untuk transaksi yang
+// sudah selesai, dan itu jauh lebih berbahaya daripada satu baris audit yang hilang.
+//
+// Tetapi "tidak fatal" bukan "tidak terlihat": kegagalan dicatat sebagai error
+// terstruktur dengan id peristiwa dan status yang seharusnya ditulis, sehingga
+// operator dapat mendeteksi audit yang bolong. Sebelumnya baris-baris ini memakai
+// `_ =`, sehingga audit yang gagal tidak meninggalkan jejak apa pun.
+func (s *DefaultPaymentService) updateWebhookAudit(
+	ctx context.Context,
+	repo webhookAuditRepository,
+	eventID string,
+	processingStatus string,
+	errorCode *string,
+) {
+	if err := repo.UpdateWebhookAuditEvent(ctx, eventID, processingStatus, errorCode); err != nil {
+		code := ""
+		if errorCode != nil {
+			code = *errorCode
+		}
+		slog.ErrorContext(ctx, "webhook audit update failed",
+			"audit_event_id", eventID,
+			"intended_status", processingStatus,
+			"error_code", code,
+			"error", err)
+	}
+}
+
 func webhookEventID(data map[string]interface{}, payload []byte) string {
 	transactionID, _ := data["transaction_id"].(string)
 	orderID, _ := data["order_id"].(string)
@@ -309,13 +340,13 @@ func (s *DefaultPaymentService) HandleWebhook(ctx context.Context, payload []byt
 	}
 	fail := func(code string, err error) error {
 		if hasAuditRepo {
-			_ = auditRepo.UpdateWebhookAuditEvent(ctx, auditEventID, "failed", stringPtr(code))
+			s.updateWebhookAudit(ctx, auditRepo, auditEventID, "failed", stringPtr(code))
 		}
 		return err
 	}
 	if notice.Status == domain.PaymentStatusPending {
 		if hasAuditRepo {
-			_ = auditRepo.UpdateWebhookAuditEvent(ctx, auditEventID, "ignored", stringPtr("payment_pending"))
+			s.updateWebhookAudit(ctx, auditRepo, auditEventID, "ignored", stringPtr("payment_pending"))
 		}
 		return nil
 	}
@@ -337,7 +368,7 @@ func (s *DefaultPaymentService) HandleWebhook(ctx context.Context, payload []byt
 	}
 	if newStatus != domain.PaymentStatusPaid {
 		if hasAuditRepo {
-			_ = auditRepo.UpdateWebhookAuditEvent(ctx, auditEventID, "processed", nil)
+			s.updateWebhookAudit(ctx, auditRepo, auditEventID, "processed", nil)
 		}
 		return nil
 	}
@@ -352,7 +383,7 @@ func (s *DefaultPaymentService) HandleWebhook(ctx context.Context, payload []byt
 		if err != nil {
 			slog.ErrorContext(ctx, "Failed to load order for payment settlement", "order_id", orderID, "error", err)
 			if hasAuditRepo {
-				_ = auditRepo.UpdateWebhookAuditEvent(ctx, auditEventID, "failed", stringPtr("order_load_failed"))
+				s.updateWebhookAudit(ctx, auditRepo, auditEventID, "failed", stringPtr("order_load_failed"))
 			}
 			return fmt.Errorf("failed to load order: %w", err)
 		}
@@ -377,7 +408,7 @@ func (s *DefaultPaymentService) HandleWebhook(ctx context.Context, payload []byt
 		if order.Status != domain.StatusPendingPayment {
 			// A verified duplicate must not reset an accepted/in-progress/delivered order.
 			if hasAuditRepo {
-				_ = auditRepo.UpdateWebhookAuditEvent(ctx, auditEventID, "processed", nil)
+				s.updateWebhookAudit(ctx, auditRepo, auditEventID, "processed", nil)
 			}
 			return nil
 		}
@@ -426,7 +457,7 @@ func (s *DefaultPaymentService) HandleWebhook(ctx context.Context, payload []byt
 		if err := s.orderRepo.UpdateStatus(ctx, orderID, newOrderStatus); err != nil {
 			slog.ErrorContext(ctx, "Failed to update order status", "order_id", orderID, "error", err)
 			if hasAuditRepo {
-				_ = auditRepo.UpdateWebhookAuditEvent(ctx, auditEventID, "failed", stringPtr("order_update_failed"))
+				s.updateWebhookAudit(ctx, auditRepo, auditEventID, "failed", stringPtr("order_update_failed"))
 			}
 			return fmt.Errorf("failed to update order status: %w", err)
 		}
@@ -496,7 +527,7 @@ func (s *DefaultPaymentService) HandleWebhook(ctx context.Context, payload []byt
 	}
 
 	if hasAuditRepo {
-		_ = auditRepo.UpdateWebhookAuditEvent(ctx, auditEventID, "processed", nil)
+		s.updateWebhookAudit(ctx, auditRepo, auditEventID, "processed", nil)
 	}
 	return nil
 }

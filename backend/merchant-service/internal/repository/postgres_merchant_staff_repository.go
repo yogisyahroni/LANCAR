@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"tembus/merchant-service/internal/domain"
@@ -100,7 +101,21 @@ func (r *postgresMerchantStaffRepository) AcceptInvite(ctx context.Context, toke
 		return nil, errors.New("undangan sudah digunakan atau dicabut")
 	}
 	if !st.InviteExpiresAt.IsZero() && !now.Before(st.InviteExpiresAt) {
-		_, _ = tx.ExecContext(ctx, `UPDATE merchant_staff SET status = 'revoked', updated_at = NOW() WHERE id = $1`, st.ID)
+		// Penandaan revoked harus DI LUAR transaksi ini.
+		//
+		// Dua cacat sebelumnya: (1) error-nya ditelan `_, _ =`, dan (2) yang lebih
+		// serius, UPDATE itu berjalan di dalam transaksi yang selalu di-rollback
+		// oleh defer ketika fungsi mengembalikan error kedaluwarsa — sehingga
+		// undangan kedaluwarsa TIDAK PERNAH benar-benar ditandai revoked, dan
+		// pemeriksaan berikutnya tetap melihatnya sebagai 'pending'.
+		//
+		// Kegagalan penandaan dicatat: undangan yang tetap 'pending' setelah
+		// kedaluwarsa adalah keadaan yang perlu diketahui operator.
+		if _, revokeErr := r.db.ExecContext(ctx,
+			`UPDATE merchant_staff SET status = 'revoked', updated_at = NOW() WHERE id = $1`, st.ID); revokeErr != nil {
+			slog.ErrorContext(ctx, "merchant staff invite expiry not persisted as revoked",
+				"staff_id", st.ID, "error", revokeErr)
+		}
 		return nil, errors.New("undangan sudah kedaluwarsa")
 	}
 	if st.InviteLastAttemptAt != nil && now.Sub(*st.InviteLastAttemptAt) < 15*time.Minute && st.InviteAttempts >= 5 {
