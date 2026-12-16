@@ -119,7 +119,10 @@ func (a *app) phaseHandlers() {
 	a.aggregatorFinanceHandler = handler.NewAggregatorFinanceHandler(a.aggregatorFinanceSvc, a.aggregatorFinanceRepo)
 	a.notificationHandler = handler.NewNotificationHandler(a.notificationSvc, a.pgRepo, a.notifRepo)
 	a.communicationHandler = handler.NewCommunicationHandler(a.communicationRepo, os.Getenv("INTERNAL_API_KEY"))
-	a.insuranceHandler = handler.NewInsuranceHandler(a.insuranceSvc)
+	// L8: handler pendaftaran jaminan sosial butuh memetakan user id (header
+	// gateway) ke courier_profiles.id. GetCourierIDByUserID sudah ada di
+	// pgRepo (AUDIT-FIX m5) dan dipakai di sini — bukan mekanisme baru.
+	a.insuranceHandler = handler.NewInsuranceHandlerWithCourierLookup(a.insuranceSvc, a.pgRepo)
 	a.courierScoreHandler = handler.NewCourierScoreHandler(a.courierScoreSvc)
 	a.analyticsHandler = handler.NewAnalyticsHandler(a.analyticsSvc)
 	a.paymentLinkHandler = handler.NewPaymentLinkHandler(a.paymentLinkSvc, a.configRepo)

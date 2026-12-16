@@ -22,16 +22,39 @@ func NewInsuranceRepository(db *sqlx.DB) domain.InsuranceRepository {
 }
 
 func (r *insuranceRepository) CreateCourierInsurance(ctx context.Context, ins *domain.CourierInsurance) error {
+	// Upsert, bukan INSERT biasa.
+	//
+	// `courier_insurance_courier_type_unique` mencegah dua polis bpjs_tk untuk
+	// satu kurir — benar, karena setiap baris membawa premi bulanan. Tetapi
+	// dengan INSERT biasa, pendaftaran KEDUA gagal (duplicate key) alih-alih
+	// memperbarui, sehingga kurir yang menekan tombol dua kali — atau melakukan
+	// retry setelah koneksi putus — menerima error padahal ia sudah terdaftar.
+	// Aplikasi pun tidak bisa membedakan "sudah terdaftar" dari "gagal mendaftar".
+	//
+	// ON CONFLICT memperbarui baris yang sama dan mengembalikan id yang sama,
+	// sehingga pendaftaran ulang idempoten dan riwayat polis tetap satu baris per
+	// jenis. `created_at` tidak disentuh; `updated_at` mengikuti trigger/kolom.
 	query := `
 		INSERT INTO courier_insurance (
-			courier_id, type, provider, policy_number, coverage_idr, 
-			premium_monthly_idr, company_share_idr, courier_share_idr, 
+			courier_id, type, provider, policy_number, coverage_idr,
+			premium_monthly_idr, company_share_idr, courier_share_idr,
 			status, valid_from, valid_until
 		) VALUES (
-			:courier_id, :type, :provider, :policy_number, :coverage_idr, 
-			:premium_monthly_idr, :company_share_idr, :courier_share_idr, 
+			:courier_id, :type, :provider, :policy_number, :coverage_idr,
+			:premium_monthly_idr, :company_share_idr, :courier_share_idr,
 			:status, :valid_from, :valid_until
-		) RETURNING id, created_at, updated_at
+		)
+		ON CONFLICT (courier_id, type) DO UPDATE SET
+			provider           = EXCLUDED.provider,
+			coverage_idr       = EXCLUDED.coverage_idr,
+			premium_monthly_idr = EXCLUDED.premium_monthly_idr,
+			company_share_idr  = EXCLUDED.company_share_idr,
+			courier_share_idr  = EXCLUDED.courier_share_idr,
+			status             = EXCLUDED.status,
+			valid_from         = EXCLUDED.valid_from,
+			valid_until        = EXCLUDED.valid_until,
+			updated_at         = NOW()
+		RETURNING id, created_at, updated_at
 	`
 
 	stmt, err := r.db.PrepareNamedContext(ctx, query)

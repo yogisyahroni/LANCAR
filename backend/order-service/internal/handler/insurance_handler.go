@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -14,10 +15,31 @@ import (
 
 type InsuranceHandler struct {
 	insuranceSvc domain.InsuranceService
+	// courierLookup memetakan user id (dari header gateway) ke
+	// courier_profiles.id. EnrollBPJSTK membutuhkan courier id, sedangkan header
+	// hanya membawa user id; tanpa pemetaan ini pendaftaran akan menulis baris
+	// milik profil yang salah. Diambil dari domain.OrderRepository.GetCourierIDByUserID
+	// yang sudah ada (AUDIT-FIX m5) — bukan mekanisme baru.
+	courierLookup CourierLookup
+}
+
+// CourierLookup adalah irisan sempit dari domain.OrderRepository yang dibutuhkan
+// handler ini. Dipisahkan agar handler tidak menerima seluruh repository order
+// hanya untuk satu kueri.
+type CourierLookup interface {
+	GetCourierIDByUserID(ctx context.Context, userID string) (string, error)
 }
 
 func NewInsuranceHandler(insuranceSvc domain.InsuranceService) *InsuranceHandler {
 	return &InsuranceHandler{insuranceSvc: insuranceSvc}
+}
+
+// NewInsuranceHandlerWithCourierLookup membuat handler yang dapat melakukan
+// pendaftaran jaminan sosial (L8). Tanpa lookup, EnrollBPJSTK menolak dengan 503
+// alih-alih menebak courier id — lebih baik menolak daripada menulis ke profil
+// yang salah.
+func NewInsuranceHandlerWithCourierLookup(insuranceSvc domain.InsuranceService, lookup CourierLookup) *InsuranceHandler {
+	return &InsuranceHandler{insuranceSvc: insuranceSvc, courierLookup: lookup}
 }
 
 type orderInsuranceClaimRequest struct {
@@ -108,9 +130,58 @@ func (h *InsuranceHandler) EnrollBPJSTK(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// Insurance provider (BPJSTK API adapter) belum terhubung.
-	// Fitur ini akan aktif setelah integrasi dengan provider selesai.
-	middleware.WriteError(w, http.StatusServiceUnavailable, "FEATURE_COMING_SOON",
-		"Pendaftaran BPJSTK sedang dalam proses integrasi dengan penyedia layanan. Silakan coba lagi dalam waktu dekat.",
-		middleware.GetCorrelationID(r.Context()))
+	// Sebelumnya fungsi ini berhenti di sini dan mengembalikan 503
+	// FEATURE_COMING_SOON, tanpa pernah memanggil service. Akibatnya satu-satunya
+	// jalur pendaftaran jaminan sosial kurir tidak ada sama sekali: tabel
+	// courier_insurance berisi 0 baris sejak dibuat, dan tidak ada yang menyadari
+	// karena stub terlihat seperti "belum diintegrasikan" alih-alih "belum ada".
+	//
+	// L8 membutuhkan pendaftaran ini benar-benar berjalan sebelum aturan
+	// "pengemudi terluka tidak ditanggung" boleh ditampilkan kepada pengemudi:
+	// memberi tahu bahwa ia tidak ditanggung, sementara tidak ada jalan untuk
+	// mendaftar jaminan, adalah memindahkan risiko kepadanya tanpa jaring.
+	if h.courierLookup == nil {
+		middleware.WriteError(w, http.StatusServiceUnavailable, "ERR_ENROLMENT_UNAVAILABLE",
+			"Pendaftaran jaminan sosial belum tersedia pada instance ini.",
+			middleware.GetCorrelationID(r.Context()))
+		return
+	}
+
+	courierIDStr, err := h.courierLookup.GetCourierIDByUserID(r.Context(), userIDStr)
+	if err != nil {
+		middleware.WriteError(w, http.StatusInternalServerError, "ERR_ENROLMENT_LOOKUP",
+			"Gagal memuat profil kurir.", middleware.GetCorrelationID(r.Context()))
+		return
+	}
+	// Kosong berarti pengguna ini tidak punya profil kurir. Pendaftaran jaminan
+	// sosial hanya untuk pengemudi; menebak id akan menulis polis milik orang lain.
+	if strings.TrimSpace(courierIDStr) == "" {
+		middleware.WriteError(w, http.StatusForbidden, "ERR_NOT_A_COURIER",
+			"Pendaftaran jaminan sosial hanya untuk pengemudi.",
+			middleware.GetCorrelationID(r.Context()))
+		return
+	}
+
+	courierID, err := uuid.Parse(courierIDStr)
+	if err != nil {
+		middleware.WriteError(w, http.StatusInternalServerError, "ERR_ENROLMENT_LOOKUP",
+			"Profil kurir tidak valid.", middleware.GetCorrelationID(r.Context()))
+		return
+	}
+
+	insurance, err := h.insuranceSvc.EnrollBPJSTK(r.Context(), courierID)
+	if err != nil {
+		// Kegagalan penyimpanan TIDAK disamarkan sebagai sukses. Pendaftaran yang
+		// gagal harus terlihat, karena pengemudi akan mengira dirinya terlindungi.
+		middleware.WriteError(w, http.StatusInternalServerError, "ERR_ENROLMENT_FAILED",
+			"Pendaftaran jaminan sosial gagal disimpan.", middleware.GetCorrelationID(r.Context()))
+		return
+	}
+
+	middleware.WriteSuccess(w, http.StatusCreated, map[string]any{
+		"courier_id": insurance.CourierID,
+		"type":       insurance.Type,
+		"status":     insurance.Status,
+		"valid_from": insurance.ValidFrom,
+	})
 }
