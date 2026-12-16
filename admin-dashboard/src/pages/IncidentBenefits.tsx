@@ -38,9 +38,12 @@ const STATUS_LABEL: Record<BenefitStatus, string> = {
 }
 
 const STATUS_STYLE: Record<BenefitStatus, string> = {
-  pending: 'bg-warning/10 text-warning border-warning/30',
+  // Token `*-surface` dipakai, bukan tint opasitas rendah: pasangan tint + teks
+  // senada tidak dijamin kontrasnya, dan guard a11y repo menolaknya. Token
+  // surface sudah diuji kontras untuk teks status di atasnya.
+  pending: 'bg-warning-surface text-warning border-warning',
   disbursed: 'bg-primary/10 text-primary-light border-primary/30',
-  received: 'bg-success/10 text-success border-success/30',
+  received: 'bg-success-surface text-success border-success',
   cancelled: 'bg-surface-subtle text-foreground-muted border-border',
 }
 
@@ -125,7 +128,7 @@ export default function IncidentBenefits() {
         <button
           type="submit"
           disabled={incidentID.trim().length === 0}
-          className="rounded-xl border border-primary/40 bg-primary/10 px-5 py-3 text-sm font-bold text-primary-light transition-colors hover:bg-primary/20 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-xl border border-primary/40 bg-primary/10 px-5 py-3 text-sm font-bold text-primary-light transition-colors hover:bg-primary/20 disabled:cursor-not-allowed disabled:opacity-70"
         >
           Tampilkan
         </button>
@@ -154,7 +157,7 @@ export default function IncidentBenefits() {
           <p className="text-sm font-bold text-foreground-muted">Belum ada santunan untuk insiden ini.</p>
           <p className="mt-1 text-xs font-medium text-foreground-muted">
             Santunan hanya dibuat bila aturan menyatakan korban berhak, dan besarannya sudah diatur di
-            <code className="mx-1 rounded bg-surface px-1.5 py-0.5 font-mono text-[11px]">incident_death_benefit_idr</code>.
+            <code className="mx-1 rounded bg-surface px-1.5 py-0.5 font-mono text-xs">incident_death_benefit_idr</code>.
           </p>
         </div>
       )}
@@ -169,12 +172,12 @@ export default function IncidentBenefits() {
                   <div className="flex items-center gap-3">
                     <span className="text-xl font-black text-foreground">{formatIDR(p.amount_idr)}</span>
                     <span
-                      className={`rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-wide ${STATUS_STYLE[p.status]}`}
+                      className={`rounded-full border px-3 py-1 text-xs font-bold uppercase tracking-wide ${STATUS_STYLE[p.status]}`}
                     >
                       {STATUS_LABEL[p.status]}
                     </span>
                   </div>
-                  <p className="font-mono text-[11px] text-foreground-muted">payout {p.id}</p>
+                  <p className="font-mono text-xs text-foreground-muted">payout {p.id}</p>
                   <p className="text-xs font-medium text-foreground-muted">
                     Kebijakan {p.policy_version}
                     {p.disbursed_at ? ` · dicairkan ${new Date(p.disbursed_at).toLocaleString('id-ID')}` : ''}
@@ -187,7 +190,7 @@ export default function IncidentBenefits() {
                     type="button"
                     onClick={() => disburse.mutate(p.id)}
                     disabled={disburse.isPending}
-                    className="rounded-xl border border-border bg-surface px-4 py-2.5 text-xs font-bold text-foreground transition-colors hover:border-primary/40 disabled:opacity-50"
+                    className="rounded-xl border border-border bg-surface px-4 py-2.5 text-xs font-bold text-foreground transition-colors hover:border-primary/40 disabled:opacity-70"
                   >
                     Tandai sudah dicairkan
                   </button>
@@ -208,6 +211,7 @@ export default function IncidentBenefits() {
                       />
                       <input
                         id={`proof-${p.id}`}
+                        aria-label={`Bukti serah terima santunan ${p.id}`}
                         value={proof}
                         onChange={(e) => setProofByPayout((prev) => ({ ...prev, [p.id]: e.target.value }))}
                         placeholder="URL berita acara / nomor referensi tanda terima"
@@ -219,19 +223,19 @@ export default function IncidentBenefits() {
                       onClick={() => receive.mutate({ payoutID: p.id, proofURL: proof.trim() })}
                       disabled={proof.trim().length === 0 || receive.isPending}
                       title={proof.trim().length === 0 ? 'Bukti wajib diisi sebelum menandai diterima' : undefined}
-                      className="rounded-xl border border-success/40 bg-success/10 px-4 py-2.5 text-xs font-bold text-success transition-colors hover:bg-success/20 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="rounded-xl border border-success bg-success-surface px-4 py-2.5 text-xs font-bold text-success transition-colors hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-70"
                     >
                       Tandai diterima
                     </button>
                   </div>
-                  <p className="text-[11px] font-medium text-foreground-muted">
+                  <p className="text-xs font-medium text-foreground-muted">
                     Server menolak status diterima tanpa bukti, dan database menegakkan aturan yang sama.
                   </p>
                 </div>
               )}
 
               {p.status === 'received' && (
-                <div className="mt-4 flex items-start gap-3 rounded-xl border border-success/30 bg-success/5 p-4">
+                <div className="mt-4 flex items-start gap-3 rounded-xl border border-success bg-success-surface p-4">
                   <CheckCircle2 className="mt-0.5 text-success" size={18} aria-hidden="true" />
                   <div className="space-y-1">
                     <p className="text-xs font-bold text-success">Sudah diserahkan</p>
@@ -239,12 +243,12 @@ export default function IncidentBenefits() {
                       href={p.proof_url}
                       target="_blank"
                       rel="noreferrer"
-                      className="break-all text-[11px] font-medium text-foreground-muted underline"
+                      className="break-all text-xs font-medium text-foreground-muted underline"
                     >
                       {p.proof_url}
                     </a>
                     {p.proof_note ? (
-                      <p className="text-[11px] font-medium text-foreground-muted">{p.proof_note}</p>
+                      <p className="text-xs font-medium text-foreground-muted">{p.proof_note}</p>
                     ) : null}
                   </div>
                 </div>
