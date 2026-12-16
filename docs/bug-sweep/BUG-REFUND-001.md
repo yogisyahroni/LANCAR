@@ -123,10 +123,28 @@ ok  tembus/order-service/internal/repository  0.345s
   `TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL`/`TEMBUS_PAYMENT_TEST_DATABASE_URL` yang mengubah tes
   ber-DB dari SKIP menjadi dijalankan. YAML divalidasi (25 job, kedua job ada).
 
-  **Status: PARTIAL, dan tetap PARTIAL sampai run CI pada commit ini selesai.** Yang terbukti
-  sekarang: kedua service lulus suite penuh dengan variabel yang sama seperti CI (order-service 14
-  paket, payment-service 7 paket, 0 FAIL) — tetapi itu **tanpa** `-race`, sama seperti CI lama.
-  Yang belum: konklusi run pertama kedua job baru.
+  **Bukti CI (2026-12-16).** Percobaan pertama gagal, dan kegagalannya **bukan race melainkan
+  setup saya sendiri**: job diberi Postgres kosong tanpa migrasi, sehingga log berbunyi
+  `relation "users" does not exist`, `customer_otp_challenges`, `ledger_journals`. Diperbaiki
+  dengan mengikuti pola Coverage Gate (image `postgis/postgis:15-3.4` + langkah `goose ... up`).
+
+  Percobaan kedua, pada commit `9079fc78`:
+
+  ```text
+  run id   : 49787813006
+  sha      : 9079fc78
+  Payment Service Test (race) : success
+  Order Service Test (race)   : success
+  ```
+
+  Artinya suite penuh kedua layanan jalur uang — termasuk uji konkurensi refund, klaim baris,
+  idempotensi per-refund, dan saldo wallet vs ledger — kini dijalankan **dengan race detector**,
+  sesuatu yang belum pernah terjadi sebelumnya di repo ini. **Status butir `-race`: TERBUKTI
+  untuk kedua layanan**, dengan batas yang dinyatakan di bawah.
+
+  **Batas yang tetap berlaku, dan tidak diklaim:** race detector membuktikan tidak ada data race
+  pada jalur yang dieksekusi oleh suite. Ia tidak membuktikan bebas race pada jalur yang tidak
+  tercakup test, dan tidak menggantikan uji beban nyata.
 
   Perintah untuk pemilik bila ingin menjalankan sendiri di mesin ber-gcc:
   `CGO_ENABLED=1 go test -race ./internal/service -run "ProcessPendingRefunds|Refund|Settlement" ./...`
