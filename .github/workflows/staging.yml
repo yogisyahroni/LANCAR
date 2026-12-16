@@ -368,6 +368,79 @@ jobs:
         working-directory: ./backend/developer-platform-service
         run: go build ./cmd/api
 
+  # Jalur uang. Sebelum ini order-service dan payment-service TIDAK punya job
+  # test di CI sama sekali: keduanya hanya muncul di langkah docker build/push.
+  # Artinya uji konkurensi refund, klaim baris, dan pencairan settlement — inti
+  # dari seluruh pekerjaan uang — tidak pernah dijalankan dengan -race di mana
+  # pun. Coverage Gate menjalankannya, tetapi tanpa -race.
+  order-service:
+    name: Order Service Test (race)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: mirror.gcr.io/postgres:15
+        env:
+          POSTGRES_USER: ${{ env.CI_POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ env.CI_POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ env.CI_POSTGRES_DB }}
+        ports: [5432:5432]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: mirror.gcr.io/redis:7-alpine
+        ports: [6379:6379]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.12'
+          cache-dependency-path: backend/order-service/go.sum
+      - name: Run tests with race detector
+        working-directory: ./backend/order-service
+        run: go test -race -timeout 20m ./...
+        env:
+          # Satu variabel ini yang mengubah tes ber-DB dari SKIP menjadi jalan.
+          TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL: "postgres://${{ env.CI_POSTGRES_USER }}:${{ env.CI_POSTGRES_PASSWORD }}@localhost:5432/${{ env.CI_POSTGRES_DB }}?sslmode=disable"
+          REDIS_URL: "redis://localhost:6379"
+
+  payment-service:
+    name: Payment Service Test (race)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: mirror.gcr.io/postgres:15
+        env:
+          POSTGRES_USER: ${{ env.CI_POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ env.CI_POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ env.CI_POSTGRES_DB }}
+        ports: [5432:5432]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.12'
+          cache-dependency-path: backend/payment-service/go.sum
+      - name: Run tests with race detector
+        working-directory: ./backend/payment-service
+        run: go test -race -timeout 20m ./...
+        env:
+          TEMBUS_PAYMENT_TEST_DATABASE_URL: "postgres://${{ env.CI_POSTGRES_USER }}:${{ env.CI_POSTGRES_PASSWORD }}@localhost:5432/${{ env.CI_POSTGRES_DB }}?sslmode=disable"
+
   migration-test:
     name: Migration Test
     runs-on: ubuntu-latest

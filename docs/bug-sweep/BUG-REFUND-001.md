@@ -104,10 +104,33 @@ ok  tembus/order-service/internal/repository  0.345s
 
 ## Yang belum terbukti
 
-- **Race detector belum dijalankan.** `go test -race` gagal di mesin ini karena
-  `CGO_ENABLED=0` dan `gcc` tidak ada di PATH (`-race requires cgo`). Uji konkurensi di atas
-  dijalankan tanpa `-race`, jadi race pada tingkat memori belum diverifikasi — yang terbukti
-  adalah perilaku klaim baris, bukan bebas-race secara formal. Perintah untuk mesin ber-gcc:
-  `CGO_ENABLED=1 go test ./internal/service -run ProcessPendingRefunds -race`.
+- **Race detector belum dijalankan — dan CI pun tidak menjalankannya.** `go test -race` gagal di
+  mesin ini karena `CGO_ENABLED=0` dan `gcc` tidak ada di PATH (`-race requires cgo`).
+
+  Yang saya temukan 2026-12-16 lebih buruk daripada soal mesin lokal: **`staging.yml` tidak punya
+  job test untuk order-service maupun payment-service sama sekali.** Keduanya hanya muncul di
+  langkah docker build/push. Langkah `-race` di berkas itu hanya ada untuk auth-service,
+  datalake-worker, routing-service, dan developer-platform-service — empat service yang bukan
+  jalur uang. Coverage Gate menjalankan test order/payment, tetapi **tanpa `-race`**
+  (`go test -count=1 -timeout 15m -coverprofile=...`).
+
+  Artinya seluruh uji konkurensi refund — klaim baris, idempotensi per-refund, saldo wallet vs
+  ledger — tidak pernah dieksekusi dengan race detector di mana pun, termasuk di CI. Klaim
+  "bebas race" karena itu tidak pernah punya bukti, bukan sekadar belum sempat dibuktikan.
+
+  **Perbaikan (2026-12-16):** dua job baru di `staging.yml` — `Order Service Test (race)` dan
+  `Payment Service Test (race)` — dengan Postgres service, `go test -race`, dan variabel
+  `TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL`/`TEMBUS_PAYMENT_TEST_DATABASE_URL` yang mengubah tes
+  ber-DB dari SKIP menjadi dijalankan. YAML divalidasi (25 job, kedua job ada).
+
+  **Status: PARTIAL, dan tetap PARTIAL sampai run CI pada commit ini selesai.** Yang terbukti
+  sekarang: kedua service lulus suite penuh dengan variabel yang sama seperti CI (order-service 14
+  paket, payment-service 7 paket, 0 FAIL) — tetapi itu **tanpa** `-race`, sama seperti CI lama.
+  Yang belum: konklusi run pertama kedua job baru.
+
+  Perintah untuk pemilik bila ingin menjalankan sendiri di mesin ber-gcc:
+  `CGO_ENABLED=1 go test -race ./internal/service -run "ProcessPendingRefunds|Refund|Settlement" ./...`
+  dari `backend/order-service`, dan
+  `CGO_ENABLED=1 go test -race ./...` dari `backend/payment-service`.
 - **Pemindahan uang dua kali antar-worker belum diuji dengan dua proses nyata**; yang diuji
   adalah dua pemanggil terhadap database yang sama.
