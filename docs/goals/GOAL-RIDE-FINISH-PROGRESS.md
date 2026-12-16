@@ -23,7 +23,7 @@ Branch dasar: `staging`. Berkas ini diperbarui setelah tiap item.
 | RH-018 | PARTIAL (memo + legal) | `089075f6`, memo 4 butir + 4 UNVERIFIED |
 | RH-031 | **COMPLETE** | `061b768f`, 4 test render (dibuktikan tidak vacuous), keputusan 2.20 |
 | RH-008 | PARTIAL → biaya tulis shadow **terukur** | `BUG-RH008.md`, ≈2,8 ms/tulis |
-| RH-009 | PARTIAL → bukti diperkuat | `e2640ef5`, 58 baris aditif |
+| RH-009 | PARTIAL → authz order-service tuntas | `75893b96`, 20 rute admin digerbangi |
 | L8–L17 | **naskah selesai, sebagian UNVERIFIED** | `f87a5fb5`, bagian 7.2 `LEGAL-RIDE-2026.md` |
 
 ### L5 dan L8–L17 — apa yang benar-benar berubah
@@ -65,9 +65,22 @@ boleh tampil ke driver sebelum L8 selesai. Terverifikasi: nol kecocokan `inciden
   liabilitas, cancellation fee menyerialkan settlement), pembulatan uang pada `EvaluateRidePickupFee`
   (`math.Ceil` ke km utuh → `int64`, float64 tidak pernah membawa nominal), dan NIK yang ternyata
   ada di **dua** tabel (bukan satu) dengan nol nilai mentah di keduanya serta `maskNIK` membuktikan
-  itu disengaja. Sisa kerja RH-009 masih lokal, bukan menunggu pihak lain: enumerasi authz per
-  endpoint, triase 19 temuan gitleaks ter-track, 14 tulisan DB yang menelan error di luar jalur
-  uang, dan 3 dari 12 `http.Client` tanpa timeout.
+  itu disengaja.
+
+  **Authz per peran (ronde 65): temuan serius, order-service tuntas.** Butir 1 dulu dinilai PASS
+  hanya dari aturan kepemilikan order. Enumerasi seluruh `/admin/` menemukan sisi lain yang hilang:
+  **20 dari 33 rute admin tidak memeriksa peran sama sekali**, hanya `AuthMiddleware` — token
+  customer atau kurir yang sah cukup untuk memanggilnya. Lima di antaranya menggerakkan uang:
+  payout batch, pembuatan refund, finalisasi settlement roadside, dan dua keputusan klaim towing
+  (kompensasi). Semua kini bergerbangi (`adminMoneyRoles` untuk rute uang, `adminOperatorRoles`
+  untuk 15 rute operasional, keduanya diambil dari kosakata `admin-service` agar operator yang
+  berwenang tidak ikut terkunci). `GET /admin/pricing/config` tetap terbuka; hanya `PUT` digerbangi.
+  Pemindaian ulang: **0 dari 33 tanpa guard**; suite order-service 14 paket ok, 0 FAIL; test lapis
+  kedua membaca berkas rute dan **gagal sebelum perbaikan**, jadi ia benar-benar menjaga. Butir 1
+  kini **PARTIAL**, bukan PASS, karena tiga layanan lain belum dipetakan.
+
+  Sisa RH-009 masih lokal: enumerasi authz untuk payment/merchant/auth/admin-service, triase 19
+  temuan gitleaks ter-track, dan 3 dari 12 `http.Client` tanpa timeout di order-service.
 - **L8–L17** (`docs/decisions/LEGAL-RIDE-2026.md`): naskah legal, dan L8 (jaminan sosial driver)
   harus selesai sebelum aturan "driver terluka tidak ditanggung" tampil ke driver.
 
