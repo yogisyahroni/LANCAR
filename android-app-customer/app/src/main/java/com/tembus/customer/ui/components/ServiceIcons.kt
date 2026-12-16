@@ -36,6 +36,9 @@ object TembusServiceIcons {
     val Grocery = TembusServiceIconSpec(Icons.Default.LocalShipping, R.drawable.ic_3d_grocery, "Belanja")
     val DineIn = TembusServiceIconSpec(Icons.Default.Restaurant, R.drawable.ic_3d_dine_in, "Dine-In")
     val Ride = TembusServiceIconSpec(Icons.Default.LocalTaxi, R.drawable.ic_3d_ride_motor, "TEMBUS Ride")
+    val RideMotorHemat = TembusServiceIconSpec(Icons.Default.TwoWheeler, R.drawable.ic_3d_ride_motor, "TEMBUS Motor Hemat")
+    val RideMotorEv = TembusServiceIconSpec(Icons.Default.TwoWheeler, R.drawable.ic_3d_ride_motor_ev, "TEMBUS Motor EV")
+    val RideMotorNyaman = TembusServiceIconSpec(Icons.Default.TwoWheeler, R.drawable.ic_3d_ride_motor_nyaman, "TEMBUS Motor Nyaman")
     val RideMobil = TembusServiceIconSpec(Icons.Default.DirectionsCar, R.drawable.ic_3d_ride_mobil, "TEMBUS Ride Mobil")
     val RideMobilEv = TembusServiceIconSpec(Icons.Default.DirectionsCar, R.drawable.ic_3d_ride_mobil_ev, "TEMBUS Ride Mobil EV")
 
@@ -72,7 +75,10 @@ fun getTembusServiceIconSpec(serviceCode: String?): TembusServiceIconSpec {
         "aggregator" -> TembusServiceIcons.Aggregator
         "rh_car_ev" -> TembusServiceIcons.RideMobilEv
         "rh_car_hemat", "rh_car_nyaman", "rh_car_xl", "ride_car" -> TembusServiceIcons.RideMobil
-        "ride_hailing", "ride", "rh_motor_hemat", "rh_motor_nyaman", "rh_motor_ev" -> TembusServiceIcons.Ride
+        "rh_motor_ev" -> TembusServiceIcons.RideMotorEv
+        "rh_motor_nyaman" -> TembusServiceIcons.RideMotorNyaman
+        "rh_motor_hemat" -> TembusServiceIcons.RideMotorHemat
+        "ride_hailing", "ride" -> TembusServiceIcons.Ride
         "regular", "ekspedisi_antar_kota" -> TembusServiceIcons.EkspedisiAntarKota
         "on_demand", "p2p", "paket_instan", "delivery" -> TembusServiceIcons.PaketInstan
         else -> TembusServiceIcons.Unknown
@@ -85,7 +91,44 @@ fun getTembusRideClassImageRes(serviceClass: String?): Int {
     return when {
         normalized == "RH_CAR_EV" -> R.drawable.ic_3d_ride_mobil_ev
         normalized.startsWith("RH_CAR") -> R.drawable.ic_3d_ride_mobil
+        normalized == "RH_MOTOR_EV" -> R.drawable.ic_3d_ride_motor_ev
+        normalized == "RH_MOTOR_NYAMAN" -> R.drawable.ic_3d_ride_motor_nyaman
         else -> R.drawable.ic_3d_ride_motor
+    }
+}
+
+fun getTembusRideClassLabel(serviceClass: String?): String {
+    val normalized = serviceClass?.trim()?.uppercase().orEmpty()
+    return when (normalized) {
+        "RH_MOTOR_EV" -> "TEMBUS Motor EV"
+        "RH_MOTOR_HEMAT" -> "TEMBUS Motor Hemat"
+        "RH_MOTOR_NYAMAN" -> "TEMBUS Motor Nyaman"
+        "RH_CAR_EV" -> "TEMBUS Mobil EV"
+        "RH_CAR_HEMAT" -> "TEMBUS Mobil Hemat"
+        "RH_CAR_NYAMAN" -> "TEMBUS Mobil Nyaman"
+        "RH_CAR_XL" -> "TEMBUS Mobil XL"
+        else -> normalized
+            .removePrefix("RH_")
+            .split("_")
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { part ->
+                if (part == "EV" || part == "XL") part
+                else part.lowercase().replaceFirstChar { it.uppercase() }
+            }
+            .let { if (it.isBlank()) "TEMBUS Ride" else "TEMBUS $it" }
+    }
+}
+
+fun getTembusRideClassSubtitle(serviceClass: String?): String? {
+    return when (serviceClass?.trim()?.uppercase().orEmpty()) {
+        "RH_MOTOR_EV" -> "Armada motor listrik ramah lingkungan"
+        "RH_MOTOR_HEMAT" -> "Perjalanan harian cepat & ekonomis"
+        "RH_MOTOR_NYAMAN" -> "Skuter touring dengan kenyamanan ekstra"
+        "RH_CAR_EV" -> "Mobil listrik senyap & ramah lingkungan"
+        "RH_CAR_HEMAT" -> "Perjalanan mobil praktis & efisien"
+        "RH_CAR_NYAMAN" -> "Kabin lega untuk perjalanan lebih nyaman"
+        "RH_CAR_XL" -> "Kapasitas ekstra hingga 6 penumpang"
+        else -> null
     }
 }
 

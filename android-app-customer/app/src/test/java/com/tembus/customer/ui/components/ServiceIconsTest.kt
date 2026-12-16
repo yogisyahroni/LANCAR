@@ -35,4 +35,14 @@ class ServiceIconsTest {
         // Layanan tak dikenal tidak boleh meminjam art layanan lain.
         assertEquals(null, TembusServiceIcons.Unknown.imageRes)
     }
+
+    @Test
+    fun rideClassesResolveToCorporateLabelsAndDistinct3dIcons() {
+        assertEquals("TEMBUS Motor EV", getTembusRideClassLabel("RH_MOTOR_EV"))
+        assertEquals("TEMBUS Motor Hemat", getTembusRideClassLabel("RH_MOTOR_HEMAT"))
+        assertEquals("TEMBUS Motor Nyaman", getTembusRideClassLabel("RH_MOTOR_NYAMAN"))
+        assertEquals(com.tembus.customer.R.drawable.ic_3d_ride_motor_ev, getTembusRideClassImageRes("RH_MOTOR_EV"))
+        assertEquals(com.tembus.customer.R.drawable.ic_3d_ride_motor, getTembusRideClassImageRes("RH_MOTOR_HEMAT"))
+        assertEquals(com.tembus.customer.R.drawable.ic_3d_ride_motor_nyaman, getTembusRideClassImageRes("RH_MOTOR_NYAMAN"))
+    }
 }

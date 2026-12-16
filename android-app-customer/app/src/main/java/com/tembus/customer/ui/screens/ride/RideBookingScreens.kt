@@ -43,6 +43,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tembus.customer.ui.a11y.criticalAction
 import com.tembus.customer.ui.components.getTembusRideClassImageRes
+import com.tembus.customer.ui.components.getTembusRideClassLabel
+import com.tembus.customer.ui.components.getTembusRideClassSubtitle
 import com.tembus.customer.ui.localization.CustomerTextCatalog
 
 /**
@@ -283,17 +285,27 @@ fun RideClassSelectScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val displayName = getTembusRideClassLabel(option.serviceClass)
+                        val subtitle = getTembusRideClassSubtitle(option.serviceClass)
                         Image(
                             painter = painterResource(getTembusRideClassImageRes(option.serviceClass)),
-                            contentDescription = option.serviceClass,
-                            modifier = Modifier.size(44.dp),
+                            contentDescription = displayName,
+                            modifier = Modifier.size(48.dp),
                         )
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = option.serviceClass,
+                                text = displayName,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
+                            subtitle?.let { desc ->
+                                Text(
+                                    text = desc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                             uiState.quote?.let { quote ->
                                 if (uiState.selectedClass?.serviceClass == option.serviceClass) {
                                     Text(
