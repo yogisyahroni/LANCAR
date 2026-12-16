@@ -44,5 +44,22 @@ if [ -n "$findings" ]; then
   exit 1
 fi
 
-echo "✅ tidak ada tulisan DB yang ditelan (seluruh backend, pola '_ =' dan '_, _ =')"
+# Pola di atas hanya mengenali method bernama SQL (Exec/Update/Create/...).
+# Penulisan lewat repository memakai nama domain - SuspendCourier,
+# RevokeUserSessions, IncrementOTPAttempts, ConsumeAuthTransaction - dan lolos.
+# Sapuan yang lebih luas menemukan 86 lokasi seperti itu pada 2026-12-16
+# (docs/bug-sweep/BUG-SWALLOW-003.md). Karena itu skrip ini TIDAK LAGI mengklaim
+# "tidak ada yang ditelan di seluruh backend": ia melaporkan berapa yang tidak
+# tercakup, dan itu dihitung sebagai temuan terbuka, bukan sebagai bersih.
+REPO_PATTERN='(^|[^A-Za-z0-9_])(_|_, _)[[:space:]]*=[[:space:]]*[A-Za-z_][A-Za-z0-9_.]*[Rr]epo\.[A-Z][A-Za-z0-9_]*\('
+repo_findings="$(grep -rEn --include='*.go' --exclude='*_test.go' -- "$REPO_PATTERN" backend 2>/dev/null || true)"
+repo_count="$(printf '%s' "$repo_findings" | grep -c . 2>/dev/null || echo 0)"
+
+echo "✅ tidak ada tulisan DB gaya-SQL yang ditelan (pola '_ =' / '_, _ =' pada Exec/Update/Create/...)"
+if [ "$repo_count" -gt 0 ]; then
+  echo ""
+  echo "⚠️  DI LUAR CAKUPAN: $repo_count pemanggilan method repository yang error-nya dibuang."
+  echo "    Pola ini tidak digagalkan otomatis sampai daftarnya nol — lihat"
+  echo "    docs/bug-sweep/BUG-SWALLOW-003.md untuk daftar dan prioritasnya."
+fi
 exit 0
