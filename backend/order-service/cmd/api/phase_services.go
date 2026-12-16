@@ -114,6 +114,11 @@ func (a *app) phaseServices() {
 	a.slaSvc = service.NewSLAService(a.slaRepo, a.notificationSvc, a.payoutRepo)
 	a.insuranceSvc = service.NewInsuranceService(a.insuranceRepo, a.notificationSvc, a.configRepo)
 	a.orderSvc.SetInsuranceService(a.insuranceSvc)
+	// Santunan kematian: besaran dibaca dari config (incident_death_benefit_idr),
+	// bukan konstanta kode, karena ia menjadi dasar bukti penyerahan, cashflow,
+	// dan manajemen risiko.
+	a.incidentBenefitRepo = repository.NewIncidentBenefitRepository(a.writeDB)
+	a.incidentBenefitSvc = service.NewIncidentBenefitService(a.incidentBenefitRepo, a.configRepo)
 	a.courierScoreSvc = service.NewCourierScoreService(a.relayRepo)
 	a.analyticsSvc = service.NewAnalyticsService(a.analyticsRepo)
 	a.awbClient = infrastructure.NewIntegrationGatewayClient(a.configRepo)
