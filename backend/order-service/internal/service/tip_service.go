@@ -12,9 +12,17 @@ import (
 )
 
 const (
-	minTipAmountIDR    = 1000   // Rp1.000
-	maxTipAmountIDR    = 200000 // Rp200.000 per order
-	tipListDefaultPage = 20
+	// Batas tip adalah parameter bisnis: nilainya bisa berubah karena kebijakan
+	// atau daya beli, dan tidak boleh menuntut deploy. Angka di bawah hanya
+	// fallback bila config belum diisi — bukan sumber kebenaran.
+	defaultMinTipAmountIDR = 1000   // Rp1.000
+	defaultMaxTipAmountIDR = 200000 // Rp200.000 per order
+	tipListDefaultPage     = 20
+)
+
+const (
+	configMinTipAmountIDR = "tip_min_amount_idr"
+	configMaxTipAmountIDR = "tip_max_amount_idr"
 )
 
 // TipService — FB-077: tip customer → kurir, berlaku untuk SEMUA service
@@ -23,14 +31,32 @@ type tipService struct {
 	tipRepo    domain.TipRepository
 	orderRepo  domain.OrderRepository
 	tipGateway domain.TipGateway
+	configRepo domain.ConfigRepository
 }
 
 func NewTipService(
 	tipRepo domain.TipRepository,
 	orderRepo domain.OrderRepository,
 	tipGateway domain.TipGateway,
+	configRepo domain.ConfigRepository,
 ) domain.TipService {
-	return &tipService{tipRepo: tipRepo, orderRepo: orderRepo, tipGateway: tipGateway}
+	return &tipService{tipRepo: tipRepo, orderRepo: orderRepo, tipGateway: tipGateway, configRepo: configRepo}
+}
+
+// tipBounds mengembalikan batas tip yang berlaku.
+//
+// Nol TIDAK dianggap "belum diatur": batas 0 berarti tip dilarang sepenuhnya,
+// dan itu keputusan bisnis yang sah. Karena itu yang menentukan adalah apakah
+// ConfigRepository ada, bukan apakah nilainya nol.
+func (s *tipService) tipBounds(ctx context.Context) (minAmount, maxAmount int64) {
+	minAmount = defaultMinTipAmountIDR
+	maxAmount = defaultMaxTipAmountIDR
+	if s.configRepo == nil {
+		return minAmount, maxAmount
+	}
+	minAmount = int64(s.configRepo.GetIntConfig(ctx, configMinTipAmountIDR, int(minAmount)))
+	maxAmount = int64(s.configRepo.GetIntConfig(ctx, configMaxTipAmountIDR, int(maxAmount)))
+	return minAmount, maxAmount
 }
 
 // tipEligibleStatuses — status order yang masih bisa di-tip: sejak kurir
@@ -51,11 +77,12 @@ var tipEligibleStatuses = map[domain.OrderStatus]bool{
 }
 
 func (s *tipService) CreateTip(ctx context.Context, orderID uuid.UUID, customerID uuid.UUID, amount int64) (*domain.DriverTip, error) {
-	if amount < minTipAmountIDR {
-		return nil, fmt.Errorf("tip minimal Rp%d", minTipAmountIDR)
+	minAmount, maxAmount := s.tipBounds(ctx)
+	if amount < minAmount {
+		return nil, fmt.Errorf("tip minimal Rp%d", minAmount)
 	}
-	if amount > maxTipAmountIDR {
-		return nil, fmt.Errorf("tip maksimal Rp%d per order", maxTipAmountIDR)
+	if amount > maxAmount {
+		return nil, fmt.Errorf("tip maksimal Rp%d per order", maxAmount)
 	}
 
 	order, err := s.orderRepo.GetByID(ctx, orderID.String())

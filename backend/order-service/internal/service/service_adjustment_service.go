@@ -11,14 +11,30 @@ import (
 	"tembus/order-service/internal/domain"
 )
 
-const maxServiceAdjustmentDeltaIDR int64 = 10_000_000
+// Plafon koreksi layanan adalah parameter bisnis: nilai yang menentukan berapa
+// besar uang yang boleh digeser tanpa persetujuan berjenjang. Angka di bawah
+// hanya fallback bila config belum diisi.
+const (
+	defaultMaxServiceAdjustmentDeltaIDR int64 = 10_000_000
+	configMaxServiceAdjustmentDeltaIDR        = "service_adjustment_max_delta_idr"
+)
 
 type serviceAdjustmentService struct {
-	repo domain.ServiceAdjustmentRepository
+	repo       domain.ServiceAdjustmentRepository
+	configRepo domain.ConfigRepository
 }
 
-func NewServiceAdjustmentService(repo domain.ServiceAdjustmentRepository) domain.ServiceAdjustmentService {
-	return &serviceAdjustmentService{repo: repo}
+func NewServiceAdjustmentService(repo domain.ServiceAdjustmentRepository, configRepo domain.ConfigRepository) domain.ServiceAdjustmentService {
+	return &serviceAdjustmentService{repo: repo, configRepo: configRepo}
+}
+
+// maxDeltaIDR mengembalikan plafon yang berlaku. Nol tetap dihormati sebagai
+// "semua koreksi harus lewat persetujuan" bila config benar-benar diisi nol.
+func (s *serviceAdjustmentService) maxDeltaIDR(ctx context.Context) int64 {
+	if s.configRepo == nil {
+		return defaultMaxServiceAdjustmentDeltaIDR
+	}
+	return int64(s.configRepo.GetIntConfig(ctx, configMaxServiceAdjustmentDeltaIDR, int(defaultMaxServiceAdjustmentDeltaIDR)))
 }
 
 func (s *serviceAdjustmentService) Propose(ctx context.Context, req *domain.ProposeServiceAdjustmentRequest, courierID string) (*domain.ServiceAdjustment, error) {
@@ -36,6 +52,7 @@ func (s *serviceAdjustmentService) Propose(ctx context.Context, req *domain.Prop
 		return nil, fmt.Errorf("%w: adjustment harus memiliki 1-30 item", domain.ErrInvalidServiceAdjustment)
 	}
 
+	maxDelta := s.maxDeltaIDR(ctx)
 	var delta int64
 	for i := range req.Items {
 		item := &req.Items[i]
@@ -55,12 +72,12 @@ func (s *serviceAdjustmentService) Propose(ctx context.Context, req *domain.Prop
 			return nil, fmt.Errorf("%w: nilai item overflow", domain.ErrInvalidServiceAdjustment)
 		}
 		item.TotalIDR = item.UnitPriceIDR * item.Quantity
-		if delta > maxServiceAdjustmentDeltaIDR-item.TotalIDR {
+		if delta > maxDelta-item.TotalIDR {
 			return nil, fmt.Errorf("%w: total adjustment melebihi batas keamanan", domain.ErrInvalidServiceAdjustment)
 		}
 		delta += item.TotalIDR
 	}
-	if delta <= 0 || delta > maxServiceAdjustmentDeltaIDR {
+	if delta <= 0 || delta > maxDelta {
 		return nil, fmt.Errorf("%w: total adjustment tidak valid", domain.ErrInvalidServiceAdjustment)
 	}
 

@@ -139,7 +139,7 @@ func (a *app) phaseHandlers() {
 	a.taxHandler = handler.NewTaxHandler(a.taxSvc)
 	// FB-077: tips driver — semua service (parcel/tambal/towing/food)
 	a.tipRepo = repository.NewPostgresTipRepo(sqlx.NewDb(a.db, "postgres"), sqlx.NewDb(a.readDB, "postgres"))
-	a.tipSvc = service.NewTipService(a.tipRepo, a.pgRepo, a.refundGw)
+	a.tipSvc = service.NewTipService(a.tipRepo, a.pgRepo, a.refundGw, a.configRepo)
 	a.tipHandler = handler.NewTipHandler(a.tipSvc)
 	// FB-083: refund tip otomatis saat order batal
 	a.orderSvc.SetTipService(a.tipSvc)
@@ -183,7 +183,7 @@ func (a *app) phaseHandlers() {
 	a.vehicleValidator = service.NewVehicleValidator(a.availabilityRepo)
 	a.serviceReportSvc = service.NewServiceReportService(a.serviceReportRepo)
 	a.serviceAdjustmentRepo = repository.NewServiceAdjustmentRepository(a.db)
-	a.serviceAdjustmentSvc = service.NewServiceAdjustmentService(a.serviceAdjustmentRepo)
+	a.serviceAdjustmentSvc = service.NewServiceAdjustmentService(a.serviceAdjustmentRepo, a.configRepo)
 	a.serviceAdjustmentHandler = handler.NewServiceAdjustmentHandler(a.serviceAdjustmentSvc)
 	a.roadsideSettlementHandler = handler.NewRoadsideSettlementHandler(a.roadsideSettlementSvc)
 	a.roadsideCollectionHandler = handler.NewRoadsideCollectionHandler(a.roadsideCollectionSvc)

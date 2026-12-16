@@ -120,7 +120,7 @@ func TestTipService_CreateTip_Success(t *testing.T) {
 	tipRepo := newMockTipRepo()
 	orderRepo := &mockOrderRepo{order: order}
 	gateway := &mockTipGateway{}
-	svc := service.NewTipService(tipRepo, orderRepo, gateway)
+	svc := service.NewTipService(tipRepo, orderRepo, gateway, nil)
 
 	tip, err := svc.CreateTip(ctx, uuid.MustParse(order.ID), customerID, 10000)
 	if err != nil {
@@ -143,7 +143,7 @@ func TestTipService_CreateTip_NotOwner_Rejected(t *testing.T) {
 	courierID := uuid.New()
 	order := newTipOrder(customerID, courierID, domain.StatusDelivered)
 
-	svc := service.NewTipService(newMockTipRepo(), &mockOrderRepo{order: order}, &mockTipGateway{})
+	svc := service.NewTipService(newMockTipRepo(), &mockOrderRepo{order: order}, &mockTipGateway{}, nil)
 
 	otherCustomer := uuid.New()
 	_, err := svc.CreateTip(ctx, uuid.MustParse(order.ID), otherCustomer, 10000)
@@ -158,7 +158,7 @@ func TestTipService_CreateTip_NoCourier_Rejected(t *testing.T) {
 	order := newTipOrder(customerID, uuid.New(), domain.StatusPendingMerchant)
 	order.CourierID = nil
 
-	svc := service.NewTipService(newMockTipRepo(), &mockOrderRepo{order: order}, &mockTipGateway{})
+	svc := service.NewTipService(newMockTipRepo(), &mockOrderRepo{order: order}, &mockTipGateway{}, nil)
 
 	_, err := svc.CreateTip(ctx, uuid.MustParse(order.ID), customerID, 10000)
 	if err == nil {
@@ -172,7 +172,7 @@ func TestTipService_CreateTip_NotEligibleStatus_Rejected(t *testing.T) {
 	courierID := uuid.New()
 	order := newTipOrder(customerID, courierID, domain.StatusPendingMerchant)
 
-	svc := service.NewTipService(newMockTipRepo(), &mockOrderRepo{order: order}, &mockTipGateway{})
+	svc := service.NewTipService(newMockTipRepo(), &mockOrderRepo{order: order}, &mockTipGateway{}, nil)
 
 	_, err := svc.CreateTip(ctx, uuid.MustParse(order.ID), customerID, 10000)
 	if err == nil {
@@ -186,7 +186,7 @@ func TestTipService_CreateTip_AmountLimits(t *testing.T) {
 	courierID := uuid.New()
 	order := newTipOrder(customerID, courierID, domain.StatusDelivered)
 
-	svc := service.NewTipService(newMockTipRepo(), &mockOrderRepo{order: order}, &mockTipGateway{})
+	svc := service.NewTipService(newMockTipRepo(), &mockOrderRepo{order: order}, &mockTipGateway{}, nil)
 
 	orderUUID := uuid.MustParse(order.ID)
 	if _, err := svc.CreateTip(ctx, orderUUID, customerID, 500); err == nil {
@@ -204,7 +204,7 @@ func TestTipService_CreateTip_Duplicate_Rejected(t *testing.T) {
 	order := newTipOrder(customerID, courierID, domain.StatusDelivered)
 
 	tipRepo := newMockTipRepo()
-	svc := service.NewTipService(tipRepo, &mockOrderRepo{order: order}, &mockTipGateway{})
+	svc := service.NewTipService(tipRepo, &mockOrderRepo{order: order}, &mockTipGateway{}, nil)
 
 	orderUUID := uuid.MustParse(order.ID)
 	if _, err := svc.CreateTip(ctx, orderUUID, customerID, 10000); err != nil {
@@ -222,7 +222,7 @@ func TestTipService_GetTipSummary(t *testing.T) {
 
 	tipRepo := newMockTipRepo()
 	orderRepo := &mockOrderRepo{}
-	svc := service.NewTipService(tipRepo, orderRepo, &mockTipGateway{})
+	svc := service.NewTipService(tipRepo, orderRepo, &mockTipGateway{}, nil)
 
 	for i := 0; i < 3; i++ {
 		order := newTipOrder(customerID, courierID, domain.StatusDelivered)
@@ -257,7 +257,7 @@ func TestTipService_RefundTipByOrder_Paid_Refunded(t *testing.T) {
 
 	tipRepo := newMockTipRepo()
 	gateway := &mockTipGateway{}
-	svc := service.NewTipService(tipRepo, &mockOrderRepo{order: order}, gateway)
+	svc := service.NewTipService(tipRepo, &mockOrderRepo{order: order}, gateway, nil)
 
 	orderUUID := uuid.MustParse(order.ID)
 	if _, err := svc.CreateTip(ctx, orderUUID, customerID, 10000); err != nil {
@@ -291,7 +291,7 @@ func TestTipService_RefundTipByOrder_Idempotent(t *testing.T) {
 
 	tipRepo := newMockTipRepo()
 	gateway := &mockTipGateway{}
-	svc := service.NewTipService(tipRepo, &mockOrderRepo{order: order}, gateway)
+	svc := service.NewTipService(tipRepo, &mockOrderRepo{order: order}, gateway, nil)
 
 	orderUUID := uuid.MustParse(order.ID)
 	if _, err := svc.CreateTip(ctx, orderUUID, customerID, 10000); err != nil {
@@ -312,7 +312,7 @@ func TestTipService_RefundTipByOrder_Idempotent(t *testing.T) {
 // Tidak ada tip utk order → no-op, bukan error.
 func TestTipService_RefundTipByOrder_NoTip_NoOp(t *testing.T) {
 	ctx := context.Background()
-	svc := service.NewTipService(newMockTipRepo(), &mockOrderRepo{}, &mockTipGateway{})
+	svc := service.NewTipService(newMockTipRepo(), &mockOrderRepo{}, &mockTipGateway{}, nil)
 
 	if err := svc.RefundTipByOrder(ctx, uuid.New()); err != nil {
 		t.Fatalf("expected no-op for order without tip, got error: %v", err)
@@ -328,7 +328,7 @@ func TestTipService_RefundTipByOrder_GatewayError_KeepsPaid(t *testing.T) {
 
 	tipRepo := newMockTipRepo()
 	gateway := &mockTipGateway{refundErr: errors.New("insufficient courier balance")}
-	svc := service.NewTipService(tipRepo, &mockOrderRepo{order: order}, gateway)
+	svc := service.NewTipService(tipRepo, &mockOrderRepo{order: order}, gateway, nil)
 
 	orderUUID := uuid.MustParse(order.ID)
 	if _, err := svc.CreateTip(ctx, orderUUID, customerID, 10000); err != nil {

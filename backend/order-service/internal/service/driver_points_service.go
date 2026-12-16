@@ -27,9 +27,15 @@ const (
 	defaultPointsPerOrder = 10
 	// Multiplier poin saat tidak ada ghosting sepanjang hari.
 	defaultCleanDayMultiplier = 2.0
-	// Minimum bonus agar payout layak diproses (IDR).
-	minBonusPayoutIDR = 10000
+	// Minimum bonus agar payout layak diproses (IDR) — fallback bila config
+	// belum diisi. Ambang ini menentukan apakah kurir menerima bonus sama sekali,
+	// jadi ia parameter bisnis: nilai yang lebih tinggi membuang bonus kecil,
+	// nilai yang lebih rendah membanjiri antrean payout. Keduanya keputusan
+	// operasional yang tidak boleh menuntut deploy.
+	defaultMinBonusPayoutIDR = 10000
 )
+
+const configMinBonusPayoutIDR = "driver_points_min_bonus_payout_idr"
 
 type driverPointsService struct {
 	repo       domain.DriverIncentiveRepository
@@ -110,7 +116,7 @@ func (s *driverPointsService) CloseWeekly(ctx context.Context, periodStart, peri
 			slog.Error("driver_points_bonus_calculation_failed", "driver_id", r.DriverID, "error", bonusErr)
 			continue
 		}
-		if bonus < minBonusPayoutIDR {
+		if bonus < s.minBonusPayout(ctx) {
 			slog.Info("driver_points_bonus_skipped_below_min", "driver_id", r.DriverID, "bonus", bonus)
 			continue
 		}
@@ -161,4 +167,13 @@ func (s *driverPointsService) weeklyPoolIDR(ctx context.Context, rows []weeklyDr
 	}
 	perPoint := int64(s.configRepo.GetIntConfig(ctx, "points_value_idr", defaultPointsValueIDR))
 	return int64(totalPoints) * perPoint
+}
+
+// minBonusPayout membaca ambang bonus yang berlaku. Nol dihormati sebagai
+// "semua bonus diproses", karena 0 adalah keputusan sah, bukan nilai kosong.
+func (s *driverPointsService) minBonusPayout(ctx context.Context) int64 {
+	if s.configRepo == nil {
+		return defaultMinBonusPayoutIDR
+	}
+	return int64(s.configRepo.GetIntConfig(ctx, configMinBonusPayoutIDR, defaultMinBonusPayoutIDR))
 }

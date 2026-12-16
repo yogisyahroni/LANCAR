@@ -31,7 +31,7 @@ func (f *fakeServiceAdjustmentRepo) Decide(_ context.Context, req *domain.Decide
 
 func TestServiceAdjustmentProposalComputesStructuredDeltaServerSide(t *testing.T) {
 	repo := &fakeServiceAdjustmentRepo{}
-	svc := NewServiceAdjustmentService(repo)
+	svc := NewServiceAdjustmentService(repo, nil)
 	result, err := svc.Propose(context.Background(), &domain.ProposeServiceAdjustmentRequest{
 		OrderID: "order-1", Reason: "Ban membutuhkan patch dan valve baru", IdempotencyKey: "proposal-key-12345",
 		Items: []domain.ServiceAdjustmentItem{
@@ -54,7 +54,7 @@ func TestServiceAdjustmentProposalComputesStructuredDeltaServerSide(t *testing.T
 }
 
 func TestServiceAdjustmentProposalRejectsUnstructuredOrUnsafeItems(t *testing.T) {
-	svc := NewServiceAdjustmentService(&fakeServiceAdjustmentRepo{})
+	svc := NewServiceAdjustmentService(&fakeServiceAdjustmentRepo{}, nil)
 	_, err := svc.Propose(context.Background(), &domain.ProposeServiceAdjustmentRequest{
 		OrderID: "order-1", Reason: "Tambahan pekerjaan", IdempotencyKey: "proposal-key-12345",
 		Items: []domain.ServiceAdjustmentItem{{Code: "X", Label: "Unknown", Type: "free_text", Quantity: 1, UnitPriceIDR: 1}},
@@ -65,7 +65,7 @@ func TestServiceAdjustmentProposalRejectsUnstructuredOrUnsafeItems(t *testing.T)
 }
 
 func TestServiceAdjustmentProposalRejectsDeltaAboveSafetyCap(t *testing.T) {
-	svc := NewServiceAdjustmentService(&fakeServiceAdjustmentRepo{})
+	svc := NewServiceAdjustmentService(&fakeServiceAdjustmentRepo{}, nil)
 	_, err := svc.Propose(context.Background(), &domain.ProposeServiceAdjustmentRequest{
 		OrderID: "order-1", Reason: "Tambahan material melebihi batas keamanan", IdempotencyKey: "proposal-key-safety-cap",
 		Items: []domain.ServiceAdjustmentItem{{
@@ -78,7 +78,7 @@ func TestServiceAdjustmentProposalRejectsDeltaAboveSafetyCap(t *testing.T) {
 }
 
 func TestServiceAdjustmentDecisionRequiresExplicitApproveOrReject(t *testing.T) {
-	svc := NewServiceAdjustmentService(&fakeServiceAdjustmentRepo{})
+	svc := NewServiceAdjustmentService(&fakeServiceAdjustmentRepo{}, nil)
 	_, err := svc.Decide(context.Background(), &domain.DecideServiceAdjustmentRequest{
 		AdjustmentID: "adj-1", Decision: "maybe", IdempotencyKey: "decision-key-12345",
 	}, "customer-1")
@@ -88,7 +88,7 @@ func TestServiceAdjustmentDecisionRequiresExplicitApproveOrReject(t *testing.T) 
 }
 
 func TestServiceAdjustmentRejectRequiresReason(t *testing.T) {
-	svc := NewServiceAdjustmentService(&fakeServiceAdjustmentRepo{})
+	svc := NewServiceAdjustmentService(&fakeServiceAdjustmentRepo{}, nil)
 	_, err := svc.Decide(context.Background(), &domain.DecideServiceAdjustmentRequest{
 		AdjustmentID: "adj-1", Decision: "reject", IdempotencyKey: "decision-key-12345",
 	}, "customer-1")
