@@ -64,8 +64,13 @@ It holds project facts, not working method. Method rules live in the global cont
 ## 5. DELIVERY
 
 - Integration branch: `staging`. Direct push, scoped commits with TASK-ID context, no feature branches, no pull requests.
+- **Commit/push cadence (owner decision 2026-12-17).** Measured on this repo: roughly two thirds of commits touch only `docs/`, and GitHub Actions runs a full suite per push on the head SHA — so per-item pushing spent most of a session waiting on CI rather than working. Three rules:
+  1. **Commit per item, push per round.** Keep granular, revertable commits locally; push once at the end of a working round. N local commits + 1 push = 1 CI run, which is where the saving comes from. Do not squash unrelated items into one commit to achieve this.
+  2. **Verify CI only for** (a) commits that touch non-`docs/` files, or (b) commits that change a task status to `COMPLETE`/`BLOCKED`. Docs-only commits run `scripts/tasks/validate_task_evidence.py` locally before committing instead; that validator is the relevant gate for them, and it must still pass.
+  3. **Record the deviation** from any stricter cadence written elsewhere (goal file, task prompt) in the progress file as an owner decision, so it does not later read as a lapse.
+- Unchanged by the above: failing test first → root-cause fix → regression test → evidence → `validate_task_evidence.py`, plus `make test`/`make lint` for touched code. Loosening a gate or deleting a test is still forbidden.
 - Remote: `https://github.com/yogisyahroni/LANCAR.git`.
-- Post-push verification (required for every push, including docs-only):
+- Post-push verification (required for every push that meets rule 2 above):
   1. Confirm remote SHA matches local: `git rev-parse HEAD` vs `git rev-parse origin/staging`.
   2. List runs for the exact SHA: `gh api "repos/yogisyahroni/LANCAR/actions/runs?head_sha=<sha>&per_page=50" --jq '.workflow_runs[] | [.name,.status,.conclusion] | @tsv'`. `gh run list --commit` may return empty in this repo; prefer the API call. Wait for terminal conclusions. A run skipped by a path filter is "not triggered", not green.
   3. For failed jobs: `gh run view <run-id> --json jobs --jq '.jobs[] | select(.conclusion=="failure") | [.databaseId,.name] | @tsv'` then read job logs and quote the actual error.
