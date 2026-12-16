@@ -136,7 +136,19 @@ func (s *merchantSettlementService) disburseToMerchant(ctx context.Context, sett
 	}
 
 	// 4. Panggil integration-gateway untuk disburse
-	disbRef := fmt.Sprintf("SETTLE-%s-%d", settlement.ID.String()[:8], time.Now().UnixMilli())
+	// ReferenceID HARUS stabil per settlement, bukan per percobaan.
+	//
+	// Sebelumnya nilai ini memakai time.Now().UnixMilli(), sehingga setiap
+	// percobaan mengirim referensi berbeda untuk kewajiban yang sama. Provider
+	// memakai ReferenceID sebagai identitas operasi; dengan referensi berbeda,
+	// percobaan ulang setelah timeout dibaca sebagai pencairan BARU dan merchant
+	// bisa dibayar dua kali. Ditambah lagi, reference yang tersimpan di baris
+	// settlement hanya milik percobaan terakhir, sehingga rekonsiliasi tidak dapat
+	// mencocokkan pencairan dengan settlement-nya.
+	//
+	// Turunan dari settlement.ID juga membuat dua settlement berbeda tidak pernah
+	// bertabrakan, dan percobaan ulang mengirim identitas yang identik.
+	disbRef := "SETTLE-" + settlement.ID.String()
 	disbPayload := map[string]any{
 		"ReferenceID":        disbRef,
 		"Amount":             float64(settlement.NetPayoutIDR),

@@ -216,6 +216,34 @@ Akar masalah yang ditemukan saat membaca kode (`refund_service.go`, `refund_repo
 4. `_ = s.ProcessPendingRefunds(ctx)` pada jalur pembuatan refund menelan kegagalan seluruh
    proses.
 
+### 1b. Pencairan merchant — reference berubah di setiap percobaan (ronde 67)
+
+Ditemukan saat menyiapkan retry untuk klien HTTP jalur uang, dan **menunda** pekerjaan itu dengan
+sengaja.
+
+`merchant_settlement_disburse_service.go` membangun reference pencairan dengan
+`fmt.Sprintf("SETTLE-%s-%d", id[:8], time.Now().UnixMilli())` — komponen keduanya adalah **waktu
+percobaan**, bukan identitas kewajiban. Satu settlement mengirim `ReferenceID` berbeda di setiap
+pemanggilan.
+
+Akibatnya: (a) percobaan ulang setelah timeout dibaca provider sebagai pencairan **baru**, sehingga
+merchant bisa dibayar dua kali; (b) `settlement.disbursement_ref` hanya menyimpan referensi
+percobaan terakhir, sehingga rekonsiliasi tidak dapat mencocokkan pencairan dengan settlement-nya
+justru pada kasus yang paling perlu diaudit.
+
+**Urutannya penting dan itu sebabnya item retry ditunda:** menambahkan retry sebelum memperbaiki
+identitas akan mengubah setiap gangguan jaringan menjadi pembayaran ganda.
+
+Perbaikan: `disbRef := "SETTLE-" + settlement.ID.String()`. Bukti: dua test yang menjalankan jalur
+nyata `disburseToMerchant` terhadap gateway palsu — **gagal sebelum perbaikan** dengan pesan
+`reference_id berubah antar percobaan: "SETTLE-6c70184b-…908" lalu "…915"`, lulus sesudahnya.
+Kasus kedua menutup arah kesalahan sebaliknya (semua settlement memakai referensi sama → merchant
+tidak dibayar).
+
+Detail: `docs/bug-sweep/BUG-SETTLE-IDEMP-001.md`. Temuan sampingan yang **belum** diperbaiki dan
+tercatat: `notificationSvc` nil di jalur sukses akan panik (baris 218), dan retry pencairan belum
+ada — perbaikan ini membuatnya aman, bukan membuatnya ada.
+
 ## Protokol
 
 - Awal sesi: `git status`, `git log -20`, baca berkas ini.
