@@ -11,8 +11,8 @@ bukan dibulatkan menjadi PASS.
 | 4 | Kill switch per vertikal dipasang di create/dispatch/pricing | PARTIAL | `IsKillSwitchActive` dipakai 5 kali: `reader.go` (definisi), `food_order_service.go:24`, `order_create.go:80`. Jalur **pricing** tidak memanggilnya secara langsung — belum ada bukti bahwa kill switch menahan harga, hanya bahwa ia menahan pembuatan order. |
 | 5 | Rekonsiliasi wallet vs ledger | PASS (keberadaan) / NOT_VERIFIED (perilaku) | `backend/admin-service/src/controllers/walletReconciliation.controller.ts` ada. Perilaku pembandingan saldo vs jurnal tidak diuji di ronde ini. |
 | 6 | Ingest lokasi: throttle/validasi frekuensi, tidak membanjiri DB, tidak bocor saat putus-sambung | NOT_VERIFIED | Belum diperiksa. Membutuhkan uji beban/koneksi, bukan pembacaan kode. |
-| 7 | Timeout/circuit breaker pada HTTP client order-service | PARTIAL | 12 literal `http.Client{` di order-service; 9 menyetel `Timeout` di baris yang sama, **3 tidak**. Tidak ada circuit breaker di order-service. |
-| 8 | Silent failure dan kebocoran error | PARTIAL | Sapuan `_ = <repo>.<Write>` di seluruh backend (non-test) menemukan **14 lokasi** di luar jalur uang yang sudah diperbaiki ronde lalu: 6× `UpdateWebhookAuditEvent` di `payment_service.go` (baris 312/318/340/355/380/429/499), `chargeback_handler.go:121` (insert `payment_reconciliation_exceptions`), `postgres_repository.go:446-447` (ads billing), `postgres_merchant_staff_repository.go:103`, `postgres_order_transition_boarding_pin.go:44`. 280 titik handler mengirim `err.Error()` ke klien; sampel yang dibuka memakai pesan sendiri, bukan teks SQL/driver, tetapi tidak semuanya diperiksa. |
+| 7 | Timeout/circuit breaker pada HTTP client order-service | PARTIAL (dikoreksi dua kali 2026-12-16) | **Koreksi klaim lama, dan koreksi koreksi saya sendiri.** Versi pertama butir ini menyebut "3 dari 12 `http.Client` tanpa Timeout, tidak ada circuit breaker". Keduanya salah, karena metode saya: saya mencocokkan `Timeout` pada baris yang sama dengan literal `http.Client{`, padahal ketiga klien itu multi-baris. Diperiksa dengan konteks enam baris: **12 dari 12 menyetel `Timeout`** (`maps_repository.go:36` memakai variabel `timeout`, `http_provider.go:40` default 15 detik). Circuit breaker **ada**: `internal/pkg/resilience/circuitbreaker.go`, dipakai `midtrans_gateway.go:106` dan `:196` dengan pola breaker→retry. Koreksi kedua: saya lalu menulis "retry absen", dan itu juga salah — `resilience.WithRetry` (`retry.go:34`) memberi exponential backoff 3 percobaan (300 ms → 3 s) dan **dipakai** di `midtrans_gateway.go:107,:197` serta integration-gateway lewat `doHTTPWithRetry`. Yang **benar-benar** kurang: (a) tidak ada **jitter** di `RetryConfig`, sehingga percobaan ulang dari banyak klien bisa bergerak sinkron; (b) dari ~10 klien HTTP keluar di order-service, hanya payment gateway yang memakai `WithRetry` — `integration_gateway_client.go`, `mlclient`, `maps_repository`, `notification/http_provider`, `inapp_passenger_notifier`, `sos_service`, `driver_penalty_service`, dan `merchant_settlement_disburse_service` memanggil `client.Do` langsung. Jadi PARTIAL karena **cakupan retry dan absennya jitter**, bukan karena timeout atau breaker. |
+| 8 | Silent failure dan kebocoran error | PASS (diperbarui 2026-12-16) | **Koreksi status.** Ke-14 lokasi yang dulu terdaftar di sini sudah diperbaiki di commit `164efa7a` dan `f8d451f5` (lihat `BUG-SWALLOW-002.md`), dan sapuan ulang dengan `scripts/check-money-path-swallow.sh` kini **0 temuan di seluruh backend** — termasuk 4 lokasi tambahan yang ditemukan penjaga baru (`SuspendCourier`, `CleanupRateWindows`, `last_used_at`, dua compensating delete item menu). Penjaga itu sendiri dulu rusak: resep lamanya memakai `grep` yang tidak ada di PATH Windows, gagal, lalu `|| echo "✅ ..."` melaporkan bersih tanpa memindai satu berkas pun. Yang tetap tidak diklaim: 280 titik handler yang mengirim `err.Error()` ke klien baru disampel, bukan diperiksa semua. |
 | 9 | Secrets (gitleaks) | PARTIAL | Lihat bagian di bawah. |
 
 ## Butir 9 — gitleaks, dan kenapa angkanya harus dibaca hati-hati
@@ -45,8 +45,30 @@ terhadap **nama identifier**, bukan nilai rahasia:
 
 Sisa temuan belum ditriase satu per satu. Karena itu statusnya PARTIAL, bukan PASS.
 
-## Kesimpulan
+## Kesimpulan (ditulis ulang 2026-12-16)
 
-Tidak ada temuan kritis baru di ronde ini, tetapi tiga hal tetap terbuka dan tidak saya tutup
-dengan klaim: 14 tulisan DB yang masih menelan error, 3 HTTP client tanpa timeout eksplisit, dan
-19 temuan gitleaks yang baru disampel. Ketiganya pekerjaan lokal biasa, bukan penghalang eksternal.
+Versi pertama kesimpulan ini mendaftar tiga hal yang, setelah dikerjakan, ternyata **tidak lagi benar**
+dan dua di antaranya bahkan **tidak pernah** benar:
+
+| Klaim lama | Keadaan sekarang |
+|---|---|
+| 14 tulisan DB masih menelan error | **0** di seluruh backend; penjaganya sendiri dulu rusak dan sudah diperbaiki (`BUG-SWALLOW-002.md`) |
+| 3 HTTP client tanpa timeout eksplisit | **Salah sejak awal**: 12 dari 12 punya `Timeout`; kesalahan saya karena mencocokkan satu baris |
+| 19 temuan gitleaks baru disampel | **19/19 ditriase**: semuanya positif palsu (§2.13 di `RH-009.md`) |
+
+Yang **benar-benar** masih terbuka, dan sudah diverifikasi dengan kode:
+
+1. **Tidak ada jitter** di `resilience.RetryConfig` — backoff naik 300 ms → 3 s secara deterministik,
+   sehingga percobaan ulang dari banyak klien bisa bergerak sinkron dan menghantam backend bersamaan.
+2. **Cakupan retry sempit.** Dari klien HTTP keluar di order-service, hanya payment gateway yang
+   memakai `WithRetry`; `integration_gateway_client`, `mlclient`, `maps_repository`,
+   `notification/http_provider`, `inapp_passenger_notifier`, `sos_service`, `driver_penalty_service`
+   dan `merchant_settlement_disburse_service` memanggil `client.Do` langsung.
+3. **Authz baru terenumerasi untuk order-service** (0 dari 33 rute admin tanpa guard). payment,
+   merchant, auth, dan admin-service belum dipetakan endpoint per endpoint.
+4. **Gitleaks riwayat git** (`detect --git`) belum dijalankan penuh; yang ditriase adalah pohon kerja.
+
+Catatan metode yang saya bawa dari ronde ini: dua klaim audit saya sendiri salah karena **cara
+memeriksa**, bukan karena kode. Mencocokkan pola pada satu baris untuk konstruksi multi-baris, dan
+menyimpulkan "tidak ada" dari pencarian yang berisik, keduanya menghasilkan temuan palsu. Angka
+dalam dokumen ini sekarang menyebut bagaimana ia diperoleh.
