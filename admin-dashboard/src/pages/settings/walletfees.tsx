@@ -304,6 +304,102 @@ export function WalletFeesPanel({ data }: { data: SettingsData }) {
                     </div>
                   </div>
                 </div>
+
+                {/* Platform & Courier Fees — sebelumnya hanya ada di system_configs
+                    tanpa permukaan admin mana pun, sehingga mengubahnya menuntut
+                    insinyur dan deploy. Empat field ini menutup celah itu. */}
+                <div className="pt-12 border-t border-border space-y-8">
+                  <h3 className="text-xl font-black text-foreground-muted flex items-center gap-3 tracking-tight">
+                    <Sliders className="text-primary-light" size={24} aria-hidden="true" />
+                    Platform &amp; Courier Fees
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
+                    <div className="space-y-4">
+                      <label className="text-xs font-bold text-foreground-muted tracking-wide">Platform Fee Percentage (%)</label>
+                      <div className="relative">
+                        <span className="absolute right-4 top-1/2 -translate-y-1/2 text-foreground-muted font-bold">%</span>
+                        <input
+                          type="number"
+                          aria-label="Platform Fee Percentage (%)"
+                          step="0.01"
+                          min="0"
+                          max="100"
+                          defaultValue={getConfig('platform_fee_pct', 1.5)}
+                          onBlur={(e) => updateConfigMutation.mutate({ key: 'platform_fee_pct', value: Number(e.target.value) })}
+                          className="w-full bg-surface-subtle border border-border rounded-2xl py-4 pl-5 pr-12 text-foreground-muted font-black focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
+                        />
+                      </div>
+                      <p className="text-xs text-foreground-muted font-bold italic">
+                        Dalam persen: 1,5 berarti 1,5%. Bukan fraksi 0,015.
+                      </p>
+                    </div>
+                    <div className="space-y-4">
+                      <label className="text-xs font-bold text-foreground-muted tracking-wide">Minimum Platform Fee (IDR)</label>
+                      <div className="relative">
+                        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-foreground-muted font-bold">Rp</span>
+                        <input
+                          type="number"
+                          aria-label="Minimum Platform Fee (IDR)"
+                          min="0"
+                          defaultValue={getConfig('min_platform_fee_idr', 1000)}
+                          onBlur={(e) => updateConfigMutation.mutate({ key: 'min_platform_fee_idr', value: Number(e.target.value) })}
+                          className="w-full bg-surface-subtle border border-border rounded-2xl py-4 pl-12 pr-4 text-foreground-muted font-black focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
+                        />
+                      </div>
+                      <p className="text-xs text-foreground-muted font-bold italic">Lantai biaya layanan per order.</p>
+                    </div>
+                    <div className="space-y-4">
+                      <label className="text-xs font-bold text-foreground-muted tracking-wide">Courier Payout Fee (IDR)</label>
+                      <div className="relative">
+                        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-foreground-muted font-bold">Rp</span>
+                        <input
+                          type="number"
+                          aria-label="Courier Payout Fee (IDR)"
+                          min="0"
+                          defaultValue={getConfig('courier_payout_fee_idr', 0)}
+                          onBlur={(e) => updateConfigMutation.mutate({ key: 'courier_payout_fee_idr', value: Number(e.target.value) })}
+                          className="w-full bg-surface-subtle border border-border rounded-2xl py-4 pl-12 pr-4 text-foreground-muted font-black focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
+                        />
+                      </div>
+                      <p className="text-xs text-foreground-muted font-bold italic">Potongan saat pencairan ke kurir.</p>
+                    </div>
+                    <div className="space-y-4">
+                      <label className="text-xs font-bold text-foreground-muted tracking-wide">Minimum Courier Withdrawal (IDR)</label>
+                      <div className="relative">
+                        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-foreground-muted font-bold">Rp</span>
+                        <input
+                          type="number"
+                          aria-label="Minimum Courier Withdrawal (IDR)"
+                          min="0"
+                          defaultValue={getConfig('ride_payout_min_withdrawal_idr', 50000)}
+                          onBlur={(e) => updateConfigMutation.mutate({ key: 'ride_payout_min_withdrawal_idr', value: Number(e.target.value) })}
+                          className="w-full bg-surface-subtle border border-border rounded-2xl py-4 pl-12 pr-4 text-foreground-muted font-black focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
+                        />
+                      </div>
+                      <p className="text-xs text-foreground-muted font-bold italic">Batas minimum penarikan kurir ride-hailing.</p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
+                    <div className="space-y-4">
+                      <label className="text-xs font-bold text-foreground-muted tracking-wide">Minimum Ride Commission Floor (IDR)</label>
+                      <div className="relative">
+                        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-foreground-muted font-bold">Rp</span>
+                        <input
+                          type="number"
+                          aria-label="Minimum Ride Commission Floor (IDR)"
+                          min="0"
+                          defaultValue={getConfig('pricing_min_commission_floor_idr_ride_hailing', 0)}
+                          onBlur={(e) => updateConfigMutation.mutate({ key: 'pricing_min_commission_floor_idr_ride_hailing', value: Number(e.target.value) })}
+                          className="w-full bg-surface-subtle border border-border rounded-2xl py-4 pl-12 pr-4 text-foreground-muted font-black focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
+                        />
+                      </div>
+                      <p className="text-xs text-foreground-muted font-bold italic">
+                        Lantai komisi platform untuk ride. Nol berarti tanpa lantai.
+                      </p>
+                    </div>
+                  </div>
+                </div>
               </motion.div>
     </>
   );
