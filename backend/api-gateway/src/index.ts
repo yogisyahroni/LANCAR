@@ -256,12 +256,16 @@ const directProxyPolicies: DirectProxyPolicy[] = [
     bulkhead: new Bulkhead(resolveBulkheadLimit('admin-service')), observeResponse: true,
   },
   {
-    // F1/F7: passenger rating and passenger verification belong to order-service.
-    // Without this entry the broad courier policy gates them against admin-service
-    // while the proxy forwards them to order-service.
+    // F1/F7/F8: passenger rating, passenger verification, and the two-party
+    // safety audio endpoints belong to order-service. Without this entry the
+    // broad courier policy gates them against admin-service while the proxy
+    // forwards them to order-service.
     matches: (path) =>
-      path.startsWith('/api/v1/courier/orders/') &&
-      (path.endsWith('/passenger-rating') || path.endsWith('/passenger-verification')),
+      (path.startsWith('/api/v1/courier/orders/') &&
+        (path.endsWith('/passenger-rating') || path.endsWith('/passenger-verification') ||
+          path.endsWith('/audio') ||
+          path.endsWith('/audio/start'))) ||
+      path.startsWith('/api/v1/ride/orders'),
     serviceName: 'order-service', breaker: orderBreaker,
     bulkhead: new Bulkhead(resolveBulkheadLimit('order-service')), observeResponse: true,
   },
@@ -804,6 +808,35 @@ app.get(
   proxyWithResilience(ORDER_SERVICE_URL, orderBreaker, orderBulkhead)
 );
 
+// F8: customer ride routes under /api/v1/ride/orders (safety audio consent and
+// status, receipt) are owned by order-service. Without this prefix proxy they
+// reach the gateway and stop, because the mobile apps call the gateway host.
+app.use(createProxyMiddleware({
+  pathFilter: (pathname: string) => pathname.startsWith('/api/v1/ride/orders'),
+  target: ORDER_SERVICE_URL,
+  changeOrigin: true,
+  on: {
+    proxyReq: (proxyReq: any, req: any) => {
+      logProxyForward('ride_orders', req, ORDER_SERVICE_URL);
+      prepareProxyRequest(proxyReq, req);
+    },
+    proxyRes: (proxyRes: any) => {
+      recordBreakerOutcome(orderBreaker, proxyRes.statusCode);
+    },
+    error: (err: Error, req: any, res: any) => {
+      recordBreakerFailure(orderBreaker);
+      logProxyError('ride_orders', ORDER_SERVICE_URL, err, req as Request);
+      if (canWriteProxyError(res)) {
+        res.status(502).json({
+          status: 'error',
+          code: 'ERR_BAD_GATEWAY',
+          message: 'Order service is currently unavailable',
+        });
+      }
+    },
+  },
+}));
+
 // Order Creation (Validation in Gateway)
 app.post(
   '/api/v1/orders',
@@ -1282,10 +1315,14 @@ app.use(createProxyMiddleware({
     pathname.startsWith('/api/v1/customer/roadside') ||
     pathname.startsWith('/api/v1/customer/rating-reminders') ||
     pathname.startsWith('/api/v1/courier/service-report') ||
-    // F1/F7: ride passenger endpoints are order-service routes that sit inside
-    // the /api/v1/courier/orders prefix proxied to admin-service further down.
+    // F1/F7/F8: ride passenger and safety-audio endpoints are order-service
+    // routes that sit inside the /api/v1/courier/orders prefix proxied to
+    // admin-service further down.
     (pathname.startsWith('/api/v1/courier/orders/') &&
-      (pathname.endsWith('/passenger-rating') || pathname.endsWith('/passenger-verification'))) ||
+      (pathname.endsWith('/passenger-rating') ||
+        pathname.endsWith('/passenger-verification') ||
+        pathname.endsWith('/audio') ||
+        pathname.endsWith('/audio/start'))) ||
     (pathname.startsWith('/api/v1/customer/couriers/')) ||
     pathname === '/api/v1/order/settlement',
   target: ORDER_SERVICE_URL,
