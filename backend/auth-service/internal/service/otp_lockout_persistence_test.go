@@ -35,6 +35,8 @@ type otpLockoutRepo struct {
 	incrementErr error
 	increments   int
 	lastLockSec  *int
+	consumeErr   error
+	consumed     int
 }
 
 func (r *otpLockoutRepo) GetAuthTransactionByID(context.Context, string) (*domain.CustomerAuthTransaction, error) {
@@ -55,7 +57,8 @@ func (r *otpLockoutRepo) IncrementOTPAttempts(_ context.Context, _ string, lockD
 
 func (r *otpLockoutRepo) MarkOTPChallengeUsed(context.Context, string) error { return nil }
 func (r *otpLockoutRepo) ConsumeAuthTransaction(context.Context, string) error {
-	return nil
+	r.consumed++
+	return r.consumeErr
 }
 
 func captureAuthLogs(t *testing.T) *bytes.Buffer {
@@ -171,5 +174,45 @@ func TestWrongOTPWithSuccessfulIncrementDoesNotLogFailure(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), "attempt") {
 		t.Fatalf("penyimpanan berhasil tetapi dilaporkan gagal: %q", logs.String())
+	}
+}
+
+// Transaksi auth yang gagal ditandai `consumed` tidak boleh dilanjutkan diam-diam.
+//
+// `ConsumeAuthTransaction` mengembalikan error justru ketika transaksi TIDAK
+// dapat dikonsumsi: sudah consumed, kedaluwarsa, atau tidak ditemukan. Pemanggil
+// di jalur ini memakai `_ =`, sehingga OTP yang sudah benar tetap dilanjutkan
+// menjadi token meskipun transaksinya masih `pending`.
+//
+// Baris 358 di berkas yang sama sudah memperlakukan kegagalan ini sebagai fatal
+// ("sesi login tidak valid atau sudah digunakan"). Jalur OTP tidak; test ini
+// menuntut kedua jalur konsisten.
+func TestVerifiedOTPWithFailedTransactionConsumeIsRejected(t *testing.T) {
+	logs := captureAuthLogs(t)
+	challenge := otpChallengeForTest(t, "123456")
+	repo := &otpLockoutRepo{
+		challenge: challenge,
+		transaction: &domain.CustomerAuthTransaction{
+			ID:        "tx-1",
+			ExpiresAt: time.Now().Add(5 * time.Minute),
+		},
+		consumeErr: errors.New("transaction tx-1 is not consumable"),
+	}
+	svc := otpServiceFor(repo)
+
+	_, err := svc.VerifyCustomerOTP(context.Background(),
+		&domain.CustomerOTPVerifyRequest{TransactionID: "tx-1", ChallengeID: "challenge-1", OTPCode: "123456"},
+		[]byte("{}"))
+
+	if repo.consumed == 0 {
+		t.Fatal("ConsumeAuthTransaction tidak pernah dipanggil")
+	}
+	if err == nil {
+		t.Fatal("OTP benar dengan transaksi yang gagal ditandai consumed harus ditolak; " +
+			"transaksi tetap pending dan dapat dipakai ulang")
+	}
+	out := logs.String()
+	if !strings.Contains(out, "consume") {
+		t.Fatalf("kegagalan menandai transaksi consumed tidak tercatat: %q", out)
 	}
 }

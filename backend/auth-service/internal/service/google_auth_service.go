@@ -488,7 +488,16 @@ func (s *GoogleAuthService) completeSocialAuth(ctx context.Context, req *domain.
 		if err != nil {
 			return nil, err
 		}
-		_ = s.repo.ConsumeAuthTransaction(ctx, regTx.ID)
+		// Di sini token SUDAH terbit (completeRegistration berhasil). Menolak
+		// sekarang akan memberi klien respons error sambil memegang token yang
+		// sah — lebih buruk daripada mencatatnya dengan keras. Yang penting adalah
+		// kegagalannya terlihat: transaksi yang tetap `pending` dapat dipakai ulang.
+		if consumeErr := s.repo.ConsumeAuthTransaction(ctx, regTx.ID); consumeErr != nil {
+			slog.ErrorContext(ctx, "registration auth transaction NOT consumed AFTER tokens were issued — session is replayable",
+				"transaction_id", regTx.ID,
+				"provider", provider,
+				"error", consumeErr)
+		}
 
 		return &domain.GoogleAuthCompleteResponse{
 			Status:        domain.GoogleAuthStatusAuthenticated,
@@ -797,7 +806,20 @@ func (s *GoogleAuthService) VerifyCustomerOTP(ctx context.Context, req *domain.C
 	}
 
 	// Consume transaction
-	_ = s.repo.ConsumeAuthTransaction(ctx, req.TransactionID)
+	// Transaksi auth WAJIB ditandai terpakai sebelum token diterbitkan. Error dari
+	// fungsi ini justru berarti transaksi TIDAK dapat dikonsumsi (sudah consumed,
+	// kedaluwarsa, atau tidak ditemukan) — sehingga membiarkannya berarti sesi
+	// tetap `pending` dan dapat dipakai ulang. Jalur login di berkas ini (baris
+	// ~358) sudah memperlakukannya sebagai fatal dengan alasan yang sama; jalur OTP
+	// kini konsisten, dan penolakan terjadi SEBELUM token terbit.
+	if consumeErr := s.repo.ConsumeAuthTransaction(ctx, req.TransactionID); consumeErr != nil {
+		slog.ErrorContext(ctx, "auth transaction NOT consumed — refusing to issue tokens for a reusable session",
+			"transaction_id", req.TransactionID,
+			"challenge_id", challenge.ID,
+			"error", consumeErr)
+		span.SetStatus(codes.Error, "auth_tx_not_consumed")
+		return nil, errors.New("sesi login tidak valid atau sudah digunakan")
+	}
 
 	deviceIDHash := hashDeviceID(req.DeviceID)
 
