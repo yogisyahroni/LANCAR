@@ -379,7 +379,9 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: mirror.gcr.io/postgres:15
+        # PostGIS, bukan postgres polos: migrasi repo ini membuat tipe dan fungsi
+        # geospasial, dan Coverage Gate memakai image yang sama untuk alasan itu.
+        image: mirror.gcr.io/postgis/postgis:15-3.4
         env:
           POSTGRES_USER: ${{ env.CI_POSTGRES_USER }}
           POSTGRES_PASSWORD: ${{ env.CI_POSTGRES_PASSWORD }}
@@ -388,8 +390,8 @@ jobs:
         options: >-
           --health-cmd pg_isready
           --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+          --health-timeout 10s
+          --health-retries 15
       redis:
         image: mirror.gcr.io/redis:7-alpine
         ports: [6379:6379]
@@ -404,6 +406,16 @@ jobs:
         with:
           go-version: '1.26.12'
           cache-dependency-path: backend/order-service/go.sum
+      # Test integrasi ber-DB membutuhkan skema. Tanpa langkah ini, kegagalannya
+      # berbunyi `relation "users" does not exist` — gagal karena setup, bukan
+      # karena kode, dan itu persis yang terjadi pada percobaan pertama job ini.
+      - name: Apply migrations to the race database
+        run: |
+          set -euo pipefail
+          go install github.com/pressly/goose/v3/cmd/goose@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          "$(go env GOPATH)/bin/goose" -dir database/migrations postgres \
+            "host=localhost port=5432 user=${{ env.CI_POSTGRES_USER }} password=${{ env.CI_POSTGRES_PASSWORD }} dbname=${{ env.CI_POSTGRES_DB }} sslmode=disable" up
       - name: Run tests with race detector
         working-directory: ./backend/order-service
         run: go test -race -timeout 20m ./...
@@ -418,7 +430,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: mirror.gcr.io/postgres:15
+        image: mirror.gcr.io/postgis/postgis:15-3.4
         env:
           POSTGRES_USER: ${{ env.CI_POSTGRES_USER }}
           POSTGRES_PASSWORD: ${{ env.CI_POSTGRES_PASSWORD }}
@@ -427,14 +439,21 @@ jobs:
         options: >-
           --health-cmd pg_isready
           --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+          --health-timeout 10s
+          --health-retries 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.12'
           cache-dependency-path: backend/payment-service/go.sum
+      - name: Apply migrations to the race database
+        run: |
+          set -euo pipefail
+          go install github.com/pressly/goose/v3/cmd/goose@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          "$(go env GOPATH)/bin/goose" -dir database/migrations postgres \
+            "host=localhost port=5432 user=${{ env.CI_POSTGRES_USER }} password=${{ env.CI_POSTGRES_PASSWORD }} dbname=${{ env.CI_POSTGRES_DB }} sslmode=disable" up
       - name: Run tests with race detector
         working-directory: ./backend/payment-service
         run: go test -race -timeout 20m ./...
