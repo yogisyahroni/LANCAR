@@ -299,12 +299,9 @@ func TestRideAudioRepository(t *testing.T) {
 
 	t.Run("audit akses tercatat satu baris", func(t *testing.T) {
 		orderID := insertRideAudioOrder(t, ctx, db, customerID, driverID)
-		t.Cleanup(func() {
-			if _, err := db.ExecContext(context.Background(),
-				`DELETE FROM audit_logs WHERE action = 'ride_audio.playback' AND target_id = $1`, orderID); err != nil {
-				t.Errorf("hapus audit rekaman %s: %v", orderID, err)
-			}
-		})
+		// audit_logs append-only (trigger menolak DELETE), jadi baris audit
+		// dibiarkan. target_id memakai UUID order unik per run sehingga hitungan
+		// di bawah tidak pernah tercampur run lain.
 		payload := []byte(`{"purpose":"incident_review"}`)
 		if err := repo.WriteRideAudioAudit(ctx, customerID, "ride_audio.playback", orderID, payload); err != nil {
 			t.Fatalf("tulis audit akses: %v", err)
