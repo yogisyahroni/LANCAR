@@ -56,17 +56,27 @@ dan dua di antaranya bahkan **tidak pernah** benar:
 | 3 HTTP client tanpa timeout eksplisit | **Salah sejak awal**: 12 dari 12 punya `Timeout`; kesalahan saya karena mencocokkan satu baris |
 | 19 temuan gitleaks baru disampel | **19/19 ditriase**: semuanya positif palsu (§2.13 di `RH-009.md`) |
 
+**Jitter sudah ditambahkan (2026-12-16).** Sebelumnya `RetryConfig` deterministik: backoff naik
+300 ms → 3 s tanpa dispersi, sehingga percobaan ulang dari banyak klien bergerak serempak. Sekarang
+`Jitter` (default 0.3) memendekkan delay secara acak ke 70–100% nilai backoff; hanya memendekkan,
+tidak pernah melewati `MaxDelay`. Diterapkan di **kedua** paket resilience (order-service dan
+`backend/pkg/resilience`), karena keduanya dipakai konsumen berbeda.
+
+Bukti: `retry_jitter_test.go` di kedua paket — `TestApplyJitterSpreadsDelays` (delay penuh pada
+random 0, batas bawah pada random 1), `TestApplyJitterDiffersBetweenClients` (dua klien → delay
+berbeda, sifat yang memecah sinkronisasi), `TestApplyJitterNeverExceedsInput`,
+`TestDefaultRetryConfigEnablesJitter`. Test-nya deterministik dengan sumber acak disuntikkan, bukan
+mengukur waktu.
+
 Yang **benar-benar** masih terbuka, dan sudah diverifikasi dengan kode:
 
-1. **Tidak ada jitter** di `resilience.RetryConfig` — backoff naik 300 ms → 3 s secara deterministik,
-   sehingga percobaan ulang dari banyak klien bisa bergerak sinkron dan menghantam backend bersamaan.
-2. **Cakupan retry sempit.** Dari klien HTTP keluar di order-service, hanya payment gateway yang
+1. **Cakupan retry sempit.** Dari klien HTTP keluar di order-service, hanya payment gateway yang
    memakai `WithRetry`; `integration_gateway_client`, `mlclient`, `maps_repository`,
    `notification/http_provider`, `inapp_passenger_notifier`, `sos_service`, `driver_penalty_service`
    dan `merchant_settlement_disburse_service` memanggil `client.Do` langsung.
-3. **Authz baru terenumerasi untuk order-service** (0 dari 33 rute admin tanpa guard). payment,
+2. **Authz baru terenumerasi untuk order-service** (0 dari 33 rute admin tanpa guard). payment,
    merchant, auth, dan admin-service belum dipetakan endpoint per endpoint.
-4. **Gitleaks riwayat git** (`detect --git`) belum dijalankan penuh; yang ditriase adalah pohon kerja.
+3. **Gitleaks riwayat git** (`detect --git`) belum dijalankan penuh; yang ditriase adalah pohon kerja.
 
 Catatan metode yang saya bawa dari ronde ini: dua klaim audit saya sendiri salah karena **cara
 memeriksa**, bukan karena kode. Mencocokkan pola pada satu baris untuk konstruksi multi-baris, dan
