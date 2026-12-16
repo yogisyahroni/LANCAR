@@ -86,6 +86,30 @@ It holds project facts, not working method. Method rules live in the global cont
 - Backend layering: transport/controller → application/service → domain → repository/integration. No thin wrapper architecture.
 - PostgreSQL: migration-first schema changes, transactional correctness, constraints, indexes from real access patterns, safe backfill, rollback planning, no N+1.
 
+### 6.1 Business parameters must be configurable, not literals (owner decision 2026-12-17)
+
+Money-moving and regulation-derived numbers belong in configuration (`system_configs` via
+`ConfigRepository`, or env), not in source. This repo already has both patterns side by side, and
+nothing in the rules said which is correct — so the wrong one kept winning by being easier to write.
+
+1. **Values that move money or come from a regulation are configuration, never literals.** Tariffs,
+   commissions, platform fees, insurance premiums, BPJS contributions and benefits, penalty amounts,
+   withdrawal minimums/ceilings, tip bounds, waiting-fee caps, tax/WHT rates, thresholds and
+   percentages. The effective value must be changeable through config without a deploy.
+2. **A default in code is a fallback only, and must say so.** It needs a `UNVERIFIED` marker when the
+   figure has not been checked against its official source, and the config value must always win.
+   A fallback silently overriding a legitimate `0` is a bug — distinguish "not configured" from
+   "configured as zero".
+3. **If in doubt, make it configurable.** Literals are reserved for values that are structural rather
+   than business: closed-set identifiers (event names, status strings, reason codes), limits that are
+   part of a protocol or security contract (PIN length, OTP attempt count), and constants that must
+   never vary at runtime (crypto parameters, array sizes). Everything else goes to config.
+4. **Configurable means end-to-end, not just typed.** A parameter is not "configurable" until every
+   surface that must set or read it exists: migration/seed for the row, backend read path with a real
+   default, an admin surface to change it (API **and** admin web form/table), audit of who changed it,
+   and the client/mobile copy that displays it. Shipping the backend key alone is a half feature, not
+   a configurable parameter — say so in the evidence as PARTIAL with the missing surface named.
+
 ## 7. ENVIRONMENTS
 
 - Local: `make dev` (docker-compose.yml). The agent may start, stop, migrate, and reset local containers.
