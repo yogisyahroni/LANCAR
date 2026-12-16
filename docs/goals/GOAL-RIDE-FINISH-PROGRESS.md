@@ -19,7 +19,7 @@ Branch dasar: `staging`. Berkas ini diperbarui setelah tiap item.
 | RH-017 | PARTIAL → rating terbukti selesai, no-show bertindak | `7f1d5d12`, 13 test handler no-show |
 | RH-033 | PARTIAL (butuh perangkat) | `4855183a`, 2 flow Maestro dua pihak + 6 langkah backlog |
 | AUD-008 | **COMPLETE** | `3cc055f0`, 5 fungsi wallet + 5 test regresi, suite 100 PASS |
-| AUD-009 | PARTIAL (3 butir terbuka) | `3c2aa4ab`, 9 butir berstatus dengan bukti |
+| AUD-009 | PARTIAL (dikoreksi + jitter) | `3c2aa4ab`, `35b6737e`, `a32dbf19` |
 | RH-018 | PARTIAL (memo + legal) | `089075f6`, memo 4 butir + 4 UNVERIFIED |
 | RH-031 | **COMPLETE** | `061b768f`, 4 test render (dibuktikan tidak vacuous), keputusan 2.20 |
 | RH-008 | PARTIAL → biaya tulis shadow **terukur** | `BUG-RH008.md`, ≈2,8 ms/tulis |
