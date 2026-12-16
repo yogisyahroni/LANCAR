@@ -247,9 +247,10 @@ func (s *orderServiceImpl) QuoteFood(ctx context.Context, userID string, req dom
 		deliveryFee -= membershipSubsidy
 	}
 	platformPct := product.PlatformFeePct
-	if platformPct <= 0 {
-		platformPct = 10
-	}
+	// Tidak ada fallback ke 10 di sini. Nol adalah nilai SAH: promo biaya layanan
+	// gratis, atau layanan yang memang tidak mengenakan fee persen. Menggantinya
+	// diam-diam mengubah tagihan pelanggan menjadi 10% yang tidak pernah dipilih
+	// siapa pun. Nilai default tinggal di satu tempat: seed data produk.
 	platformFeeMoney, err := domain.LegacyIDR(subtotal).MultiplyPercent(platformPct)
 	if err != nil {
 		return nil, fmt.Errorf("calculate food platform fee: %w", err)

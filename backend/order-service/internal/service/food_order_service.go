@@ -313,11 +313,13 @@ func (f *foodOrderService) CreateFoodOrder(ctx context.Context, userID string, r
 		deliveryFee -= membershipSubsidy
 	}
 
-	// 6. Biaya layanan (platform fee) — default 10% kalau config 0
+	// 6. Biaya layanan (platform fee).
+	//
+	// Tidak ada fallback ke 10 di sini. Nol adalah nilai SAH dari produk
+	// (promo biaya layanan gratis), dan menggantinya diam-diam menagih pelanggan
+	// 10% yang tidak pernah dipilih siapa pun. Default produk tinggal di seed
+	// `delivery_service_products`, satu sumber.
 	platformFeePct := svc.PlatformFeePct
-	if platformFeePct <= 0 {
-		platformFeePct = 10
-	}
 	platformFeeMoney, err := domain.LegacyIDR(subtotal).MultiplyPercent(platformFeePct)
 	if err != nil {
 		return nil, fmt.Errorf("calculate food platform fee: %w", err)

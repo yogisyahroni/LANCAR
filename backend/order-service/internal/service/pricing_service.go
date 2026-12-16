@@ -315,7 +315,10 @@ func (s *pricingServiceImpl) computeEstimate(ctx context.Context, req domain.Pri
 
 	// 7. Apply Platform Fee (Biaya Layanan Operasional) with Min Threshold PRC-002
 	fixedPlatformFee := serviceProduct.PlatformFeeIDR
-	pctPlatformFeeMoney, err := domain.LegacyIDR(priceAfterSurge).MultiplyFloatRate(serviceProduct.PlatformFeePct)
+	// `platform_fee_pct` sekarang disimpan dalam PERSEN (1.5 = 1,5%), bukan fraksi.
+	// Migrasi 20261216000002 mengubah datanya; pemanggil yang masih memakai
+	// MultiplyFloatRate akan menghasilkan 100x lebih kecil dari seharusnya.
+	pctPlatformFeeMoney, err := domain.LegacyIDR(priceAfterSurge).MultiplyPercent(serviceProduct.PlatformFeePct)
 	if err != nil {
 		return nil, fmt.Errorf("calculate platform fee percentage: %w", err)
 	}
