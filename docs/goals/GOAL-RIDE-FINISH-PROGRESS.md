@@ -130,6 +130,25 @@ lokasi lain** di empat layanan, dan sapuan ulang kini **nol**:
   transaksi dan benar-benar tersimpan
 - `ads-service` — dua tulisan juga ter-rollback; **tidak** saya ubah karena mengubah alur penagihan
   iklan adalah keputusan pemilik, dan itu dicatat apa adanya di evidence
+
+**Penjaganya sendiri rusak, dan itu membuka empat temuan lagi.** Saat memperluas target lint ke
+seluruh backend, ditemukan dua cacat pada penjaga lama:
+
+1. Cakupannya hanya order-service, padahal 13 dari 14 temuan justru di layanan lain.
+2. **Selalu hijau di mesin ini**: resep memakai `grep` yang tidak ada di PATH Windows, gagal, lalu
+   `|| echo "✅ ..."` mencetak bersih tanpa memindai satu berkas pun. Audit yang tidak bisa gagal
+   bukan audit.
+
+Penjaga dipindah ke `scripts/check-money-path-swallow.sh` (gagal keras bila alat tidak ada, cakupan
+seluruh backend, menangkap pola `_, _ =`). Bukti bisa gagal: cacat ditanam → exit 1; dihapus →
+exit 0. Penjaga baru langsung menemukan **4 lokasi tambahan** yang sapuan manual lewatkan:
+`SuspendCourier` (kurir tersuspend tapi **akun masih aktif** — paling berbahaya), `CleanupRateWindows`,
+`last_used_at` di goroutine, dan dua *compensating delete* item menu. Semua sudah diperbaiki.
+
+Verifikasi akhir: `make money-path-swallow-audit` **exit 0**; build + test hijau di enam layanan
+tersentuh (auth, developer-platform, merchant, payment, order, ads). Satu run order-service sempat
+melaporkan 2 FAIL tanpa nama test, lalu tiga run bersih — flake database bersama yang sudah tercatat
+di RH-009, **bukan** regresi dari perubahan ini.
 Test regresi (gagal sebelum perbaikan, lulus sesudah): `TestMarkFailedRequeuesOncePerFailure`,
 `TestMarkFailedSurfacesUpdateFailure`, `TestMarkFailedSurfacesRequeueFailure`,
 `TestMarkFailedPermanentFailureSurfacesUpdateError`.

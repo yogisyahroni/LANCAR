@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"strconv"
 	"strings"
@@ -17,6 +18,27 @@ import (
 
 	"github.com/google/uuid"
 )
+
+// cleanupMenuItemAfterFailedCreate membuang item menu yang baru dibuat ketika
+// penyiapan turunannya (gambar/jadwal) gagal, sehingga tidak ada item yatim.
+//
+// Error asli dari penyiapan turunan tetap yang dikembalikan pemanggil; kegagalan
+// pembersihan TIDAK menggantikannya, karena penyebab utama kegagalan justru yang
+// paling berguna bagi pemanggil. Tetapi kegagalan pembersihan juga tidak boleh
+// hilang: bila delete gagal, item setengah jadi tetap ada di database tanpa ada
+// yang mengetahuinya, dan itu yang dicatat di sini.
+func (s *merchantServiceImpl) cleanupMenuItemAfterFailedCreate(
+	ctx context.Context, itemID string, merchantID string, stage string, cause error,
+) {
+	if err := s.menuRepo.Delete(ctx, itemID, merchantID); err != nil {
+		slog.ErrorContext(ctx, "menu item left behind after failed create",
+			"menu_item_id", itemID,
+			"merchant_id", merchantID,
+			"failed_stage", stage,
+			"cause", cause,
+			"cleanup_error", err)
+	}
+}
 
 func (s *merchantServiceImpl) requireMenuGovernance() (domain.MenuGovernanceRepository, error) {
 	if s.governanceRepo == nil {
@@ -466,11 +488,11 @@ func (s *merchantServiceImpl) CreateMenuItem(ctx context.Context, userID string,
 	}
 	if s.governanceRepo != nil {
 		if err := s.governanceRepo.ReplaceImages(ctx, item.ID, m.ID, images); err != nil {
-			_ = s.menuRepo.Delete(ctx, item.ID, m.ID)
+			s.cleanupMenuItemAfterFailedCreate(ctx, item.ID, m.ID, "images", err)
 			return nil, err
 		}
 		if err := s.governanceRepo.ReplaceSchedules(ctx, item.ID, m.ID, schedules); err != nil {
-			_ = s.menuRepo.Delete(ctx, item.ID, m.ID)
+			s.cleanupMenuItemAfterFailedCreate(ctx, item.ID, m.ID, "schedules", err)
 			return nil, err
 		}
 		return s.menuRepo.GetByID(ctx, item.ID)

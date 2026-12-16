@@ -554,7 +554,9 @@ func (h *Handler) RunWorkers(ctx context.Context, interval time.Duration) {
 				break
 			}
 		}
-		h.store.CleanupRateWindows(ctx)
+		if err := h.store.CleanupRateWindows(ctx); err != nil {
+			h.logger.ErrorContext(ctx, "developer rate-limit window cleanup failed", "error", err)
+		}
 		select {
 		case <-ctx.Done():
 			return

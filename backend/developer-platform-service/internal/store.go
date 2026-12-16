@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -56,7 +57,17 @@ func (s *Store) Authenticate(ctx context.Context, authorization string) (Client,
 	}
 	client.Scopes = scopes
 	go func() {
-		_, _ = s.db.ExecContext(context.Background(), `UPDATE developer_api_clients SET last_used_at = NOW() WHERE id = $1`, client.ID)
+		// Jejak pemakaian kunci dicatat, kegagalannya tidak dibuang.
+		//
+		// Query ini berjalan di goroutine terpisah supaya autentikasi tidak menunggu
+		// tulis; konsekuensinya error-nya tidak bisa dikembalikan ke pemanggil. Yang
+		// tersisa adalah mencatatnya, supaya kolom last_used_at yang diam-diam tidak
+		// pernah diperbarui tidak dibaca sebagai "kunci ini tidak pernah dipakai".
+		if _, err := s.db.ExecContext(context.Background(),
+			`UPDATE developer_api_clients SET last_used_at = NOW() WHERE id = $1`, client.ID); err != nil {
+			slog.Error("developer api client last_used_at not recorded",
+				"client_id", client.ID, "error", err)
+		}
 	}()
 	return client, nil
 }
@@ -497,8 +508,15 @@ func (s *Store) SecretForDelivery(delivery Delivery) (string, error) {
 	return s.secretBox.Open(delivery.SecretCiphertext)
 }
 
-func (s *Store) CleanupRateWindows(ctx context.Context) {
-	_, _ = s.db.ExecContext(ctx, `DELETE FROM developer_rate_limit_windows WHERE window_start < NOW() - INTERVAL '2 hours'`)
+// CleanupRateWindows membuang jendela rate-limit yang sudah basi.
+//
+// Error-nya dikembalikan, bukan dibuang: sebelumnya kegagalan pembersihan hilang
+// tanpa jejak, sehingga tabel rate-limit bisa menumpuk tanpa ada yang mengetahuinya.
+func (s *Store) CleanupRateWindows(ctx context.Context) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM developer_rate_limit_windows WHERE window_start < NOW() - INTERVAL '2 hours'`); err != nil {
+		return fmt.Errorf("bersihkan jendela rate-limit developer: %w", err)
+	}
+	return nil
 }
 
 // Keep uuid imported in this file for compile-time validation of IDs at the

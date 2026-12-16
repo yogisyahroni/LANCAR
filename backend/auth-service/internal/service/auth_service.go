@@ -1171,7 +1171,15 @@ func (s *AuthService) SuspendCourier(ctx context.Context, userID string) error {
 	}
 
 	// Also suspend user account
-	_ = s.userRepo.Update(ctx, &domain.User{ID: userID, Status: domain.StatusSuspended})
+	//
+	// Kegagalan di sini TIDAK ditelan lagi. Sebelumnya status kurir sudah berubah
+	// menjadi suspended sementara akun penggunanya masih aktif, sehingga pemilik
+	// akun bisa tetap login dengan keadaan setengah jadi: profil kurir tersuspend,
+	// akses akun tidak. Error-nya dikembalikan supaya pemanggil tahu suspend belum
+	// utuh dan dapat mengulang atau melaporkannya.
+	if err := s.userRepo.Update(ctx, &domain.User{ID: userID, Status: domain.StatusSuspended}); err != nil {
+		return fmt.Errorf("suspend courier %s: status kurir sudah diubah tetapi akun pengguna gagal disuspend: %w", userID, err)
+	}
 
 	// Create Audit Log
 	actorID := getActorIDFromContext(ctx)

@@ -149,17 +149,26 @@ check-lint: ## Cepat: cuma golangci-lint errcheck + migration + tsc
 	@cd admin-dashboard && npx tsc --noEmit 2>&1 && echo "  ✅ OK"
 	@cd backend/admin-service && npx tsc --noEmit 2>&1 && echo "  ✅ OK"
 
-lint-money-path: ## errcheck pada jalur uang order-service (gagal keras, tidak ditutupi)
+lint-money-path: ## errcheck pada jalur uang + audit penelanan error (semua layanan backend)
 	@echo "→ errcheck jalur uang (order-service: repository + service)..."
 	@cd backend/order-service && golangci-lint run --disable-all --enable=errcheck \
 		./internal/repository/... ./internal/service/...
+	@$(MAKE) --no-print-directory money-path-swallow-audit
 
-money-path-swallow-audit: ## Cari penulisan DB yang error-nya dibuang di jalur uang
-	@echo "→ audit '_ =' pada tulisan database jalur uang..."
-	@grep -rn --include='*.go' -E '_ = (s\.|m\.|r\.)[A-Za-z]*repo[A-Za-z]*\.(Update|Create|Credit|Debit|Settle|Refund|Insert|Delete|Exec)' \
-		backend/order-service/internal/repository backend/order-service/internal/service \
-		| grep -v '_test.go' \
-		|| echo "  ✅ tidak ada tulisan DB yang ditelan"
+# Cakupan diperluas 2026-12-16: BUG-SWALLOW-002 menemukan 13 dari 14 penelanan error
+# ternyata berada di payment-service, merchant-service, dan ads-service — bukan di
+# order-service. Target lama hanya memindai order-service, sehingga penjaga ini tidak
+# akan pernah menangkap regresi di tempat bug itu benar-benar muncul.
+#
+# Pola `_, _ =` juga ditambahkan: target lama hanya mengenali `_ = `, dan justru bentuk
+# dengan dua nilai itulah yang menyembunyikan 14 tulisan database.
+#
+# Implementasinya pindah ke scripts/check-money-path-swallow.sh karena versi grep
+# sebelumnya SELALU hijau di Windows: `grep` tidak ada di PATH, perintahnya gagal, lalu
+# `|| echo "✅ ..."` melaporkan bersih tanpa memindai satu berkas pun.
+money-path-swallow-audit: ## Cari penulisan DB yang error-nya dibuang di seluruh backend
+	@echo "→ audit tulisan database yang error-nya dibuang (seluruh backend)..."
+	@bash scripts/check-money-path-swallow.sh
 
 ## ─────────────────────────────────────────────
 ## BUILD

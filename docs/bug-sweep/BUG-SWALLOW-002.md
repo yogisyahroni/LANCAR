@@ -119,3 +119,70 @@ menutup penelanan:
 
 Ads sengaja ditinggalkan dengan catatan: memperbaikinya menuntut keputusan apakah kampanye
 `budget_exhausted` harus commit terpisah dari penolakan event, dan itu keputusan pemilik.
+
+---
+
+## Lanjutan: penjaganya sendiri rusak, dan itu membuka empat temuan baru
+
+Setelah 14 lokasi di atas diperbaiki, saya memperluas target `lint-money-path` agar mencakup seluruh
+backend. Di situ ditemukan dua cacat pada penjaga yang sudah ada sejak sebelumnya:
+
+1. **Cakupannya hanya order-service**, padahal 13 dari 14 temuan berada di payment-service,
+   merchant-service, dan ads-service. Penjaga yang tidak menjangkau tempat bug itu muncul tidak
+   menjaga apa pun.
+2. **Lebih serius: penjaganya SELALU hijau di mesin ini.** Resep Makefile memakai `grep`, sedangkan
+   `grep` tidak ada di PATH pada Windows. Perintahnya gagal, lalu klausa `|| echo "✅ tidak ada
+   tulisan DB yang ditelan"` mencetak hijau **tanpa memindai satu berkas pun**. Sebuah audit yang
+   tidak bisa gagal bukan audit.
+
+Penjaganya dipindah ke `scripts/check-money-path-swallow.sh` yang:
+
+- gagal keras (exit 2) bila `grep` tidak tersedia, alih-alih melaporkan bersih;
+- memindai seluruh `backend`, bukan satu layanan;
+- menangkap pola `_, _ =` — bentuk yang justru menyembunyikan keempat belas tulisan, karena
+  `ExecContext` mengembalikan dua nilai. Target lama hanya mengenali `_ = `.
+
+Penjaga baru itu langsung menemukan **empat lokasi lagi** yang sapuan manual sebelumnya lewatkan,
+karena regex ad-hoc saya hanya cocok dengan pemanggilan seperti `x.Exec`/`x.Update` polos:
+
+| Lokasi | Apa yang hilang |
+|---|---|
+| `auth-service/internal/service/auth_service.go:1174` | `SuspendCourier` mengubah status kurir menjadi suspended lalu menelan kegagalan suspend **akun pengguna**. Hasilnya keadaan setengah jadi: profil kurir tersuspend, akses akun masih aktif — orangnya masih bisa login. Ini yang paling berbahaya dari keempatnya. |
+| `developer-platform-service/internal/store.go:501` | `CleanupRateWindows` membuang error pembersihan dan tidak mengembalikan apa pun, sehingga tabel rate-limit bisa menumpuk tanpa ada yang tahu. Kini mengembalikan error dan pemanggilnya mencatatnya. |
+| `developer-platform-service/internal/store.go:59` | `last_used_at` diperbarui di goroutine; error-nya dibuang sehingga kolom yang tak pernah terisi terbaca sebagai "kunci ini tidak pernah dipakai". Kini dicatat. |
+| `merchant-service/internal/service/merchant_menu_service.go:469,473` | Dua *compensating delete*: bila penyiapan gambar/jadwal gagal, item yang baru dibuat dihapus. Kegagalan penghapusan ditelan, sehingga item setengah jadi tetap tersimpan tanpa jejak. Kini dicatat lewat `cleanupMenuItemAfterFailedCreate` tanpa mengganti error aslinya. |
+
+### Bukti penjaga itu benar-benar bisa gagal
+
+Karena cacat aslinya adalah "penjaga yang selalu hijau", penjaga baru diuji dengan cara yang sama
+seperti test AUD-008 dan RH-031: menanamkan cacat.
+
+```text
+# kode bersih                        -> exit 0, "✅ tidak ada tulisan DB yang ditelan"
+# cacat ditanam (_ = / _, _ =)       -> exit 1, menunjuk berkas dan baris
+# cacat dihapus                      -> menunjuk temuan nyata berikutnya
+```
+
+Percobaan menanam cacat justru berujung pada ditemukannya temuan nyata, karena penjaga barunya
+mencakup pola dan direktori yang tidak dijangkau audit lama.
+
+### Status akhir
+
+```text
+$ bash scripts/check-money-path-swallow.sh
+✅ tidak ada tulisan DB yang ditelan (seluruh backend, pola '_ =' dan '_, _ =')   exit 0
+
+build + test:
+  auth-service               build OK, 6 paket ok, 0 fail
+  developer-platform-service build OK, 1 paket ok, 0 fail
+  merchant-service           build OK, 8 paket ok, 0 fail
+  payment-service            build OK, 7 paket ok, 0 fail
+  order-service              build OK, 13 paket ok, 0 fail (3 run berturut-turut)
+  ads-service                build OK, 2 paket ok, 0 fail
+```
+
+Catatan kejujuran tentang order-service: satu run awal melaporkan **2 FAIL** tanpa nama test yang
+tertangkap, lalu tiga run berikutnya bersih. Penyebabnya flake integrasi yang berbagi satu database —
+keadaan yang sudah tercatat di evidence RH-009 ("suite penuh `internal/repository` flaky 2/5 run"),
+bukan regresi dari perubahan di sini. Saya mencatatnya alih-alih melaporkan "hijau" seolah tidak
+pernah terjadi.
