@@ -123,6 +123,7 @@ func (a *app) phaseHandlers() {
 	// gateway) ke courier_profiles.id. GetCourierIDByUserID sudah ada di
 	// pgRepo (AUDIT-FIX m5) dan dipakai di sini — bukan mekanisme baru.
 	a.insuranceHandler = handler.NewInsuranceHandlerWithCourierLookup(a.insuranceSvc, a.pgRepo)
+	a.incidentBenefitHandler = handler.NewIncidentBenefitHandler(a.incidentBenefitSvc)
 	a.courierScoreHandler = handler.NewCourierScoreHandler(a.courierScoreSvc)
 	a.analyticsHandler = handler.NewAnalyticsHandler(a.analyticsSvc)
 	a.paymentLinkHandler = handler.NewPaymentLinkHandler(a.paymentLinkSvc, a.configRepo)

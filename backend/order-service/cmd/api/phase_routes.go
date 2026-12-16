@@ -325,6 +325,13 @@ func (a *app) phaseRoutes() {
 	a.mux.HandleFunc("/api/v1/admin/towing/damage-claims/{id}/decision", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminMoneyRoles...)(a.towingClaimHandler.DecideClaim))))
 	a.mux.HandleFunc("/api/v1/admin/towing/damage-claims/{id}/reconcile", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminMoneyRoles...)(a.towingClaimHandler.ReconcileCompensation))))
 
+	// Santunan kematian insiden. Tiga rute, semuanya peran keuangan karena
+	// memindahkan uang: melihat santunan satu insiden, menandai dana dicairkan,
+	// dan menandai sudah diterima (wajib bukti).
+	a.mux.HandleFunc("/api/v1/admin/incidents/{id}/benefits", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminMoneyRoles...)(a.incidentBenefitHandler.ListByIncident))))
+	a.mux.HandleFunc("/api/v1/admin/incidents/benefits/{id}/disburse", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminMoneyRoles...)(a.incidentBenefitHandler.MarkDisbursed))))
+	a.mux.HandleFunc("/api/v1/admin/incidents/benefits/{id}/receive", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminMoneyRoles...)(a.incidentBenefitHandler.MarkReceived))))
+
 	// Internal Orchestration Routes (Should be IP-whitelisted or internally routed)
 	a.mux.HandleFunc("/api/v1/internal/orders/matching", a.orderHandler.InternalStartMatching)
 	a.mux.HandleFunc("/api/v1/internal/orders/retry-matching", a.orderHandler.InternalRetryMatching)
