@@ -68,7 +68,37 @@ dan asal-usulnya wajib menyatakan **UNVERIFIED** terhadap teks resmi.
   diverifikasi. Test templat memeriksa setiap huruf a–n dan memastikan pemberitahuan itu tercetak.
 
 **L8–L17.** Bagian 7.2 di `docs/decisions/LEGAL-RIDE-2026.md`, dengan status per butir:
-terbukti (L9, L10, L15), sebagian (L8, L11, L12, L13, L16, L17), dan **UNVERIFIED** (L14).
+terbukti (L9, L10, L15), sebagian (L11, L12, L13, L16, L17), dan **UNVERIFIED** (L14).
+
+**L8 selesai di sisi jalur pendaftaran (ronde 74, `caee04bd`).** Tiga cacat ditemukan berurutan, dan
+yang ketiga tidak terbaca dari kode — hanya muncul saat baris sungguhan dicoba ditulis:
+
+1. **Handler-nya stub.** `EnrollBPJSTK` memvalidasi header lalu mengembalikan 503
+   `FEATURE_COMING_SOON` tanpa pernah memanggil service, padahal service dan repository-nya sudah
+   lengkap. Terbaca seperti "menunggu integrasi provider", bukan "belum ada". Tabel
+   `courier_insurance` berisi **0 baris** sejak dibuat — bukti pendaftaran tidak pernah terjadi.
+2. **Tidak ada pemetaan `X-User-ID` → `courier_profiles.id`.** Dipakai
+   `OrderRepository.GetCourierIDByUserID` yang sudah ada (AUDIT-FIX m5) lewat `a.pgRepo` — bukan
+   mekanisme baru.
+3. **Kolom `status` varchar(20), nilai yang ditulis 27 karakter** (`pending_provider_activation`),
+   sehingga INSERT selalu gagal `value too long`. Cacat ini mustahil terlihat tanpa mencoba menulis.
+
+Ditambah cacat yang saya buat sendiri: tanpa constraint unik, tiap pendaftaran menambah baris yang
+masing-masing membawa premi bulanan; setelah `UNIQUE(courier_id, type)` dipasang, pendaftaran ulang
+malah **gagal** duplicate key. Repository kini `INSERT ... ON CONFLICT DO UPDATE`, jadi pendaftaran
+ulang memperbarui baris yang sama dan mengembalikan id identik.
+
+Bukti: 4 test handler; test integrasi **gagal sebelum upsert** (`duplicate key`) dan lulus sesudahnya
+dengan jumlah baris tetap 1; `go vet` gagal sebelum handler ada (`undefined:
+NewInsuranceHandlerWithCourierLookup`); suite order-service 14 paket ok; CI `caee04bd` hijau penuh
+termasuk `Migration Test: success`. SQL migrasi juga diterapkan terisolasi ke database bersih
+(`status_len=40`, constraint terpasang, blok `DO` idempoten saat dijalankan ulang).
+
+**Batas L8 yang tidak diklaim:** integrasi provider BPJSTK belum ada — polis tersimpan sebagai
+`pending_provider_activation`, yang jujur; pembagian premi perusahaan/kurir tersimpan sebagai nilai
+polis tetapi **tidak ada** alur pembayaran/potongan; angka iuran adalah default repo dan
+**UNVERIFIED** terhadap PP 50/2025. Karena jaminan belum aktif, aturan "pengemudi terluka tidak
+ditanggung" **tetap belum boleh** ditampilkan ke pengemudi.
 
 **UNVERIFIED yang tidak saya tutup:** teks PP 50/2025 (angka iuran JKK/JKM), bentuk pemenuhan
 kewajiban penyandang disabilitas, dan seluruh naskah perjanjian sampai ditinjau konselor hukum.
