@@ -224,10 +224,31 @@ func (s *merchantSettlementService) disburseToMerchant(ctx context.Context, sett
 		"disbursement_ref", disbRef)
 
 	// 6. Notifikasi merchant: dana sudah masuk
+	//
+	// Notifikasi TIDAK boleh menjatuhkan proses. Dua cacat yang ditutup di sini:
+	//
+	//  1. notificationSvc bisa nil — service dikonstruksi tanpa notifier pada worker
+	//     yang tidak perlu push. Pemanggilan metode pada pointer nil menyebabkan
+	//     panik, dan panik itu terjadi SETELAH uang berpindah.
+	//  2. Panik di dalam goroutine tidak dapat ditangkap pemanggil; ia menjatuhkan
+	//     seluruh proses. Karena ProcessPendingSettlements memproses batch, satu
+	//     merchant tanpa notifier akan menghentikan pencairan merchant lain di batch
+	//     yang sama.
 	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				slog.ErrorContext(ctx, "merchant_settlement: notification goroutine panicked",
+					"settlement_id", settlement.ID, "panic", r)
+			}
+		}()
+		if s.notificationSvc == nil {
+			slog.WarnContext(ctx, "merchant_settlement: notification service unavailable, skipping merchant notice",
+				"settlement_id", settlement.ID)
+			return
+		}
 		notifCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_ = s.notificationSvc.Send(notifCtx, domain.NotificationRequest{
+		if err := s.notificationSvc.Send(notifCtx, domain.NotificationRequest{
 			UserID:  settlement.MerchantID,
 			Title:   "Dana Telah Cair! 🎉",
 			Message: fmt.Sprintf("Dana sebesar Rp %s untuk pesanan dari payment link Anda telah berhasil ditransfer ke rekening %s.", formatIDR(settlement.NetPayoutIDR), *bankInfo.BankCode),
@@ -238,7 +259,10 @@ func (s *merchantSettlementService) disburseToMerchant(ctx context.Context, sett
 				"payment_link_id":  settlement.PaymentLinkID,
 				"disbursement_ref": disbRef,
 			},
-		})
+		}); err != nil {
+			slog.ErrorContext(notifCtx, "merchant_settlement: merchant notified of payout FAILED",
+				"settlement_id", settlement.ID, "error", err)
+		}
 	}()
 
 	return nil

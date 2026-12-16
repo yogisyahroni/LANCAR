@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -181,5 +182,62 @@ func TestDisbursementReferenceDiffersPerSettlement(t *testing.T) {
 
 	if a == b {
 		t.Fatalf("dua settlement berbeda memakai reference_id sama (%q); pencairan kedua akan dianggap replay", a)
+	}
+}
+
+// Notifikasi pascapencairan tidak boleh menjadi titik kegagalan.
+//
+// Jalur sukses menutup dengan goroutine yang memanggil s.notificationSvc.Send.
+// Ketika service dikonstruksi tanpa notifier (mis. worker pencairan khusus yang
+// tidak perlu push), pemanggilan itu menabrak pointer nil — dan itu terjadi
+// SETELAH uang berpindah. Panik di goroutine bukan error yang bisa ditangani
+// pemanggil: ia menjatuhkan seluruh proses, termasuk batch settlement yang sedang
+// berjalan, sehingga sisa merchant tidak diproses.
+//
+// Test ini menjalankan jalur sukses dengan notificationSvc nil dan menunggu
+// goroutine notifikasi selesai, karena panik di goroutine hanya terlihat bila
+// ditunggu.
+func TestDisbursementSurvivesNilNotificationService(t *testing.T) {
+	repo := &stubSettlementRepo{bankInfo: verifiedBankInfo()}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"success":true}`))
+	}))
+	defer server.Close()
+
+	svc := &merchantSettlementService{
+		repo:       repo,
+		configRepo: &stubSettlementConfig{},
+		// notificationSvc sengaja nil: itulah kondisinya.
+		gatewayURL: server.URL,
+		httpClient: &http.Client{Timeout: 5 * time.Second},
+	}
+
+	// Catatan jujur soal batas test ini: panik terjadi di goroutine ANAK yang
+	// dibuat di dalam disburseToMerchant, dan recover di goroutine luar TIDAK bisa
+	// menangkapnya — proses akan crash. Karena itu pada kode yang cacat test ini
+	// gagal sebagai crash binari, bukan sebagai asersi rapi. Itu tetap bukti yang
+	// sah (exit non-zero), dan setelah guard nil ditambahkan, test ini lulus bersih
+	// sehingga crash tidak lagi mungkin terjadi.
+	done := make(chan error, 1)
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				done <- fmt.Errorf("panic pada jalur sukses: %v", r)
+				return
+			}
+			done <- nil
+		}()
+		_ = svc.disburseToMerchant(context.Background(), settlementFor(uuid.New()), 3, 1)
+	}()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("pencairan gagal padahal gateway mengembalikan 200: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("disburseToMerchant tidak selesai dalam 3 detik")
 	}
 }

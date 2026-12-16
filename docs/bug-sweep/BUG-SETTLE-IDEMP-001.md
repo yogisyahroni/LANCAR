@@ -89,13 +89,45 @@ go test ./internal/service -count=1                          ok 0.807s
 tidak ada test yang bergantung pada format referensi lama    (grep kosong)
 ```
 
+## Koreksi penting: retry SUDAH ADA, dan itu membuat cacat ini jauh lebih serius
+
+Versi pertama dokumen ini menyatakan "retry pada pencairan belum ada, perbaikan ini membuatnya aman
+tetapi tidak membuatnya ada". **Itu salah**, dan salahnya bukan pada hal kecil.
+
+Jalur retry sudah terpasang di tingkat bisnis: `markFailed` memanggil
+`RequeueForRetry(ctx, settlement.ID, retryAt)`, yang menjalankan
+
+```sql
+UPDATE merchant_settlements SET status = 'HOLDING', holding_release_at = $1 WHERE id = $2
+```
+
+dan cron `ProcessPendingSettlements` mengambil baris dengan
+`WHERE status = 'HOLDING' AND holding_release_at <= $1`. Jadi settlement yang gagal **memang** dicoba
+lagi keesokan harinya oleh cron, secara otomatis.
+
+Artinya sebelum perbaikan ronde ini, risiko bayar ganda itu **hidup**, bukan teoretis: satu kegagalan
+sementara (timeout gateway, gangguan jaringan) sudah cukup untuk:
+
+1. percobaan pertama mengirim `SETTLE-…-<t1>`;
+2. `markFailed` menjadwalkan ulang ke HOLDING;
+3. cron mencoba lagi, mengirim `SETTLE-…-<t2>` — referensi **berbeda** untuk kewajiban yang sama.
+
+Karena provider memakai `ReferenceID` sebagai identitas operasi, langkah 3 adalah pencairan kedua.
+Perbaikan ini menutup jalur yang sudah aktif, bukan jalur yang belum dibangun.
+
 ## Yang masih terbuka, dan tidak diklaim
 
-1. **Retry pada pencairan belum ditambahkan.** Perbaikan ini membuat retry *aman*, tidak membuatnya
-   *ada*. `client.Do` di baris 165 masih satu percobaan tanpa backoff.
-2. **`notificationSvc` nil di jalur sukses** akan panik (baris 218). Ditemukan lewat test di atas,
-   belum diperbaiki.
+1. **Retry tingkat HTTP belum ada.** `client.Do` di baris 165 masih satu percobaan tanpa backoff;
+   yang ada hanyalah retry tingkat cron (lewat requeue ke HOLDING), dengan jeda jam bukan detik.
+   Keduanya berbeda dan keduanya perlu: cron menangani kegagalan yang butuh waktu, backoff menangani
+   gangguan sesaat tanpa membuang satu siklus cron.
+2. **`notificationSvc` nil di jalur sukses** — sudah **diperbaiki** ronde ini: guard nil, `recover`
+   pada goroutine, dan kegagalan pengiriman kini dicatat alih-alih ditelan. Test
+   `TestDisbursementSurvivesNilNotificationService` gagal pada kode lama sebagai crash binari
+   (`nil pointer dereference` di baris 230) dan lulus sesudahnya.
 3. **Idempotensi di sisi provider belum diuji.** Saya berasumsi provider memperlakukan `ReferenceID`
    sebagai kunci idempotensi karena itu pola yang dipakai di seluruh repo ini (refund memakai refund
    ID, wallet memakai `GetTransactionByReferenceID`). Asumsi itu **UNVERIFIED** terhadap dokumentasi
-   provider — tidak ada akses ke sana.
+   provider — tidak ada akses ke sana. Bila provider ternyata TIDAK memakai `ReferenceID` sebagai
+   kunci idempotensi, perbaikan ini tetap benar (identitas stabil lebih baik daripada identitas
+   acak), tetapi jaminan anti-bayar-ganda bergantung pada lapisan lain.

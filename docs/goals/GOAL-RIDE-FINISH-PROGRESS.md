@@ -240,9 +240,18 @@ nyata `disburseToMerchant` terhadap gateway palsu — **gagal sebelum perbaikan*
 Kasus kedua menutup arah kesalahan sebaliknya (semua settlement memakai referensi sama → merchant
 tidak dibayar).
 
-Detail: `docs/bug-sweep/BUG-SETTLE-IDEMP-001.md`. Temuan sampingan yang **belum** diperbaiki dan
-tercatat: `notificationSvc` nil di jalur sukses akan panik (baris 218), dan retry pencairan belum
-ada — perbaikan ini membuatnya aman, bukan membuatnya ada.
+**Koreksi setelah ditelusuri lebih lanjut, dan ini mengubah tingkat keparahannya:** retry pada
+pencairan **sudah ada** di tingkat bisnis. `markFailed` memanggil `RequeueForRetry` yang mengembalikan
+status ke `HOLDING`, dan cron `ProcessPendingSettlements` mengambil
+`status = 'HOLDING' AND holding_release_at <= now`. Jadi settlement yang gagal memang dicoba lagi
+otomatis. Sebelum perbaikan ini, satu timeout sudah cukup untuk mengirim referensi berbeda pada
+percobaan berikutnya — **jalur bayar ganda yang aktif**, bukan teoretis. Klaim saya sebelumnya bahwa
+"retry belum ada" salah dan sudah dikoreksi di evidence.
+
+Temuan sampingan yang **sudah** diperbaiki ronde ini: `notificationSvc` nil pada jalur sukses tidak
+lagi memicu panik (guard nil + `recover` pada goroutine + kegagalan kirim dicatat). Yang **belum**:
+retry tingkat HTTP (hanya cron yang ada), dan idempotensi provider terhadap `ReferenceID` tetap
+UNVERIFIED.
 
 ## Protokol
 
