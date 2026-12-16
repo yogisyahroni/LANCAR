@@ -318,3 +318,22 @@ UNVERIFIED.
 - Dilarang fitur F-series baru; F1/F5/F6/F9 hanya perbaikan bug.
 - Jangan menurunkan ambang coverage atau melemahkan test.
 - Tiap item: test gagal dulu → perbaikan akar → regresi → evidence → commit kecil.
+
+### Keputusan pemilik 2026-12-17 — irama commit/push (menyimpang dari protokol awal)
+
+Protokol awal berbunyi "setelah tiap item: commit kecil, push". Itu **diubah atas persetujuan pemilik**
+setelah diukur bahwa sekitar dua per tiga commit sesi ini hanya menyentuh `docs/`, dan setiap push
+memicu run CI penuh (10–20 menit) — sebagian besar waktu habis menunggu, bukan bekerja.
+
+Tiga perubahan yang disetujui:
+
+1. **Commit tetap per item**, tetapi **push dikumpulkan per ronde** (bukan per item). GitHub Actions
+   berjalan per push pada SHA head, jadi lima commit lokal + satu push = satu run CI.
+2. **Verifikasi CI hanya untuk** commit yang menyentuh kode, atau commit yang mengubah status task
+   menjadi `COMPLETE`/`BLOCKED`. Commit dokumentasi-saja tidak ditunggu CI-nya, karena gate yang relevan
+   (`validate_task_evidence.py`) sudah dijalankan lokal sebelum commit.
+3. Penyimpangan ini **dicatat di sini** agar tidak terbaca sebagai kelalaian protokol.
+
+**Yang TIDAK berubah:** test gagal dulu, perbaikan akar, test regresi, evidence, dan validator lokal.
+Push tetap ke `staging` langsung, tanpa branch fitur dan tanpa PR (AGENTS.md §5). Penurunan kualitas
+gate apa pun tetap dilarang.
