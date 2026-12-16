@@ -25,6 +25,22 @@ import (
 var rideAdminReadRoles = []string{"super_admin", "admin", "ops_admin", "finance_admin", "finance", "cs_agent"}
 var rideAdminWriteRoles = []string{"super_admin", "ops_admin", "finance_admin"}
 
+// RH-009 butir 1: rute admin yang menggerakkan uang didaftarkan hanya dengan
+// AuthMiddleware, tanpa pemeriksaan peran — sehingga token customer atau kurir
+// yang sah cukup untuk memicunya. Ini kelas cacat yang sama dengan yang sudah
+// dicatat pada /api/v1/admin/ride (RH-030); rute di bawah hanya tertinggal.
+//
+// Daftar peran mengikuti kosakata admin-service untuk rute uangnya
+// (super_admin, ops_admin, finance_admin, finance) agar operator yang berwenang
+// di sana tidak ikut terkunci di sini.
+var adminMoneyRoles = []string{"super_admin", "admin", "finance_admin", "finance", "ops_admin"}
+
+// Peran yang boleh mengakses permukaan admin operasional (analitik, template
+// komunikasi, meeting point, skor kurir). Ini mencerminkan guard dasar
+// admin-service (admin.routes.ts: requireRole(...) untuk seluruh /admin), dengan
+// tambahan admin agar peran lama tetap berfungsi.
+var adminOperatorRoles = []string{"super_admin", "admin", "ops_admin", "finance_admin", "finance", "cs_agent", "zone_manager"}
+
 // phaseRoutes mirrors the matching span of the original straight-line main.
 func (a *app) phaseRoutes() {
 	// Routes
@@ -278,7 +294,7 @@ func (a *app) phaseRoutes() {
 	a.mux.HandleFunc("/api/v1/customer/couriers/", middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.GetCourierDetail)))
 	a.mux.HandleFunc("/api/v1/customer/tambal-ban/search", middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.SearchTambalBanCouriers)))
 	a.mux.HandleFunc("/api/v1/order/settlement", middleware.BaseChain(middleware.AuthMiddleware(a.roadsideSettlementHandler.Calculate)))
-	a.mux.HandleFunc("/api/v1/admin/roadside/settlements/finalize", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "roadside.settlement.finalize", a.roadsideSettlementHandler.Finalize))))
+	a.mux.HandleFunc("/api/v1/admin/roadside/settlements/finalize", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminMoneyRoles...)(middleware.RequireIdempotencyKey(a.writeDB, "roadside.settlement.finalize", a.roadsideSettlementHandler.Finalize)))))
 	a.mux.HandleFunc("/api/v1/customer/roadside/adjustments/collect", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "roadside.adjustment.collect", a.roadsideCollectionHandler.Start))))
 	a.mux.HandleFunc("/api/v1/customer/roadside/final-report", middleware.BaseChain(middleware.AuthMiddleware(a.roadsideCustomerReportHandler.GetTambalBanFinalReport)))
 	a.mux.HandleFunc("/api/v1/customer/roadside/claims", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "roadside.claim.submit", a.roadsideAftercareHandler.SubmitClaim))))
@@ -306,8 +322,8 @@ func (a *app) phaseRoutes() {
 	a.mux.HandleFunc("/api/v1/customer/service-adjustments/decision", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "service_adjustment.decision", a.serviceAdjustmentHandler.Decide))))
 	a.mux.HandleFunc("/api/v1/courier/service-report/towing", middleware.BaseChain(middleware.AuthMiddleware(a.towingHandler.CreateTowingReport)))
 	a.mux.HandleFunc("/api/v1/courier/towing/damage-claims", middleware.BaseChain(middleware.AuthMiddleware(a.towingClaimHandler.SubmitClaim)))
-	a.mux.HandleFunc("/api/v1/admin/towing/damage-claims/{id}/decision", middleware.BaseChain(middleware.AuthMiddleware(a.towingClaimHandler.DecideClaim)))
-	a.mux.HandleFunc("/api/v1/admin/towing/damage-claims/{id}/reconcile", middleware.BaseChain(middleware.AuthMiddleware(a.towingClaimHandler.ReconcileCompensation)))
+	a.mux.HandleFunc("/api/v1/admin/towing/damage-claims/{id}/decision", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminMoneyRoles...)(a.towingClaimHandler.DecideClaim))))
+	a.mux.HandleFunc("/api/v1/admin/towing/damage-claims/{id}/reconcile", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminMoneyRoles...)(a.towingClaimHandler.ReconcileCompensation))))
 
 	// Internal Orchestration Routes (Should be IP-whitelisted or internally routed)
 	a.mux.HandleFunc("/api/v1/internal/orders/matching", a.orderHandler.InternalStartMatching)
@@ -415,13 +431,13 @@ func (a *app) phaseRoutes() {
 	// Insurance & Relay Score Routes
 	a.mux.HandleFunc("/api/v1/insurance/enroll-bpjs", middleware.BaseChain(middleware.AuthMiddleware(a.insuranceHandler.EnrollBPJSTK))) // Insurance & Relay Score Routes
 	a.mux.HandleFunc("/api/v1/insurance/orders/", middleware.BaseChain(middleware.AuthMiddleware(a.insuranceHandler.HandleOrderClaim)))
-	a.mux.HandleFunc("GET /api/v1/admin/couriers/performance", middleware.BaseChain(middleware.AuthMiddleware(a.courierScoreHandler.ListCourierPerformance)))
-	a.mux.HandleFunc("PUT /api/v1/admin/couriers/{id}/tier", middleware.BaseChain(middleware.AuthMiddleware(a.courierScoreHandler.AdminOverrideTier)))
+	a.mux.HandleFunc("GET /api/v1/admin/couriers/performance", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.courierScoreHandler.ListCourierPerformance))))
+	a.mux.HandleFunc("PUT /api/v1/admin/couriers/{id}/tier", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.courierScoreHandler.AdminOverrideTier))))
 	// LEG-2026-001 decision 5: the authoritative path says what the score is.
-	a.mux.HandleFunc("PUT /api/v1/admin/courier-score/override", middleware.BaseChain(middleware.AuthMiddleware(a.courierScoreHandler.AdminOverrideScore)))
+	a.mux.HandleFunc("PUT /api/v1/admin/courier-score/override", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.courierScoreHandler.AdminOverrideScore))))
 	// Deprecated path alias for one release window; logs every hit so the
 	// remaining callers are visible before the alias is removed.
-	a.mux.HandleFunc("PUT /api/v1/admin/relay-score/override", middleware.BaseChain(middleware.AuthMiddleware(a.courierScoreHandler.AdminOverrideScoreDeprecatedPath)))
+	a.mux.HandleFunc("PUT /api/v1/admin/relay-score/override", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.courierScoreHandler.AdminOverrideScoreDeprecatedPath))))
 
 	// Courier Payout Routes
 	a.mux.HandleFunc("/api/v1/couriers/me/performance", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.GetCourierPerformance)))
@@ -513,52 +529,55 @@ func (a *app) phaseRoutes() {
 	})))
 
 	// Admin Routes (Protected by Auth and Admin Role)
-	a.mux.HandleFunc("/api/v1/admin/payouts/trigger", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+	a.mux.HandleFunc("/api/v1/admin/payouts/trigger", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminMoneyRoles...)(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			a.payoutHandler.TriggerBatchPayout(w, r)
 		}
-	})))
-	a.mux.HandleFunc("/api/v1/admin/refunds/process", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+	}))))
+	a.mux.HandleFunc("/api/v1/admin/refunds/process", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminMoneyRoles...)(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			a.refundHandler.CreateRefund(w, r)
 		}
-	})))
-	a.mux.HandleFunc("/api/v1/admin/notifications/templates", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+	}))))
+	a.mux.HandleFunc("/api/v1/admin/notifications/templates", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			a.notificationHandler.ManageTemplates(w, r)
 		}
-	})))
-	a.mux.HandleFunc("/api/v1/admin/communications/templates", middleware.BaseChain(middleware.AuthMiddleware(a.communicationHandler.Templates)))
-	a.mux.HandleFunc("/api/v1/admin/communications/templates/protected-draft", middleware.BaseChain(middleware.AuthMiddleware(a.communicationHandler.CreateProtectedDraft)))
-	a.mux.HandleFunc("/api/v1/admin/communications/templates/approve", middleware.BaseChain(middleware.AuthMiddleware(a.communicationHandler.ApproveTemplate)))
-	a.mux.HandleFunc("/api/v1/admin/communications/delivery-health", middleware.BaseChain(middleware.AuthMiddleware(a.communicationHandler.DeliveryHealth)))
-	a.mux.HandleFunc("/api/v1/admin/sla/dashboard", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+	}))))
+	a.mux.HandleFunc("/api/v1/admin/communications/templates", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.communicationHandler.Templates))))
+	a.mux.HandleFunc("/api/v1/admin/communications/templates/protected-draft", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.communicationHandler.CreateProtectedDraft))))
+	a.mux.HandleFunc("/api/v1/admin/communications/templates/approve", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.communicationHandler.ApproveTemplate))))
+	a.mux.HandleFunc("/api/v1/admin/communications/delivery-health", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.communicationHandler.DeliveryHealth))))
+	a.mux.HandleFunc("/api/v1/admin/sla/dashboard", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			a.slaHandler.GetDashboard(w, r)
 		}
-	})))
-	a.mux.HandleFunc("/api/v1/admin/meeting-points", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+	}))))
+	a.mux.HandleFunc("/api/v1/admin/meeting-points", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			a.adminHandler.CreateMeetingPoint(w, r)
 		} else if r.Method == http.MethodGet {
 			a.adminHandler.GetMeetingPointAnalytics(w, r)
 		}
-	})))
-	a.mux.HandleFunc("/api/v1/admin/meeting-points/", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+	}))))
+	a.mux.HandleFunc("/api/v1/admin/meeting-points/", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPut {
 			a.adminHandler.UpdateMeetingPoint(w, r)
 		} else if r.Method == http.MethodDelete {
 			a.adminHandler.DeleteMeetingPoint(w, r)
 		}
-	})))
+	}))))
 	a.mux.HandleFunc("/api/v1/admin/pricing/config", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			a.adminHandler.GetPricingConfig(w, r)
 		} else if r.Method == http.MethodPut {
-			a.adminHandler.UpdatePricingConfig(w, r)
+			// Mengubah konfigurasi harga menggerakkan uang, jadi hanya peran
+			// pemilik ekonomi yang boleh. Membaca tetap terbuka bagi peran yang
+			// perlu melihat harga untuk bekerja — itulah beda Get dan Update.
+			middleware.RequireRoles(adminMoneyRoles...)(a.adminHandler.UpdatePricingConfig)(w, r)
 		}
 	})))
-	a.mux.HandleFunc("/api/v1/admin/pricing/simulate", middleware.BaseChain(middleware.AuthMiddleware(a.adminHandler.SimulatePrice)))
+	a.mux.HandleFunc("/api/v1/admin/pricing/simulate", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.adminHandler.SimulatePrice))))
 
 	// RH-002: katalog kendaraan ride dan verifikasi kelas layanan tanpa deploy.
 	// RH-030: seluruh permukaan /api/v1/admin/ride digerbangi peran, bukan hanya
@@ -591,9 +610,9 @@ func (a *app) phaseRoutes() {
 	a.mux.HandleFunc("GET /api/v1/admin/ride/ledger-separation", middleware.BaseChain(middleware.AuthMiddleware(rideAdminRead(a.rideLedgerSeparationHandler.GetSeparationReport))))
 
 	// Analytics Routes
-	a.mux.HandleFunc("/api/v1/admin/analytics/dashboard", middleware.BaseChain(middleware.AuthMiddleware(a.analyticsHandler.GetDashboardMetrics)))
-	a.mux.HandleFunc("/api/v1/admin/analytics/reports", middleware.BaseChain(middleware.AuthMiddleware(a.analyticsHandler.GetReport)))
-	a.mux.HandleFunc("/api/v1/admin/analytics/refresh", middleware.BaseChain(middleware.AuthMiddleware(a.analyticsHandler.RefreshData)))
+	a.mux.HandleFunc("/api/v1/admin/analytics/dashboard", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.analyticsHandler.GetDashboardMetrics))))
+	a.mux.HandleFunc("/api/v1/admin/analytics/reports", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.analyticsHandler.GetReport))))
+	a.mux.HandleFunc("/api/v1/admin/analytics/refresh", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.analyticsHandler.RefreshData))))
 
 	// Background job for SOS Timeout
 	go func() {
