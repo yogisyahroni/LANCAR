@@ -8,9 +8,9 @@ Branch dasar: `staging`. Berkas ini diperbarui setelah tiap item.
 |---|---|---|
 | 1. Refund P0 (klaim, idempotensi, error) | DONE | `a0cea7b4`, `docs/bug-sweep/BUG-REFUND-001.md` |
 | 2. Error ditelan (P0/P1) | DONE (seluruh backend) | `BUG-SWALLOW-001.md` (11) + `BUG-SWALLOW-002.md` (14) |
-| 3. CI `-race` + kanari | PARTIAL (kanari DONE, `-race` terblokir) | suite 1180 PASS / 0 FAIL / 7 SKIP |
+| 3. CI `-race` + kanari | **DONE untuk jalur uang** | run `49787813006` @ `9079fc78`: `Order Service Test (race)` dan `Payment Service Test (race)` **success** |
 | 4. Task inti RH/AUD/L8–L17 | IN_PROGRESS | lihat tabel di bawah |
-| 5. Sapu authz seluruh service | IN_PROGRESS | `docs/bug-sweep/AUTHZ-SWEEP.md` — 11 service + api-gateway, 1 celah tinggi ditutup |
+| 5. Sapu authz seluruh service | IN_PROGRESS | `AUTHZ-SWEEP.md` — 11 service + api-gateway; 2 celah ditutup (integration-gateway fail-open, ads UUID nol); test regresi 4/11 |
 
 ### 5. Sapu authz — ronde 70
 
