@@ -150,7 +150,14 @@ func (h *Handler) Rebuild(w http.ResponseWriter, r *http.Request) {
 }
 
 func adminOnly(w http.ResponseWriter, r *http.Request) bool {
-	role := r.Header.Get("X-User-Role")
+	// Peran dinormalkan sebelum dibandingkan, sama seperti ads-service.
+	//
+	// Sebelumnya perbandingannya case-sensitive, sehingga `ADMIN` ditolak
+	// sementara `admin` diterima. Header peran berasal dari api-gateway, jadi
+	// kapitalisasinya bukan sesuatu yang dikendalikan pemanggil — tetapi
+	// operator yang sama bisa masuk ke satu service dan tertolak di service lain
+	// hanya karena perbedaan itu. TrimSpace juga menutup nilai dengan spasi.
+	role := strings.ToLower(strings.TrimSpace(r.Header.Get("X-User-Role")))
 	if role != "ops_admin" && role != "super_admin" && role != "admin" {
 		fail(w, http.StatusForbidden, "admin access required")
 		return false

@@ -123,17 +123,29 @@ support-ai) mempercayai header begitu saja. Itu wajar selama mereka **tidak** da
 langsung dari luar jaringan internal. Topologi jaringan tempat klaim itu berlaku belum saya
 verifikasi dari konfigurasi deploy — jadi ini **UNVERIFIED**.
 
-## Test regresi yang ada
+## Test regresi yang ada — diklasifikasikan per NAMA test, bukan per kemunculan kata kunci
 
-| Service | Berkas | Menegakkan |
+Versi pertama tabel ini salah dua kali. Pertama saya menulis "4 dari 11" karena hanya memeriksa
+service yang saya sentuh; lalu hitungan berbasis kata kunci memberi "9 dari 11", tetapi saat nama
+test-nya dibaca satu per satu, empat di antaranya bukan test otorisasi (merchant yang cocok ternyata
+mutation-audit, developer-platform menguji kredensial). Karena itu tabel ini menyebut **nama test**,
+supaya pembaca dapat memverifikasi sendiri tanpa mempercayai saya.
+
+| Service | Bukti | Kelas |
 |---|---|---|
-| order-service | `internal/handler/admin_money_authz_test.go` | 5 rute uang menolak peran non-admin; **membaca berkas rute** sehingga rute baru tanpa guard menggagalkan test |
-| integration-gateway | `internal/authz/internal_auth_test.go` | kunci kosong/salah/benar |
-| ads-service | `internal/handler/ads_authz_test.go` | peran non-admin 403, peran admin diterima, identitas tak sah 401 (termasuk UUID nol), rute penagihan tetap terdaftar |
-| payment-service | `internal/handler/authz_guard_test.go` | identitas wallet tak sah ditolak (header hilang/bukan UUID/UUID nol), identitas sah diteruskan, kunci internal kosong/salah ditolak dan kunci benar diteruskan |
+| order-service | `admin_money_authz_test.go` (TestAdminMoney*) — 5 rute uang menolak peran non-admin, dan **membaca berkas rute** sehingga rute baru tanpa guard menggagalkan test | authz nyata |
+| integration-gateway | `internal/authz/internal_auth_test.go` — kunci kosong/salah/benar | authz nyata |
+| ads-service | `ads_authz_test.go` — peran non-admin 403, admin diterima, identitas tak sah 401 (termasuk UUID nol) | authz nyata |
+| payment-service | `authz_guard_test.go` — identitas wallet tak sah ditolak, kunci internal kosong/salah ditolak | authz nyata |
+| auth-service | `middleware/rbac_test.go` — `TestPermissionMiddleware`, `TestEnforce2FAMiddleware` | authz nyata |
+| notification-service | `api/handler_test.go` — `TestEnqueueRequiresInternalKey`, `TestEnqueueFailsClosedWithoutConfiguredKey` | authz nyata |
+| support-ai-service | `handler/handler_test.go` — `TestSendMessageRequiresIdentity`, `TestGetConversationScopedToCaller` | authz nyata + kepemilikan |
+| merchant-service | `merchant_authorization_matrix_test.go` — `TestMerchantPermissionMatrixIsServerAuthoritative`, `TestMerchantStepUpRequiresGatewayVerifiedTOTP` | authz nyata |
+| search-service | `handler/authz_test.go` — `TestAdminOnlyRejectsNonAdminRoles`, `TestAdminOnlyToleratesRoleCapitalisation` *(ditambahkan ronde ini)* | authz nyata |
+| developer-platform-service | `policy_test.go` menguji kredensial dan tanda tangan webhook; pemeriksaan `ERR_INTERNAL_UNAUTHORIZED` ada di handler tetapi **tidak** terkunci test | berdekatan, bukan authz peran |
+| routing-service | tidak ada; hanya dua rute (`/health`, `/api/v1/routing/model`) tanpa PII atau uang | tidak ada, beralasan |
 
-Empat dari sebelas service. Tujuh sisanya belum punya test regresi khusus authz — itu **sisa
-pekerjaan**, bukan klaim selesai — lihat §Sisa pekerjaan.
+**Delapan service punya test otorisasi nyata**, satu berdekatan, satu tanpa dan beralasan.
 
 ## Temuan 3 — ads-service: UUID nol lolos sebagai identitas admin (DITUTUP)
 
@@ -154,10 +166,10 @@ eksplisit; bukti test di `BUG-AUTHZ-ads-service.md`.
 
 ## Sisa pekerjaan
 
-1. **Test regresi authz untuk 7 service lain.** Baru empat service yang punya (order-service,
-   integration-gateway, ads-service, payment-service); sisanya masih bergantung pada pembacaan
-   tangan: auth-service, merchant-service, search-service, notification-service,
-   developer-platform-service, support-ai-service, routing-service.
+1. **developer-platform-service belum punya test otorisasi peran.** Pemeriksaan
+   `ERR_INTERNAL_UNAUTHORIZED` ada di handler, tetapi tidak ada test yang menguncinya — satu-satunya
+   service berisiko yang masih bergantung pembacaan tangan. routing-service tidak memerlukannya
+   (dua rute, tanpa PII/uang) dan alasannya sudah tertulis.
 2. **Verifikasi topologi jaringan.** Klaim "downstream tidak dapat dijangkau langsung" bergantung
    pada konfigurasi compose/ingress yang belum diperiksa.
 3. **Rute `/api/v1/routing/model` tanpa identitas.** Risiko rendah (komputasi rute, tanpa PII
