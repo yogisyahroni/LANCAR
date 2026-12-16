@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"log/slog"
 	"os"
 	"strconv"
 	"strings"
@@ -732,7 +733,16 @@ func (s *GoogleAuthService) VerifyCustomerOTP(ctx context.Context, req *domain.C
 	invalidErr := errors.New("kode tidak valid atau sudah kedaluwarsa")
 
 	if challenge.IsExpired() || challenge.IsUsed() {
-		_ = s.repo.IncrementOTPAttempts(ctx, challenge.ID, nil)
+		// Percobaan pada kode yang sudah kedaluwarsa/terpakai tetap dihitung.
+		// Kegagalan menyimpannya dicatat, tidak dibuang: hitungan inilah yang
+		// menjadi dasar lockout, dan tanpa catatan tidak ada cara mengetahui
+		// bahwa pembatasan percobaan tidak pernah berlaku untuk pengguna ini.
+		if incErr := s.repo.IncrementOTPAttempts(ctx, challenge.ID, nil); incErr != nil {
+			slog.ErrorContext(ctx, "otp attempt NOT persisted on expired/used challenge",
+				"challenge_id", challenge.ID,
+				"transaction_id", req.TransactionID,
+				"error", incErr)
+		}
 		span.SetStatus(codes.Error, "otp_expired_or_used")
 		return nil, invalidErr
 	}
@@ -764,7 +774,19 @@ func (s *GoogleAuthService) VerifyCustomerOTP(ctx context.Context, req *domain.C
 
 	if !codeOK {
 		lockSec := 300 // lock for 5 minutes after max attempts
-		_ = s.repo.IncrementOTPAttempts(ctx, challenge.ID, &lockSec)
+		// Ini satu-satunya mekanisme yang menyalakan lockout: query yang sama
+		// menaikkan `attempts` DAN menyetel `locked_until` ketika batas tercapai.
+		// Bila penulisannya gagal, kode tetap ditolak pada setiap percobaan, tetapi
+		// hitungannya tidak pernah bertambah dan `locked_until` tidak pernah diset —
+		// artinya pengguna dapat menebak kode tanpa batas. Karena itu kegagalannya
+		// WAJIB terlihat, meski penolakan OTP-nya sendiri tidak boleh berubah.
+		if incErr := s.repo.IncrementOTPAttempts(ctx, challenge.ID, &lockSec); incErr != nil {
+			slog.ErrorContext(ctx, "otp attempt/lockout NOT persisted — OTP lockout is NOT in effect",
+				"challenge_id", challenge.ID,
+				"transaction_id", req.TransactionID,
+				"lock_seconds", lockSec,
+				"error", incErr)
+		}
 		span.SetStatus(codes.Error, "otp_wrong_code")
 		return nil, invalidErr
 	}
