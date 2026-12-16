@@ -75,6 +75,11 @@ func (a *app) phaseWorkers() {
 	// LAUNCH-6: Data retention cleanup worker
 	worker.StartCleanupWorker(a.db)
 
+	// F8: safety recording retention. Deadlines are stored per recording, so the
+	// sweep only needs the repository; it deletes audio whose window has passed
+	// and that no incident points at.
+	worker.StartRideAudioPurgeWorker(a.pgRepo)
+
 	if a.tq != nil {
 		taskWorker := worker.NewTaskWorker(a.tq, a.pgRepo, a.notificationSvc, a.notifRepo, a.insuranceSvc, a.courierScoreSvc, a.analyticsSvc)
 		// 💬 Chat service untuk auto-message sistem (mis. "Kurir sudah tiba")

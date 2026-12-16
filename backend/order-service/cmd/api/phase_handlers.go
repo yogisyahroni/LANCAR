@@ -55,6 +55,16 @@ func (a *app) phaseHandlers() {
 	// F1: driver-to-passenger rating on a completed ride. The service is the
 	// composed order facade; the handler only needs the one method.
 	a.ridePassengerRatingHandler = handler.NewRidePassengerRatingHandler(a.orderSvc)
+	// F8: safety audio recording. The recording surface is exposed through its
+	// own narrow interface so the whole ride facade does not have to grow six
+	// methods that only this handler calls. The assertion is checked once here;
+	// when it fails the handler is still created with the facade and every call
+	// reports the feature as unavailable instead of panicking at request time.
+	if rideAudioSvc, ok := a.orderSvc.(domain.RideAudioService); ok {
+		a.rideAudioHandler = handler.NewRideAudioHandler(rideAudioSvc)
+	} else {
+		log.Println("[wiring] orderSvc tidak menerapkan domain.RideAudioService: perekaman audio (F8) tidak aktif")
+	}
 	// F7: badge verifikasi penumpang untuk driver. Bukti telepon dibaca dari
 	// kolom users.phone_verified_at lewat pembaca sempit; order dari pgRepo.
 	a.ridePassengerVerificationHandler = handler.NewRidePassengerVerificationHandler(
@@ -236,6 +246,16 @@ func (a *app) phaseHandlers() {
 		configurable.SetRidePricingRepository(a.ridePricingRepo)
 	} else {
 		log.Println("[wiring] orderSvc tidak menerima SetRidePricingRepository: kontrak tunggu (F5) tidak dapat ditagih di muka")
+	}
+	// F8: penyimpanan rekaman audio keselamatan. Repositori yang sama dengan ride
+	// lain dipakai lewat antarmuka sempit, supaya domain.OrderRepository tidak
+	// ikut membengkak dengan metode yang hanya dipakai satu fitur.
+	if configurable, ok := a.orderSvc.(interface {
+		SetRideAudioRepository(domain.RideAudioRepository)
+	}); ok {
+		configurable.SetRideAudioRepository(a.pgRepo)
+	} else {
+		log.Println("[wiring] orderSvc tidak menerima SetRideAudioRepository: perekaman audio (F8) tidak dapat disimpan")
 	}
 	// F6: bukti verifikasi pemesan untuk pemesanan bagi orang lain.
 	//

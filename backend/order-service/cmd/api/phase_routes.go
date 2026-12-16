@@ -67,6 +67,26 @@ func (a *app) phaseRoutes() {
 	// tetap di belakang auth dan rate-limited karena klien bisa mem-poll.
 	a.mux.HandleFunc("GET /api/v1/courier/orders/{id}/passenger-verification",
 		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.ridePassengerVerificationHandler.Get))))
+	// F8: persetujuan rekaman audio keselamatan. Percakapan punya dua pihak, jadi
+	// masing-masing pihak menandatangani sendiri; peran yang disebut di body
+	// diperiksa terhadap order di service, bukan dipercaya dari token saja.
+	a.mux.HandleFunc("POST /api/v1/ride/orders/{id}/audio/consent",
+		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideAudioHandler.Consent))))
+	// F8: status rekaman per order, sumber indikator on-screen di kedua aplikasi.
+	// GET tanpa idempotency key, tetapi tetap di belakang auth dan rate-limited
+	// karena kedua klien bisa mem-poll selama perjalanan.
+	a.mux.HandleFunc("GET /api/v1/ride/orders/{id}/audio",
+		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideAudioHandler.Status))))
+	// F8: kurir memulai sesi rekaman. Idempoten by header agar klik ganda pada
+	// tombol rekam tidak menghasilkan dua sesi; service tetap menolak sesi kedua
+	// untuk order yang sama dengan 409.
+	a.mux.HandleFunc("POST /api/v1/courier/orders/{id}/audio/start",
+		middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "ride.audio.start", middleware.LimitByIP(a.rdb)(a.rideAudioHandler.Start)))))
+	// F8: unggah potongan rekaman. Body mentah, bukan JSON atau multipart, dan
+	// sengaja tanpa idempotency key: kunci idempoten menyimpan body respons,
+	// sedangkan di sini yang menjamin idempotensi adalah hash audio di repositori.
+	a.mux.HandleFunc("POST /api/v1/courier/orders/{id}/audio",
+		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideAudioHandler.Upload))))
 	// L6 / Perpres 27/2026 Pasal 11 ayat (2): the itemised receipt for a settled
 	// ride. Behind auth like every other ride read, and rate-limited because it is
 	// a per-order document a client may poll. It answers 409 rather than 404 for a
@@ -558,6 +578,13 @@ func (a *app) phaseRoutes() {
 	a.mux.HandleFunc("PUT /api/v1/admin/ride/pricing", middleware.BaseChain(middleware.AuthMiddleware(rideAdminWrite(middleware.RequireIdempotencyKey(a.writeDB, "ride.pricing.publish", a.ridePricingAdminHandler.PublishPolicy)))))
 	a.mux.HandleFunc("PUT /api/v1/admin/ride/tariff-bands", middleware.BaseChain(middleware.AuthMiddleware(rideAdminWrite(middleware.RequireIdempotencyKey(a.writeDB, "ride.tariff_band.upsert", a.ridePricingAdminHandler.UpsertTariffBand)))))
 	a.mux.HandleFunc("PUT /api/v1/admin/ride/promo-budget", middleware.BaseChain(middleware.AuthMiddleware(rideAdminWrite(middleware.RequireIdempotencyKey(a.writeDB, "ride.promo_budget.set", a.ridePricingAdminHandler.SetPromoBudget)))))
+
+	// F8: rekaman audio keselamatan hanya boleh diputar setelah ditautkan ke
+	// insiden, dan hanya oleh peran admin. Setiap pemutaran menulis audit log;
+	// penautan sendiri memakai idempotency key supaya klik ganda tidak menautkan
+	// dua kali ke insiden berbeda.
+	a.mux.HandleFunc("POST /api/v1/admin/ride/orders/{id}/audio/incident", middleware.BaseChain(middleware.AuthMiddleware(rideAdminWrite(middleware.RequireIdempotencyKey(a.writeDB, "ride.audio.incident", a.rideAudioHandler.AttachIncident)))))
+	a.mux.HandleFunc("GET /api/v1/admin/ride/orders/{id}/audio/playback", middleware.BaseChain(middleware.AuthMiddleware(rideAdminRead(middleware.LimitByIP(a.rdb)(a.rideAudioHandler.Playback)))))
 	// L4 / Perpres 27/2026 Pasal 13: the accounting separation export. Read-only and
 	// behind the admin read roles, because it aggregates revenue across every
 	// vertical and exists to be submitted to a ministry rather than shown to a user.

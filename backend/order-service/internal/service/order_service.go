@@ -36,6 +36,10 @@ type orderServiceRepoDeps struct {
 	// (F5). Tanpa ini order tidak dapat menagih kontrak tunggu di muka, dan
 	// auto-cancel pada akhirnya tidak punya uang untuk dibagi.
 	ridePricingRepo domain.RidePricingRepository
+	// rideAudioRepo menyimpan sesi rekaman audio, consent dua pihak, dan
+	// ciphertext (F8). Fitur tetap di belakang flag OFF; repository ini tidak
+	// membaca flag.
+	rideAudioRepo domain.RideAudioRepository
 }
 
 // orderServicePlatformDeps holds transport and platform ports.
@@ -181,6 +185,15 @@ func (s *orderServiceImpl) SetRideBookedPassengerNotifier(n domain.RideBookedPas
 // dari uang yang tidak pernah ditagih.
 func (s *orderServiceImpl) SetRidePricingRepository(r domain.RidePricingRepository) {
 	s.ridePricingRepo = r
+}
+
+// SetRideAudioRepository injects the ride audio recording store (F8).
+//
+// Tanpa penyimpanan ini fitur sengaja tetap mati: menerima consent atau audio
+// tanpa tempat menyimpannya berarti pengguna memberi izin pada sesuatu yang
+// tidak pernah terjadi.
+func (s *orderServiceImpl) SetRideAudioRepository(r domain.RideAudioRepository) {
+	s.rideAudioRepo = r
 }
 
 // BookedForOtherVerificationReader membaca bukti verifikasi telepon pemesan.

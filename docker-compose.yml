@@ -810,6 +810,9 @@ services:
       LANCAR_MARKET_CODE: ${LANCAR_MARKET_CODE:-id-jk}
       ENVIRONMENT: ${ENVIRONMENT:-development}
       JWT_SECRET: ${JWT_SECRET:-changeme_in_production_min32chars}
+      # F8: kunci AES-256-GCM hex 32 byte untuk rekaman audio ride. Kosong berarti
+      # start rekaman gagal tertutup selama flag ON; flag tetap OFF.
+      RIDE_AUDIO_ENC_KEY: ${RIDE_AUDIO_ENC_KEY:-}
       ORDER_MTLS_PORT: ${ORDER_MTLS_PORT:-8443}
       MTLS_CERT_DIR: /certs
       # PERF-2026-003: hot corridors kept warm in the Redis quote cache.
