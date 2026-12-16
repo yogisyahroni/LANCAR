@@ -323,21 +323,43 @@ func (s *DefaultSosService) executeResolution(ctx context.Context, incident *dom
 		if err == nil {
 			if count == 2 {
 				slog.WarnContext(ctx, "Courier suspended due to 2nd fake SOS", "courier", incident.VictimCourierID)
-				_ = s.sosRepo.SuspendCourier(ctx, incident.VictimCourierID, 3*24*time.Hour)
+				// Penangguhan TIDAK boleh menggagalkan resolve insiden yang sudah
+				// terjadi, tetapi kegagalannya juga tidak boleh hilang: driver yang
+				// dilaporkan melakukan SOS palsu tetap bisa mengambil order, dan
+				// tidak ada yang tahu bahwa tindakan pencegahannya tidak tersimpan.
+				if suspendErr := s.sosRepo.SuspendCourier(ctx, incident.VictimCourierID, 3*24*time.Hour); suspendErr != nil {
+					slog.ErrorContext(ctx, "SOS fake: suspend NOT persisted — courier remains active",
+						"courier", incident.VictimCourierID,
+						"incident_id", incident.ID,
+						"fake_sos_count", count,
+						"error", suspendErr)
+				}
 			} else if count >= 3 {
 				slog.WarnContext(ctx, "Courier terminated due to 3 or more fake SOS", "courier", incident.VictimCourierID)
-				_ = s.sosRepo.TerminateCourier(ctx, incident.VictimCourierID)
+				if termErr := s.sosRepo.TerminateCourier(ctx, incident.VictimCourierID); termErr != nil {
+					slog.ErrorContext(ctx, "SOS fake: termination NOT persisted — courier remains active",
+						"courier", incident.VictimCourierID,
+						"incident_id", incident.ID,
+						"fake_sos_count", count,
+						"error", termErr)
+				}
 			}
 		}
 
 		// Reward winning helpers (divide 100k equally, up to 33.3k each, but maybe just 20k flat per helper as agreed)
 		for _, h := range winningHelpers {
 			go creditSosHelperReward(h.HelperCourierID, 20000, incident.ID.String())
-			_ = s.sosRepo.SetPriorityMultiplier(context.Background(), h.HelperCourierID, 24*time.Hour)
+			if pmErr := s.sosRepo.SetPriorityMultiplier(context.Background(), h.HelperCourierID, 24*time.Hour); pmErr != nil {
+				slog.ErrorContext(ctx, "SOS helper priority multiplier NOT applied",
+					"helper", h.HelperCourierID, "incident_id", incident.ID, "error", pmErr)
+			}
 		}
 	} else if status == domain.SosStatusResolvedReal {
 		for _, h := range winningHelpers {
-			_ = s.sosRepo.SetPriorityMultiplier(context.Background(), h.HelperCourierID, 24*time.Hour)
+			if pmErr := s.sosRepo.SetPriorityMultiplier(context.Background(), h.HelperCourierID, 24*time.Hour); pmErr != nil {
+				slog.ErrorContext(ctx, "SOS helper priority multiplier NOT applied",
+					"helper", h.HelperCourierID, "incident_id", incident.ID, "error", pmErr)
+			}
 		}
 	}
 

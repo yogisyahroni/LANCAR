@@ -580,7 +580,7 @@ func (s *walletService) Withdraw(ctx context.Context, userID uuid.UUID, userRole
 				if walletErr != nil || currentWallet == nil {
 					slog.Error("[CRITICAL] reversal_failed — wallet not found, MANUAL INTERVENTION REQUIRED",
 						"user_id", userID, "ref_id", refIDCapture, "wallet_err", walletErr)
-					_ = s.repo.UpdateTransactionStatus(reversalCtx, refIDCapture, domain.StatusFailed)
+					markTransactionFailedWithLog(reversalCtx, s.repo, refIDCapture, "reversal_wallet_missing")
 					return
 				}
 
@@ -591,12 +591,12 @@ func (s *walletService) Withdraw(ctx context.Context, userID uuid.UUID, userRole
 					// Reversal gagal — kasus KRITIS butuh manual intervention
 					slog.Error("[CRITICAL] reversal_db_failed — balance NOT restored, MANUAL INTERVENTION REQUIRED",
 						"ref_id", refIDCapture, "reversal_err", reversalErr)
-					_ = s.repo.UpdateTransactionStatus(reversalCtx, refIDCapture, domain.StatusFailed)
+					markTransactionFailedWithLog(reversalCtx, s.repo, refIDCapture, "reversal_balance_failed")
 					return
 				}
 
 				// Reversal berhasil
-				_ = s.repo.UpdateTransactionStatus(reversalCtx, refIDCapture, domain.StatusFailed)
+				markTransactionFailedWithLog(reversalCtx, s.repo, refIDCapture, "reversal_completed")
 				slog.Info("reversal_completed — balance restored", "ref_id", refIDCapture)
 			} else {
 				// ─── Disbursement berhasil → Update status ke COMPLETED ──────────
@@ -968,6 +968,33 @@ func (s *walletService) ProcessTip(ctx context.Context, customerID uuid.UUID, co
 		return nil
 	})
 	return err
+}
+
+// markTransactionFailedWithLog menandai transaksi sebagai FAILED dan TIDAK
+// menelan kegagalannya.
+//
+// Sebelumnya tiga lokasi pada jalur reversal memakai `_ = UpdateTransactionStatus`.
+// Jalur itu justru yang paling perlu catatan benar: disbursement gagal, saldo
+// dikembalikan — tetapi bila penandaan status ikut gagal, transaksi tetap terlihat
+// PENDING padahal uangnya sudah kembali. Rekonsiliasi kemudian membaca transaksi
+// yang menggantung, dan tidak ada jejak bahwa penandaan itu pernah dicoba.
+//
+// Kegagalan di sini TIDAK mengembalikan error ke pemanggil: ia berjalan di
+// goroutine setelah response dikirim, dan menggagalkannya tidak akan sampai ke
+// siapa pun. Yang diperlukan adalah jejak yang dapat ditindaklanjuti, dengan
+// konteks tahap agar operator tahu di titik mana reversal berhenti.
+func markTransactionFailedWithLog(
+	ctx context.Context,
+	repo domain.WalletRepository,
+	referenceID string,
+	stage string,
+) {
+	if err := repo.UpdateTransactionStatus(ctx, referenceID, domain.StatusFailed); err != nil {
+		slog.Error("[CRITICAL] transaction_status_not_marked_failed — MANUAL INTERVENTION REQUIRED",
+			"ref_id", referenceID,
+			"reversal_stage", stage,
+			"error", err)
+	}
 }
 
 // DeductFromHold memotong AvailableBalance dan mem-freeze ke hold_balance

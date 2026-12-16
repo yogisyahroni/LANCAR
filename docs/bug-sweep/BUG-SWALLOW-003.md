@@ -1,0 +1,100 @@
+# BUG-SWALLOW-003 — audit `_ =` saya sendiri tidak menjangkau 89 penulisan repository
+
+Status: **PARTIAL** — 7 lokasi diperbaiki dan diuji; 82 lain terdaftar dan diprioritaskan.
+
+## Akar masalah: pola audit yang terlalu sempit
+
+`scripts/check-money-path-swallow.sh` melaporkan **nol** temuan di seluruh backend. Laporan itu
+benar terhadap pola yang ia periksa, tetapi polanya hanya mengenali nama method tertentu:
+
+```text
+Exec | ExecContext | Commit | Update | Create | Credit | Debit | Settle | Refund | Insert | Delete
+```
+
+Penulisan database lewat repository memakai nama method yang mencerminkan domain, bukan operasi SQL:
+`SuspendCourier`, `TerminateCourier`, `UpdatePDFPath`, `RevokeUserSessions`, `MarkVerified`,
+`TouchTrustedDevice`, `IncrementOTPAttempts`, `ConsumeAuthTransaction`, `FinishOrderDelivery`, dan
+seterusnya. Semuanya lolos.
+
+Sapuan yang lebih luas (`_ = <x>[Rr]epo.<Method>(`) menemukan **89 lokasi**. Itu artinya "audit
+bersih" yang saya laporkan pada ronde sebelumnya hanya bersih untuk sebagian kecil permukaan.
+
+**Ini kesalahan yang saya ulangi dalam bentuk lain.** Pada ronde sebelumnya saya memperbaiki penjaga
+yang "selalu hijau karena `grep` tidak ada", dan pada ronde ini saya melaporkan "nol temuan" dari
+audit yang memang tidak bisa melihat 89 lokasi itu. Dua-duanya kegagalan yang sama: **penjaga yang
+tidak dapat melihat masalah akan selalu melaporkan bersih.**
+
+## Yang diperbaiki ronde ini (7 lokasi)
+
+### SOS: penalti dan pembatasan akun (4 lokasi) — `sos_service.go`
+
+| Baris | Ditelan | Akibat bila gagal |
+|---|---|---|
+| 326 | `SuspendCourier` | SOS palsu kedua: pengemudi **tetap aktif** |
+| 329 | `TerminateCourier` | SOS palsu ketiga: pengemudi **tetap aktif** |
+| 336, 340 | `SetPriorityMultiplier` | hadiah helper tidak diberikan |
+
+Yang paling menyesatkan: log tetap mencetak "Courier suspended due to 2nd fake SOS" padahal
+penangguhannya gagal disimpan — rasa aman yang salah, lebih buruk daripada tanpa log.
+
+Bukti: `sos_resolution_visibility_test.go`, 3 test. **Gagal sebelum perbaikan** (mutasi mengembalikan
+`_ =` memerahkan test), lulus sesudahnya.
+
+### Wallet: penandaan status pada jalur reversal (3 lokasi) — `wallet_service.go`
+
+| Baris | Konteks |
+|---|---|
+| 583 | reversal gagal karena wallet tidak ditemukan |
+| 594 | reversal gagal karena saldo tidak dapat dikembalikan |
+| 599 | reversal berhasil |
+
+Jalur ini justru yang paling perlu catatan benar: disbursement gagal, saldo dikembalikan, tetapi bila
+penandaan status ikut gagal, transaksi tetap terlihat **PENDING** padahal uangnya sudah kembali.
+Rekonsiliasi membaca transaksi menggantung tanpa jejak bahwa penandaan pernah dicoba.
+
+Diperbaiki dengan `markTransactionFailedWithLog` yang mencatat kegagalan beserta **tahap** reversal,
+sehingga operator tahu di titik mana proses berhenti.
+
+## Yang belum (82 lokasi), dan mengapa tidak saya kerjakan sekaligus
+
+Daftar lengkapnya dapat direproduksi dengan perintah di §Reproduksi. Yang paling perlu perhatian,
+diurutkan menurut risiko:
+
+| Berkas | Lokasi | Mengapa berisiko |
+|---|---|---|
+| `auth-service/service/auth_service.go` | 14× `CreateAuditLog`, `RevokeUserSessions`, `MarkVerified`, `UpdateTOTP` | audit log yang gagal hilang; `UpdateTOTP` gagal berarti 2FA baru tidak tersimpan sementara pengguna mengira sudah aktif |
+| `auth-service/service/google_auth_service.go` | ~20× termasuk `ConsumeAuthTransaction`, `IncrementOTPAttempts` | `IncrementOTPAttempts` gagal berarti **lockout OTP tidak pernah berlaku** — vektor brute force |
+| `merchant-service/service/staff_service.go` | 3× `UpdateStatus(Revoked)` | staf yang dicabut **tetap aktif** |
+| `integration-gateway/handler/pos_handler.go` | 4× `FinishOrderDelivery`, `FinishSyncOperation`, `RecordHealth` | order POS tertahan sebagai "sedang berjalan" |
+| `order-service` | ~10× `eventRepo.SaveEvent` | riwayat order hilang, sementara alur tetap lanjut |
+
+Saya **tidak** mengubah 82 lokasi itu dalam ronde ini: memperbaiki semuanya sekaligus tanpa test
+per lokasi berarti menulis ulang perilaku pada jalur yang tidak saya pahami sepenuhnya (mis. kapan
+kegagalan audit log pantas menggagalkan login). Itu akan menjadi perubahan besar tanpa bukti, yang
+justru lebih berbahaya daripada penelanan yang terdokumentasi.
+
+## Reproduksi
+
+```bash
+# Sapuan yang dipakai audit sekarang (terlalu sempit):
+bash scripts/check-money-path-swallow.sh
+
+# Sapuan yang menemukan 89 lokasi:
+grep -rnE --include='*.go' '(^|[^A-Za-z0-9_])(_|_, _)[[:space:]]*=[[:space:]]*[A-Za-z_][A-Za-z0-9_.]*[Rr]epo\.[A-Z][A-Za-z0-9_]*\(' backend \
+  | grep -v '_test.go'
+```
+
+## Verifikasi ronde ini
+
+```text
+order-service   : 14 paket ok, 0 FAIL
+payment-service :  7 paket ok, 0 FAIL
+audit penelanan : 0 temuan (untuk pola sempitnya) — TIDAK lagi dilaporkan sebagai "bersih menyeluruh"
+```
+
+## Tindakan berikutnya untuk penjaga
+
+Pola audit diperluas agar mencakup pemanggilan method repository apa pun, bukan hanya nama SQL.
+Rencana yang saya tulis tetapi **belum** saya terapkan (agar tidak menyalakan CI merah pada 82 lokasi
+sekaligus): tambahkan aturan baru sebagai peringatan lebih dulu, perbaiki per berkas, lalu jadikan
+gagal keras setelah nol.
