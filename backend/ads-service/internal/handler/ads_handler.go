@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -37,8 +38,19 @@ func (h *AdsHandler) fail(w http.ResponseWriter, status int, message string) {
 
 func actorID(r *http.Request) (string, error) {
 	id := strings.TrimSpace(r.Header.Get("X-User-ID"))
-	if _, err := uuid.Parse(id); err != nil {
+	parsed, err := uuid.Parse(id)
+	if err != nil {
 		return "", err
+	}
+	// UUID nol harus ditolak, bukan diterima sebagai identitas sah.
+	//
+	// `uuid.Parse` berhasil untuk "00000000-0000-0000-0000-000000000000", sehingga
+	// identitas hantu itu lolos ke handler admin — termasuk rute yang menyentuh
+	// penagihan iklan. Kelas cacat yang sama pernah diperbaiki di payment-service
+	// (S2-PS-01: "financial mutations on a ghost wallet with a zero UUID"); ads
+	// tertinggal. Menolaknya di sini menjaga attribusi baris kampanye dan audit.
+	if parsed == uuid.Nil {
+		return "", errors.New("actor id must not be the zero UUID")
 	}
 	return id, nil
 }

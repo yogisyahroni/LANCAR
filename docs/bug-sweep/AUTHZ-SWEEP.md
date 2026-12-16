@@ -16,7 +16,7 @@ pakai sebagai kesimpulan — lihat §Metode.
 | payment-service | 31 | 11 | ya | 15 rute `/api/internal/*` memakai `RequireInternalAPIKey` di handler |
 | integration-gateway | 20 | 15 | — | **2 temuan**, lihat §Temuan 1 |
 | merchant-service | 85 | 0 | ya (11 rujukan identitas) | Autentikasi di api-gateway; handler memakai `X-User-ID`/`X-User-Role` |
-| ads-service | 19 | 0 | ya (2) | `X-User-Role` diperiksa di handler untuk rute admin |
+| ads-service | 19 | 0 | ya (2) | `X-User-Role` diperiksa di handler; **temuan UUID nol ditutup**, lihat §Temuan 3 |
 | search-service | 11 | 0 | ya (12) | `adminOnly()` memeriksa role untuk 4 rute admin |
 | notification-service | 5 | 0 | ya (6) | Ketiga rute data memakai `requireInternalKey` |
 | developer-platform-service | 4 | 0 | ya (8) | `Authorization` + `ERR_INTERNAL_UNAUTHORIZED` |
@@ -129,9 +129,27 @@ verifikasi dari konfigurasi deploy — jadi ini **UNVERIFIED**.
 |---|---|---|
 | order-service | `internal/handler/admin_money_authz_test.go` | 5 rute uang menolak peran non-admin; **membaca berkas rute** sehingga rute baru tanpa guard menggagalkan test |
 | integration-gateway | `internal/authz/internal_auth_test.go` | kunci kosong/salah/benar |
+| ads-service | `internal/handler/ads_authz_test.go` | peran non-admin 403, peran admin diterima, identitas tak sah 401 (termasuk UUID nol), rute penagihan tetap terdaftar |
 
-Service lain belum punya test regresi khusus authz. Itu **sisa pekerjaan**, bukan klaim selesai —
-lihat §Sisa pekerjaan.
+Tiga dari sebelas service. Delapan sisanya belum punya test regresi khusus authz — itu **sisa
+pekerjaan**, bukan klaim selesai — lihat §Sisa pekerjaan.
+
+## Temuan 3 — ads-service: UUID nol lolos sebagai identitas admin (DITUTUP)
+
+**Tingkat: menengah.** Ini ditemukan **oleh test regresi, bukan oleh pembacaan kode**: test itu
+saya tulis untuk mengunci perilaku yang sudah ada, dan satu kasusnya gagal.
+
+`actorID` memanggil `uuid.Parse` dan hanya menolak bila parse gagal. UUID nol
+(`00000000-0000-0000-0000-000000000000`) **berhasil** di-parse, sehingga identitas hantu lolos
+`actorID` → `merchantActor` → `adminActor` selama header peran berisi peran admin.
+
+Dampaknya pada `/api/v1/admin/ads/campaigns/{id}/billing-adjustment` dan rute suspend/moderation
+yang mencatat `actor`: baris audit dan attribusi kampanye tercatat atas identitas yang tidak ada,
+sehingga tindakan penagihan tidak dapat dipertanggungjawabkan ke operator mana pun.
+
+Kelas cacat yang **sudah pernah diperbaiki di payment-service** (`S2-PS-01`, "financial mutations on
+a ghost wallet with a zero UUID"). Ads-service tertinggal. Ditutup dengan menolak `uuid.Nil` secara
+eksplisit; bukti test di `BUG-AUTHZ-ads-service.md`.
 
 ## Sisa pekerjaan
 
