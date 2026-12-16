@@ -142,10 +142,10 @@ supaya pembaca dapat memverifikasi sendiri tanpa mempercayai saya.
 | support-ai-service | `handler/handler_test.go` — `TestSendMessageRequiresIdentity`, `TestGetConversationScopedToCaller` | authz nyata + kepemilikan |
 | merchant-service | `merchant_authorization_matrix_test.go` — `TestMerchantPermissionMatrixIsServerAuthoritative`, `TestMerchantStepUpRequiresGatewayVerifiedTOTP` | authz nyata |
 | search-service | `handler/authz_test.go` — `TestAdminOnlyRejectsNonAdminRoles`, `TestAdminOnlyToleratesRoleCapitalisation` *(ditambahkan ronde ini)* | authz nyata |
-| developer-platform-service | `policy_test.go` menguji kredensial dan tanda tangan webhook; pemeriksaan `ERR_INTERNAL_UNAUTHORIZED` ada di handler tetapi **tidak** terkunci test | berdekatan, bukan authz peran |
+| developer-platform-service | `internal/authz_internal_test.go` — `TestProvisionClientRejectsMissingConfiguredKey`, `RejectsWrongKey`, `RejectsMissingHeader`, `AcceptsCorrectKey` *(ditambahkan ronde ini)* | authz nyata (kunci internal) |
 | routing-service | tidak ada; hanya dua rute (`/health`, `/api/v1/routing/model`) tanpa PII atau uang | tidak ada, beralasan |
 
-**Delapan service punya test otorisasi nyata**, satu berdekatan, satu tanpa dan beralasan.
+**Sembilan service punya test otorisasi nyata**, satu tanpa dan beralasan.
 
 ## Temuan 3 — ads-service: UUID nol lolos sebagai identitas admin (DITUTUP)
 
@@ -166,10 +166,8 @@ eksplisit; bukti test di `BUG-AUTHZ-ads-service.md`.
 
 ## Sisa pekerjaan
 
-1. **developer-platform-service belum punya test otorisasi peran.** Pemeriksaan
-   `ERR_INTERNAL_UNAUTHORIZED` ada di handler, tetapi tidak ada test yang menguncinya — satu-satunya
-   service berisiko yang masih bergantung pembacaan tangan. routing-service tidak memerlukannya
-   (dua rute, tanpa PII/uang) dan alasannya sudah tertulis.
+1. **Tidak ada service berisiko yang tertinggal tanpa test otorisasi.** routing-service tidak
+   memerlukannya (dua rute, tanpa PII/uang) dan alasannya sudah tertulis di tabel.
 2. **Verifikasi topologi jaringan.** Klaim "downstream tidak dapat dijangkau langsung" bergantung
    pada konfigurasi compose/ingress yang belum diperiksa.
 3. **Rute `/api/v1/routing/model` tanpa identitas.** Risiko rendah (komputasi rute, tanpa PII
