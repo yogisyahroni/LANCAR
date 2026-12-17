@@ -291,6 +291,23 @@ func (s *AuthService) ConfirmCustomerPasswordReset(ctx context.Context, email, c
 		return err
 	}
 
+	// Cabut sesi SEBELUM mengubah password.
+	//
+	// Urutan ini menentukan arah kegagalan. Bila pencabutan dilakukan sesudahnya
+	// dan gagal, password sudah berubah dan OTP sudah hangus, tetapi token lama —
+	// termasuk milik penyerang yang memegang sesi aktif — masih berlaku. Pengguna
+	// diberi tahu reset berhasil padahal akses lama belum diputus.
+	//
+	// Dengan urutan ini, kegagalan pencabutan terjadi saat belum ada yang
+	// berubah dan OTP belum terpakai, sehingga pengguna bisa mengulang dengan kode
+	// yang sama. Paling buruk ia diminta mencoba lagi, bukan penyerang tetap
+	// memegang kunci.
+	if err := s.sessionRepo.RevokeUserSessions(ctx, user.ID); err != nil {
+		result = "session_revoke_failed"
+		failed = true
+		return err
+	}
+
 	if err := s.userRepo.UpdatePasswordHash(ctx, user.ID, passwordHash); err != nil {
 		result = "password_update_failed"
 		failed = true
@@ -302,7 +319,6 @@ func (s *AuthService) ConfirmCustomerPasswordReset(ctx context.Context, email, c
 		failed = true
 		return err
 	}
-	_ = s.sessionRepo.RevokeUserSessions(ctx, user.ID)
 	_ = s.auditRepo.CreateAuditLog(ctx, &domain.AuditLog{
 		ActorID:  user.ID,
 		Action:   "customer_password_reset",
@@ -805,7 +821,21 @@ func (s *AuthService) RefreshToken(ctx context.Context, oldRefreshToken, deviceI
 	}
 
 	// Revoke old session (Rotation)
-	_ = s.sessionRepo.RevokeSession(ctx, oldRefreshToken)
+	//
+	// Pencabutan dilakukan SEBELUM token baru dibuat, dan kegagalannya harus
+	// menghentikan rotasi. Bila diteruskan, dua refresh token hidup bersamaan
+	// untuk pengguna yang sama: token lama yang dipegang penyerang tetap berlaku,
+	// dan rotasi justru menambah kunci baru alih-alih memutus yang lama.
+	//
+	// Arah kegagalannya fail-closed: paling buruk pengguna diminta login ulang,
+	// bukan token lama tetap hidup tanpa diketahui.
+	if revokeErr := s.sessionRepo.RevokeSession(ctx, oldRefreshToken); revokeErr != nil {
+		result = "refresh_revoke_failed"
+		failed = true
+		slog.ErrorContext(ctx, "refresh token NOT revoked — rotation aborted to avoid two live tokens",
+			"session_id", session.ID, "error", revokeErr)
+		return nil, revokeErr
+	}
 
 	user, err := s.userRepo.GetByID(ctx, session.UserID)
 	if err != nil {
@@ -1079,7 +1109,17 @@ func (s *AuthService) RegisterCourier(ctx context.Context, userID string, vehicl
 	}
 
 	// Update user role to courier
-	_ = s.userRepo.UpdateRole(ctx, userID, string(domain.RoleCourier))
+	//
+	// Bila ini gagal, profil kurir SUDAH terlanjur ada tetapi pengguna tetap
+	// berperan customer: akun tampak terdaftar sebagai kurir (kendaraan, dokumen,
+	// skor) namun tidak bisa menerima pekerjaan karena perannya belum berubah.
+	// Tidak menggagalkan seluruh registrasi (profil sudah tersimpan dan tidak
+	// boleh dihapus diam-diam), tetapi kegagalannya WAJIB terlihat agar bisa
+	// ditindaklanjuti.
+	if roleErr := s.userRepo.UpdateRole(ctx, userID, string(domain.RoleCourier)); roleErr != nil {
+		slog.ErrorContext(ctx, "courier role NOT changed — profile exists but user is still customer",
+			"user_id", userID, "profile_id", profile.ID, "error", roleErr)
+	}
 
 	// Create Audit Log
 	_ = s.auditRepo.CreateAuditLog(ctx, &domain.AuditLog{
