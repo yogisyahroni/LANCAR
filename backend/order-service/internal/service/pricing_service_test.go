@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -150,6 +151,11 @@ type MockFlagReader struct {
 	KillSwitchActive bool
 	KillSwitchErr    error
 	KillSwitchCalls  []KillSwitchCall
+	// mu guards KillSwitchCalls. Estimate() now probes the kill switch, and
+	// TestEstimate_ConcurrentIdenticalRequestsCoalesce calls it from many
+	// goroutines at once — so appending to this slice without a lock is a real
+	// data race, not a theoretical one. It was caught by -race in CI.
+	mu sync.Mutex
 }
 
 // KillSwitchCall is one recorded IsKillSwitchActive invocation.
@@ -189,6 +195,9 @@ func (m *MockFlagReader) IsFeatureFlagEnabled(ctx context.Context, key string, d
 }
 
 func (m *MockFlagReader) IsKillSwitchActive(ctx context.Context, switchType, serviceCode, marketCode, cityCode, zoneCode string) (bool, error) {
+	// Estimate() probes this from concurrent goroutines; recording without a
+	// lock is a data race that -race catches in CI.
+	m.mu.Lock()
 	m.KillSwitchCalls = append(m.KillSwitchCalls, KillSwitchCall{
 		SwitchType:  switchType,
 		ServiceCode: serviceCode,
@@ -196,6 +205,7 @@ func (m *MockFlagReader) IsKillSwitchActive(ctx context.Context, switchType, ser
 		CityCode:    cityCode,
 		ZoneCode:    zoneCode,
 	})
+	m.mu.Unlock()
 	if m.KillSwitchErr != nil {
 		return false, m.KillSwitchErr
 	}
