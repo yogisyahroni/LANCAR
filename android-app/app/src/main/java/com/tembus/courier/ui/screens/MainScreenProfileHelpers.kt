@@ -46,6 +46,7 @@ data class ProfileContentParams(
     val onRequestServiceUpgrade: () -> Unit,
     val onUpdateRadius: (Int) -> Unit,
     val onOpenIdentityVerification: () -> Unit,
+    val onOpenAlgorithmExplanations: () -> Unit,
 )
 
 @Composable
@@ -111,6 +112,7 @@ fun buildProfileContentParams(
         },
         onRequestServiceUpgrade = { onRouteStateChange(CourierRouteReducer.serviceUpgrade()) },
         onOpenIdentityVerification = { onRouteStateChange(CourierRouteReducer.identityVerification()) },
+        onOpenAlgorithmExplanations = { onRouteStateChange(CourierRouteReducer.algorithmExplanations()) },
         onUpdateRadius = { radiusKm ->
             scope.launch {
                 val result = orderViewModel.updateCourierRadius(radiusKm)

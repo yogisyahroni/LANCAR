@@ -125,6 +125,7 @@ import com.tembus.courier.ui.screens.service.ServiceUpgradeScreen
 import com.tembus.courier.ui.screens.service.TambalBanFlowScreen
 import com.tembus.courier.ui.screens.ride.RideFlowScreen
 import com.tembus.courier.ui.screens.ride.RideIdentityVerificationRoute
+import com.tembus.courier.ui.screens.ride.RideAlgorithmExplanationRoute
 import com.tembus.courier.ui.screens.service.TowingFlowScreen
 import com.tembus.courier.ui.screens.service.CompletionScreen
 import com.tembus.courier.ui.screens.pod.ProofOfDeliveryScreen
@@ -534,6 +535,15 @@ internal fun MainScreenModalScreens(deps: MainScreenDeps) {
     if (routeState.screen == CourierRouteScreen.IDENTITY_VERIFICATION) {
         RideIdentityVerificationRoute(
             onDone = { routeState = CourierRouteReducer.home() },
+            onBack = { routeState = CourierRouteReducer.home() }
+        )
+        return
+    }
+
+    // L11 / Pasal 4(2) huruf j: penjelasan keputusan otomatis. Dibuka dari profil,
+    // bukan hanya saat ada sanksi, karena pengemudi berhak memahaminya lebih awal.
+    if (routeState.screen == CourierRouteScreen.ALGORITHM_EXPLANATIONS) {
+        RideAlgorithmExplanationRoute(
             onBack = { routeState = CourierRouteReducer.home() }
         )
         return

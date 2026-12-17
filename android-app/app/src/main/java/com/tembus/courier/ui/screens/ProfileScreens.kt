@@ -181,7 +181,8 @@ internal fun ProfileContent(
     onUpdateCapacity: (Double?, Int?) -> Unit,
     onRequestServiceUpgrade: () -> Unit,
     onUpdateRadius: (Int) -> Unit = {},
-    onOpenIdentityVerification: () -> Unit = {}
+    onOpenIdentityVerification: () -> Unit = {},
+    onOpenAlgorithmExplanations: () -> Unit = {}
 ) {
     var showDiagnostics by remember { mutableStateOf(false) }
     var showResetLocalDataDialog by remember { mutableStateOf(false) }
@@ -944,6 +945,17 @@ internal fun ProfileContent(
                     Icon(Icons.Default.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Verifikasi Identitas Driver Ride")
+                }
+                // L11 / Pasal 4(2) huruf j: pengemudi berhak memahami keputusan
+                // otomatis kapan saja, bukan hanya ketika salah satunya berlaku.
+                OutlinedButton(
+                    onClick = onOpenAlgorithmExplanations,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Bagaimana Keputusan Otomatis Bekerja")
                 }
             }
         }

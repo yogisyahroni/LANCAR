@@ -92,6 +92,7 @@ import com.tembus.courier.data.model.RideAudioConsentRequest
 import com.tembus.courier.data.model.RideAudioConsentResult
 import com.tembus.courier.data.model.RideAudioSession
 import com.tembus.courier.data.model.RideAudioStatusView
+import com.tembus.courier.data.model.RideAlgorithmExplanationsData
 
 /**
  * TEMBUS API Service Interface
@@ -684,4 +685,10 @@ interface TEMBUSApiService {
     
     @PUT("api/v1/courier/service-price")
     suspend fun updateServicePrice(@Body request: CourierServicePriceUpdateRequest): Response<ApiResponse<CourierServicePrice>>
+
+    // L11 / Pasal 4(2) huruf j: penjelasan keputusan otomatis yang berdampak pada
+    // pengemudi. Dibaca sebelum ada keputusan yang menghukum, karena alasan yang
+    // hanya muncul setelah sanksi menjelaskan sanksinya, bukan sistemnya.
+    @GET("api/v1/ride/driver/algorithm-explanations")
+    suspend fun getRideAlgorithmExplanations(): Response<ApiResponse<RideAlgorithmExplanationsData>>
 }

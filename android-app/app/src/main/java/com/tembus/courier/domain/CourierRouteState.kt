@@ -14,6 +14,7 @@ enum class CourierRouteScreen {
     TOWING_FLOW,
     RIDE_FLOW,
     IDENTITY_VERIFICATION,
+    ALGORITHM_EXPLANATIONS,
     COMPLETION
 }
 
@@ -49,6 +50,12 @@ object CourierRouteReducer {
     // stays a summary and the camera flow can be backed out of independently.
     fun identityVerification(): CourierRouteState =
         CourierRouteState(screen = CourierRouteScreen.IDENTITY_VERIFICATION)
+
+    // L11 / Pasal 4(2) huruf j: penjelasan keputusan otomatis. Layar sendiri, bukan
+    // bagian dari verifikasi identitas, karena jangkauannya lebih luas daripada
+    // pendaftaran: berlaku juga bagi pengemudi yang sudah lama aktif.
+    fun algorithmExplanations(): CourierRouteState =
+        CourierRouteState(screen = CourierRouteScreen.ALGORITHM_EXPLANATIONS)
 
     fun completion(orderId: String, serviceType: String): CourierRouteState =
         CourierRouteState(screen = CourierRouteScreen.COMPLETION, orderId = orderId, serviceType = serviceType)

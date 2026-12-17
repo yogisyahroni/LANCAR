@@ -150,7 +150,8 @@ internal fun MainScreenTabContent(
                     onUpdateCapacity = profileParams.onUpdateCapacity,
                     onRequestServiceUpgrade = profileParams.onRequestServiceUpgrade,
                     onUpdateRadius = profileParams.onUpdateRadius,
-                    onOpenIdentityVerification = profileParams.onOpenIdentityVerification
+                    onOpenIdentityVerification = profileParams.onOpenIdentityVerification,
+                    onOpenAlgorithmExplanations = profileParams.onOpenAlgorithmExplanations
                 )
             }
         }

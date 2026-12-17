@@ -1645,3 +1645,26 @@ data class RideAudioStatusView(
     @SerialName("courier_consented") val courierConsented: Boolean = false,
     @SerialName("recording") val recording: RideAudioRecordingMeta? = null
 )
+
+// L11 / Perpres 27/2026 Pasal 4(2) huruf j: pengemudi berhak membaca penjelasan
+// sistem otomatis yang berdampak pada layanannya.
+//
+// Teks penjelasannya datang dari server, bukan ditulis di aplikasi. Alasannya
+// bukan malas: kode alasan dan kalimatnya dijaga di satu tempat bersama aturan
+// yang menegakkannya, sehingga aplikasi tidak bisa menampilkan penjelasan yang
+// berbeda dari keputusan yang benar-benar diambil. Menyalinnya ke sini akan
+// membuat dua kebenaran yang lambat laun berselisih.
+@Serializable
+data class RideAlgorithmExplanation(
+    @SerialName("code") val code: String,
+    @SerialName("message") val message: String,
+    @SerialName("appealable") val appealable: Boolean = false,
+    @SerialName("appeal_path") val appealPath: String? = null
+)
+
+@Serializable
+data class RideAlgorithmExplanationsData(
+    @SerialName("explanations") val explanations: List<RideAlgorithmExplanation> = emptyList(),
+    @SerialName("count") val count: Int = 0,
+    @SerialName("appeal_path") val appealPath: String? = null
+)
