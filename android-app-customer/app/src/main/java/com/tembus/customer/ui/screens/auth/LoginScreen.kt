@@ -505,7 +505,7 @@ private fun AuthHeadline(entryMode: AuthEntryMode, isPasswordReset: Boolean) {
             } else if (entryMode == AuthEntryMode.Register) {
                 "Buat akun untuk mulai mengatur pengiriman Anda."
             } else {
-                "Masuk untuk melanjutkan pengiriman Anda."
+                "Masuk untuk kirim paket, pesan food, atau ride."
             },
             color = Muted,
             fontSize = 14.sp,
