@@ -411,10 +411,26 @@ fun RideClassSelectScreen(
                 Modifier.fillMaxWidth().height(120.dp),
                 contentAlignment = Alignment.Center,
             ) { CircularProgressIndicator() }
-            RideBookingPolicy.BookingState.NO_CLASSES -> Text(
-                text = CustomerTextCatalog.translate("Tidak ada layanan untuk rute ini"),
-                color = MaterialTheme.colorScheme.error,
-            )
+            RideBookingPolicy.BookingState.NO_CLASSES -> Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = CustomerTextCatalog.translate("Tidak ada layanan untuk rute ini"),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = CustomerTextCatalog.translate("Coba ubah titik jemput atau tujuan, lalu muat ulang."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = { viewModel.loadClasses() }) {
+                        Text(CustomerTextCatalog.translate("Muat ulang layanan"))
+                    }
+                }
+            }
             else -> uiState.classes.forEach { option ->
                 val selected = uiState.selectedClass?.serviceClass == option.serviceClass
                 val vehicleLabel = when (option.vehicleType.trim().uppercase()) {
@@ -534,6 +550,36 @@ fun RideConfirmScreen(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
+        }
+
+        // Ringkasan rute dan kelas: apa yang dipesan, sebelum tarif.
+        val pickup = uiState.pickup
+        val dropoff = uiState.dropoff
+        if (pickup != null && dropoff != null) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                        Spacer(Modifier.width(10.dp))
+                        Text(pickup.address, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.tertiary))
+                        Spacer(Modifier.width(10.dp))
+                        Text(dropoff.address, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    uiState.selectedClass?.let { cls ->
+                        Text(
+                            text = getTembusRideClassLabel(cls.serviceClass),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
         }
 
         // Rincian tarif transparan: base + distance (tanpa label yang
