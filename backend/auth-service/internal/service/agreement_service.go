@@ -52,7 +52,11 @@ func CurrentPartnershipAgreementVersion() domain.PartnershipAgreementVersion {
 		Version:         partnershipAgreementVersionNumber,
 		RevisionSummary: "",
 		Provisions:      domain.VerifiedPartnershipProvisions(),
-		Body:            partnershipAgreementBody,
+		// Klausul pelanggaran hukum disambungkan di sini, bukan disalin ke dalam
+		// konstanta di atas: teksnya tinggal satu tempat
+		// (domain.PartnershipCriminalConductClause), sehingga versi perjanjian dan
+		// validasinya tidak bisa menyimpang satu sama lain.
+		Body: partnershipAgreementBody + " " + domain.PartnershipCriminalConductClause(),
 	}
 }
 

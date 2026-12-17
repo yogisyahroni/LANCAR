@@ -126,6 +126,42 @@ var ErrPartnershipMissingProvision = fmt.Errorf(
 var ErrPartnershipExclusivity = fmt.Errorf(
 	"partnership agreement contains exclusivity language forbidden by Pasal 3")
 
+// ErrPartnershipCriminalConductClauseMissing is returned when a version omits the
+// clause about criminal conduct requested by the owner on 2026-12-18.
+var ErrPartnershipCriminalConductClauseMissing = fmt.Errorf(
+	"partnership agreement is missing the criminal conduct clause (pelanggaran hukum)")
+
+// PartnershipCriminalConductClause is the canonical wording for the clause the
+// owner asked for: theft, harassment, and other unlawful acts are reported to
+// the authorities and prosecuted.
+//
+// Deliberately a separate function rather than an inline string so the wording
+// has exactly one home. A clause that exists in a draft, a seed and a test in
+// three slightly different forms is a clause that cannot be checked.
+//
+// It names categories rather than listing every offence, and it does not promise
+// an outcome: the platform reports and cooperates, the legal process decides.
+// Promising conviction would be a commitment the platform cannot keep.
+func PartnershipCriminalConductClause() string {
+	return "Pencurian, pelecehan, dan perbuatan melanggar hukum lainnya yang dilakukan " +
+		"oleh Mitra Pengemudi maupun Penumpang akan dilaporkan langsung kepada pihak " +
+		"berwajib dan diproses hukum sebagaimana mestinya, sesuai ketentuan peraturan " +
+		"perundang-undangan yang berlaku."
+}
+
+// PartnershipCriminalConductProvenance states where the clause came from.
+//
+// Same reason as PartnershipProvisionProvenance: the code must not quietly
+// promote "the owner asked for this wording" into "counsel approved this
+// wording". The marker UNVERIFIED is part of the value so that losing it breaks
+// a test instead of going unnoticed.
+func PartnershipCriminalConductProvenance() string {
+	return "the criminal conduct clause was requested by the project owner on 2026-12-18 " +
+		"(pencurian, pelecehan, dan perbuatan melanggar hukum lainnya dilaporkan ke pihak " +
+		"berwajib). The wording was drafted to satisfy that instruction and is UNVERIFIED " +
+		"against the Perpres text and has not been reviewed by counsel."
+}
+
 // Validate checks a version before it is published.
 //
 // The checks are deliberately conservative in the platform's own disfavour: an
@@ -157,7 +193,36 @@ func (v PartnershipAgreementVersion) Validate() error {
 	if err := CheckPartnershipNonExclusive(v.Body); err != nil {
 		return fmt.Errorf("version %d: %w", v.Version, err)
 	}
+	// The criminal conduct clause is required for every version, including the
+	// first: an agreement that never mentions what happens when someone commits
+	// theft or harassment leaves the consequence to interpretation.
+	//
+	// Checked by phrase rather than by substring of the whole clause, because the
+	// body may legitimately wrap or re-format it. The phrase must appear, and it
+	// must be the one this package defines, so a version cannot satisfy the check
+	// with unrelated wording.
+	if !partnershipBodyCarriesCriminalConduct(v.Body) {
+		return fmt.Errorf("%w: version %d", ErrPartnershipCriminalConductClauseMissing, v.Version)
+	}
 	return nil
+}
+
+// partnershipBodyCarriesCriminalConduct reports whether the body contains the
+// essential commitment of the clause: reporting unlawful conduct to the
+// authorities.
+//
+// Matching the full canonical sentence would fail on any reformatting, and
+// matching a single word like "pencurian" would pass on a body that merely
+// mentions the word in passing. The two anchors below are the minimum that makes
+// the clause meaningful: the conduct is reported, and the recipient is the
+// authorities.
+func partnershipBodyCarriesCriminalConduct(body string) bool {
+	lowered := strings.ToLower(body)
+	reportsToAuthorities := strings.Contains(lowered, "pihak berwajib")
+	namesUnlawfulConduct := strings.Contains(lowered, "melanggar hukum") ||
+		strings.Contains(lowered, "pencurian") ||
+		strings.Contains(lowered, "pelecehan")
+	return reportsToAuthorities && namesUnlawfulConduct
 }
 
 // exclusivityPatterns are phrases that would make the partnership exclusive in

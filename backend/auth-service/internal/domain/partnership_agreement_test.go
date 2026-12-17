@@ -24,7 +24,10 @@ func validVersion(t *testing.T, version int, summary string) domain.PartnershipA
 		RevisionSummary: summary,
 		Provisions:      domain.VerifiedPartnershipProvisions(),
 		Body: "Perjanjian Kemitraan Platform antara Perusahaan Aplikasi dan Pengemudi. " +
-			"Pengemudi dapat bermitra dengan satu atau lebih Perusahaan Aplikasi.",
+			"Pengemudi dapat bermitra dengan satu atau lebih Perusahaan Aplikasi. " +
+			// The criminal conduct clause is required of every version since
+			// 2026-12-18; a helper that omits it no longer builds a valid version.
+			domain.PartnershipCriminalConductClause(),
 	}
 }
 
@@ -183,7 +186,11 @@ func TestPartnershipNonExclusiveTextIsAccepted(t *testing.T) {
 	}
 	for _, statement := range statements {
 		v := validVersion(t, 1, "")
-		v.Body = statement
+		// The statement replaces the body to prove the guard accepts lawful
+		// non-exclusivity wording, but the criminal conduct clause is still
+		// required of every version, so it is carried over. Omitting it would make
+		// this test fail for a reason unrelated to what it checks.
+		v.Body = statement + " " + domain.PartnershipCriminalConductClause()
 		if err := v.Validate(); err != nil {
 			t.Fatalf("a lawful non-exclusive statement was refused: %q -> %v", statement, err)
 		}
