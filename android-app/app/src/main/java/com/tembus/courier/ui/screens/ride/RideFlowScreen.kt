@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -171,7 +173,7 @@ internal fun RideFlowContent(
             TopAppBar(
                 title = { Text("Perjalanan ${uiState.orderNumber}".trim()) },
                 navigationIcon = {
-                    IconButton(onClick = onBackClick) {
+                    IconButton(onClick = onBackClick, modifier = Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
                     }
                 }
@@ -386,7 +388,7 @@ private fun BoardingPinCard(
                 singleLine = true,
                 isError = uiState.pinFailure != com.tembus.courier.domain.RideBoardingPinFailure.NONE,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
             )
             if (uiState.pinMessage.isNotBlank()) {
                 Text(
@@ -398,7 +400,7 @@ private fun BoardingPinCard(
             Button(
                 onClick = onSubmit,
                 enabled = uiState.canSubmitPin,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                 colors = TembusComponentDefaults.primaryButtonColors()
             ) {
                 Text(if (uiState.pinSubmitting) "Memeriksa PIN…" else "Mulai Perjalanan")
@@ -427,7 +429,7 @@ private fun LockedPinCard(onContactSupport: () -> Unit) {
             )
             Button(
                 onClick = onContactSupport,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
             ) {
                 Text("Hubungi Operasional")
             }
@@ -636,7 +638,7 @@ private fun PassengerRatingCard(
                 label = { Text("Komentar (opsional)") },
                 minLines = 2,
                 isError = uiState.ratingCommentError != null,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
             )
             uiState.ratingCommentError?.let { message ->
                 Text(message, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
@@ -649,7 +651,7 @@ private fun PassengerRatingCard(
             Button(
                 onClick = onSubmit,
                 enabled = uiState.canSubmitRating,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                 colors = TembusComponentDefaults.primaryButtonColors()
             ) {
                 Text(if (uiState.ratingSubmitting) "Mengirim penilaian…" else "Kirim Penilaian")
@@ -657,7 +659,7 @@ private fun PassengerRatingCard(
             TextButton(
                 onClick = onSkip,
                 enabled = !uiState.ratingSubmitting,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
             ) {
                 Text("Lewati")
             }
@@ -679,7 +681,7 @@ private fun NextActionButton(
         Button(
             onClick = onClick,
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
             colors = TembusComponentDefaults.primaryButtonColors()
         ) {
             Text(label)
