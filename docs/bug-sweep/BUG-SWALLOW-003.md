@@ -1,13 +1,13 @@
 # BUG-SWALLOW-003 — audit `_ =` saya sendiri tidak menjangkau 93 penulisan repository
 
-Status: **PARTIAL** — 12 lokasi diperbaiki dan diuji; **67 lain terdaftar** dan diprioritaskan.
+Status: **PARTIAL** — 12 lokasi diperbaiki dan diuji; **64 lain terdaftar** dan diprioritaskan.
 
 Angka ini bukan angka tetap: setiap kali satu lokasi diperbaiki, skrip melaporkan jumlah di luar
-cakupan yang lebih kecil. Pada ronde terakhir ia membaca **67**.
+cakupan yang lebih kecil. Pada ronde terakhir ia membaca **64**.
 
 Angka pada versi pertama dokumen ini (89 total, 82 sisa) saya hitung sebelum semua perbaikan
 selesai dan tidak cocok dengan hasil yang dapat direproduksi. Setelah 9 perbaikan, pola yang sama
-memberi **67**. Total semula di bawah pola ini karena itu 93, bukan 89. Angka di bawah adalah yang
+memberi **64**. Total semula di bawah pola ini karena itu 93, bukan 89. Angka di bawah adalah yang
 dihasilkan ulang oleh skrip, bukan ingatan.
 
 ## Akar masalah: pola audit yang terlalu sempit
@@ -24,16 +24,41 @@ Penulisan database lewat repository memakai nama method yang mencerminkan domain
 `TouchTrustedDevice`, `IncrementOTPAttempts`, `ConsumeAuthTransaction`, `FinishOrderDelivery`, dan
 seterusnya. Semuanya lolos.
 
-Sapuan yang lebih luas (`_ = <x>[Rr]epo.<Method>(`) menemukan **93 lokasi** (67 tersisa setelah 26
+Sapuan yang lebih luas (`_ = <x>[Rr]epo.<Method>(`) menemukan **93 lokasi** (64 tersisa setelah 29
 diperbaiki di ronde ini). Itu artinya "audit
 bersih" yang saya laporkan pada ronde sebelumnya hanya bersih untuk sebagian kecil permukaan.
 
 **Ini kesalahan yang saya ulangi dalam bentuk lain.** Pada ronde sebelumnya saya memperbaiki penjaga
 yang "selalu hijau karena `grep` tidak ada", dan pada ronde ini saya melaporkan "nol temuan" dari
-audit yang memang tidak bisa melihat 67 lokasi itu. Dua-duanya kegagalan yang sama: **penjaga yang
+audit yang memang tidak bisa melihat 64 lokasi itu. Dua-duanya kegagalan yang sama: **penjaga yang
 tidak dapat melihat masalah akan selalu melaporkan bersih.**
 
-## Yang diperbaiki (26 lokasi)
+## Yang diperbaiki (29 lokasi)
+
+### Integration-gateway: status POS gagal yang tidak tersimpan (3 lokasi) — `pos_handler.go`
+
+**Tingkat: menengah.** Saat provider POS tidak tersedia, handler menulis `"failed"` ke
+baris delivery/operasi lalu mengirim 503 — penulisannya memakai `_ =`.
+
+Bila penyimpanan gagal, baris tetap `pending` di database sementara klien sudah diberi
+tahu gagal. Rekonsiliasi membaca **status baris**, bukan respons HTTP, sehingga order
+itu tampak masih menunggu acknowledgment. Setelah lease 2 menit habis, delivery diklaim
+ulang dan **dikirim lagi** ke provider yang sudah dinyatakan mati.
+
+**Koreksi atas dugaan awal saya:** saya sempat akan menulis "order menggantung
+selamanya". Itu salah — `BeginOrderDelivery` punya lease dan meng-claim ulang baris
+`pending` sebagai retry. Dampak sebenarnya lebih terbatas tetapi tetap nyata:
+keputusan yang sudah diambil tidak pernah tercatat, dan pengiriman ulang terjadi ke
+provider yang sudah kita nyatakan tidak tersedia.
+
+Bukti: `TestReceiveOrderReportsWhenFailedStatusCannotBePersisted` **gagal dengan log
+kosong** sebelum perbaikan (tidak ada jejak sama sekali) dan lulus sesudahnya; mutasi
+mengembalikan `_ =` memerahkan test itu.
+
+**Catatan proses:** versi pertama test ini **lulus pada kode yang belum diperbaiki** —
+vacuous, karena hanya memeriksa "fungsi dipanggil" dan bukan "kegagalan terlihat".
+Cacat yang sama dengan AUD-008. Test ditulis ulang untuk menangkap log, lalu terbukti
+merah sebelum perbaikan.
 
 ### Auth: penghapusan backup code 2FA (2 lokasi) — `auth_service.go`
 
@@ -152,7 +177,7 @@ Rekonsiliasi membaca transaksi menggantung tanpa jejak bahwa penandaan pernah di
 Diperbaiki dengan `markTransactionFailedWithLog` yang mencatat kegagalan beserta **tahap** reversal,
 sehingga operator tahu di titik mana proses berhenti.
 
-## Yang belum (67 lokasi), dan mengapa tidak saya kerjakan sekaligus
+## Yang belum (64 lokasi), dan mengapa tidak saya kerjakan sekaligus
 
 Daftar lengkapnya dapat direproduksi dengan perintah di §Reproduksi. Yang paling perlu perhatian,
 diurutkan menurut risiko:
@@ -165,7 +190,7 @@ diurutkan menurut risiko:
 | `integration-gateway/handler/pos_handler.go` | 4× `FinishOrderDelivery`, `FinishSyncOperation`, `RecordHealth` | order POS tertahan sebagai "sedang berjalan" |
 | `order-service` | ~10× `eventRepo.SaveEvent` | riwayat order hilang, sementara alur tetap lanjut |
 
-Saya **tidak** mengubah 67 lokasi itu dalam ronde ini: memperbaiki semuanya sekaligus tanpa test
+Saya **tidak** mengubah 64 lokasi itu dalam ronde ini: memperbaiki semuanya sekaligus tanpa test
 per lokasi berarti menulis ulang perilaku pada jalur yang tidak saya pahami sepenuhnya (mis. kapan
 kegagalan audit log pantas menggagalkan login). Itu akan menjadi perubahan besar tanpa bukti, yang
 justru lebih berbahaya daripada penelanan yang terdokumentasi.
@@ -176,7 +201,7 @@ justru lebih berbahaya daripada penelanan yang terdokumentasi.
 # Sapuan yang dipakai audit sekarang (terlalu sempit):
 bash scripts/check-money-path-swallow.sh
 
-# Sapuan yang menemukan 67 lokasi (93 sebelum 26 perbaikan):
+# Sapuan yang menemukan 64 lokasi (93 sebelum 29 perbaikan):
 grep -rnE --include='*.go' '(^|[^A-Za-z0-9_])(_|_, _)[[:space:]]*=[[:space:]]*[A-Za-z_][A-Za-z0-9_.]*[Rr]epo\.[A-Z][A-Za-z0-9_]*\(' backend \
   | grep -v '_test.go'
 ```
@@ -192,6 +217,6 @@ audit penelanan : 0 temuan (untuk pola sempitnya) — TIDAK lagi dilaporkan seba
 ## Tindakan berikutnya untuk penjaga
 
 Pola audit diperluas agar mencakup pemanggilan method repository apa pun, bukan hanya nama SQL.
-Rencana yang saya tulis tetapi **belum** saya terapkan (agar tidak menyalakan CI merah pada 67 lokasi
+Rencana yang saya tulis tetapi **belum** saya terapkan (agar tidak menyalakan CI merah pada 64 lokasi
 sekaligus): tambahkan aturan baru sebagai peringatan lebih dulu, perbaiki per berkas, lalu jadikan
 gagal keras setelah nol.
