@@ -1,5 +1,8 @@
 package com.tembus.customer.ui.screens.ride
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.location.Geocoder
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -43,18 +46,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.google.android.gms.location.LocationServices
 import com.tembus.customer.ui.a11y.criticalAction
 import com.tembus.customer.ui.components.getTembusRideClassImageRes
 import com.tembus.customer.ui.components.getTembusRideClassLabel
 import com.tembus.customer.ui.components.getTembusRideClassSubtitle
+import com.tembus.customer.ui.components.maps.LatLng
+import com.tembus.customer.ui.components.maps.RuntimeMapMarker
+import com.tembus.customer.ui.components.maps.RuntimeMapRenderer
 import com.tembus.customer.ui.localization.CustomerTextCatalog
 
 /**
@@ -80,6 +89,31 @@ fun RideHomeScreen(
             val pickup = uiState.pickup ?: return@LaunchedEffect
             val dropoff = uiState.dropoff ?: return@LaunchedEffect
             onProceed(pickup.lat, pickup.lng, pickup.address, dropoff.lat, dropoff.lng, dropoff.address)
+        }
+    }
+
+    val context = LocalContext.current
+    // Titik jemput mengikuti lokasi perangkat bila izin sudah ada; tanpa izin
+    // pengguna tetap bisa mengetik alamat sendiri.
+    LaunchedEffect(Unit) {
+        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) return@LaunchedEffect
+        runCatching {
+            LocationServices.getFusedLocationProviderClient(context)
+                .lastLocation
+                .addOnSuccessListener { loc ->
+                    if (loc != null) {
+                        val geocoder = Geocoder(context, java.util.Locale("id", "ID"))
+                        @Suppress("DEPRECATION")
+                        val resolved = runCatching { geocoder.getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()?.getAddressLine(0) }.getOrNull()
+                        viewModel.setPickupFromDevice(
+                            loc.latitude,
+                            loc.longitude,
+                            resolved?.takeIf { it.isNotBlank() } ?: "Lokasi saat ini",
+                        )
+                    }
+                }
         }
     }
 
@@ -115,6 +149,25 @@ fun RideHomeScreen(
                     )
                 }
             }
+
+            // Peta ringkas: titik jemput dan tujuan yang sudah punya koordinat.
+            // Tanpa titik, renderer menampilkan fallback yang jujur.
+            val mapPoints = buildList {
+                uiState.pickup?.let { add(RuntimeMapMarker("pickup", LatLng(it.lat, it.lng), it.address)) }
+                uiState.dropoff?.let { add(RuntimeMapMarker("dropoff", LatLng(it.lat, it.lng), it.address)) }
+            }
+            RuntimeMapRenderer(
+                providerConfig = uiState.mapsProviderConfig,
+                markers = mapPoints,
+                routePoints = emptyList(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(200.dp)
+                    .clip(RoundedCornerShape(16.dp)),
+                followLocation = mapPoints.firstOrNull()?.position,
+                fallbackTitle = CustomerTextCatalog.translate("Peta belum siap"),
+                fallbackMessage = CustomerTextCatalog.translate("Isi alamat untuk melihat titik di peta."),
+            )
 
             RideLocationFields(
                 pickupQuery = uiState.pickupQuery,
@@ -387,7 +440,7 @@ fun RideClassSelectScreen(
                         Image(
                             painter = painterResource(getTembusRideClassImageRes(option.serviceClass)),
                             contentDescription = displayName,
-                            modifier = Modifier.size(48.dp),
+                            modifier = Modifier.size(64.dp),
                         )
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {

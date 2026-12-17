@@ -1,6 +1,7 @@
 package com.tembus.customer.data.repository
 
 import com.tembus.customer.data.model.CreateRideOrderRequest
+import com.tembus.customer.data.model.MapsProviderConfig
 import com.tembus.customer.data.model.RideOrderCreated
 import com.tembus.customer.data.model.RideQuote
 import com.tembus.customer.data.model.RideQuoteRequest
@@ -22,6 +23,13 @@ interface RideRepository {
      * tanpa hasil geocode tombol "Cari layanan" tetap mati.
      */
     suspend fun geocode(query: String): Result<List<com.tembus.customer.data.model.MapsGeocodeResult>>
+
+    /**
+     * Konfigurasi penyedia peta untuk layar ride. Default gagal supaya fake
+     * repository di test tidak wajib mengimplementasikannya.
+     */
+    suspend fun mapsProviderConfig(): Result<MapsProviderConfig> =
+        Result.failure(IllegalStateException("maps config not available"))
 
     /**
      * L6: struk ride yang sudah final.
@@ -58,6 +66,13 @@ class RetrofitRideRepository(
             require(response.isSuccessful) { "geocode unavailable" }
             body.results.filter { it.latitude != 0.0 || it.longitude != 0.0 }
         }
+
+    override suspend fun mapsProviderConfig(): Result<MapsProviderConfig> = runCatching {
+        val response = api.getMapsProviderConfig("customer_mobile")
+        val body = response.body()
+        require(response.isSuccessful && body != null) { "maps config unavailable" }
+        body
+    }
 
     override suspend fun createRideOrder(idempotencyKey: String, request: CreateRideOrderRequest): Result<RideOrderCreated> =
         runCatching {

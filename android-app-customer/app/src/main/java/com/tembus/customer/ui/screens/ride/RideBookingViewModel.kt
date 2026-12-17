@@ -3,6 +3,7 @@ package com.tembus.customer.ui.screens.ride
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tembus.customer.data.model.CreateRideOrderRequest
+import com.tembus.customer.data.model.MapsProviderConfig
 import com.tembus.customer.data.model.RideQuote
 import com.tembus.customer.data.model.RideQuoteRequest
 import com.tembus.customer.data.model.RideServiceClassItem
@@ -67,6 +68,9 @@ class RideBookingViewModel @Inject constructor(
         // driver. Penumpang tidak membuka aplikasi, jadi tidak ada cara lain
         // memastikan selain pernyataan ini.
         val passengerConsent: Boolean = false,
+        // Peta layar ride: konfigurasi penyedia dimuat dari server yang sama
+        // dengan layar lain; default kosong berarti peta jatuh ke fallback.
+        val mapsProviderConfig: MapsProviderConfig = MapsProviderConfig(),
     ) {
         val inRideGeofence: Boolean get() = quote != null || classes.isNotEmpty()
     }
@@ -79,6 +83,16 @@ class RideBookingViewModel @Inject constructor(
 
     /** Injeksi pabrik idempotency key untuk test deterministik. */
     internal var keyFactory: () -> String = { UUID.randomUUID().toString() }
+
+    init {
+        // Konfigurasi peta dimuat sekali; kegagalan tidak memblokir booking,
+        // peta hanya menampilkan fallback.
+        viewModelScope.launch {
+            repository.mapsProviderConfig().onSuccess { config ->
+                _uiState.update(_uiState.value) { it.copy(mapsProviderConfig = config) }
+            }
+        }
+    }
 
     // ── F6: memesan untuk orang lain ─────────────────────────────────────────
 
@@ -154,6 +168,20 @@ class RideBookingViewModel @Inject constructor(
                 dropoffQuery = it.pickupQuery,
                 pickup = it.dropoff,
                 dropoff = it.pickup,
+                locationError = null,
+            )
+        }
+    }
+
+    /**
+     * Isi titik jemput dari lokasi perangkat. Alamat hanya label tampilan;
+     * koordinat tetap berasal dari perangkat, bukan karangan klien.
+     */
+    fun setPickupFromDevice(lat: Double, lng: Double, address: String) {
+        _uiState.update(_uiState.value) {
+            it.copy(
+                pickupQuery = address,
+                pickup = RideLocation(lat, lng, address),
                 locationError = null,
             )
         }
