@@ -22,7 +22,7 @@ import (
 
 // Pengikatan gagal -> alur berhenti sekarang dengan error, bukan nanti.
 func TestTriggerStepUpOTPRejectsWhenTransactionBindingFails(t *testing.T) {
-	t.Setenv("JWT_SECRET", "test-secret-untuk-stepup-binding-32ch")
+	setTestJWTSecret(t)
 	logs := captureAuthLogs(t)
 
 	repo := &identityFailRepo{setTxUserErr: errors.New("db down")}
@@ -46,7 +46,7 @@ func TestTriggerStepUpOTPRejectsWhenTransactionBindingFails(t *testing.T) {
 
 // Tanpa transactionID, tidak ada yang perlu diikat dan alur tetap jalan.
 func TestTriggerStepUpOTPSkipsBindingWithoutTransaction(t *testing.T) {
-	t.Setenv("JWT_SECRET", "test-secret-untuk-stepup-binding-32ch")
+	setTestJWTSecret(t)
 	captureAuthLogs(t)
 
 	repo := &identityFailRepo{}

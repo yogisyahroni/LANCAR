@@ -33,7 +33,7 @@ func stepUpTransaction() *domain.CustomerAuthTransaction {
 
 // Audit gagal -> harus tercatat, bukan hilang.
 func TestCompleteStepUpLogsFailedAuditWrite(t *testing.T) {
-	t.Setenv("JWT_SECRET", "test-secret-untuk-stepup-audit-32chars")
+	setTestJWTSecret(t)
 	logs := captureAuthLogs(t)
 
 	repo := &identityFailRepo{auditErr: errors.New("audit unavailable")}

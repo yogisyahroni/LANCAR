@@ -160,7 +160,7 @@ func newGoogleAuthSvcFor(repo *identityFailRepo) *GoogleAuthService {
 
 // Identitas gagal disimpan -> jangan terbitkan sesi seolah semuanya beres.
 func TestCompleteRegistrationRejectsWhenIdentityNotPersisted(t *testing.T) {
-	t.Setenv("JWT_SECRET", "test-secret-untuk-registrasi-sosial-32ch")
+	setTestJWTSecret(t)
 	captureAuthLogs(t)
 
 	repo := &identityFailRepo{createIdentityErr: errors.New("identity unique violation")}
@@ -179,7 +179,7 @@ func TestCompleteRegistrationRejectsWhenIdentityNotPersisted(t *testing.T) {
 
 // Tanpa identitas yang tersimpan, audit pun tidak boleh mencatat "selesai".
 func TestCompleteRegistrationDoesNotClaimCompletionWhenIdentityFails(t *testing.T) {
-	t.Setenv("JWT_SECRET", "test-secret-untuk-registrasi-sosial-32ch")
+	setTestJWTSecret(t)
 	logs := captureAuthLogs(t)
 
 	repo := &identityFailRepo{createIdentityErr: errors.New("identity unique violation")}
@@ -195,7 +195,7 @@ func TestCompleteRegistrationDoesNotClaimCompletionWhenIdentityFails(t *testing.
 
 // Jalur normal tetap berjalan: identitas tersimpan, sesi terbit.
 func TestCompleteRegistrationSucceedsWhenIdentityPersisted(t *testing.T) {
-	t.Setenv("JWT_SECRET", "test-secret-untuk-registrasi-sosial-32ch")
+	setTestJWTSecret(t)
 	captureAuthLogs(t)
 
 	repo := &identityFailRepo{}

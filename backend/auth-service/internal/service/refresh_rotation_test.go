@@ -51,7 +51,7 @@ func (s *rotationSessionStub) TouchTrustedDevice(context.Context, string, string
 func TestRefreshTokenDoesNotIssueNewSessionWhenRevocationFails(t *testing.T) {
 	// Alur ini membuat access token; tanpa secret ia berhenti sebelum titik uji
 	// dan test akan lulus secara semu.
-	t.Setenv("JWT_SECRET", "test-secret-untuk-rotasi-token-32char")
+	setTestJWTSecret(t)
 
 	sessions := &rotationSessionStub{
 		session: &domain.Session{

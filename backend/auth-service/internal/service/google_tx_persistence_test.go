@@ -48,7 +48,7 @@ func socialAuthSvc(repo *identityFailRepo) *GoogleAuthService {
 
 // Transaksi gagal dibuat -> jangan kembalikan TransactionID hantu.
 func TestCompleteSocialAuthRejectsWhenRegistrationTransactionNotPersisted(t *testing.T) {
-	t.Setenv("JWT_SECRET", "test-secret-untuk-transaksi-sosial-32ch")
+	setTestJWTSecret(t)
 	logs := captureAuthLogs(t)
 
 	repo := &identityFailRepo{createTxErr: errors.New("db down"), otpRequired: true}
@@ -75,7 +75,7 @@ func TestCompleteSocialAuthRejectsWhenRegistrationTransactionNotPersisted(t *tes
 
 // Tanpa kegagalan, alur tetap memberi TransactionID yang benar.
 func TestCompleteSocialAuthReturnsTransactionIDWhenPersisted(t *testing.T) {
-	t.Setenv("JWT_SECRET", "test-secret-untuk-transaksi-sosial-32ch")
+	setTestJWTSecret(t)
 	captureAuthLogs(t)
 
 	repo := &identityFailRepo{otpRequired: true}
