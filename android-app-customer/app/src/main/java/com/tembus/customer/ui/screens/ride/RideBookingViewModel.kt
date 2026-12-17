@@ -68,6 +68,8 @@ class RideBookingViewModel @Inject constructor(
         // driver. Penumpang tidak membuka aplikasi, jadi tidak ada cara lain
         // memastikan selain pernyataan ini.
         val passengerConsent: Boolean = false,
+        // Preferensi kendaraan dari Home (Motor/Mobil); null berarti semua.
+        val preferredVehicle: String? = null,
         // Peta layar ride: konfigurasi penyedia dimuat dari server yang sama
         // dengan layar lain; default kosong berarti peta jatuh ke fallback.
         val mapsProviderConfig: MapsProviderConfig = MapsProviderConfig(),
@@ -171,6 +173,10 @@ class RideBookingViewModel @Inject constructor(
                 locationError = null,
             )
         }
+    }
+
+    fun onPreferredVehicleChange(vehicle: String?) {
+        _uiState.update(_uiState.value) { it.copy(preferredVehicle = vehicle) }
     }
 
     /**

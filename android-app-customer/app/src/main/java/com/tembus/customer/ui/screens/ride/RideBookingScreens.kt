@@ -192,6 +192,23 @@ fun RideHomeScreen(
                 onSwap = viewModel::swapLocations,
             )
 
+            // Preferensi kendaraan: menyaring kelas layanan di layar berikutnya.
+            // Dua chip dengan target 48dp; menekan chip aktif mengembalikan ke semua.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Motor", "Mobil").forEach { vehicle ->
+                    FilterChip(
+                        selected = uiState.preferredVehicle == vehicle,
+                        onClick = {
+                            viewModel.onPreferredVehicleChange(
+                                if (uiState.preferredVehicle == vehicle) null else vehicle,
+                            )
+                        },
+                        label = { Text(CustomerTextCatalog.translate(vehicle)) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    )
+                }
+            }
+
             when (uiState.state) {
                 RideBookingPolicy.BookingState.NO_CLASSES -> Text(
                     text = CustomerTextCatalog.translate("Tidak ada layanan untuk rute ini"),
@@ -392,6 +409,12 @@ fun RideClassSelectScreen(
     viewModel: RideBookingViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // Preferensi kendaraan dari Home menyaring kelas; bila tidak ada yang cocok
+    // (mis. zona hanya punya satu jenis), daftar penuh tetap ditampilkan.
+    val visibleClasses = uiState.preferredVehicle?.let { vehicle ->
+        uiState.classes.filter { it.vehicleType.equals(vehicle, ignoreCase = true) }
+            .ifEmpty { uiState.classes }
+    } ?: uiState.classes
 
     Column(
         modifier = modifier
@@ -437,7 +460,7 @@ fun RideClassSelectScreen(
                     }
                 }
             }
-            else -> uiState.classes.forEach { option ->
+            else -> visibleClasses.forEach { option ->
                 val selected = uiState.selectedClass?.serviceClass == option.serviceClass
                 val vehicleLabel = when (option.vehicleType.trim().uppercase()) {
                     "MOTOR" -> "Motor"
