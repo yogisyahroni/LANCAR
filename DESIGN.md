@@ -453,7 +453,9 @@ Merchant:
 > **Diperbarui 2026-12-17 (UX-HOME-2026-005):** header Home menyisakan satu
 > baris lokasi aktif (pill area duplikat dihapus), teks informasi minimal
 > 12sp, touch target utama minimal 48dp, dan banner legacy tidak lagi
-> dirender berdampingan dengan hero carousel.
+> dirender berdampingan dengan hero carousel. Grid layanan kini tanpa
+> subtitle, tanpa tile Cari (search ada di header), dan ride dipecah
+> menjadi Motor dan Mobil.
 
 ```text
 ┌────────────────────────────────────────┐
@@ -465,9 +467,10 @@ Merchant:
 
 [Active order card — jika ada; else empty state]
 
-[Service grid 2×3]
-Kirim Paket | Agregator | Food (+Ride bila eligible)
-Tambal Ban  | Towing    | Cari
+[Service grid 3 kolom, label saja]
+Kirim Paket | Agregator | Food
+Motor       | Mobil     | Tambal Ban     (Motor/Mobil bila ride eligible)
+Towing      |           |
 
 [Hero promo campaign card]
 

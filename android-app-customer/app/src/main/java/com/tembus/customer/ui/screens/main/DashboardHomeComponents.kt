@@ -536,13 +536,27 @@ internal fun TembusHomeServiceGrid(
     onAggregatorClick: () -> Unit,
     onTambalBanClick: () -> Unit,
     onTowingClick: () -> Unit,
-    onMoreClick: () -> Unit,
     // RH-022 (paket 06): entri ride di grid layanan hanya muncul saat
     // RideAvailabilityPolicy menyatakan eligible (flag + versi). Default mati
     // supaya pemanggil lain tidak pernah menampilkan ride tanpa gerbang.
     showRide: Boolean = false,
     onRideClick: () -> Unit = {},
 ) {
+    val entries = buildList {
+        add(HomeServiceEntry("Kirim Paket", Icons.Default.Send, TembusHomeServiceTone.Primary, onKirimClick, imageRes = R.drawable.ic_3d_kirim_paket))
+        add(HomeServiceEntry("Agregator", Icons.Default.LocalShipping, TembusHomeServiceTone.Primary, onAggregatorClick, imageRes = R.drawable.ic_3d_agregator))
+        if (showFood) {
+            add(HomeServiceEntry(TembusServiceIcons.Food.label, TembusServiceIcons.Food.icon, TembusHomeServiceTone.Food, onFoodClick, imageRes = TembusServiceIcons.Food.imageRes))
+        }
+        if (showRide) {
+            // Ride dipecah per kendaraan seperti super-app lain; kelas tarif
+            // tetap dipilih di layar ride.
+            add(HomeServiceEntry("Motor", TembusServiceIcons.Motor, TembusHomeServiceTone.Primary, onRideClick, imageRes = R.drawable.ic_3d_ride_motor))
+            add(HomeServiceEntry("Mobil", TembusServiceIcons.Mobil, TembusHomeServiceTone.Primary, onRideClick, imageRes = R.drawable.ic_3d_ride_mobil))
+        }
+        add(HomeServiceEntry(TembusServiceIcons.TambalBan.label, TembusServiceIcons.TambalBan.icon, TembusHomeServiceTone.Emergency, onTambalBanClick, badge = "24 Jam", emergency = true, imageRes = TembusServiceIcons.TambalBan.imageRes))
+        add(HomeServiceEntry(TembusServiceIcons.Towing.label, TembusServiceIcons.Towing.icon, TembusHomeServiceTone.Towing, onTowingClick, badge = "Cepat", emergency = true, imageRes = TembusServiceIcons.Towing.imageRes))
+    }
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
     ) {
@@ -550,37 +564,38 @@ internal fun TembusHomeServiceGrid(
             Text("Layanan Utama", color = Ink, fontWeight = FontWeight.Black, fontSize = 14.sp)
         }
         Spacer(Modifier.height(8.dp))
-        // Customer Home Figma: grid 2x3 — Kirim | Agregator | Food /
-        // Tambal | Towing | Lainnya. Ambil Paket tetap tersedia lewat
-        // universal search/secondary entry, bukan menggantikan aggregator.
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TembusHomeServiceTile("Kirim Paket", Icons.Default.Send, TembusHomeServiceTone.Primary, onKirimClick, subtitle = "Instant & Sameday", modifier = Modifier.weight(1f), imageRes = R.drawable.ic_3d_kirim_paket)
-            TembusHomeServiceTile("Agregator", Icons.Default.LocalShipping, TembusHomeServiceTone.Primary, onAggregatorClick, subtitle = "Pick-up Driver", modifier = Modifier.weight(1f), imageRes = R.drawable.ic_3d_agregator)
-            if (showFood) {
-                TembusHomeServiceTile(TembusServiceIcons.Food.label, TembusServiceIcons.Food.icon, TembusHomeServiceTone.Food, onFoodClick, subtitle = "Kuliner Hangat", modifier = Modifier.weight(1f), imageRes = TembusServiceIcons.Food.imageRes)
+        // Grid 3 kolom tanpa subtitle: label saja, "Cari" tidak diulang karena
+        // search sudah ada di header. Ride tampil sebagai Motor dan Mobil.
+        entries.chunked(3).forEachIndexed { index, row ->
+            if (index > 0) Spacer(Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { entry ->
+                    TembusHomeServiceTile(
+                        label = entry.label,
+                        icon = entry.icon,
+                        tone = entry.tone,
+                        onClick = entry.onClick,
+                        badge = entry.badge,
+                        emergency = entry.emergency,
+                        imageRes = entry.imageRes,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
-            if (showRide) {
-                TembusHomeServiceTile(
-                    TembusServiceIcons.Ride.label,
-                    TembusServiceIcons.Ride.icon,
-                    TembusHomeServiceTone.Primary,
-                    onRideClick,
-                    subtitle = "Antar Jemput",
-                    modifier = Modifier.weight(1f),
-                    imageRes = TembusServiceIcons.Ride.imageRes,
-                )
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TembusHomeServiceTile(TembusServiceIcons.TambalBan.label, TembusServiceIcons.TambalBan.icon, TembusHomeServiceTone.Emergency, onTambalBanClick, badge = "24 Jam", emergency = true, subtitle = "Darurat Siaga", modifier = Modifier.weight(1f), imageRes = TembusServiceIcons.TambalBan.imageRes)
-            TembusHomeServiceTile(TembusServiceIcons.Towing.label, TembusServiceIcons.Towing.icon, TembusHomeServiceTone.Towing, onTowingClick, badge = "Cepat", emergency = true, subtitle = "Derek Motor/Mobil", modifier = Modifier.weight(1f), imageRes = TembusServiceIcons.Towing.imageRes)
-            // UX-SRC-3: tile ini membuka Universal Search. Label "Lainnya" menjanjikan
-            // grid layanan tambahan yang tidak ada — di-rename "Cari" agar janji = isi.
-            TembusHomeServiceTile("Cari", Icons.Default.Search, TembusHomeServiceTone.Secondary, onMoreClick, subtitle = "Semua layanan", modifier = Modifier.weight(1f))
         }
     }
 }
+
+private data class HomeServiceEntry(
+    val label: String,
+    val icon: ImageVector,
+    val tone: TembusHomeServiceTone,
+    val onClick: () -> Unit,
+    val badge: String? = null,
+    val emergency: Boolean = false,
+    @DrawableRes val imageRes: Int? = null,
+)
 
 internal enum class TembusHomeServiceTone { Primary, Food, Secondary, Emergency, Towing }
 
@@ -592,10 +607,8 @@ internal fun TembusHomeServiceTile(
     onClick: () -> Unit,
     badge: String? = null,
     emergency: Boolean = false,
-    // Art 3D untuk tile layanan; null berarti pakai glyph `icon` (mis. Cari).
+    // Art 3D untuk tile layanan; null berarti pakai glyph `icon`.
     @DrawableRes imageRes: Int? = null,
-    // Subtitle wajib: label dilokalisasi, jadi subtitle tidak boleh diturunkan dari label.
-    subtitle: String,
     modifier: Modifier = Modifier
 ) {
     val (bgColor, iconColor) = when (tone) {
@@ -605,7 +618,7 @@ internal fun TembusHomeServiceTile(
     }
     Column(
         modifier = modifier
-            .height(90.dp)
+            .height(76.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
@@ -665,13 +678,6 @@ internal fun TembusHomeServiceTile(
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
-        )
-        MaterialText(
-            text = subtitle,
-            fontSize = 12.sp,
-            color = Muted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

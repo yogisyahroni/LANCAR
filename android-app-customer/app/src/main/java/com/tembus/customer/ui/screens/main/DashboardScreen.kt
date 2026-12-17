@@ -462,7 +462,6 @@ fun DashboardScreen(
                                 onAggregatorClick = { onBookingClick("aggregator") },
                                 onTambalBanClick = { onBookingClick("tambal_ban") },
                                 onTowingClick = { onBookingClick("towing") },
-                                onMoreClick = onSearchClick,
                                 showRide = rideEntryEnabled,
                                 onRideClick = onRideClick,
                             )

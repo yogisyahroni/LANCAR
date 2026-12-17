@@ -101,7 +101,7 @@ class HomeUxTest {
     }
 
     @Test
-    fun serviceGridDropsTheTaglineAndEveryTileStatesItsSubtitle() {
+    fun serviceGridHasNoSubtitlesNoSearchTileAndSplitsRideByVehicle() {
         composeRule.setContent {
             TEMBUSCustomerTheme {
                 TembusHomeServiceGrid(
@@ -110,12 +110,12 @@ class HomeUxTest {
                     onAggregatorClick = {},
                     onTambalBanClick = {},
                     onTowingClick = {},
-                    onMoreClick = {},
                     showRide = true,
                 )
             }
         }
         composeRule.onNodeWithText("CEPAT & SIAGA", useUnmergedTree = true).assertDoesNotExist()
+        // Subtitle di bawah tile dihapus: label saja.
         listOf(
             "Instant & Sameday",
             "Pick-up Driver",
@@ -125,9 +125,13 @@ class HomeUxTest {
             "Derek Motor/Mobil",
             "Semua layanan",
         ).forEach { subtitle ->
-            composeRule.onNodeWithText(subtitle, useUnmergedTree = true).assertExists()
+            composeRule.onNodeWithText(subtitle, useUnmergedTree = true).assertDoesNotExist()
         }
-        composeRule.onNodeWithContentDescription("Cari").assertHeightIsAtLeast(48.dp)
+        // "Cari" sudah ada di header, tidak diulang di grid.
+        composeRule.onNodeWithContentDescription("Cari").assertDoesNotExist()
+        // Ride dipecah per kendaraan.
+        composeRule.onNodeWithContentDescription("Motor").assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithContentDescription("Mobil").assertExists()
         captureHomeScreenshot("home_service_grid.png")
     }
 }
