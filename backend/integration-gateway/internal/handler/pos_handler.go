@@ -325,7 +325,14 @@ func (h *POSHandler) providerAvailable(r *http.Request, code string, registratio
 	}
 	health := registration.Health.CheckHealth(r.Context())
 	if h.repo != nil {
-		_ = h.repo.RecordHealth(r.Context(), health)
+		// Catatan kesehatan adalah dasar dashboard konektor dan keputusan
+		// "provider tersedia". Bila penulisannya gagal tanpa jejak, operator
+		// melihat status terakhir yang mungkin sudah basi, sementara sistem
+		// memakai hasil pemeriksaan yang tidak pernah tercatat.
+		if healthErr := h.repo.RecordHealth(r.Context(), health); healthErr != nil {
+			slog.ErrorContext(r.Context(), "POS health NOT recorded — dashboard may show a stale state",
+				"provider", code, "state", health.State, "error", healthErr)
+		}
 	}
 	return health.State == "healthy" || health.State == "degraded"
 }

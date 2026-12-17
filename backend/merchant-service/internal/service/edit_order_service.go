@@ -124,7 +124,12 @@ func (s *merchantServiceImpl) EditOrderItems(ctx context.Context, userID, orderI
 	}
 
 	// 6. Jejak tracking + notif customer (fire-and-forget, log-only)
-	_ = s.orderRepo.RecordOrderEvent(ctx, orderID, "order_updated", "Item pesanan diubah oleh merchant")
+	// Perubahan item SUDAH tersimpan dalam transaksi di atas. Event ini tidak boleh
+	// membatalkannya, tetapi bila hilang, riwayat pesanan tidak menunjukkan bahwa
+	// pesanan pernah diubah padahal total dan itemnya berbeda dari yang dipesan.
+	if evErr := s.orderRepo.RecordOrderEvent(ctx, orderID, "order_updated", "Item pesanan diubah oleh merchant"); evErr != nil {
+		log.Printf("order_updated event not recorded: order=%s error=%v", orderID, evErr)
+	}
 	go s.notifyCustomerOrderUpdated(orderID, fmt.Sprintf("Pesanan Anda diubah oleh merchant — total baru Rp %d", newTotal))
 
 	return &domain.EditOrderResult{

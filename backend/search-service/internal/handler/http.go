@@ -61,15 +61,30 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusServiceUnavailable, "search temporarily unavailable")
 		return
 	}
-	_ = h.repo.SaveHistory(r.Context(), userID, q.Text)
-	_ = h.repo.SaveQueryEvent(r.Context(), userID, q.Text, q, intent, len(items), int(time.Since(start).Milliseconds()), rankingVersion)
+	// Riwayat dan event kueri adalah masukan untuk rekomendasi dan analitik.
+	// Kegagalannya tidak boleh menggagalkan pencarian yang sudah berhasil, tetapi
+	// tanpa jejak kita tidak akan tahu mengapa data itu bolong.
+	if histErr := h.repo.SaveHistory(r.Context(), userID, q.Text); histErr != nil {
+		log.Printf("search history not saved: user=%s error=%v", userID, histErr)
+	}
+	if evErr := h.repo.SaveQueryEvent(r.Context(), userID, q.Text, q, intent, len(items), int(time.Since(start).Milliseconds()), rankingVersion); evErr != nil {
+		log.Printf("search query event not saved: error=%v", evErr)
+	}
 	write(w, http.StatusOK, domain.Response{SchemaVersion: "search.v1", Query: q.Text, Intent: intent, Results: items, Total: len(items), RankingVersion: rankingVersion, OrganicOnly: rankingVersion == repository.RankVersionOrganic})
 }
 func (h *Handler) Autocomplete(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("q")
 	own := []string{}
 	if id := r.Header.Get("X-User-ID"); id != "" {
-		own, _ = h.repo.History(r.Context(), id)
+		// Kegagalan di sini HANYA berarti saran pribadi tidak muncul; daftar
+		// populer tetap ditampilkan. Tetapi tanpa log, "autocomplete saya kosong"
+		// tidak bisa dibedakan dari "belum ada riwayat".
+		hist, histErr := h.repo.History(r.Context(), id)
+		if histErr != nil {
+			log.Printf("autocomplete history not loaded: user=%s error=%v", id, histErr)
+		} else {
+			own = hist
+		}
 	}
 	popular := []string{"ayam geprek", "tambal ban", "towing", "paket"}
 	market, locale := r.URL.Query().Get("market_code"), r.URL.Query().Get("locale")
