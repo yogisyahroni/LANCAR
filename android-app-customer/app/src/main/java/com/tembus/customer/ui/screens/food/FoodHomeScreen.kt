@@ -369,11 +369,11 @@ private fun FoodCategoryRow(onCategoryClick: (String) -> Unit) {
                                 .clickable { onCategoryClick(category.label) }.padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Box(Modifier.size(38.dp).clip(CircleShape).background(PrimarySoft), contentAlignment = Alignment.Center) {
-                                Icon(category.icon, contentDescription = category.label, tint = category.tint, modifier = Modifier.size(19.dp))
+                            Box(Modifier.size(40.dp).clip(CircleShape).background(PrimarySoft), contentAlignment = Alignment.Center) {
+                                Icon(category.icon, contentDescription = category.label, tint = category.tint, modifier = Modifier.size(20.dp))
                             }
                             Spacer(Modifier.height(4.dp))
-                            Text(category.label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Text(category.label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
                     }
                 }
