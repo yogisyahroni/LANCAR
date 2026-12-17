@@ -215,7 +215,12 @@ func (s *AgreementService) CreateCourierAgreement(ctx context.Context, userID, f
 		// Non-fatal — agreement record still exists
 	} else {
 		// Update PDF path in DB
-		_ = s.repo.UpdatePDFPath(ctx, agreement.ID, pdfPath)
+		// PDF-nya sudah dibuat di disk. Bila path gagal disimpan, dokumen itu ada
+		// tetapi tidak pernah bisa ditemukan dari catatan persetujuan — pengguna
+		// diminta menyetujui dokumen yang tautannya kosong.
+		if pdfErr := s.repo.UpdatePDFPath(ctx, agreement.ID, pdfPath); pdfErr != nil {
+			logger.Warn("PDF path not persisted for agreement", "id", agreement.ID, "error", pdfErr)
+		}
 		agreement.PDFPath = &pdfPath
 	}
 
@@ -280,7 +285,9 @@ func (s *AgreementService) CreateCustomerAgreement(ctx context.Context, userID, 
 	if err := s.generatePDF(htmlContent, filepath.Join(s.getStoragePath(), pdfPath)); err != nil {
 		logger.Warn("Failed to generate PDF", "id", agreement.ID, "error", err)
 	} else {
-		_ = s.repo.UpdatePDFPath(ctx, agreement.ID, pdfPath)
+		if pdfErr := s.repo.UpdatePDFPath(ctx, agreement.ID, pdfPath); pdfErr != nil {
+			logger.Warn("PDF path not persisted for agreement", "id", agreement.ID, "error", pdfErr)
+		}
 		agreement.PDFPath = &pdfPath
 	}
 

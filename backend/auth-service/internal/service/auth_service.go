@@ -421,7 +421,13 @@ func (s *AuthService) startPasswordLogin(ctx context.Context, email, password, d
 
 	if user.Status == domain.StatusPendingVerification && !user.IsVerified {
 		if !otpRequired {
-			_ = s.userRepo.MarkVerified(ctx, user.ID)
+			// Bila gagal, DB tetap `pending_verification` sementara di memori user
+			// dianggap terverifikasi dan sesi terbit — panggilan API berikutnya
+			// akan menolak pengguna yang baru saja berhasil masuk.
+			if verifyErr := s.userRepo.MarkVerified(ctx, user.ID); verifyErr != nil {
+				slog.ErrorContext(ctx, "MarkVerified NOT persisted during login — DB still says pending_verification",
+					"user_id", user.ID, "error", verifyErr)
+			}
 			user.IsVerified = true
 			user.Status = domain.StatusActive
 			return issueCustomerSession(true, false, "session_issued_after_auto_verify")
@@ -456,7 +462,10 @@ func (s *AuthService) startPasswordLogin(ctx context.Context, email, password, d
 	}
 	span.SetAttributes(attribute.Bool("auth.trusted_device", isTrusted))
 	if isTrusted {
-		_ = s.sessionRepo.TouchTrustedDevice(ctx, user.ID, string(user.Role), deviceIDHash)
+		if touchErr := s.sessionRepo.TouchTrustedDevice(ctx, user.ID, string(user.Role), deviceIDHash); touchErr != nil {
+			slog.ErrorContext(ctx, "trusted device NOT touched — device may fall out of the trusted window",
+				"user_id", user.ID, "error", touchErr)
+		}
 		return issueCustomerSession(false, false, "session_issued_trusted_device")
 	}
 
@@ -539,10 +548,18 @@ func (s *AuthService) StartCustomerPasswordRegistration(ctx context.Context, ful
 
 	randomPart, _ := utils.GenerateRandomString(6)
 	refCode := fmt.Sprintf("RLY-%s", randomPart)
-	_ = s.userRepo.SetReferralCode(ctx, user.ID, refCode)
+	// Kode referral yang gagal tersimpan membuat pengguna tidak punya kode untuk
+	// dibagikan, padahal program referral dijanjikan saat pendaftaran.
+	if refErr := s.userRepo.SetReferralCode(ctx, user.ID, refCode); refErr != nil {
+		slog.ErrorContext(ctx, "referral code NOT persisted — user has no code to share",
+			"user_id", user.ID, "error", refErr)
+	}
 
 	if !s.isCustomerRegistrationOTPRequired(ctx) {
-		_ = s.userRepo.MarkVerified(ctx, user.ID)
+		if verifyErr := s.userRepo.MarkVerified(ctx, user.ID); verifyErr != nil {
+			slog.ErrorContext(ctx, "MarkVerified NOT persisted during registration — DB still says pending_verification",
+				"user_id", user.ID, "error", verifyErr)
+		}
 		user.IsVerified = true
 		user.Status = domain.StatusActive
 		return s.issueAuthSession(ctx, user, deviceID, deviceInfo, true, false)
@@ -651,7 +668,10 @@ func (s *AuthService) VerifyOTP(ctx context.Context, phoneNumber, code, deviceID
 		// Generate Referral Code for new user
 		randomPart, _ := utils.GenerateRandomString(6)
 		refCode := fmt.Sprintf("RLY-%s", randomPart)
-		_ = s.userRepo.SetReferralCode(ctx, user.ID, refCode)
+		if refErr := s.userRepo.SetReferralCode(ctx, user.ID, refCode); refErr != nil {
+			slog.ErrorContext(ctx, "referral code NOT persisted during OTP verification — user has no code to share",
+				"user_id", user.ID, "error", refErr)
+		}
 		user.ReferralCode = &refCode
 	}
 	// ---- ANTI-TERNAK & DEVICE FINGERPRINTING ----
@@ -686,18 +706,30 @@ func (s *AuthService) VerifyOTP(ctx context.Context, phoneNumber, code, deviceID
 				RiskScore:    0,
 				IsBlocked:    false,
 			}
-			_ = s.deviceFpRepo.RecordFingerprint(ctx, fp)
+			// Fingerprint adalah dasar batas "3 akun per perangkat" (anti-ternak).
+			// Bila gagal tersimpan, batas itu tidak pernah ditegakkan untuk perangkat
+			// ini dan pendaftaran massal lolos tanpa terdeteksi.
+			if fpErr := s.deviceFpRepo.RecordFingerprint(ctx, fp); fpErr != nil {
+				slog.ErrorContext(ctx, "device fingerprint NOT recorded — anti-farming account cap will not apply",
+					"user_id", user.ID, "error", fpErr)
+			}
 		}
 	}
 	// ---------------------------------------------
 
 	span.SetAttributes(attribute.Bool("auth.is_new_user", isNewUser))
 
-	_ = s.userRepo.MarkVerified(ctx, user.ID)
+	if verifyErr := s.userRepo.MarkVerified(ctx, user.ID); verifyErr != nil {
+		slog.ErrorContext(ctx, "MarkVerified NOT persisted after OTP — DB still says pending_verification",
+			"user_id", user.ID, "error", verifyErr)
+	}
 	// F7: hanya dicap kalau kode OTP benar-benar diperiksa dan identitasnya nomor
 	// telepon. Mode bypass dan login lewat email bukan bukti nomor terverifikasi.
 	if otpRequired && !strings.Contains(phoneNumber, "@") {
-		_ = s.userRepo.MarkPhoneVerified(ctx, user.ID)
+		if phoneErr := s.userRepo.MarkPhoneVerified(ctx, user.ID); phoneErr != nil {
+			slog.ErrorContext(ctx, "MarkPhoneVerified NOT persisted — phone number stays unverified",
+				"user_id", user.ID, "error", phoneErr)
+		}
 	}
 	user.IsVerified = true
 	if user.Status == domain.StatusPendingVerification {
@@ -776,8 +808,17 @@ func (s *AuthService) issueAuthSession(ctx context.Context, user *domain.User, d
 	}
 
 	deviceIDHash := hashDeviceID(deviceID)
-	_ = s.sessionRepo.TrustDevice(ctx, user.ID, string(user.Role), deviceIDHash, deviceInfo)
-	_ = s.userRepo.UpdateLastLogin(ctx, user.ID)
+	// Keduanya tidak menggagalkan login: sesi sudah sah dan token sudah terbit,
+	// mencabutnya karena pencatatan gagal akan menghukum pengguna. Tetapi tanpa
+	// jejak, perangkat ini tidak akan dikenali sebagai tepercaya pada login
+	// berikutnya, dan "terakhir masuk" tidak pernah akurat.
+	if trustErr := s.sessionRepo.TrustDevice(ctx, user.ID, string(user.Role), deviceIDHash, deviceInfo); trustErr != nil {
+		slog.ErrorContext(ctx, "device NOT trusted — next login from it will require OTP again",
+			"user_id", user.ID, "error", trustErr)
+	}
+	if loginErr := s.userRepo.UpdateLastLogin(ctx, user.ID); loginErr != nil {
+		slog.ErrorContext(ctx, "last login NOT recorded", "user_id", user.ID, "error", loginErr)
+	}
 
 	result = "session_issued"
 	return &AuthResponse{
@@ -1511,7 +1552,17 @@ func (s *AuthService) VerifyCourierKTP(ctx context.Context, userID string, image
 	// the budget is spent lands in the manual review queue for free.
 	if profile.IdentityReviewRequired || profile.IdentityVerificationAttempts >= maxIdentityVerificationAttempts {
 		if !profile.IdentityReviewRequired {
-			_ = s.courierRepo.MarkIdentityReviewRequired(ctx, profile.ID)
+			// Ini SATU-SATUNYA yang menggagalkan alur, karena posisinya berbeda:
+			// anggaran percobaan verifikasi sudah habis, dan flag review adalah
+			// satu-satunya jalan agar akun ini masuk antrean pemeriksaan manual.
+			// Bila penandaannya gagal tetapi alur dilanjutkan, pengguna bisa
+			// mencoba lagi berkali-kali tanpa pernah masuk antrean — persis yang
+			// dicegah oleh batas percobaan itu.
+			if markErr := s.courierRepo.MarkIdentityReviewRequired(ctx, profile.ID); markErr != nil {
+				slog.ErrorContext(ctx, "identity review flag NOT persisted — user would escape the manual review queue",
+					"profile_id", profile.ID, "user_id", userID, "error", markErr)
+				return nil, fmt.Errorf("gagal menandai verifikasi untuk pemeriksaan manual: %w", markErr)
+			}
 		}
 		s.auditIdentity(ctx, userID, profile.ID, ktpDoc.ID, "ktp_verification_review_required", "manual_review", "review_required")
 		observability.RecordCourierKYC("review_required", "manual_review")
