@@ -61,7 +61,13 @@ func (s *carrierHandoffService) CreateAWB(ctx context.Context, orderID string, r
 		return nil, fmt.Errorf("create AWB: %w", err)
 	}
 	if resp == nil || strings.TrimSpace(resp.AWBNumber) == "" {
-		_ = s.repo.MarkAWBFailed(ctx, attempt.ID, "provider returned empty AWB number")
+		// Tanpa penandaan ini, attempt tetap berstatus "in progress" di database
+		// padahal sudah diputuskan gagal — dan penjadwal berikutnya akan menunggu
+		// attempt yang tidak pernah selesai.
+		if markErr := s.repo.MarkAWBFailed(ctx, attempt.ID, "provider returned empty AWB number"); markErr != nil {
+			slog.ErrorContext(ctx, "AWB attempt NOT marked failed — attempt stays in progress forever",
+				"attempt_id", attempt.ID, "error", markErr)
+		}
 		return nil, fmt.Errorf("provider returned empty AWB number")
 	}
 	if err := s.repo.MarkAWBCreated(ctx, attempt.ID, resp.AWBNumber, resp.TrackingURL); err != nil {

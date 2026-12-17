@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -419,7 +420,13 @@ func (s *TrackingServiceImpl) ProcessIdleCouriers(ctx context.Context) error {
 	}
 
 	for _, id := range idleCouriers {
-		_ = s.repo.SetCourierOffline(ctx, id)
+		// Kurir yang gagal ditandai offline tetap tampak online: ia terus menerima
+		// penawaran walau sudah 15 menit tidak bergerak, dan pengguna menunggu
+		// kurir yang tidak akan merespons.
+		if err := s.repo.SetCourierOffline(ctx, id); err != nil {
+			slog.ErrorContext(ctx, "courier NOT set offline despite idle timeout — may still receive offers",
+				"courier_id", id, "error", err)
+		}
 		// Optionally publish an event
 		topic := fmt.Sprintf("courier:status:%s", id.String())
 		_ = s.eventBus.Publish(ctx, topic, map[string]interface{}{

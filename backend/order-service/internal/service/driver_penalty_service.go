@@ -85,7 +85,15 @@ func (s *driverPenaltyService) RecordGhosting(ctx context.Context, driverUserID 
 		referenceID := fmt.Sprintf("PENALTY-%s", orderID.String())
 		callHoldDeduct(driverUserID, deduction, referenceID)
 		// Update daily points: ghost_penalties bertambah, poin tidak (penalti).
-		_ = s.repo.UpsertDailyPoints(ctx, driverProfileID, time.Now(), 0, 0, 1)
+		//
+		// Denda hold SUDAH dipotong, jadi kegagalan ini tidak boleh membatalkannya.
+		// Tetapi tanpa catatan poin, penghitungan ghosting berikutnya (yang dipakai
+		// untuk menaikkan denda) akan memakai angka lama — denda tetap dipotong
+		// sementara riwayatnya tidak mencerminkan pelanggaran.
+		if err := s.repo.UpsertDailyPoints(ctx, driverProfileID, time.Now(), 0, 0, 1); err != nil {
+			slog.ErrorContext(ctx, "ghost penalty points NOT recorded — hold was deducted but history does not show it",
+				"driver_profile_id", driverProfileID, "reference_id", referenceID, "error", err)
+		}
 	}
 
 	slog.Info("ghosting_recorded",
