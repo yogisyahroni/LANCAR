@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -97,9 +98,16 @@ func (h *POSHandler) ReceiveOrder(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !h.providerAvailable(r, req.Provider, registration) {
-		_ = h.repo.FinishOrderDelivery(r.Context(), delivery.ID, "failed", "", "POS provider is unavailable")
 		delivery.Status = "failed"
 		delivery.LastError = "POS provider is unavailable"
+		// Kegagalan penyimpanan status TIDAK boleh hilang: rekonsiliasi membaca
+		// status baris, bukan respons HTTP. Bila penulisan ini gagal, baris tetap
+		// `pending` dan setelah lease habis order dikirim ULANG ke provider yang
+		// sudah dinyatakan mati.
+		if persistErr := h.repo.FinishOrderDelivery(r.Context(), delivery.ID, "failed", "", delivery.LastError); persistErr != nil {
+			slog.ErrorContext(r.Context(), "POS delivery status NOT persisted — reconciliation will retry a decision already made",
+				"delivery_id", delivery.ID, "order_id", delivery.OrderID, "error", persistErr)
+		}
 		h.writeDelivery(w, http.StatusServiceUnavailable, delivery, false, false)
 		return
 	}
@@ -215,8 +223,11 @@ func (h *POSHandler) sync(w http.ResponseWriter, r *http.Request, resourceType s
 		return
 	}
 	if !h.providerAvailable(r, req.Provider, registration) {
-		_ = h.repo.FinishSyncOperation(r.Context(), op.ID, "failed", "", "POS provider is unavailable")
 		op.Status, op.LastError = "failed", "POS provider is unavailable"
+		if persistErr := h.repo.FinishSyncOperation(r.Context(), op.ID, "failed", "", op.LastError); persistErr != nil {
+			slog.ErrorContext(r.Context(), "POS sync status NOT persisted — reconciliation will retry a decision already made",
+				"operation_id", op.ID, "error", persistErr)
+		}
 		h.respondJSON(w, http.StatusServiceUnavailable, map[string]any{"success": false, "status": op.Status, "operation": op, "retryable": true})
 		return
 	}
@@ -234,8 +245,11 @@ func (h *POSHandler) sync(w http.ResponseWriter, r *http.Request, resourceType s
 		if err != nil {
 			message = err.Error()
 		}
-		_ = h.repo.FinishSyncOperation(r.Context(), op.ID, "failed", "", message)
 		op.Status, op.LastError = "failed", message
+		if persistErr := h.repo.FinishSyncOperation(r.Context(), op.ID, "failed", "", message); persistErr != nil {
+			slog.ErrorContext(r.Context(), "POS sync status NOT persisted — reconciliation will retry a decision already made",
+				"operation_id", op.ID, "error", persistErr)
+		}
 		h.respondJSON(w, http.StatusBadGateway, map[string]any{"success": false, "status": op.Status, "operation": op, "retryable": true})
 		return
 	}
