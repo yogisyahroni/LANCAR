@@ -58,7 +58,7 @@ func (s *refundService) CalculateAndTriggerRefund(ctx context.Context, orderID u
 		return nil, fmt.Errorf("refund process is already running for order %s", orderID.String())
 	}
 	defer func() {
-		_ = s.redisRepo.ReleaseLock(ctx, lockKey)
+		releaseLockLogged(ctx, s.redisRepo, lockKey)
 	}()
 
 	// Get order details

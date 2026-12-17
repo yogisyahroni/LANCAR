@@ -28,7 +28,7 @@ func (s *orderServiceImpl) StartMatching(ctx context.Context, orderID string) er
 		// operation is idempotent; do not launch a second matching goroutine.
 		return nil
 	}
-	defer func() { _ = s.relayRepo.ReleaseMatchLock(ctx, parsedOrderID) }()
+	defer func() { releaseMatchLockLogged(ctx, s.relayRepo, parsedOrderID) }()
 
 	// 1. Get current order state
 	order, err := s.orderRepo.GetByID(ctx, orderID)

@@ -89,7 +89,7 @@ func (s *pricingServiceImpl) Estimate(ctx context.Context, req domain.PricingEst
 		}
 	}
 	if acquired {
-		defer func() { _ = s.redisRepo.ReleaseLock(ctx, lockKey) }()
+		defer func() { releaseLockLogged(ctx, s.redisRepo, lockKey) }()
 	}
 
 	telemetry.Default().RecordQuoteCacheMiss()
