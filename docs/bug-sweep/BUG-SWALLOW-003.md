@@ -1,13 +1,13 @@
 # BUG-SWALLOW-003 — audit `_ =` saya sendiri tidak menjangkau 93 penulisan repository
 
-Status: **PARTIAL** — 12 lokasi diperbaiki dan diuji; **64 lain terdaftar** dan diprioritaskan.
+Status: **PARTIAL** — 12 lokasi diperbaiki dan diuji; **61 lain terdaftar** dan diprioritaskan.
 
 Angka ini bukan angka tetap: setiap kali satu lokasi diperbaiki, skrip melaporkan jumlah di luar
-cakupan yang lebih kecil. Pada ronde terakhir ia membaca **64**.
+cakupan yang lebih kecil. Pada ronde terakhir ia membaca **61**.
 
 Angka pada versi pertama dokumen ini (89 total, 82 sisa) saya hitung sebelum semua perbaikan
 selesai dan tidak cocok dengan hasil yang dapat direproduksi. Setelah 9 perbaikan, pola yang sama
-memberi **64**. Total semula di bawah pola ini karena itu 93, bukan 89. Angka di bawah adalah yang
+memberi **61**. Total semula di bawah pola ini karena itu 93, bukan 89. Angka di bawah adalah yang
 dihasilkan ulang oleh skrip, bukan ingatan.
 
 ## Akar masalah: pola audit yang terlalu sempit
@@ -24,16 +24,52 @@ Penulisan database lewat repository memakai nama method yang mencerminkan domain
 `TouchTrustedDevice`, `IncrementOTPAttempts`, `ConsumeAuthTransaction`, `FinishOrderDelivery`, dan
 seterusnya. Semuanya lolos.
 
-Sapuan yang lebih luas (`_ = <x>[Rr]epo.<Method>(`) menemukan **93 lokasi** (64 tersisa setelah 29
+Sapuan yang lebih luas (`_ = <x>[Rr]epo.<Method>(`) menemukan **93 lokasi** (61 tersisa setelah 32
 diperbaiki di ronde ini). Itu artinya "audit
 bersih" yang saya laporkan pada ronde sebelumnya hanya bersih untuk sebagian kecil permukaan.
 
 **Ini kesalahan yang saya ulangi dalam bentuk lain.** Pada ronde sebelumnya saya memperbaiki penjaga
 yang "selalu hijau karena `grep` tidak ada", dan pada ronde ini saya melaporkan "nol temuan" dari
-audit yang memang tidak bisa melihat 64 lokasi itu. Dua-duanya kegagalan yang sama: **penjaga yang
+audit yang memang tidak bisa melihat 61 lokasi itu. Dua-duanya kegagalan yang sama: **penjaga yang
 tidak dapat melihat masalah akan selalu melaporkan bersih.**
 
-## Yang diperbaiki (29 lokasi)
+## Yang diperbaiki (32 lokasi)
+
+### Auth: tiga jalur yang meninggalkan akses hidup (3 lokasi) — `auth_service.go`
+
+**Tingkat: tinggi.** Ketiganya bukan sekadar catatan yang hilang; masing-masing
+meninggalkan **akses yang seharusnya sudah dicabut**.
+
+**1. Reset password mencabut sesi TERLALU AKHIR (L305).**
+
+Alur lama: ganti password → tandai OTP terpakai → cabut semua sesi, dengan pencabutan
+memakai `_ =`. Bila pencabutan gagal, password sudah berubah dan OTP sudah hangus,
+tetapi token sesi lama — termasuk milik penyerang yang memegang sesi aktif — **masih
+berlaku**. Pengguna diberi tahu reset berhasil, padahal akses lama belum diputus.
+
+Perbaikannya bukan sekadar "laporkan kegagalan", melainkan **urutan**: sesi dicabut
+lebih dulu. Bila gagal, belum ada yang berubah dan OTP belum terpakai, sehingga
+pengguna bisa mengulang dengan kode yang sama. Arah kegagalannya jadi aman.
+
+**2. Rotasi refresh token tetap menerbitkan token baru walau pencabutan gagal (L808).**
+
+`RevokeSession` dipanggil dengan `_ =` sebelum token baru dibuat. Bila gagal, alur tetap
+lanjut — sehingga **dua refresh token hidup bersamaan**. Penyerang yang memegang token
+lama tidak terputus oleh rotasi, dan rotasi justru menambah kunci baru. Kini rotasi
+**dibatalkan** bila pencabutan gagal (fail-closed).
+
+**3. Peran kurir yang gagal diubah (L1082).**
+
+Profil kurir dibuat lebih dulu, lalu `UpdateRole` ditelan. Bila gagal, akun tampak
+terdaftar sebagai kurir (kendaraan, dokumen, skor) tetapi perannya tetap `customer`,
+sehingga tidak bisa menerima pekerjaan — tanpa ada yang tahu mengapa. Kini kegagalannya
+tercatat dengan `user_id` dan `profile_id`.
+
+**Bukti:** tiga test baru, masing-masing **gagal sebelum perbaikan** dan lulus
+sesudahnya; mutasi mengembalikan `_ =` memerahkan kembali. Untuk rotasi token, test
+awalnya **vacuous** — ia lulus karena alur berhenti di `JWT_SECRET` yang belum diset,
+bukan karena kodenya benar; instrumentasi sementara menunjukkan `createCalls=0` dan
+error `JWT_SECRET`, lalu secret diset dan test baru gagal pada alasan yang tepat.
 
 ### Integration-gateway: status POS gagal yang tidak tersimpan (3 lokasi) — `pos_handler.go`
 
@@ -177,7 +213,7 @@ Rekonsiliasi membaca transaksi menggantung tanpa jejak bahwa penandaan pernah di
 Diperbaiki dengan `markTransactionFailedWithLog` yang mencatat kegagalan beserta **tahap** reversal,
 sehingga operator tahu di titik mana proses berhenti.
 
-## Yang belum (64 lokasi), dan mengapa tidak saya kerjakan sekaligus
+## Yang belum (61 lokasi), dan mengapa tidak saya kerjakan sekaligus
 
 Daftar lengkapnya dapat direproduksi dengan perintah di §Reproduksi. Yang paling perlu perhatian,
 diurutkan menurut risiko:
@@ -190,7 +226,7 @@ diurutkan menurut risiko:
 | `integration-gateway/handler/pos_handler.go` | 4× `FinishOrderDelivery`, `FinishSyncOperation`, `RecordHealth` | order POS tertahan sebagai "sedang berjalan" |
 | `order-service` | ~10× `eventRepo.SaveEvent` | riwayat order hilang, sementara alur tetap lanjut |
 
-Saya **tidak** mengubah 64 lokasi itu dalam ronde ini: memperbaiki semuanya sekaligus tanpa test
+Saya **tidak** mengubah 61 lokasi itu dalam ronde ini: memperbaiki semuanya sekaligus tanpa test
 per lokasi berarti menulis ulang perilaku pada jalur yang tidak saya pahami sepenuhnya (mis. kapan
 kegagalan audit log pantas menggagalkan login). Itu akan menjadi perubahan besar tanpa bukti, yang
 justru lebih berbahaya daripada penelanan yang terdokumentasi.
@@ -201,7 +237,7 @@ justru lebih berbahaya daripada penelanan yang terdokumentasi.
 # Sapuan yang dipakai audit sekarang (terlalu sempit):
 bash scripts/check-money-path-swallow.sh
 
-# Sapuan yang menemukan 64 lokasi (93 sebelum 29 perbaikan):
+# Sapuan yang menemukan 61 lokasi (93 sebelum 32 perbaikan):
 grep -rnE --include='*.go' '(^|[^A-Za-z0-9_])(_|_, _)[[:space:]]*=[[:space:]]*[A-Za-z_][A-Za-z0-9_.]*[Rr]epo\.[A-Z][A-Za-z0-9_]*\(' backend \
   | grep -v '_test.go'
 ```
@@ -217,6 +253,6 @@ audit penelanan : 0 temuan (untuk pola sempitnya) — TIDAK lagi dilaporkan seba
 ## Tindakan berikutnya untuk penjaga
 
 Pola audit diperluas agar mencakup pemanggilan method repository apa pun, bukan hanya nama SQL.
-Rencana yang saya tulis tetapi **belum** saya terapkan (agar tidak menyalakan CI merah pada 64 lokasi
+Rencana yang saya tulis tetapi **belum** saya terapkan (agar tidak menyalakan CI merah pada 61 lokasi
 sekaligus): tambahkan aturan baru sebagai peringatan lebih dulu, perbaiki per berkas, lalu jadikan
 gagal keras setelah nol.
