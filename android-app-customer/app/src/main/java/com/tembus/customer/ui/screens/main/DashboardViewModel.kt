@@ -15,6 +15,7 @@ import com.tembus.customer.data.config.model.ExperienceConfigSnapshot
 import com.tembus.customer.data.repository.NotificationRepository
 import com.tembus.customer.data.repository.OrderRepository
 import com.tembus.customer.data.repository.ProfileRepository
+import com.tembus.customer.data.repository.RideRepository
 import com.tembus.customer.data.session.AuthSessionManager
 import com.tembus.customer.domain.config.ExperienceConfigManager
 import com.tembus.customer.util.SocketManager
@@ -37,6 +38,7 @@ class DashboardViewModel @Inject constructor(
     private val sessionManager: AuthSessionManager,
     private val experienceConfigManager: ExperienceConfigManager,
     private val experienceBannerAnalytics: ExperienceBannerAnalytics,
+    private val rideRepository: RideRepository,
     private val apiService: TEMBUSApiService,
     private val socketManager: SocketManager,
 ) : ViewModel() {
@@ -117,6 +119,12 @@ class DashboardViewModel @Inject constructor(
     val recommendedMerchants = _recommendedMerchants.asStateFlow()
     private var recommendationLatitude: Double? = null
     private var recommendationLongitude: Double? = null
+
+    // UX-HOME-2026-005: geofence ride dari server, null berarti belum diketahui.
+    private val _rideZoneEligible = MutableStateFlow<Boolean?>(null)
+    val rideZoneEligible = _rideZoneEligible.asStateFlow()
+    private var rideZoneCheckLatitude: Double? = null
+    private var rideZoneCheckLongitude: Double? = null
 
     init {
         refreshData()
@@ -281,6 +289,21 @@ class DashboardViewModel @Inject constructor(
         recommendationLongitude = lng
         if (_recommendedMerchants.value.isNotEmpty()) return
         refreshFoodRecommendations(lat, lng)
+    }
+
+    /**
+     * UX-HOME-2026-005: cek zona ride memakai kontrak server yang sama dengan
+     * alur booking (kelas layanan ride menolak pickup di luar zona ride).
+     * Gagal jaringan atau titik di luar zona sama-sama berarti tidak eligible;
+     * policy tetap fail-closed sampai cek berhasil.
+     */
+    fun checkRideZone(lat: Double, lng: Double) {
+        if (rideZoneCheckLatitude == lat && rideZoneCheckLongitude == lng) return
+        rideZoneCheckLatitude = lat
+        rideZoneCheckLongitude = lng
+        viewModelScope.launch {
+            _rideZoneEligible.value = rideRepository.listServiceClasses(lat, lng).isSuccess
+        }
     }
 
     private fun refreshFoodRecommendations(lat: Double, lng: Double) {

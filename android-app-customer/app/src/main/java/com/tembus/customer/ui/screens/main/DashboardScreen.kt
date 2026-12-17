@@ -209,14 +209,16 @@ fun DashboardScreen(
     val isOnline by rememberNetworkAvailable()
     val recommendedMerchants by viewModel.recommendedMerchants.collectAsState()
     val featureFlags by FeatureFlagManager.snapshot.collectAsState()
+    val rideZoneEligible by viewModel.rideZoneEligible.collectAsState()
     val foodEntryEnabled = featureFlags["customer_food_entry"]?.enabled ?: true
+    val rideFlagEnabled = featureFlags[RideAvailabilityPolicy.FEATURE_FLAG_KEY]?.enabled ?: false
     // RH-022: entri ride di grid hanya boleh muncul bila RideAvailabilityPolicy
-    // menyatakan eligible (flag aktif, versi memenuhi syarat). Geofence ride
-    // belum punya sumber server di tahap ini (dicatat UNVERIFIED di evidence);
-    // policy tetap fail-closed begitu data zona tersedia.
+    // menyatakan eligible. Geofence berasal dari server (endpoint kelas layanan
+    // ride menolak titik di luar zona ride), bukan hardcode; selama belum
+    // diketahui, policy tetap fail-closed.
     val rideEntryEnabled = RideAvailabilityPolicy.evaluate(
-        flagEnabled = featureFlags[RideAvailabilityPolicy.FEATURE_FLAG_KEY]?.enabled ?: false,
-        inRideGeofence = true,
+        flagEnabled = rideFlagEnabled,
+        inRideGeofence = rideZoneEligible == true,
         appVersionCode = BuildConfig.VERSION_CODE,
     ).visible
     val visibleServices = services
@@ -284,6 +286,7 @@ fun DashboardScreen(
                     return@addOnSuccessListener
                 }
                 viewModel.loadFoodRecommendations(loc.latitude, loc.longitude)
+                if (rideFlagEnabled) viewModel.checkRideZone(loc.latitude, loc.longitude)
                 runCatching {
                     val geo = Geocoder(context, java.util.Locale("id", "ID"))
                     @Suppress("DEPRECATION")
