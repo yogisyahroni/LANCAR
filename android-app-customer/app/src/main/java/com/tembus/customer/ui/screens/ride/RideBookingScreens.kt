@@ -3,6 +3,7 @@ package com.tembus.customer.ui.screens.ride
 import android.Manifest
 import android.content.pm.PackageManager
 import android.location.Geocoder
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapVert
@@ -414,6 +416,12 @@ fun RideClassSelectScreen(
                 color = MaterialTheme.colorScheme.error,
             )
             else -> uiState.classes.forEach { option ->
+                val selected = uiState.selectedClass?.serviceClass == option.serviceClass
+                val vehicleLabel = when (option.vehicleType.trim().uppercase()) {
+                    "MOTOR" -> "Motor"
+                    "CAR", "MOBIL" -> "Mobil"
+                    else -> option.vehicleType.trim().ifBlank { "Kendaraan" }
+                }
                 Card(
                     onClick = {
                         viewModel.selectClass(option)
@@ -423,8 +431,9 @@ fun RideClassSelectScreen(
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
                         .criticalAction("Pilih layanan ${option.serviceClass}"),
+                    border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
                     colors = CardDefaults.cardColors(
-                        containerColor = if (uiState.selectedClass?.serviceClass == option.serviceClass) {
+                        containerColor = if (selected) {
                             MaterialTheme.colorScheme.secondaryContainer
                         } else {
                             MaterialTheme.colorScheme.surface
@@ -456,14 +465,27 @@ fun RideClassSelectScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            uiState.quote?.let { quote ->
-                                if (uiState.selectedClass?.serviceClass == option.serviceClass) {
+                            Text(
+                                text = vehicleLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (selected) {
+                                uiState.quote?.let { quote ->
                                     Text(
                                         text = formatRupiah(quote.totalPriceIdr),
                                         style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
                                     )
                                 }
                             }
+                        }
+                        if (selected) {
+                            Icon(
+                                Icons.Default.CheckCircle,
+                                contentDescription = CustomerTextCatalog.translate("Dipilih"),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
                         }
                     }
                 }
