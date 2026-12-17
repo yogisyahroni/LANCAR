@@ -34,6 +34,9 @@ type identityFailRepo struct {
 	auditCalls         int
 	setTxUserErr       error
 	setTxUserCalls     int
+	createTxErr        error
+	createTxCalls      int
+	otpRequired        bool
 }
 
 func (r *identityFailRepo) Create(context.Context, *domain.User) error            { return nil }
@@ -76,7 +79,17 @@ func (r *identityFailRepo) RevokeIdentity(context.Context, string) error       {
 func (r *identityFailRepo) RevokeIdentityByUserProvider(context.Context, string, string) error {
 	return nil
 }
-func (r *identityFailRepo) CreateAuthTransaction(context.Context, *domain.CustomerAuthTransaction) error {
+func (r *identityFailRepo) CreateAuthTransaction(_ context.Context, tx *domain.CustomerAuthTransaction) error {
+	r.createTxCalls++
+	if r.createTxErr != nil {
+		return r.createTxErr
+	}
+	// Repository produksi mengisi ID lewat RETURNING; stub harus menirunya,
+	// kalau tidak "TransactionID kosong" akan tampak seperti bug padahal
+	// fixture-nya yang tidak lengkap.
+	if tx.ID == "" {
+		tx.ID = "tx-sosial-1"
+	}
 	return nil
 }
 func (r *identityFailRepo) GetAuthTransactionByID(context.Context, string) (*domain.CustomerAuthTransaction, error) {
@@ -115,7 +128,7 @@ func (r *identityFailRepo) IsCustomerGoogleLoginEnabled(context.Context) bool   
 func (r *identityFailRepo) IsCustomerGoogleRegistrationEnabled(context.Context) bool { return true }
 func (r *identityFailRepo) IsCustomerAppleLoginEnabled(context.Context) bool         { return true }
 func (r *identityFailRepo) IsCustomerAppleRegistrationEnabled(context.Context) bool  { return true }
-func (r *identityFailRepo) IsCustomerAuthOTPRequired(context.Context) bool           { return false }
+func (r *identityFailRepo) IsCustomerAuthOTPRequired(context.Context) bool           { return r.otpRequired }
 func (r *identityFailRepo) IsOTPProviderLive(context.Context) bool                   { return false }
 func (r *identityFailRepo) GetByPhoneNumber(context.Context, string) (*domain.User, error) {
 	return nil, nil

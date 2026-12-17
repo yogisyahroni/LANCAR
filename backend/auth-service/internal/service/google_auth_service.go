@@ -457,7 +457,16 @@ func (s *GoogleAuthService) completeSocialAuth(ctx context.Context, req *domain.
 			provider + "_email": claims.Email,
 		})
 		linkTx.Metadata = metaBytes
-		_ = s.repo.CreateAuthTransaction(ctx, linkTx)
+		//
+		// Transaksi ini adalah dasar langkah berikutnya (pengiriman OTP). Bila
+		// gagal tersimpan, alur TIDAK boleh dilanjutkan: pengguna akan menerima
+		// TransactionID yang tidak ada di database, lalu gagal jauh kemudian
+		// dengan pesan "sesi tidak valid" yang menunjuk penyebab yang salah.
+		if txErr := s.repo.CreateAuthTransaction(ctx, linkTx); txErr != nil {
+			slog.ErrorContext(ctx, "auth transaction NOT persisted — aborting link flow",
+				"provider", provider, "user_id", existingUser.ID, "error", txErr)
+			return nil, fmt.Errorf("gagal menyiapkan sesi penautan: %w", txErr)
+		}
 
 		otpRequired := s.repo.IsCustomerAuthOTPRequired(ctx)
 		if !otpRequired {
@@ -500,7 +509,15 @@ func (s *GoogleAuthService) completeSocialAuth(ctx context.Context, req *domain.
 		"picture":           claims.Picture,
 	})
 	regTx.Metadata = metaBytes
-	_ = s.repo.CreateAuthTransaction(ctx, regTx)
+	//
+	// Alasannya sama: transaksi yang gagal tersimpan tidak boleh dipakai sebagai
+	// dasar respons. Tanpa ini pengguna menerima `requires_phone` dengan
+	// TransactionID kosong — buntu tanpa penjelasan.
+	if txErr := s.repo.CreateAuthTransaction(ctx, regTx); txErr != nil {
+		slog.ErrorContext(ctx, "auth transaction NOT persisted — aborting registration flow",
+			"provider", provider, "email_hash", hashString(claims.Email), "error", txErr)
+		return nil, fmt.Errorf("gagal menyiapkan sesi registrasi: %w", txErr)
+	}
 
 	otpReq := s.repo.IsCustomerAuthOTPRequired(ctx)
 
