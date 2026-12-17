@@ -37,9 +37,25 @@ func (s *insuranceService) EnrollBPJSTK(ctx context.Context, courierID uuid.UUID
 	}
 
 	coverageIDR := s.configRepo.GetIntConfig(ctx, "bpjstk_coverage_idr", 50000000)
-	premiumMonthlyIDR := s.configRepo.GetIntConfig(ctx, "bpjstk_premium_monthly_idr", 16800)
-	companyShareIDR := s.configRepo.GetIntConfig(ctx, "bpjstk_company_share_idr", 10000)
-	courierShareIDR := s.configRepo.GetIntConfig(ctx, "bpjstk_courier_share_idr", 6800)
+	// L8 / PP 50/2025: iuran dihitung dari dasar penghasilan dan keringanan yang
+	// sedang berlaku, bukan dari satu angka tetap. Alasannya bukan kerapian:
+	// keringanan 50% berakhir pada iuran Maret 2027, dan angka yang ditanam akan
+	// menjadi salah diam-diam pada April 2027 tanpa ada yang tahu kapan berubah.
+	//
+	// Konfigurasi tetap menang bila diisi: operator mungkin perlu menyesuaikan
+	// sebelum tarif resmi berubah. Nilai dari perhitungan PP hanya dipakai sebagai
+	// fallback yang jujur, dan fallback itu ditandai di komentar ini.
+	earningsBaseIDR := s.configRepo.GetIntConfig(ctx, "bpjstk_earnings_base_idr", 1_200_000)
+	reliefActive := domain.BPJSReliefAppliesTo(time.Now().Format("2006-01"))
+	calcJKK, calcJKM := domain.BPJSContributionIDR(earningsBaseIDR, reliefActive)
+	calcTotal := calcJKK + calcJKM
+
+	premiumMonthlyIDR := s.configRepo.GetIntConfig(ctx, "bpjstk_premium_monthly_idr", calcTotal)
+	courierShareIDR := s.configRepo.GetIntConfig(ctx, "bpjstk_courier_share_idr", calcTotal)
+	// Bagian perusahaan adalah selisih, bukan angka terpisah: dengan begitu
+	// iuran total selalu sama dengan jumlah kedua bagian, bahkan ketika tarif
+	// berubah karena periode keringanan berganti.
+	companyShareIDR := s.configRepo.GetIntConfig(ctx, "bpjstk_company_share_idr", premiumMonthlyIDR-courierShareIDR)
 
 	ins := &domain.CourierInsurance{
 		CourierID:         courierID,
