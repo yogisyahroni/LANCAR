@@ -93,16 +93,42 @@ Tiga, semuanya tertangkap sebelum claim selesai:
 3. `import { Link } from 'react-router-dom'` padahal paket yang dipakai adalah `react-router` —
    `tsc` menangkapnya; ESLint tidak, karena ia tidak memeriksa resolusi modul.
 
+## Jalur insiden: celah "Propose tidak punya pemanggil" sudah ditutup
+
+Sebelumnya `Propose` punya logika dan permukaan admin untuk mencairkan, tetapi **tidak ada apa pun
+yang memicunya**: domain `SafetyIncident` lengkap namun tidak dipakai satu jalur produksi pun, dan
+tabel `safety_incidents` hanya bisa diisi lewat SQL manual.
+
+Sekarang rantainya utuh:
+
+| Lapisan | Berkas |
+|---|---|
+| Repository insiden | `internal/repository/safety_incident_repository.go` |
+| Service pelaporan | `internal/service/safety_incident_service.go` |
+| Handler + rute | `internal/handler/safety_incident_handler.go`, `POST /api/v1/admin/incidents` |
+
+Urutan yang disengaja: **insiden disimpan lebih dulu**, baru aturan tanggung jawab ditanyakan. Bila
+pembuatan santunan gagal, catatan insidennya tetap ada — kehilangan insiden jauh lebih buruk daripada
+kehilangan baris santunan yang masih bisa dibuat ulang.
+
+`victim` dan `outcome` **wajib** dikirim, tidak disimpulkan dari `category`: "EMERGENCY_SOS" tidak
+mengatakan apakah korban meninggal, dan menebaknya berarti menebak apakah keluarga korban menerima
+santunan. Saat tidak ada santunan, respons memuat `benefit: null` **beserta `benefit_reason`**, karena
+null tanpa alasan terbaca seperti kegagalan yang disembunyikan.
+
+Dua cacat ditemukan oleh test integrasi, bukan oleh pembacaan kode:
+
+1. `SafetyIncident` tidak punya tag `db`, sehingga sqlx gagal dengan
+   `missing destination name reporter_id` — insiden bisa **ditulis** tetapi tidak bisa **dibaca balik**.
+2. Seed test memakai peran `admin` yang ditolak `users_role_check`.
+
+Bukti: 5 test unit (kematian menghasilkan santunan, luka tidak, kegagalan santunan tidak menghapus
+insiden, insiden tidak valid ditolak sebelum tersimpan, jalur tanpa layanan santunan), 2 test
+integrasi repository, dan 1 test rantai penuh yang membuat insiden nyata lalu **membaca baris
+santunan dari Postgres** (nominal dari config, status `pending`, `policy_version` tercatat).
+Mutasi yang membuat pelaporan ikut gagal saat santunan gagal memerahkan dua test.
+
 ## Yang belum, dan bukan milik lapisan ini
-
-1. **Tidak ada jalur yang memanggil `Propose`.** Santunan dibuat dari keputusan aturan tanggung
-   jawab, dan jalur insiden (`safety_incidents`) belum punya service/handler di repo ini — saya
-   memverifikasi bahwa domain `SafetyIncident` tidak dipakai satu pun jalur produksi. Jadi
-   pembuatan santunan belum bisa dipicu dari HTTP. Yang ada dan terbukti: pembuatan lewat service
-   dengan aturan yang benar, plus permukaan admin untuk mencairkan dan membuktikan penyerahan.
-
-   Menambahkan endpoint pembuatan santunan berarti membangun jalur insiden lebih dulu — pekerjaan
-   terpisah yang lebih besar, bukan tambahan kecil di sini.
 
 2. **`InsidenDefaultsDeathBenefitIDR` masih ada di domain** sebagai default bila config belum diisi.
    Konsumen produksinya nol (hanya test), jadi membiarkannya tidak berbahaya; yang penting
