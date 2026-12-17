@@ -909,7 +909,16 @@ func (s *GoogleAuthService) completeRegistration(ctx context.Context, tx *domain
 		ProviderEmail:   &emailForIdentity,
 		EmailVerified:   true,
 	}
-	_ = s.repo.CreateIdentity(ctx, identity)
+	//
+	// Identitas sosial adalah KUNCI untuk mengenali pengguna pada login
+	// berikutnya. Bila gagal tersimpan, alur ini HARUS berhenti: menerbitkan token
+	// lalu membuat pengguna masuk, padahal login Google berikutnya tidak menemukan
+	// identitas itu dan akan membuat akun BARU untuk orang yang sama.
+	if identityErr := s.repo.CreateIdentity(ctx, identity); identityErr != nil {
+		slog.ErrorContext(ctx, "social identity NOT persisted — registration aborted to avoid a duplicate account",
+			"provider", provider, "user_id", user.ID, "error", identityErr)
+		return nil, fmt.Errorf("failed to link %s identity: %w", provider, identityErr)
+	}
 
 	// Audit
 	_ = s.repo.CreateAuditLog(ctx, &domain.AuditLog{
@@ -965,7 +974,15 @@ func (s *GoogleAuthService) completeLinkSocial(ctx context.Context, tx *domain.C
 			ProviderEmail:   &emailForIdentity,
 			EmailVerified:   true,
 		}
-		_ = s.repo.CreateIdentity(ctx, identity)
+		//
+		// Berbeda dari registrasi: akunnya SUDAH ada dan pengguna sudah masuk,
+		// jadi menggagalkan seluruh alur akan mencabut akses yang sah. Tetapi
+		// kegagalan ini tidak boleh hilang — penautan yang gagal berarti akun lama
+		// tetap tidak terhubung, padahal pengguna diberi tahu berhasil.
+		if identityErr := s.repo.CreateIdentity(ctx, identity); identityErr != nil {
+			slog.ErrorContext(ctx, "social identity NOT linked — account remains unlinked despite success response",
+				"provider", provider, "user_id", user.ID, "error", identityErr)
+		}
 	}
 
 	_ = s.repo.CreateAuditLog(ctx, &domain.AuditLog{
