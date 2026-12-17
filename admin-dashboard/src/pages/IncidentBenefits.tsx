@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import { AlertTriangle, CheckCircle2, FileText, Loader2, Wallet } from 'lucide-react'
 
 import { api } from '../lib/api'
+import IncidentReportForm from './settings/IncidentReportForm'
 
 // Santunan kematian insiden.
 //
@@ -105,6 +106,15 @@ export default function IncidentBenefits() {
           dipertanggungjawabkan.
         </p>
       </header>
+
+      {/* Laporan adalah sumber santunan: tanpa laporan, tidak ada yang bisa
+          dicairkan. Form ini yang memicu aturan tanggung jawab. */}
+      <IncidentReportForm
+        onReported={(incidentID) => {
+          setIncidentID(incidentID)
+          setSubmittedIncident(incidentID)
+        }}
+      />
 
       <form
         className="flex flex-col gap-3 rounded-2xl border border-border bg-surface-subtle p-5 md:flex-row md:items-end"
