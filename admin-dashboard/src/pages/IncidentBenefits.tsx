@@ -6,6 +6,7 @@ import { AlertTriangle, CheckCircle2, FileText, Loader2, Wallet } from 'lucide-r
 
 import { api } from '../lib/api'
 import IncidentReportForm from './settings/IncidentReportForm'
+import IncidentList from './settings/IncidentList'
 
 // Santunan kematian insiden.
 //
@@ -111,6 +112,16 @@ export default function IncidentBenefits() {
           dicairkan. Form ini yang memicu aturan tanggung jawab. */}
       <IncidentReportForm
         onReported={(incidentID) => {
+          setIncidentID(incidentID)
+          setSubmittedIncident(incidentID)
+        }}
+      />
+
+      {/* Daftar adalah cara menemukan insiden. Tanpa ini, admin harus tahu UUID
+          untuk melihat santunannya — fitur yang hanya berguna bagi orang yang
+          sudah tahu jawabannya. */}
+      <IncidentList
+        onSelect={(incidentID) => {
           setIncidentID(incidentID)
           setSubmittedIncident(incidentID)
         }}
