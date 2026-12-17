@@ -618,7 +618,7 @@ internal fun TembusHomeServiceTile(
     }
     Column(
         modifier = modifier
-            .height(76.dp)
+            .height(84.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surface)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
@@ -633,20 +633,20 @@ internal fun TembusHomeServiceTile(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(32.dp),
+                .height(40.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(40.dp)
                     .clip(RoundedCornerShape(11.dp))
                     .background(if (imageRes == null) bgColor else Color.Transparent)
                     .align(Alignment.Center),
                 contentAlignment = Alignment.Center,
             ) {
                 if (imageRes != null) {
-                    Image(painterResource(imageRes), contentDescription = label, modifier = Modifier.size(32.dp))
+                    Image(painterResource(imageRes), contentDescription = label, modifier = Modifier.size(40.dp))
                 } else {
-                    Icon(icon, contentDescription = label, tint = iconColor, modifier = Modifier.size(17.dp))
+                    Icon(icon, contentDescription = label, tint = iconColor, modifier = Modifier.size(22.dp))
                 }
             }
             if (badge != null) {
@@ -673,7 +673,7 @@ internal fun TembusHomeServiceTile(
         Spacer(Modifier.height(4.dp))
         MaterialText(
             text = label,
-            fontSize = 12.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
