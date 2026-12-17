@@ -332,6 +332,11 @@ func (a *app) phaseRoutes() {
 	a.mux.HandleFunc("/api/v1/admin/incidents/benefits/{id}/disburse", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminMoneyRoles...)(a.incidentBenefitHandler.MarkDisbursed))))
 	a.mux.HandleFunc("/api/v1/admin/incidents/benefits/{id}/receive", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminMoneyRoles...)(a.incidentBenefitHandler.MarkReceived))))
 
+	// Pelaporan insiden keselamatan. Operasional, bukan perpindahan uang: peran
+	// ops/cs boleh mencatat insiden. Santunan yang lahir dari insiden tetap
+	// dicairkan lewat rute benefit di atas yang dijaga peran keuangan.
+	a.mux.HandleFunc("/api/v1/admin/incidents", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.safetyIncidentHandler.Report))))
+
 	// Internal Orchestration Routes (Should be IP-whitelisted or internally routed)
 	a.mux.HandleFunc("/api/v1/internal/orders/matching", a.orderHandler.InternalStartMatching)
 	a.mux.HandleFunc("/api/v1/internal/orders/retry-matching", a.orderHandler.InternalRetryMatching)

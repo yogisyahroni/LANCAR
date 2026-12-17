@@ -119,6 +119,10 @@ func (a *app) phaseServices() {
 	// dan manajemen risiko.
 	a.incidentBenefitRepo = repository.NewIncidentBenefitRepository(a.writeDB)
 	a.incidentBenefitSvc = service.NewIncidentBenefitService(a.incidentBenefitRepo, a.configRepo)
+	// Jalur insiden: tanpa ini, aturan santunan tidak punya insiden nyata untuk
+	// dioperasikan dan tabel safety_incidents tidak bisa ditulis aplikasi.
+	a.safetyIncidentRepo = repository.NewSafetyIncidentRepository(a.writeDB)
+	a.safetyIncidentSvc = service.NewSafetyIncidentService(a.safetyIncidentRepo, a.incidentBenefitSvc)
 	a.courierScoreSvc = service.NewCourierScoreService(a.relayRepo)
 	a.analyticsSvc = service.NewAnalyticsService(a.analyticsRepo)
 	a.awbClient = infrastructure.NewIntegrationGatewayClient(a.configRepo)
