@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 	"tembus/auth-service/internal/domain"
 	"tembus/auth-service/internal/observability"
@@ -1266,7 +1267,15 @@ func (s *AuthService) Verify2FA(ctx context.Context, userID, code string) error 
 			if bc == code {
 				// Remove used backup code
 				user.TOTPBackupCodes = append(user.TOTPBackupCodes[:i], user.TOTPBackupCodes[i+1:]...)
-				_ = s.userRepo.UpdateTOTP(ctx, userID, *user.TOTPSecret, user.TOTPBackupCodes)
+				// Kode backup adalah kode SEKALI PAKAI. Bila penghapusannya gagal
+				// disimpan, kode itu masih berlaku di database dan bisa dipakai
+				// berulang — jadi login HARUS ditolak, bukan diterima sambil
+				// berharap penyimpanan berhasil.
+				if err := s.userRepo.UpdateTOTP(ctx, userID, *user.TOTPSecret, user.TOTPBackupCodes); err != nil {
+					slog.ErrorContext(ctx, "2fa backup code NOT revoked — refusing login with a reusable code",
+						"user_id", userID, "error", err)
+					return errors.New("gagal memproses kode verifikasi, silakan coba lagi")
+				}
 				return nil
 			}
 		}
@@ -1303,7 +1312,13 @@ func (s *AuthService) Complete2FALogin(ctx context.Context, userID, code, device
 			for i, bc := range user.TOTPBackupCodes {
 				if bc == code {
 					user.TOTPBackupCodes = append(user.TOTPBackupCodes[:i], user.TOTPBackupCodes[i+1:]...)
-					_ = s.userRepo.UpdateTOTP(ctx, userID, *user.TOTPSecret, user.TOTPBackupCodes)
+					// Alasan yang sama seperti Verify2FA: kode yang tidak benar-benar
+					// terhapus tetap bisa dipakai lagi untuk masuk.
+					if revokeErr := s.userRepo.UpdateTOTP(ctx, userID, *user.TOTPSecret, user.TOTPBackupCodes); revokeErr != nil {
+						slog.ErrorContext(ctx, "2fa backup code NOT revoked — refusing login with a reusable code",
+							"user_id", userID, "error", revokeErr)
+						return nil, errors.New("gagal memproses kode verifikasi, silakan coba lagi")
+					}
 					found = true
 					break
 				}
