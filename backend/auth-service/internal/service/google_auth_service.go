@@ -408,8 +408,18 @@ func (s *GoogleAuthService) completeSocialAuth(ctx context.Context, req *domain.
 			return &domain.GoogleAuthCompleteResponse{Status: domain.GoogleAuthStatusBlocked}, errors.New("akun tidak aktif")
 		}
 
-		_ = s.repo.MarkIdentityLastUsed(ctx, identity.ID)
-		_ = s.repo.SetAuthTransactionUserID(ctx, req.TransactionID, user.ID)
+		// "Terakhir digunakan" hanya memengaruhi tampilan daftar akun tertaut.
+		if lastUsedErr := s.repo.MarkIdentityLastUsed(ctx, identity.ID); lastUsedErr != nil {
+			slog.ErrorContext(ctx, "identity last-used NOT recorded", "identity_id", identity.ID, "error", lastUsedErr)
+		}
+		// Ini yang lebih penting: transaksi tanpa pengikatan membuat langkah
+		// berikutnya gagal dengan "sesi tidak valid: user tidak ditemukan" — error
+		// yang menunjuk tempat yang salah. Karena itu alurnya dihentikan di sini.
+		if linkErr := s.repo.SetAuthTransactionUserID(ctx, req.TransactionID, user.ID); linkErr != nil {
+			slog.ErrorContext(ctx, "auth transaction NOT bound to user — later step would fail with a misleading error",
+				"transaction_id", req.TransactionID, "user_id", user.ID, "error", linkErr)
+			return nil, fmt.Errorf("gagal menyiapkan sesi login: %w", linkErr)
+		}
 
 		// Check if device is trusted
 		isTrusted, _ := s.repo.IsTrustedDevice(ctx, user.ID, string(domain.RoleCustomer), deviceIDHash)
@@ -417,7 +427,10 @@ func (s *GoogleAuthService) completeSocialAuth(ctx context.Context, req *domain.
 
 		if isTrusted || !otpRequired {
 			if isTrusted {
-				_ = s.repo.TouchTrustedDevice(ctx, user.ID, string(domain.RoleCustomer), deviceIDHash)
+				if touchErr := s.repo.TouchTrustedDevice(ctx, user.ID, string(domain.RoleCustomer), deviceIDHash); touchErr != nil {
+					slog.ErrorContext(ctx, "trusted device NOT touched — may fall out of the trusted window",
+						"user_id", user.ID, "error", touchErr)
+				}
 			}
 
 			// Record fingerprint
@@ -428,7 +441,11 @@ func (s *GoogleAuthService) completeSocialAuth(ctx context.Context, req *domain.
 					IPAddress:    req.IPAddress,
 					DeviceType:   "unknown",
 				}
-				_ = s.deviceFpRepo.RecordFingerprint(ctx, fp)
+				// Fingerprint adalah dasar batas akun per perangkat (anti-ternak).
+				if fpErr := s.deviceFpRepo.RecordFingerprint(ctx, fp); fpErr != nil {
+					slog.ErrorContext(ctx, "device fingerprint NOT recorded — anti-farming account cap will not apply",
+						"user_id", fp.UserID, "error", fpErr)
+				}
 			}
 
 			return s.issueGoogleSession(ctx, user, req.DeviceID, deviceInfoJSON, isTrusted)
@@ -683,7 +700,11 @@ func (s *GoogleAuthService) SendCustomerOTP(ctx context.Context, req *domain.Cus
 			ErrorCode:         nilableString(result.NormalizedError),
 			SentAt:            &now,
 		}
-		_ = s.repo.RecordOTPDelivery(ctx, delivery)
+		// Jejak pengiriman OTP dipakai untuk menelusuri "kode tidak pernah sampai".
+		if otpErr := s.repo.RecordOTPDelivery(ctx, delivery); otpErr != nil {
+			slog.ErrorContext(ctx, "OTP delivery NOT recorded — cannot trace a code that never arrived",
+				"challenge_id", delivery.ChallengeID, "error", otpErr)
+		}
 
 		// Fallback: if WhatsApp failed, try SMS
 		if sendErr != nil && channel == domain.OTPChannelWhatsApp && !result.Retryable {
@@ -701,7 +722,11 @@ func (s *GoogleAuthService) SendCustomerOTP(ctx context.Context, req *domain.Cus
 				ErrorCode:         nilableString(smsResult.NormalizedError),
 				SentAt:            &now,
 			}
-			_ = s.repo.RecordOTPDelivery(ctx, smsDelivery)
+			// Jejak pengiriman OTP dipakai untuk menelusuri "kode tidak pernah sampai".
+			if otpErr := s.repo.RecordOTPDelivery(ctx, smsDelivery); otpErr != nil {
+				slog.ErrorContext(ctx, "OTP delivery NOT recorded — cannot trace a code that never arrived",
+					"challenge_id", smsDelivery.ChallengeID, "error", otpErr)
+			}
 
 			if smsErr != nil {
 				// Both channels failed — fail closed
@@ -926,7 +951,10 @@ func (s *GoogleAuthService) completeRegistration(ctx context.Context, tx *domain
 	if err := s.repo.Create(ctx, user); err != nil {
 		return nil, fmt.Errorf("failed to create user: %w", err)
 	}
-	_ = s.repo.SetReferralCode(ctx, user.ID, refCode)
+	if refErr := s.repo.SetReferralCode(ctx, user.ID, refCode); refErr != nil {
+		slog.ErrorContext(ctx, "referral code NOT persisted — user has no code to share",
+			"user_id", user.ID, "error", refErr)
+	}
 
 	// Record fingerprint
 	if s.deviceFpRepo != nil && deviceID != "" {
@@ -936,7 +964,11 @@ func (s *GoogleAuthService) completeRegistration(ctx context.Context, tx *domain
 			IPAddress:    "unknown", // From VerifyOTP flow it's hard to get without changing signature, keep unknown
 			DeviceType:   "unknown",
 		}
-		_ = s.deviceFpRepo.RecordFingerprint(ctx, fp)
+		// Fingerprint adalah dasar batas akun per perangkat (anti-ternak).
+		if fpErr := s.deviceFpRepo.RecordFingerprint(ctx, fp); fpErr != nil {
+			slog.ErrorContext(ctx, "device fingerprint NOT recorded — anti-farming account cap will not apply",
+				"user_id", fp.UserID, "error", fpErr)
+		}
 	}
 
 	// Create external identity link
@@ -1065,8 +1097,13 @@ func (s *GoogleAuthService) issueGoogleSession(ctx context.Context, user *domain
 	}
 
 	deviceIDHash := hashDeviceID(deviceID)
-	_ = s.repo.TrustDevice(ctx, user.ID, string(domain.RoleCustomer), deviceIDHash, deviceInfoJSON)
-	_ = s.repo.UpdateLastLogin(ctx, user.ID)
+	if trustErr := s.repo.TrustDevice(ctx, user.ID, string(domain.RoleCustomer), deviceIDHash, deviceInfoJSON); trustErr != nil {
+		slog.ErrorContext(ctx, "device NOT trusted — next login from it will require OTP again",
+			"user_id", user.ID, "error", trustErr)
+	}
+	if loginErr := s.repo.UpdateLastLogin(ctx, user.ID); loginErr != nil {
+		slog.ErrorContext(ctx, "last login NOT recorded", "user_id", user.ID, "error", loginErr)
+	}
 
 	emailStr := ""
 	if user.Email != nil {
@@ -1114,13 +1151,21 @@ func (s *GoogleAuthService) issueOTPVerifySession(ctx context.Context, user *dom
 		return nil, fmt.Errorf("failed to create session: %w", err)
 	}
 
-	_ = s.repo.TrustDevice(ctx, user.ID, string(domain.RoleCustomer), deviceIDHash, deviceInfoJSON)
-	_ = s.repo.UpdateLastLogin(ctx, user.ID)
+	if trustErr := s.repo.TrustDevice(ctx, user.ID, string(domain.RoleCustomer), deviceIDHash, deviceInfoJSON); trustErr != nil {
+		slog.ErrorContext(ctx, "device NOT trusted — next login from it will require OTP again",
+			"user_id", user.ID, "error", trustErr)
+	}
+	if loginErr := s.repo.UpdateLastLogin(ctx, user.ID); loginErr != nil {
+		slog.ErrorContext(ctx, "last login NOT recorded", "user_id", user.ID, "error", loginErr)
+	}
 	// F7: OTP customer selalu dikirim ke nomor telepon (WA/SMS), jadi sesi yang
 	// terbit setelah kode diperiksa adalah bukti nomor itu masih dikuasai user.
 	// Mode bypass tidak mencap karena tidak ada kode yang diperiksa.
 	if s.repo.IsCustomerAuthOTPRequired(ctx) && !strings.Contains(user.PhoneNumber, "@") {
-		_ = s.repo.MarkPhoneVerified(ctx, user.ID)
+		if phoneErr := s.repo.MarkPhoneVerified(ctx, user.ID); phoneErr != nil {
+			slog.ErrorContext(ctx, "MarkPhoneVerified NOT persisted — phone number stays unverified",
+				"user_id", user.ID, "error", phoneErr)
+		}
 	}
 
 	emailStr := ""
