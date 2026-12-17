@@ -169,7 +169,9 @@ func (h *SafetyIncidentHandler) List(w http.ResponseWriter, r *http.Request) {
 		limit = parsed
 	}
 
-	incidents, err := h.svc.List(r.Context(), state, limit)
+	cursor := strings.TrimSpace(r.URL.Query().Get("cursor"))
+
+	incidents, nextCursor, err := h.svc.List(r.Context(), state, cursor, limit)
 	if err != nil {
 		if errors.Is(err, domain.ErrSafetyIncidentInvalid) {
 			middleware.WriteError(w, http.StatusBadRequest, "ERR_BAD_REQUEST", err.Error(), correlation)
@@ -182,5 +184,53 @@ func (h *SafetyIncidentHandler) List(w http.ResponseWriter, r *http.Request) {
 	middleware.WriteSuccess(w, http.StatusOK, map[string]any{
 		"incidents": incidents,
 		"count":     len(incidents),
+		// next_cursor kosong berarti tidak ada halaman berikutnya. Klien tidak
+		// perlu menebak dari jumlah baris.
+		"next_cursor": nextCursor,
 	})
+}
+
+type transitionIncidentRequest struct {
+	State string `json:"state"`
+}
+
+// Transition mengubah status insiden (acknowledge, escalate, resolve, dismiss,
+// reopen). Transisi yang tidak sah ditolak 409, bukan diterima diam-diam.
+func (h *SafetyIncidentHandler) Transition(w http.ResponseWriter, r *http.Request) {
+	correlation := middleware.GetCorrelationID(r.Context())
+
+	incidentID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		middleware.WriteError(w, http.StatusBadRequest, "ERR_BAD_REQUEST", "Invalid incident ID", correlation)
+		return
+	}
+
+	var body transitionIncidentRequest
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		middleware.WriteError(w, http.StatusBadRequest, "ERR_BAD_REQUEST", "Body tidak valid", correlation)
+		return
+	}
+	target := domain.SafetyIncidentState(strings.TrimSpace(strings.ToUpper(body.State)))
+	if target == "" {
+		middleware.WriteError(w, http.StatusBadRequest, "ERR_BAD_REQUEST", "state wajib diisi", correlation)
+		return
+	}
+
+	incident, err := h.svc.Transition(r.Context(), incidentID, target)
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrSafetyIncidentNotFound):
+			middleware.WriteError(w, http.StatusNotFound, "ERR_INCIDENT_NOT_FOUND", err.Error(), correlation)
+		case errors.Is(err, domain.ErrSafetyIncidentInvalid):
+			// 409: permintaannya terbentuk benar, tetapi keadaannya tidak
+			// mengizinkan. 400 akan menyesatkan pemanggil untuk memperbaiki
+			// bentuk permintaan, padahal yang salah adalah urutan transisinya.
+			middleware.WriteError(w, http.StatusConflict, "ERR_INCIDENT_TRANSITION", err.Error(), correlation)
+		default:
+			middleware.WriteError(w, http.StatusInternalServerError, "ERR_INCIDENT_TRANSITION", "Gagal mengubah status insiden", correlation)
+		}
+		return
+	}
+
+	middleware.WriteSuccess(w, http.StatusOK, incident)
 }

@@ -335,10 +335,13 @@ func (a *app) phaseRoutes() {
 	// Pelaporan insiden keselamatan. Operasional, bukan perpindahan uang: peran
 	// ops/cs boleh mencatat insiden. Santunan yang lahir dari insiden tetap
 	// dicairkan lewat rute benefit di atas yang dijaga peran keuangan.
-	a.mux.HandleFunc("/api/v1/admin/incidents", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.safetyIncidentHandler.Report))))
+	a.mux.HandleFunc("POST /api/v1/admin/incidents", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.safetyIncidentHandler.Report))))
 	// Daftar insiden: tanpa ini admin harus tahu UUID untuk melihat santunannya,
 	// sehingga fiturnya hanya bisa dipakai orang yang sudah tahu jawabannya.
 	a.mux.HandleFunc("GET /api/v1/admin/incidents", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.safetyIncidentHandler.List))))
+	// Ubah status insiden (acknowledge, escalate, resolve, dismiss, reopen).
+	// Operasional, bukan uang: peran yang sama dengan pelaporan.
+	a.mux.HandleFunc("PATCH /api/v1/admin/incidents/{id}/state", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.safetyIncidentHandler.Transition))))
 
 	// Internal Orchestration Routes (Should be IP-whitelisted or internally routed)
 	a.mux.HandleFunc("/api/v1/internal/orders/matching", a.orderHandler.InternalStartMatching)

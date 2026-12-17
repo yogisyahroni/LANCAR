@@ -52,7 +52,7 @@ func (r *safetyIncidentRepository) Create(ctx context.Context, incident *domain.
 func (r *safetyIncidentRepository) GetByID(ctx context.Context, id uuid.UUID) (*domain.SafetyIncident, error) {
 	var incident domain.SafetyIncident
 	query := `
-		SELECT id, reporter_id, counterparty_id, order_id, service_code, market_code,
+		SELECT id, reporter_id, counterparty_id, order_id, COALESCE(service_code, '') AS service_code, market_code,
 		       category, severity, state, escalation_state, latitude, longitude,
 		       created_at, updated_at
 		FROM safety_incidents WHERE id = $1`
@@ -81,31 +81,57 @@ func (r *safetyIncidentRepository) UpdateState(ctx context.Context, id uuid.UUID
 	return nil
 }
 
-// List mengembalikan insiden terbaru dahulu.
+// List mengembalikan insiden terbaru dahulu memakai keyset (created_at, id).
+//
+// Keyset, bukan OFFSET: insiden baru terus masuk, dan OFFSET akan menggeser baris
+// sehingga satu insiden muncul dua kali di halaman berbeda sementara yang lain
+// terlewat sama sekali. Tie-break `id` wajib karena `created_at` bisa sama persis.
 //
 // Memakai index yang sudah ada: `idx_safety_incidents_queue (state, severity,
-// created_at)`. Saat `state` kosong, kueri tetap diurutkan `created_at DESC`
-// sehingga halaman pertama berisi insiden terbaru — yang biasanya sedang
-// ditangani.
-func (r *safetyIncidentRepository) List(ctx context.Context, state domain.SafetyIncidentState, limit int) ([]domain.SafetyIncident, error) {
+// created_at)` untuk filter status, dan `safety_incidents_pkey` sebagai tie-break.
+func (r *safetyIncidentRepository) List(
+	ctx context.Context,
+	state domain.SafetyIncidentState,
+	cursor domain.SafetyIncidentCursor,
+	limit int,
+) ([]domain.SafetyIncident, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
 
 	base := `
-		SELECT id, reporter_id, counterparty_id, order_id, service_code, market_code,
+		SELECT id, reporter_id, counterparty_id, order_id, COALESCE(service_code, '') AS service_code, market_code,
 		       category, severity, state, escalation_state, latitude, longitude,
 		       created_at, updated_at
 		FROM safety_incidents`
 
-	rows := []domain.SafetyIncident{}
-	var err error
-	if strings.TrimSpace(string(state)) == "" {
-		err = r.db.SelectContext(ctx, &rows, base+` ORDER BY created_at DESC LIMIT $1`, limit)
-	} else {
-		err = r.db.SelectContext(ctx, &rows, base+` WHERE state = $1 ORDER BY created_at DESC LIMIT $2`, state, limit)
+	var (
+		query string
+		args  []any
+	)
+	hasState := strings.TrimSpace(string(state)) != ""
+
+	switch {
+	case !cursor.IsZero() && hasState:
+		query = base + `
+			WHERE state = $1 AND (created_at, id) < ($2, $3)
+			ORDER BY created_at DESC, id DESC LIMIT $4`
+		args = []any{state, cursor.CreatedAt, cursor.ID, limit}
+	case !cursor.IsZero():
+		query = base + `
+			WHERE (created_at, id) < ($1, $2)
+			ORDER BY created_at DESC, id DESC LIMIT $3`
+		args = []any{cursor.CreatedAt, cursor.ID, limit}
+	case hasState:
+		query = base + ` WHERE state = $1 ORDER BY created_at DESC, id DESC LIMIT $2`
+		args = []any{state, limit}
+	default:
+		query = base + ` ORDER BY created_at DESC, id DESC LIMIT $1`
+		args = []any{limit}
 	}
-	if err != nil {
+
+	rows := []domain.SafetyIncident{}
+	if err := r.db.SelectContext(ctx, &rows, query, args...); err != nil {
 		return nil, fmt.Errorf("list safety incidents: %w", err)
 	}
 	return rows, nil

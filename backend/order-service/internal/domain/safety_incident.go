@@ -141,10 +141,27 @@ type SafetyIncidentRepository interface {
 	GetByID(ctx context.Context, id uuid.UUID) (*SafetyIncident, error)
 	UpdateState(ctx context.Context, id uuid.UUID, state SafetyIncidentState) error
 	// List mengembalikan insiden terbaru dahulu. `state` kosong berarti semua.
+	// `cursor` kosong berarti halaman pertama.
 	//
 	// Tanpa daftar, admin harus tahu UUID insiden untuk melihat santunannya —
 	// artinya fitur ini hanya bisa dipakai orang yang sudah tahu jawabannya.
-	List(ctx context.Context, state SafetyIncidentState, limit int) ([]SafetyIncident, error)
+	List(ctx context.Context, state SafetyIncidentState, cursor SafetyIncidentCursor, limit int) ([]SafetyIncident, error)
+}
+
+// SafetyIncidentCursor menandai posisi terakhir yang sudah dibaca.
+//
+// Keyset, bukan OFFSET: insiden baru terus masuk, dan OFFSET akan menggeser
+// baris sehingga satu insiden muncul dua kali sementara yang lain terlewat.
+// `ID` ikut disertakan karena `CreatedAt` bisa sama persis untuk beberapa baris
+// (mis. hasil seed), dan tanpa tie-break baris di batas halaman akan hilang.
+type SafetyIncidentCursor struct {
+	CreatedAt time.Time
+	ID        uuid.UUID
+}
+
+// IsZero menandai halaman pertama.
+func (c SafetyIncidentCursor) IsZero() bool {
+	return c.CreatedAt.IsZero() && c.ID == uuid.Nil
 }
 
 // ReportIncidentRequest adalah insiden yang dilaporkan lewat HTTP.
@@ -184,5 +201,9 @@ type IncidentReportResult struct {
 // SafetyIncidentService adalah permukaan yang dipakai handler.
 type SafetyIncidentService interface {
 	Report(ctx context.Context, req ReportIncidentRequest) (*IncidentReportResult, error)
-	List(ctx context.Context, state string, limit int) ([]SafetyIncident, error)
+	// List mengembalikan satu halaman insiden dan cursor untuk halaman berikutnya.
+	// `next` kosong berarti tidak ada halaman lagi.
+	List(ctx context.Context, state, cursor string, limit int) (incidents []SafetyIncident, next string, err error)
+	// Transition memindahkan status insiden setelah memeriksa transisinya sah.
+	Transition(ctx context.Context, incidentID uuid.UUID, target SafetyIncidentState) (*SafetyIncident, error)
 }

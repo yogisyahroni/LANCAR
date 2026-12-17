@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
@@ -99,16 +100,117 @@ func benefitReason(err error) string {
 // Status yang tidak dikenal DITOLAK alih-alih diabaikan: filter yang salah ketik
 // akan diam-diam menampilkan semua insiden, sehingga admin mengira sedang
 // melihat daftar yang sempit padahal tidak.
-func (s *safetyIncidentService) List(ctx context.Context, state string, limit int) ([]domain.SafetyIncident, error) {
-	trimmed := strings.TrimSpace(strings.ToUpper(state))
-	if trimmed != "" {
-		switch domain.SafetyIncidentState(trimmed) {
-		case domain.SafetyIncidentOpen, domain.SafetyIncidentAcknowledged,
-			domain.SafetyIncidentEscalated, domain.SafetyIncidentResolved,
-			domain.SafetyIncidentReopened, domain.SafetyIncidentDismissed:
-		default:
-			return nil, fmt.Errorf("%w: status %q tidak dikenal", domain.ErrSafetyIncidentInvalid, state)
+func (s *safetyIncidentService) List(
+	ctx context.Context,
+	state, cursor string,
+	limit int,
+) ([]domain.SafetyIncident, string, error) {
+	trimmedState := strings.TrimSpace(strings.ToUpper(state))
+	if trimmedState != "" {
+		if !isKnownSafetyState(domain.SafetyIncidentState(trimmedState)) {
+			return nil, "", fmt.Errorf("%w: status %q tidak dikenal", domain.ErrSafetyIncidentInvalid, state)
 		}
 	}
-	return s.repo.List(ctx, domain.SafetyIncidentState(trimmed), limit)
+
+	parsedCursor, err := decodeIncidentCursor(cursor)
+	if err != nil {
+		return nil, "", err
+	}
+
+	// Ambil limit+1: kehadiran baris ekstra adalah bukti masih ada halaman
+	// berikutnya, tanpa perlu kueri hitung terpisah yang bisa tidak konsisten
+	// dengan halaman yang baru saja dibaca.
+	rows, err := s.repo.List(ctx, domain.SafetyIncidentState(trimmedState), parsedCursor, limit+1)
+	if err != nil {
+		return nil, "", err
+	}
+
+	next := ""
+	if len(rows) > limit {
+		rows = rows[:limit]
+		last := rows[len(rows)-1]
+		next = encodeIncidentCursor(domain.SafetyIncidentCursor{CreatedAt: last.CreatedAt, ID: last.ID})
+	}
+	return rows, next, nil
+}
+
+// isKnownSafetyState menolak status di luar himpunan tertutup.
+func isKnownSafetyState(state domain.SafetyIncidentState) bool {
+	switch state {
+	case domain.SafetyIncidentOpen, domain.SafetyIncidentAcknowledged,
+		domain.SafetyIncidentEscalated, domain.SafetyIncidentResolved,
+		domain.SafetyIncidentReopened, domain.SafetyIncidentDismissed:
+		return true
+	default:
+		return false
+	}
+}
+
+// encodeIncidentCursor membuat cursor opaque.
+//
+// Opaque disengaja: klien tidak boleh menyusun cursor sendiri dari timestamp,
+// karena cursor yang salah bentuk akan menampilkan halaman kosong tanpa alasan
+// yang jelas. Format internal juga bebas berubah tanpa memutus kontrak.
+func encodeIncidentCursor(c domain.SafetyIncidentCursor) string {
+	raw := c.CreatedAt.UTC().Format(time.RFC3339Nano) + "|" + c.ID.String()
+	return base64.RawURLEncoding.EncodeToString([]byte(raw))
+}
+
+// decodeIncidentCursor menolak cursor rusak dengan alasan yang bisa dibaca,
+// bukan diam-diam kembali ke halaman pertama (yang akan mengulang data).
+func decodeIncidentCursor(raw string) (domain.SafetyIncidentCursor, error) {
+	if strings.TrimSpace(raw) == "" {
+		return domain.SafetyIncidentCursor{}, nil
+	}
+	decoded, err := base64.RawURLEncoding.DecodeString(raw)
+	if err != nil {
+		return domain.SafetyIncidentCursor{}, fmt.Errorf("%w: cursor tidak valid", domain.ErrSafetyIncidentInvalid)
+	}
+	parts := strings.SplitN(string(decoded), "|", 2)
+	if len(parts) != 2 {
+		return domain.SafetyIncidentCursor{}, fmt.Errorf("%w: cursor tidak valid", domain.ErrSafetyIncidentInvalid)
+	}
+	createdAt, err := time.Parse(time.RFC3339Nano, parts[0])
+	if err != nil {
+		return domain.SafetyIncidentCursor{}, fmt.Errorf("%w: cursor tidak valid", domain.ErrSafetyIncidentInvalid)
+	}
+	id, err := uuid.Parse(parts[1])
+	if err != nil {
+		return domain.SafetyIncidentCursor{}, fmt.Errorf("%w: cursor tidak valid", domain.ErrSafetyIncidentInvalid)
+	}
+	return domain.SafetyIncidentCursor{CreatedAt: createdAt, ID: id}, nil
+}
+
+// Transition memindahkan status insiden, menolak lompatan yang tidak sah.
+//
+// Transisi diperiksa sebelum menulis: insiden yang sudah RESOLVED tidak boleh
+// diam-diam kembali OPEN tanpa lewat REOPENED, karena riwayat penanganan adalah
+// bukti operasional — bukan sekadar label.
+func (s *safetyIncidentService) Transition(
+	ctx context.Context,
+	incidentID uuid.UUID,
+	target domain.SafetyIncidentState,
+) (*domain.SafetyIncident, error) {
+	if incidentID == uuid.Nil {
+		return nil, fmt.Errorf("%w: id insiden wajib diisi", domain.ErrSafetyIncidentInvalid)
+	}
+	if !isKnownSafetyState(target) {
+		return nil, fmt.Errorf("%w: status tujuan %q tidak dikenal", domain.ErrSafetyIncidentInvalid, target)
+	}
+
+	incident, err := s.repo.GetByID(ctx, incidentID)
+	if err != nil {
+		return nil, err
+	}
+	if !domain.CanTransitionSafetyIncident(incident.State, target) {
+		return nil, fmt.Errorf("%w: transisi %s -> %s tidak diizinkan",
+			domain.ErrSafetyIncidentInvalid, incident.State, target)
+	}
+	if err := s.repo.UpdateState(ctx, incidentID, target); err != nil {
+		return nil, err
+	}
+
+	incident.State = target
+	incident.UpdatedAt = s.now()
+	return incident, nil
 }
