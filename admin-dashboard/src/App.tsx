@@ -19,6 +19,7 @@ import CourierMarketConfig from './pages/CourierMarketConfig'
 import CourierPerformance from './pages/CourierPerformance'
 import MerchantPerformance from './pages/MerchantPerformance' // FOOD-BIKE-051
 import DriverWalletHold from './pages/DriverWalletHold' // FOOD-BIKE-054
+import RideAppealQueue from './pages/RideAppealQueue' // RH-017
 import CourierPublicRegistration from './pages/CourierPublicRegistration'
 import PricingConfig from './pages/PricingConfig'
 import RidePricing from './pages/RidePricing'
@@ -193,6 +194,16 @@ function App() {
                 <DriverWalletHold />
               </ProtectedRoute>
             } 
+          />
+          {/* RH-017: antrean banding abuse ride. Tanpa layar ini adjudikasi hanya
+              bisa dijangkau orang yang sudah tahu id banding dari luar sistem. */}
+          <Route
+            path="/ride-appeals"
+            element={
+              <ProtectedRoute>
+                <RideAppealQueue />
+              </ProtectedRoute>
+            }
           />
           <Route
             path="/courier-applications"
