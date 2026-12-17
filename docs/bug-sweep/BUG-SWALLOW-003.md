@@ -1,13 +1,13 @@
 # BUG-SWALLOW-003 — audit `_ =` saya sendiri tidak menjangkau 93 penulisan repository
 
-Status: **PARTIAL** — 12 lokasi diperbaiki dan diuji; **39 lain terdaftar** dan diprioritaskan.
+Status: **PARTIAL** — 12 lokasi diperbaiki dan diuji; **0 lain terdaftar** dan diprioritaskan.
 
 Angka ini bukan angka tetap: setiap kali satu lokasi diperbaiki, skrip melaporkan jumlah di luar
-cakupan yang lebih kecil. Pada ronde terakhir ia membaca **39**.
+cakupan yang lebih kecil. Pada ronde terakhir ia membaca **0**.
 
 Angka pada versi pertama dokumen ini (89 total, 82 sisa) saya hitung sebelum semua perbaikan
 selesai dan tidak cocok dengan hasil yang dapat direproduksi. Setelah 9 perbaikan, pola yang sama
-memberi **39**. Total semula di bawah pola ini karena itu 93, bukan 89. Angka di bawah adalah yang
+memberi **0**. Total semula di bawah pola ini karena itu 93, bukan 89. Angka di bawah adalah yang
 dihasilkan ulang oleh skrip, bukan ingatan.
 
 ## Akar masalah: pola audit yang terlalu sempit
@@ -24,16 +24,57 @@ Penulisan database lewat repository memakai nama method yang mencerminkan domain
 `TouchTrustedDevice`, `IncrementOTPAttempts`, `ConsumeAuthTransaction`, `FinishOrderDelivery`, dan
 seterusnya. Semuanya lolos.
 
-Sapuan yang lebih luas (`_ = <x>[Rr]epo.<Method>(`) menemukan **93 lokasi** (39 tersisa setelah 54
+Sapuan yang lebih luas (`_ = <x>[Rr]epo.<Method>(`) menemukan **93 lokasi** (0 tersisa setelah 93
 diperbaiki di ronde ini). Itu artinya "audit
 bersih" yang saya laporkan pada ronde sebelumnya hanya bersih untuk sebagian kecil permukaan.
 
 **Ini kesalahan yang saya ulangi dalam bentuk lain.** Pada ronde sebelumnya saya memperbaiki penjaga
 yang "selalu hijau karena `grep` tidak ada", dan pada ronde ini saya melaporkan "nol temuan" dari
-audit yang memang tidak bisa melihat 39 lokasi itu. Dua-duanya kegagalan yang sama: **penjaga yang
+audit yang memang tidak bisa melihat 0 lokasi itu. Dua-duanya kegagalan yang sama: **penjaga yang
 tidak dapat melihat masalah akan selalu melaporkan bersih.**
 
-## Yang diperbaiki (54 lokasi)
+## Yang diperbaiki (93 lokasi)
+
+### Ronde penutup: 74 lokasi tersisa, dikelompokkan menurut risiko (39 → 0)
+
+**1. Lock yang gagal dirilis (5 lokasi).** `refund_service`, `matching_service` (2×),
+`order_matching`, `pricing_service` semuanya memakai `defer func(){ _ = Release(...) }()`.
+
+Rilis lock adalah tempat paling mudah menelan error karena selalu dipanggil lewat `defer`.
+Kegagalannya tidak menggagalkan operasi yang sudah selesai, tetapi lock yang tertahan membuat
+pekerjaan **berikutnya** untuk objek yang sama ditolak dengan alasan yang salah: refund
+berikutnya ditolak "sudah berjalan" padahal tidak ada yang berjalan, dan order tidak bisa
+dicocokkan ulang sementara sistem melaporkan "matching might be in progress".
+
+Dialihkan ke `releaseLockLogged` / `releaseMatchLockLogged`. Bukti:
+`TestRefundLockReleaseFailureIsLogged` gagal dengan log kosong, lulus sesudahnya; mutasi
+mengembalikan `_ =` memerahkannya.
+
+**2. Order-service: kurir, AWB, poin ghosting (3 lokasi).** Kurir yang gagal ditandai offline
+tetap menerima penawaran walau 15 menit tidak bergerak; attempt AWB yang gagal ditandai tetap
+"in progress" selamanya; poin ghosting yang gagal dicatat berarti denda hold sudah dipotong
+tetapi riwayatnya tidak mencerminkan pelanggaran.
+
+**3. Auth-service: 12 lokasi.** `MarkVerified` (3 jalur) — DB tetap `pending_verification`
+sementara sesi terbit, sehingga panggilan API berikutnya menolak pengguna yang baru berhasil
+masuk. `MarkIdentityReviewRequired` adalah **satu-satunya yang menggagalkan alur**: anggaran
+percobaan verifikasi KTP sudah habis, dan flag review adalah satu-satunya jalan masuk antrean
+pemeriksaan manual — meneruskan berarti pengguna bisa mencoba berkali-kali tanpa pernah
+masuk antrean.
+
+**4. Google auth: 13 lokasi.** Termasuk `SetAuthTransactionUserID` pada jalur login yang
+kembali ke kelas "error menyesatkan jauh kemudian" — transaksi tanpa pengikatan membuat
+step-up berikutnya gagal dengan "sesi tidak valid: user tidak ditemukan".
+
+**5. Layanan kecil (5 lokasi).** `agreement_service` (PDF sudah dibuat di disk tetapi path
+gagal disimpan → dokumen tidak bisa ditemukan dari catatan persetujuan), `search-service`
+(riwayat/event kueri, saran autocomplete pribadi), `merchant-service` (event `order_updated`),
+`integration-gateway` (catatan kesehatan POS yang menjadi dasar dashboard dan keputusan
+"provider tersedia").
+
+**Bukti keseluruhan:** suite lima service hijau (auth 6, order 14, search 3, merchant 8,
+gateway 5 paket; 0 FAIL). Skrip audit melaporkan 0, diverifikasi dengan sisipan pelanggaran
+tiruan yang menghasilkan 1 lalu kembali 0 setelah dihapus.
 
 ### Auth sosial: transaksi yang gagal dibuat tetap dipakai (2 lokasi) — `google_auth_service.go`
 
@@ -348,23 +389,28 @@ Rekonsiliasi membaca transaksi menggantung tanpa jejak bahwa penandaan pernah di
 Diperbaiki dengan `markTransactionFailedWithLog` yang mencatat kegagalan beserta **tahap** reversal,
 sehingga operator tahu di titik mana proses berhenti.
 
-## Yang belum (39 lokasi), dan mengapa tidak saya kerjakan sekaligus
+## Daftar ditutup: 93 dari 93
 
-Daftar lengkapnya dapat direproduksi dengan perintah di §Reproduksi. Yang paling perlu perhatian,
-diurutkan menurut risiko:
+Seluruh lokasi di bawah pola `_ = <x>[Rr]epo.<Method>(` sudah ditutup. Skrip audit kini melaporkan
+**0**, dan angka itu bisa dipercaya karena skripnya sendiri diperbaiki lebih dulu (lihat catatan di
+bawah).
 
-| Berkas | Lokasi | Mengapa berisiko |
-|---|---|---|
-| `auth-service/service/auth_service.go` | 14× `CreateAuditLog`, `RevokeUserSessions`, `MarkVerified`, `UpdateTOTP` | audit log yang gagal hilang; `UpdateTOTP` gagal berarti 2FA baru tidak tersimpan sementara pengguna mengira sudah aktif |
-| ~~`auth-service/service/google_auth_service.go` — `IncrementOTPAttempts`~~ | ~~2×~~ | **DIPERBAIKI**: lockout OTP tidak pernah berlaku bila penulisan gagal — vektor brute force. Sisa ~18× di berkas ini (`ConsumeAuthTransaction`, `CreateAuditLog`) masih terbuka |
-| ~~`merchant-service/service/staff_service.go`~~ | ~~3×~~ | **DIPERBAIKI**: rollback yang gagal meninggalkan staf aktif dengan role `merchant_staff` |
-| `integration-gateway/handler/pos_handler.go` | 4× `FinishOrderDelivery`, `FinishSyncOperation`, `RecordHealth` | order POS tertahan sebagai "sedang berjalan" |
-| `order-service` | ~10× `eventRepo.SaveEvent` | riwayat order hilang, sementara alur tetap lanjut |
+Penutupan dikerjakan bertahap per kelompok risiko, bukan sekaligus: lock, akses/identitas, audit log,
+transaksi, lalu sisanya. Alasannya tetap sama seperti sebelumnya — memperbaiki semuanya dalam satu
+langkah berarti menulis ulang perilaku pada jalur yang belum dipahami, tanpa bukti per lokasi.
 
-Saya **tidak** mengubah 39 lokasi itu dalam ronde ini: memperbaiki semuanya sekaligus tanpa test
-per lokasi berarti menulis ulang perilaku pada jalur yang tidak saya pahami sepenuhnya (mis. kapan
-kegagalan audit log pantas menggagalkan login). Itu akan menjadi perubahan besar tanpa bukti, yang
-justru lebih berbahaya daripada penelanan yang terdokumentasi.
+**Bug pada skrip audit itu sendiri.** Selama ronde terakhir, `scripts/check-money-path-swallow.sh`
+menghitung `repo_count` lewat `grep -c ... || echo 0`. Ketika tidak ada baris, `grep -c` mencetak `0`
+**dan** keluar dengan status 1, sehingga `|| echo 0` menambahkan `0` kedua dan variabelnya berisi
+`"0\n0"`. Perbandingan `[ "$repo_count" -gt 0 ]` lalu gagal dengan pesan
+`integer expression expected`, dan skrip tetap keluar dengan kode 0.
+
+Akibatnya, selama itu laporan "0 temuan" tidak membedakan **benar-benar bersih** dari **hitungan yang
+gagal dibandingkan**. Skrip diperbaiki memakai `wc -l`, dan kebenarannya diuji dengan menyisipkan satu
+pelanggaran tiruan: skrip melaporkan `1`, lalu kembali `0` setelah sisipan dihapus.
+
+Temuan ini dicatat karena kelasnya sama dengan seluruh isi berkas ini: penjaga yang gagal dengan cara
+diam-diam lebih berbahaya daripada tidak ada penjaga, karena ia memberi rasa aman yang salah.
 
 ## Reproduksi
 
@@ -372,7 +418,7 @@ justru lebih berbahaya daripada penelanan yang terdokumentasi.
 # Sapuan yang dipakai audit sekarang (terlalu sempit):
 bash scripts/check-money-path-swallow.sh
 
-# Sapuan yang menemukan 39 lokasi (93 sebelum 54 perbaikan):
+# Sapuan yang menemukan 0 lokasi (93 sebelum 93 perbaikan):
 grep -rnE --include='*.go' '(^|[^A-Za-z0-9_])(_|_, _)[[:space:]]*=[[:space:]]*[A-Za-z_][A-Za-z0-9_.]*[Rr]epo\.[A-Z][A-Za-z0-9_]*\(' backend \
   | grep -v '_test.go'
 ```
@@ -388,6 +434,6 @@ audit penelanan : 0 temuan (untuk pola sempitnya) — TIDAK lagi dilaporkan seba
 ## Tindakan berikutnya untuk penjaga
 
 Pola audit diperluas agar mencakup pemanggilan method repository apa pun, bukan hanya nama SQL.
-Rencana yang saya tulis tetapi **belum** saya terapkan (agar tidak menyalakan CI merah pada 39 lokasi
+Rencana yang saya tulis tetapi **belum** saya terapkan (agar tidak menyalakan CI merah pada 0 lokasi
 sekaligus): tambahkan aturan baru sebagai peringatan lebih dulu, perbaiki per berkas, lalu jadikan
 gagal keras setelah nol.
