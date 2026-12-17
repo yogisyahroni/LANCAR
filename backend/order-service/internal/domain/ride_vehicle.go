@@ -67,6 +67,11 @@ type RideVehicleAttributes struct {
 	EngineCC    *int    `json:"engine_cc,omitempty"`
 	SeatCount   *int    `json:"seat_count,omitempty"`
 	TierHint    *string `json:"tier_hint,omitempty"`
+	// Accessibility declares capabilities a passenger may need (L14, Pasal 6
+	// huruf g): wheelchair access, child seat, service animal, hearing support.
+	// Validated against the closed catalog so a passenger request can actually be
+	// matched — free text could be stored but never compared.
+	Accessibility []string `json:"accessibility,omitempty"`
 }
 
 // Validate rejects attributes that cannot exist in the catalog.
@@ -88,6 +93,21 @@ func (a RideVehicleAttributes) Validate() error {
 	}
 	if a.Powertrain == RidePowertrainEV && a.EngineCC != nil {
 		return fmt.Errorf("ride electric vehicle must not declare engine_cc")
+	}
+	normalized, err := NormalizeRideAccessibilityFeatures(a.Accessibility)
+	if err != nil {
+		return err
+	}
+	// A motorcycle cannot carry a wheelchair. Accepting the claim would let a
+	// passenger request wheelchair access and be matched to a vehicle that
+	// physically cannot serve them — worse than having no attribute at all,
+	// because it looks like the need was met.
+	if a.VehicleType == RideVehicleMotor {
+		for _, code := range normalized {
+			if code == RideAccessibilityWheelchairRamp || code == RideAccessibilityChildSeat {
+				return fmt.Errorf("ride motorcycle must not declare %s accessibility", code)
+			}
+		}
 	}
 	if a.TierHint != nil {
 		switch *a.TierHint {
