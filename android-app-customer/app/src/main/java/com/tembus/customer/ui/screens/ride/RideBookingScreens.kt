@@ -3,6 +3,11 @@ package com.tembus.customer.ui.screens.ride
 import android.Manifest
 import android.content.pm.PackageManager
 import android.location.Geocoder
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -66,6 +71,7 @@ import com.tembus.customer.ui.components.getTembusRideClassSubtitle
 import com.tembus.customer.ui.components.maps.LatLng
 import com.tembus.customer.ui.components.maps.RuntimeMapMarker
 import com.tembus.customer.ui.components.maps.RuntimeMapRenderer
+import com.tembus.customer.ui.designsystem.motionDurationMillis
 import com.tembus.customer.ui.localization.CustomerTextCatalog
 
 /**
@@ -438,6 +444,18 @@ fun RideClassSelectScreen(
                     "CAR", "MOBIL" -> "Mobil"
                     else -> option.vehicleType.trim().ifBlank { "Kendaraan" }
                 }
+                // Motion Spec: perubahan state kartu memakai crossfade singkat
+                // dan tetap 0 ms saat pengguna mematikan animasi.
+                val containerColor by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                    animationSpec = tween(motionDurationMillis(180)),
+                    label = "ride-class-container",
+                )
+                val borderColor by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    animationSpec = tween(motionDurationMillis(180)),
+                    label = "ride-class-border",
+                )
                 Card(
                     onClick = {
                         viewModel.selectClass(option)
@@ -447,14 +465,8 @@ fun RideClassSelectScreen(
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
                         .criticalAction("Pilih layanan ${option.serviceClass}"),
-                    border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (selected) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surface
-                        },
-                    ),
+                    border = BorderStroke(2.dp, borderColor),
+                    colors = CardDefaults.cardColors(containerColor = containerColor),
                 ) {
                     Row(
                         modifier = Modifier.padding(16.dp),
@@ -486,7 +498,11 @@ fun RideClassSelectScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            if (selected) {
+                            AnimatedVisibility(
+                                visible = selected && uiState.quote != null,
+                                enter = fadeIn(tween(motionDurationMillis(180))) +
+                                    expandVertically(tween(motionDurationMillis(180))),
+                            ) {
                                 uiState.quote?.let { quote ->
                                     Text(
                                         text = formatRupiah(quote.totalPriceIdr),
