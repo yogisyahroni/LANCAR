@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -139,9 +140,9 @@ internal fun CompactActiveOrdersSummaryCard(
     ) {
         Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("$serviceLabel  •  #$orderRef", fontSize = 11.sp, color = Muted, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("$serviceLabel  •  #$orderRef", fontSize = 12.sp, color = Muted, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Surface(color = AccentSoft, shape = RoundedCornerShape(999.dp)) {
-                    Text(statusPill, color = OrangeCta, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
+                    Text(statusPill, color = OrangeCta, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
                 }
             }
             Spacer(Modifier.height(3.dp))
@@ -167,17 +168,17 @@ internal fun CompactActiveOrdersSummaryCard(
                         if (vehicle != null) append(" ($vehicle)")
                     },
                     color = Ink,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 if (eta != null) {
-                    Text("$eta Menit", color = OrangeCta, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("$eta Menit", color = OrangeCta, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
                 if (distance != null) {
-                    Text(" (${distance})", color = OrangeCta, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(" (${distance})", color = OrangeCta, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
             Spacer(Modifier.height(5.dp))
@@ -185,26 +186,26 @@ internal fun CompactActiveOrdersSummaryCard(
                 progress = { activeOrderProgress(primaryOrder.status.lowercase()) },
                 modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
                 color = OrangeCta,
-                trackColor = Color(0xFFE4EEE9),
+                trackColor = PrimarySoft,
             )
             Spacer(Modifier.height(7.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (eta != null) "Tiba estimasi dalam $eta menit" else "Status diperbarui dari server",
                     color = Muted,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     modifier = Modifier.weight(1f),
                 )
                 Button(
                     onClick = { if (orderCount == 1) onTrackingClick(primaryOrder) else onViewAllClick() },
                     shape = RoundedCornerShape(999.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = OrangeCta, contentColor = OnOrangeCta),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
-                    modifier = Modifier.height(28.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier.height(48.dp),
                 ) {
-                    Text(if (orderCount > 1) "Semua ($orderCount)" else "Lacak Live", fontSize = 11.sp, fontWeight = FontWeight.Black)
+                    Text(if (orderCount > 1) "Semua ($orderCount)" else "Lacak Live", fontSize = 12.sp, fontWeight = FontWeight.Black)
                     Spacer(Modifier.width(3.dp))
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(11.dp))
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -245,16 +246,16 @@ internal fun EmptyActiveOrderCard(
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
                 Text("Belum ada pesanan aktif", fontSize = 13.sp, fontWeight = FontWeight.Black, color = Ink)
-                Text("Pesanan yang sedang berjalan akan muncul di sini.", fontSize = 11.sp, color = Muted, maxLines = 2)
+                Text("Pesanan yang sedang berjalan akan muncul di sini.", fontSize = 12.sp, color = Muted, maxLines = 2)
             }
             Button(
                 onClick = onBookingClick,
                 shape = RoundedCornerShape(999.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = OrangeCta, contentColor = OnOrangeCta),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
-                modifier = Modifier.height(30.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                modifier = Modifier.height(48.dp),
             ) {
-                Text("Pesan", fontSize = 11.sp, fontWeight = FontWeight.Black)
+                Text("Pesan", fontSize = 12.sp, fontWeight = FontWeight.Black)
             }
         }
     }
@@ -460,23 +461,23 @@ internal fun IncomingPackageCard(
                 Text(
                     order.status.replace("_", " ").uppercase(),
                     color = statusColor,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
             if (canOpenChat) {
                 Surface(
-                    modifier = Modifier.clickable { onChatClick() },
+                    modifier = Modifier.heightIn(min = 48.dp).clickable { onChatClick() },
                     color = LcGreen,
                     shape = RoundedCornerShape(999.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.ChatBubbleOutline, contentDescription = "", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Default.ChatBubbleOutline, contentDescription = "", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Chat", color = MaterialTheme.colorScheme.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("Chat", color = MaterialTheme.colorScheme.onPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }

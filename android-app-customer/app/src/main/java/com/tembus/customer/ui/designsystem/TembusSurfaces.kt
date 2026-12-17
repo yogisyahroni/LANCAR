@@ -30,7 +30,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.runtime.Composable
@@ -56,9 +56,9 @@ data class TembusNavigationItem(
     val icon: ImageVector,
     val selected: Boolean,
     val onClick: () -> Unit,
+    /** Ikon bar bawah eksplisit; jangan dipetakan dari string label. */
+    val phoneBarIcon: ImageVector,
     val enabled: Boolean = true,
-    /** UX-GLOB-3: ikon bar bawah eksplisit — jangan dipetakan dari string label. */
-    val phoneBarIcon: ImageVector? = null,
 )
 
 @Composable
@@ -147,7 +147,7 @@ fun TembusBottomNavigation(
                 selected = item.selected,
                 onClick = item.onClick,
                 enabled = item.enabled,
-                icon = { Icon(item.bottomBarIcon(), contentDescription = item.label) },
+                icon = { Icon(item.phoneBarIcon, contentDescription = item.label) },
                 label = { Text(item.label) },
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = selectedContentColor,
@@ -163,26 +163,14 @@ fun TembusBottomNavigation(
     }
 }
 
-/**
- * Canonical customer bottom-bar icons from the Figma navigation shell.
- * Call sites may keep their legacy icon for the large-screen rail, but the
- * phone bottom bar must stay visually consistent on every destination.
- */
-/**
- * UX-GLOB-3: fallback lama memetakan ikon dari STRING LABEL ("beranda" →
- * GridView) — pecah saat lokalisasi. Sekarang pemanggil yang menyetel
- * [TembusNavigationItem.phoneBarIcon] secara eksplisit; pemetaan string hanya
- * dipertahankan untuk pemanggil lama yang belum migrasi.
- */
-private fun TembusNavigationItem.bottomBarIcon(): ImageVector =
-    phoneBarIcon ?: when (label.trim().lowercase()) {
-        "beranda" -> Icons.Outlined.GridView
-        "aktivitas" -> Icons.AutoMirrored.Outlined.ReceiptLong
-        "pesan" -> Icons.Outlined.ChatBubbleOutline
-        "notifikasi" -> Icons.Outlined.NotificationsNone
-        "akun" -> Icons.Outlined.PersonOutline
-        else -> icon
-    }
+/** Ikon kanonik bar bawah customer, dipakai semua layar agar konsisten. */
+object TembusPhoneBarIcons {
+    val Home = Icons.Outlined.Home
+    val History = Icons.AutoMirrored.Outlined.ReceiptLong
+    val Messages = Icons.Outlined.ChatBubbleOutline
+    val Notifications = Icons.Outlined.NotificationsNone
+    val Profile = Icons.Outlined.PersonOutline
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -215,7 +215,7 @@ internal fun FigmaPromoBanner(
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF003D27)),
+        colors = CardDefaults.cardColors(containerColor = BrandHeader),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         onClick = onClick,
     ) {
@@ -234,7 +234,7 @@ internal fun FigmaPromoBanner(
                         Text(
                             label.uppercase(),
                             color = OnOrangeCta,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Black,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         )
@@ -265,9 +265,9 @@ internal fun FigmaPromoBanner(
                 body?.let { copy ->
                     Text(
                         copy,
-                        color = Color(0xFFA7C4B6),
-                        fontSize = 12.sp,
-                        lineHeight = 13.sp,
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 3.dp),
@@ -277,7 +277,7 @@ internal fun FigmaPromoBanner(
                     Spacer(Modifier.height(8.dp))
                     Surface(color = OrangeCta, shape = RoundedCornerShape(999.dp)) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(label, color = OnOrangeCta, fontSize = 12.sp, fontWeight = FontWeight.Black)
@@ -301,10 +301,10 @@ internal fun FigmaPromoBanner(
                         modifier = Modifier.size(112.dp).clip(RoundedCornerShape(20.dp)),
                     )
                 } else {
-                    Box(Modifier.size(112.dp).clip(CircleShape).border(8.dp, Color(0xFF1E654A), CircleShape))
-                    Box(Modifier.size(76.dp).clip(CircleShape).border(7.dp, Color(0xFF1E654A), CircleShape))
-                    Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF1E654A)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.LocalShipping, contentDescription = null, tint = Color(0xFFB8D8C7), modifier = Modifier.size(22.dp))
+                    Box(Modifier.size(112.dp).clip(CircleShape).border(8.dp, Color.White.copy(alpha = 0.16f), CircleShape))
+                    Box(Modifier.size(76.dp).clip(CircleShape).border(7.dp, Color.White.copy(alpha = 0.16f), CircleShape))
+                    Box(Modifier.size(42.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.LocalShipping, contentDescription = null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(22.dp))
                     }
                 }
             }
@@ -351,13 +351,6 @@ internal fun FigmaHomeHeader(
     showWalletCard: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val areaLabel = locationLabel
-        ?.substringAfterLast(",")
-        ?.trim()
-        ?.removePrefix("Kecamatan ")
-        ?.takeIf { it.isNotBlank() }
-        ?: "Pilih area"
-
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -366,50 +359,9 @@ internal fun FigmaHomeHeader(
             .padding(horizontal = 16.dp, vertical = 6.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = TembusCopy.BrandName,
-                color = MaterialTheme.colorScheme.primary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 0.3.sp,
-            )
-            Spacer(Modifier.width(8.dp))
-            Surface(
-                modifier = Modifier
-                    .heightIn(min = 44.dp)
-                    .clickable(role = Role.Button, onClick = onLocationClick)
-                    .semantics {
-                        contentDescription = if (locationLabel.isNullOrBlank()) {
-                            "Pilih area dan aktifkan lokasi"
-                        } else {
-                            "Lokasi aktif $areaLabel. Ubah area"
-                        }
-                        role = Role.Button
-                    },
-                color = MaterialTheme.colorScheme.tertiaryContainer,
-                shape = RoundedCornerShape(999.dp),
-                border = BorderStroke(1.dp, OrangeCta.copy(alpha = 0.28f)),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(12.dp))
-                    Spacer(Modifier.width(3.dp))
-                    Text(areaLabel, color = MaterialTheme.colorScheme.onTertiaryContainer, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-        Spacer(Modifier.height(9.dp))
-        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 44.dp)
+                .heightIn(min = 48.dp)
                 .clickable(role = Role.Button, onClick = onLocationClick)
                 .semantics {
                     contentDescription = if (locationLabel.isNullOrBlank()) {
@@ -423,12 +375,12 @@ internal fun FigmaHomeHeader(
         ) {
             Icon(Icons.Default.LocationOn, contentDescription = null, tint = OrangeCta, modifier = Modifier.size(13.dp))
             Spacer(Modifier.width(4.dp))
-            Text("LOKASI ANDA", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
+            Text("LOKASI ANDA", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
             Spacer(Modifier.width(7.dp))
             Text(
                 locationLabel ?: "Pilih titik lokasi",
                 color = Ink,
-                fontSize = 12.sp,
+                fontSize = 14.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -449,14 +401,14 @@ internal fun FigmaHomeHeader(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(40.dp)
+                    .height(48.dp)
                     .clickable(role = Role.Button, onClick = onSearchClick)
                     .semantics {
                         contentDescription = "$customerName. Cari layanan TEMBUS"
                         role = Role.Button
                     },
                 color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(24.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Row(
@@ -465,7 +417,7 @@ internal fun FigmaHomeHeader(
                 ) {
                     Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Cari layanan…", color = Muted, fontSize = 11.sp)
+                    Text("Cari layanan…", color = Muted, fontSize = 14.sp)
                     Spacer(Modifier.weight(1f))
                     // UX-GLOB-4: ikon GridView dekoratif dihapus — tanpa fungsi
                     // dan mengganggu fokus search bar.
@@ -497,7 +449,7 @@ internal fun WalletCard(
             .fillMaxWidth()
             .padding(horizontal = 0.dp),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF006640)),
+        colors = CardDefaults.cardColors(containerColor = Primary),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Row(
@@ -519,35 +471,37 @@ internal fun WalletCard(
             }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text("SALDO TEMBUS-PAY", fontWeight = FontWeight.Medium, fontSize = 11.sp, color = Color(0xFFA9D4C0), letterSpacing = 0.4.sp)
+                Text("SALDO TEMBUS-PAY", fontWeight = FontWeight.Medium, fontSize = 12.sp, color = Color.White.copy(alpha = 0.78f), letterSpacing = 0.4.sp)
                 Text(
                     text = balance?.let { "Rp ${formatHomeRupiah(it)}" } ?: "Saldo belum tersedia",
                     fontWeight = FontWeight.Black,
-                    fontSize = if (balance == null) 11.sp else 14.sp,
+                    fontSize = if (balance == null) 12.sp else 16.sp,
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             Surface(
-                color = Color(0xFF1B7A59),
+                color = Color.White.copy(alpha = 0.16f),
                 shape = RoundedCornerShape(999.dp),
-                modifier = Modifier.clickable(role = Role.Button, onClick = onVoucherClick),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .clickable(role = Role.Button, onClick = onVoucherClick),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Image(
                         painter = painterResource(R.drawable.ic_3d_voucher_promo),
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
                         voucherCount?.takeIf { it > 0 }?.let { "$it Voucher" } ?: "Voucher",
                         color = Color.White,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -555,16 +509,16 @@ internal fun WalletCard(
             Spacer(Modifier.width(7.dp))
             Box(
                 modifier = Modifier
-                    .size(27.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .background(OrangeCta),
                 contentAlignment = Alignment.Center,
             ) {
                 IconButton(
                     onClick = onTopUpClick,
-                    modifier = Modifier.size(27.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Top up saldo", tint = OnOrangeCta, modifier = Modifier.size(17.dp))
+                    Icon(Icons.Default.Add, contentDescription = "Top up saldo", tint = OnOrangeCta, modifier = Modifier.size(22.dp))
                 }
             }
         }
@@ -594,8 +548,6 @@ internal fun TembusHomeServiceGrid(
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Layanan Utama", color = Ink, fontWeight = FontWeight.Black, fontSize = 14.sp)
-            Spacer(Modifier.weight(1f))
-            Text("CEPAT & SIAGA", color = OrangeCta, fontWeight = FontWeight.Bold, fontSize = 11.sp)
         }
         Spacer(Modifier.height(8.dp))
         // Customer Home Figma: grid 2x3 — Kirim | Agregator | Food /
@@ -605,7 +557,7 @@ internal fun TembusHomeServiceGrid(
             TembusHomeServiceTile("Kirim Paket", Icons.Default.Send, TembusHomeServiceTone.Primary, onKirimClick, subtitle = "Instant & Sameday", modifier = Modifier.weight(1f), imageRes = R.drawable.ic_3d_kirim_paket)
             TembusHomeServiceTile("Agregator", Icons.Default.LocalShipping, TembusHomeServiceTone.Primary, onAggregatorClick, subtitle = "Pick-up Driver", modifier = Modifier.weight(1f), imageRes = R.drawable.ic_3d_agregator)
             if (showFood) {
-                TembusHomeServiceTile(TembusServiceIcons.Food.label, TembusServiceIcons.Food.icon, TembusHomeServiceTone.Food, onFoodClick, modifier = Modifier.weight(1f), imageRes = TembusServiceIcons.Food.imageRes)
+                TembusHomeServiceTile(TembusServiceIcons.Food.label, TembusServiceIcons.Food.icon, TembusHomeServiceTone.Food, onFoodClick, subtitle = "Kuliner Hangat", modifier = Modifier.weight(1f), imageRes = TembusServiceIcons.Food.imageRes)
             }
             if (showRide) {
                 TembusHomeServiceTile(
@@ -613,6 +565,7 @@ internal fun TembusHomeServiceGrid(
                     TembusServiceIcons.Ride.icon,
                     TembusHomeServiceTone.Primary,
                     onRideClick,
+                    subtitle = "Antar Jemput",
                     modifier = Modifier.weight(1f),
                     imageRes = TembusServiceIcons.Ride.imageRes,
                 )
@@ -641,17 +594,14 @@ internal fun TembusHomeServiceTile(
     emergency: Boolean = false,
     // Art 3D untuk tile layanan; null berarti pakai glyph `icon` (mis. Cari).
     @DrawableRes imageRes: Int? = null,
-    // UX-GLOB-3: subtitle eksplisit — fallback when(label) hanya untuk
-    // pemanggil lama dan pecah saat label dilokalisasi.
-    subtitle: String? = null,
+    // Subtitle wajib: label dilokalisasi, jadi subtitle tidak boleh diturunkan dari label.
+    subtitle: String,
     modifier: Modifier = Modifier
 ) {
     val (bgColor, iconColor) = when (tone) {
-        TembusHomeServiceTone.Primary -> PrimarySoft to Color(0xFF006640)
+        TembusHomeServiceTone.Primary, TembusHomeServiceTone.Secondary -> PrimarySoft to Primary
         TembusHomeServiceTone.Food -> AccentSoft to OrangeCta
-        TembusHomeServiceTone.Secondary -> PrimarySoft to Color(0xFF006640)
-        TembusHomeServiceTone.Emergency -> AccentSoft to OrangeCtaDeep
-        TembusHomeServiceTone.Towing -> Color(0xFFFFEAE6) to OrangeCtaDeep
+        TembusHomeServiceTone.Emergency, TembusHomeServiceTone.Towing -> AccentSoft to OrangeCtaDeep
     }
     Column(
         modifier = modifier
@@ -699,7 +649,7 @@ internal fun TembusHomeServiceTile(
                         MaterialText(
                             badge,
                             color = OnOrangeCta,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             lineHeight = 14.sp,
                             fontWeight = FontWeight.Black,
                         )
@@ -710,23 +660,15 @@ internal fun TembusHomeServiceTile(
         Spacer(Modifier.height(4.dp))
         MaterialText(
             text = label,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         MaterialText(
-            text = subtitle ?: when (label.lowercase()) {
-                "kirim paket" -> "Instant & Sameday"
-                "agregator" -> "Pick-up Driver"
-                "food" -> "Kuliner Hangat"
-                "tambal ban" -> "Darurat Siaga"
-                "towing" -> "Derek Motor/Mobil"
-                "cari" -> "Semua layanan"
-                else -> "Semua Ekspedisi"
-            },
-            fontSize = 11.sp,
+            text = subtitle,
+            fontSize = 12.sp,
             color = Muted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -937,13 +879,15 @@ private fun TembusMiniCta(label: String) {
         shape = RoundedCornerShape(999.dp),
         color = OrangeCta,
         contentColor = OnOrangeCta,
+        modifier = Modifier.heightIn(min = 48.dp),
     ) {
-        Text(
-            text = label,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-        )
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp)) {
+            Text(
+                text = label,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
     }
 }
 
@@ -979,13 +923,20 @@ internal fun TembusFoodRecommendationStrip(
                 overflow = TextOverflow.Ellipsis,
             )
             if (merchants.isNotEmpty()) {
-                Text(
-                    "Semua (${merchants.size})",
-                    color = OrangeCta,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable(role = Role.Button) { onSeeAllClick() }
-                )
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clickable(role = Role.Button) { onSeeAllClick() }
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "Semua (${merchants.size})",
+                        color = OrangeCta,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -1083,7 +1034,7 @@ internal fun TembusFoodRecommendationStrip(
                             Column(Modifier.padding(10.dp)) {
                                 Text(
                                     merchant.name,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     color = Muted,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1099,23 +1050,23 @@ internal fun TembusFoodRecommendationStrip(
                                 )
                                 Text(
                                     previewDescription ?: ratingLabel,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     color = Muted,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Spacer(Modifier.height(5.dp))
-                                Text(ratingLabel, fontSize = 11.sp, color = Muted, maxLines = 1)
+                                Text(ratingLabel, fontSize = 12.sp, color = Muted, maxLines = 1)
                                 Spacer(Modifier.height(7.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     previewItem?.price?.takeIf { it > 0 }?.let {
-                                        Text(formatIdr(it), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Ink, modifier = Modifier.weight(1f))
+                                        Text(formatIdr(it), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Ink, modifier = Modifier.weight(1f))
                                     } ?: Spacer(Modifier.weight(1f))
                                     merchant.distanceKm?.let {
                                         Surface(color = AccentSoft, shape = RoundedCornerShape(999.dp)) {
                                             Text(
                                                 "${String.format(java.util.Locale.US, "%.1f", it)} km",
-                                                fontSize = 11.sp,
+                                                fontSize = 12.sp,
                                                 color = OrangeCta,
                                                 fontWeight = FontWeight.Bold,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),

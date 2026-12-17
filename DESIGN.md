@@ -449,10 +449,15 @@ Merchant:
 > aktif tampil PALING ATAS (standar Gojek/Grab), header memakai generasi
 > Figma terang (bukan hijau gelap), dan tile kelima grid adalah "Cari"
 > (Universal Search) — bukan "Ambil Paket"/"Lainnya".
+>
+> **Diperbarui 2026-12-17 (UX-HOME-2026-005):** header Home menyisakan satu
+> baris lokasi aktif (pill area duplikat dihapus), teks informasi minimal
+> 12sp, touch target utama minimal 48dp, dan banner legacy tidak lagi
+> dirender berdampingan dengan hero carousel.
 
 ```text
 ┌────────────────────────────────────────┐
-│ Light Figma header: brand + lokasi     │
+│ Light Figma header: lokasi aktif       │
 │ LOKASI ANDA row (satu baris aktif)     │
 │ Search bar ("Cari layanan…")           │
 │ Wallet / voucher shortcut              │

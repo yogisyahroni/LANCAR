@@ -63,6 +63,7 @@ import com.tembus.customer.ui.components.LoadingListPlaceholder
 import com.tembus.customer.ui.components.getTembusServiceIconSpec
 import com.tembus.customer.ui.designsystem.TembusBottomNavigation
 import com.tembus.customer.ui.designsystem.TembusNavigationItem
+import com.tembus.customer.ui.designsystem.TembusPhoneBarIcons
 import com.tembus.customer.ui.screens.detail.OrderActionPolicy
 import com.tembus.customer.ui.screens.history.HistoryUiState
 import com.tembus.customer.ui.screens.history.OrderHistoryViewModel
@@ -98,11 +99,11 @@ fun MessagesScreen(
         bottomBar = {
             TembusBottomNavigation(
                 items = listOf(
-                    TembusNavigationItem("Beranda", Icons.Default.LocalShipping, false, onHomeClick),
-                    TembusNavigationItem("Aktivitas", Icons.Default.History, false, onHistoryClick),
-                    TembusNavigationItem("Pesan", Icons.Default.ChatBubbleOutline, true, onClick = {}),
-                    TembusNavigationItem("Notifikasi", Icons.Default.NotificationsActive, false, onNotificationsClick),
-                    TembusNavigationItem("Akun", Icons.Default.Person, false, onProfileClick),
+                    TembusNavigationItem("Beranda", Icons.Default.LocalShipping, false, onHomeClick, phoneBarIcon = TembusPhoneBarIcons.Home),
+                    TembusNavigationItem("Aktivitas", Icons.Default.History, false, onHistoryClick, phoneBarIcon = TembusPhoneBarIcons.History),
+                    TembusNavigationItem("Pesan", Icons.Default.ChatBubbleOutline, true, onClick = {}, phoneBarIcon = TembusPhoneBarIcons.Messages),
+                    TembusNavigationItem("Notifikasi", Icons.Default.NotificationsActive, false, onNotificationsClick, phoneBarIcon = TembusPhoneBarIcons.Notifications),
+                    TembusNavigationItem("Akun", Icons.Default.Person, false, onProfileClick, phoneBarIcon = TembusPhoneBarIcons.Profile),
                 ),
             )
         },

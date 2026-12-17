@@ -6,6 +6,10 @@ import android.location.Geocoder
 import android.os.Build
 import android.content.pm.PackageManager
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
@@ -35,14 +39,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocalShipping
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.NotificationsNone
-import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Restaurant
@@ -75,6 +74,8 @@ import com.tembus.customer.ui.localization.CustomerText as Text
 import com.tembus.customer.ui.components.TembusServiceIcons
 import com.tembus.customer.ui.designsystem.TembusBottomNavigation
 import com.tembus.customer.ui.designsystem.TembusNavigationItem
+import com.tembus.customer.ui.designsystem.TembusPhoneBarIcons
+import com.tembus.customer.ui.designsystem.motionDurationMillis
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.TextButton
@@ -122,7 +123,6 @@ import com.tembus.customer.data.config.ExperienceBannerEvent
 import com.tembus.customer.featureflag.FeatureFlagManager
 import com.tembus.customer.ui.screens.ride.RideAvailabilityPolicy
 import com.tembus.customer.ui.experience.DynamicHomeRenderer
-import com.tembus.customer.domain.config.shouldRenderLegacyGlobalBanner
 import com.tembus.customer.ui.navigation.RemoteDeepLinkResolver
 import com.tembus.customer.ui.navigation.RemoteDeepLinkTarget
 import com.tembus.customer.ui.theme.Accent
@@ -222,7 +222,6 @@ fun DashboardScreen(
     val visibleServices = services
         .filterNot { !foodEntryEnabled && (it.code.equals("food", ignoreCase = true) || it.code.equals("food_delivery", ignoreCase = true)) }
         .filterNot { !rideEntryEnabled && it.code.equals(RideAvailabilityPolicy.SERVICE_CODE, ignoreCase = true) }
-    val showLegacyGlobalBanner = shouldRenderLegacyGlobalBanner(experienceSnapshot)
     val hasUnreadMessages = (notificationUnreadByCategory["message"] ?: 0) > 0
     val notificationPermissionState = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         rememberPermissionState(Manifest.permission.POST_NOTIFICATIONS)
@@ -469,17 +468,21 @@ fun DashboardScreen(
                         val heroSection = experienceSnapshot.manifest.sections
                             .firstOrNull { it.enabled && it.component == "hero_banner" }
 
-                        FigmaPromoBanner(
-                            heroSection = heroSection,
-                            eligiblePromo = featuredPromo,
-                            manifestRevision = experienceSnapshot.manifest.revision,
-                            marketCode = experienceSnapshot.scope?.marketCode ?: experienceSnapshot.manifest.marketCode,
-                            manifestId = experienceSnapshot.manifest.manifestId,
-                            onRemoteAction = onRemoteAction,
-                            onPromoClick = onVoucherClick,
-                            onBannerEvent = viewModel::recordExperienceBannerEvent,
-                            modifier = Modifier.padding(top = 16.dp),
-                        )
+                        // Satu sistem promo: hero statis hanya tampil bila
+                        // carousel CMS tidak sedang menampilkan banner.
+                        if (banners.isEmpty()) {
+                            FigmaPromoBanner(
+                                heroSection = heroSection,
+                                eligiblePromo = featuredPromo,
+                                manifestRevision = experienceSnapshot.manifest.revision,
+                                marketCode = experienceSnapshot.scope?.marketCode ?: experienceSnapshot.manifest.marketCode,
+                                manifestId = experienceSnapshot.manifest.manifestId,
+                                onRemoteAction = onRemoteAction,
+                                onPromoClick = onVoucherClick,
+                                onBannerEvent = viewModel::recordExperienceBannerEvent,
+                                modifier = Modifier.padding(top = 16.dp),
+                            )
+                        }
 
                         // DESIGN.md §12: hero carousel CMS tepat seusai grid layanan.
                         if (banners.isNotEmpty()) {
@@ -541,13 +544,6 @@ fun DashboardScreen(
                         }
                     }
 
-                // A4: global banner (pengumuman in-app platform-wide dari super_admin).
-                if (showLegacyGlobalBanner && banners.isNotEmpty()) {
-                    item {
-                        GlobalBannerCard(banners = banners)
-                    }
-                }
-
                 if (shouldShowNotificationPermissionPrompt) {
                     item {
                         NotificationPermissionPromptCard(
@@ -595,19 +591,25 @@ private fun SharedTransitionScope.CustomerNavigation(
         // UX-GLOB-3: ikon bar bawah disetel eksplisit, bukan dipetakan dari label.
         NavItem("home", "Beranda", Icons.Default.LocalShipping, onHomeClick),
         NavItem("history", "Aktivitas", Icons.Default.History, onHistoryClick),
-        NavItem("business", "Pesan", Icons.Default.ChatBubble, onBusinessClick),
+        NavItem("messages", "Pesan", Icons.Default.ChatBubble, onBusinessClick),
         NavItem("notifications", "Notifikasi", Icons.Default.NotificationsActive, onNotificationsClick),
         NavItem("profile", "Akun", Icons.Default.Person, onProfileClick)
     )
-    // Pemetaan ikon phone bar (UX-GLOB-3) — data, bukan string label.
+    // Ikon phone bar kanonik dari design system, bukan string label.
     val phoneBarIcons = mapOf(
-        "home" to Icons.Outlined.GridView,
-        "history" to Icons.AutoMirrored.Outlined.ReceiptLong,
-        "business" to Icons.Outlined.ChatBubbleOutline,
-        "notifications" to Icons.Outlined.NotificationsNone,
-        "profile" to Icons.Outlined.PersonOutline,
+        "home" to TembusPhoneBarIcons.Home,
+        "history" to TembusPhoneBarIcons.History,
+        "messages" to TembusPhoneBarIcons.Messages,
+        "notifications" to TembusPhoneBarIcons.Notifications,
+        "profile" to TembusPhoneBarIcons.Profile,
     )
-    AnimatedContent(targetState = selectedDestination, label = "customer-navigation-selection") { selected ->
+    val navigationFadeIn = motionDurationMillis(180)
+    val navigationFadeOut = motionDurationMillis(120)
+    AnimatedContent(
+        targetState = selectedDestination,
+        label = "customer-navigation-selection",
+        transitionSpec = { fadeIn(tween(navigationFadeIn)) togetherWith fadeOut(tween(navigationFadeOut)) },
+    ) { selected ->
         if (useNavigationRail) {
             NavigationRail(Modifier.fillMaxHeight()) {
                 items.forEach { item ->
@@ -636,7 +638,7 @@ private fun SharedTransitionScope.CustomerNavigation(
                         icon = item.icon,
                         selected = selected == item.key,
                         onClick = { onSelect(item.key); item.onClick() },
-                        phoneBarIcon = phoneBarIcons[item.key],
+                        phoneBarIcon = phoneBarIcons.getValue(item.key),
                     )
                 },
                 // Customer Home Figma uses a neutral bar with a small orange

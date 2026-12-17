@@ -61,6 +61,7 @@ import com.tembus.customer.ui.components.maps.RuntimeMapMarker
 import com.tembus.customer.ui.components.maps.RuntimeMapRenderer
 import com.tembus.customer.ui.designsystem.TembusBottomNavigation
 import com.tembus.customer.ui.designsystem.TembusNavigationItem
+import com.tembus.customer.ui.designsystem.TembusPhoneBarIcons
 import com.tembus.customer.ui.screens.main.FigmaHomeHeader
 import com.tembus.customer.ui.screens.main.ActiveOrderRecoveryPolicy
 import androidx.compose.foundation.shape.CircleShape
@@ -134,11 +135,11 @@ fun OrderHistoryScreen(
         bottomBar = {
             TembusBottomNavigation(
                 items = listOf(
-                    TembusNavigationItem("Beranda", Icons.Default.LocalShipping, false, onHomeClick),
-                    TembusNavigationItem("Aktivitas", Icons.Default.History, true, { }),
-                    TembusNavigationItem("Pesan", Icons.Default.ChatBubbleOutline, false, onMessagesClick),
-                    TembusNavigationItem("Notifikasi", Icons.Default.NotificationsActive, false, onNotificationsClick),
-                    TembusNavigationItem("Akun", Icons.Default.Person, false, onProfileClick),
+                    TembusNavigationItem("Beranda", Icons.Default.LocalShipping, false, onHomeClick, phoneBarIcon = TembusPhoneBarIcons.Home),
+                    TembusNavigationItem("Aktivitas", Icons.Default.History, true, { }, phoneBarIcon = TembusPhoneBarIcons.History),
+                    TembusNavigationItem("Pesan", Icons.Default.ChatBubbleOutline, false, onMessagesClick, phoneBarIcon = TembusPhoneBarIcons.Messages),
+                    TembusNavigationItem("Notifikasi", Icons.Default.NotificationsActive, false, onNotificationsClick, phoneBarIcon = TembusPhoneBarIcons.Notifications),
+                    TembusNavigationItem("Akun", Icons.Default.Person, false, onProfileClick, phoneBarIcon = TembusPhoneBarIcons.Profile),
                 ),
             )
         },
