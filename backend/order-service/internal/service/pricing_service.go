@@ -71,6 +71,38 @@ const (
 )
 
 func (s *pricingServiceImpl) Estimate(ctx context.Context, req domain.PricingEstimateRequest) (*domain.PricingEstimateResponse, error) {
+	// AUD-009 butir 4: kill switch harus menahan HARGA, bukan hanya pembuatan
+	// order. Tanpa ini, layanan yang dimatikan operator tetap menampilkan
+	// estimasi dan tampak bisa dipesan sampai pengguna gagal di langkah terakhir.
+	//
+	// Diperiksa SEBELUM cache: harga yang sudah ter-cache tidak boleh lolos hanya
+	// karena ia dihitung saat layanan masih hidup.
+	//
+	// Scope memakai kunci fitur yang sama dengan pembuatan order
+	// (`FeatureFlagKeyForModel`), bukan nama model mentah: ride datang sebagai
+	// `can_ride` sementara switch-nya terdaftar sebagai `ride_hailing`, dan
+	// memakai nama mentah membuat switch operator meleset justru pada order ride.
+	//
+	// Kota dan zona dikirim kosong karena permintaan estimasi memang tidak
+	// membawa keduanya. Itu bukan kelalaian: mengarang nilai dari koordinat akan
+	// mempersempit scope lebih dari yang dimaksud operator.
+	for _, model := range req.Models {
+		gated, gateErr := s.flagReader.IsKillSwitchActive(ctx, "new_order_gate", domain.FeatureFlagKeyForModel(model), req.Market, "", "")
+		if gateErr != nil {
+			// Gagal membaca switch berarti menutup layanan, bukan membukanya:
+			// operator yang menekan tombol darurat tidak boleh mendapat jalan
+			// pintas hanya karena penyimpanan flag sedang bermasalah.
+			return nil, fmt.Errorf("service availability control unavailable: %w", gateErr)
+		}
+		if gated {
+			return nil, &domain.ModelUnavailableError{
+				Model:     model,
+				MessageID: "MODEL_UNAVAILABLE",
+				UserMsg:   "The selected delivery service is temporarily unavailable for new orders",
+			}
+		}
+	}
+
 	fingerprint := domain.QuoteInputFingerprint(req)
 	if cached, err := s.redisRepo.GetCachedQuote(ctx, fingerprint); err == nil && cached != nil {
 		telemetry.Default().RecordQuoteCacheHit()
