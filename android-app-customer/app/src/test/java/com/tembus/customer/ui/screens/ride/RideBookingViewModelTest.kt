@@ -115,6 +115,23 @@ class RideBookingViewModelTest {
     }
 
     @Test
+    fun swapLocationsKeepsBothCoordinatesAndSwapsTheirOrder() = runTest {
+        val vm = viewModel(FakeRideRepository(), mutableListOf())
+        vm.onPickupQueryChange("Jalan A")
+        vm.onDropoffQueryChange("Jalan B")
+        vm.setLocations(
+            RideBookingViewModel.RideLocation(-6.2, 106.8, "Pickup"),
+            RideBookingViewModel.RideLocation(-6.3, 106.9, "Dropoff"),
+        )
+        vm.swapLocations()
+        val state = vm.uiState.value
+        assertEquals("Jalan B", state.pickupQuery)
+        assertEquals("Jalan A", state.dropoffQuery)
+        assertEquals("Dropoff", state.pickup?.address)
+        assertEquals("Pickup", state.dropoff?.address)
+    }
+
+    @Test
     fun confirmGoesThroughAndNavigatesWithTheCreatedOrder() = runTest {
         val repo = FakeRideRepository()
         val funnelEvents = mutableListOf<String>()

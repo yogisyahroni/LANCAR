@@ -146,6 +146,19 @@ class RideBookingViewModel @Inject constructor(
         _uiState.update(_uiState.value) { it.copy(dropoffQuery = value, dropoff = null, locationError = null) }
     }
 
+    /** Tukar titik jemput dan tujuan tanpa kehilangan koordinat hasil geocode. */
+    fun swapLocations() {
+        _uiState.update(_uiState.value) {
+            it.copy(
+                pickupQuery = it.dropoffQuery,
+                dropoffQuery = it.pickupQuery,
+                pickup = it.dropoff,
+                dropoff = it.pickup,
+                locationError = null,
+            )
+        }
+    }
+
     /**
      * RH-023 C1/C2: alamat diketik → koordinat dari gateway geocoder. Klien
      * tidak pernah mengarang koordinat; bila geocode kosong, lokasi tetap
