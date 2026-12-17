@@ -2,6 +2,8 @@ package com.tembus.customer.ui.screens.auth
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -518,6 +520,13 @@ private fun GoogleButton(
     isLoading: Boolean = false,
     enabled: Boolean = true
 ) {
+    // Motion Spec: perubahan state tombol (aktif/memuat) bertransisi halus
+    // dan menjadi 0 ms saat pengguna mematikan animasi sistem.
+    val borderAlpha = animateFloatAsState(
+        targetValue = if (enabled && !isLoading) 0.72f else 0.30f,
+        animationSpec = tween(com.tembus.customer.ui.designsystem.motionDurationMillis(180)),
+        label = "google-button-border",
+    )
     OutlinedButton(
         onClick = onClick,
         enabled = enabled && !isLoading,
@@ -525,7 +534,7 @@ private fun GoogleButton(
             .fillMaxWidth()
             .height(56.dp),
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, Primary.copy(alpha = if (enabled && !isLoading) 0.72f else 0.30f)),
+        border = BorderStroke(1.dp, Primary.copy(alpha = borderAlpha.value)),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = Ink,
