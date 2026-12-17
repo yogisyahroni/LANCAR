@@ -747,6 +747,27 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
+      # Setup Buildx menarik `moby/buildkit:buildx-stable-1` dari Docker Hub, dan
+      # tarikan tunggal itu gagal dengan 429 Too Many Requests dari auth.docker.io
+      # (rate limit IP runner). Karena ini langkah pertama, satu tarikan gagal
+      # mematikan seluruh job: tidak ada satu pun image yang dibangun.
+      #
+      # Pra-tarik dengan retry membuat job tidak bergantung pada satu percobaan.
+      # Bila image sudah ada di lokal, setup-buildx memakainya tanpa menarik ulang.
+      # Driver tetap docker-container (default action), jadi cache gha tetap jalan.
+      - name: Pre-pull Buildx image with retry
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if docker pull moby/buildkit:buildx-stable-1; then
+              echo "buildkit image siap pada percobaan $attempt"
+              exit 0
+            fi
+            delay=$((attempt * 20))
+            echo "tarikan ke-$attempt gagal (kemungkinan rate limit Docker Hub); menunggu ${delay}s"
+            sleep "$delay"
+          done
+          echo "gagal menarik moby/buildkit:buildx-stable-1 setelah 5 percobaan"
+          exit 1
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
       - name: Lowercase repo name
