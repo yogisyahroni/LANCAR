@@ -32,6 +32,8 @@ type identityFailRepo struct {
 	createIdentityCall int
 	auditErr           error
 	auditCalls         int
+	setTxUserErr       error
+	setTxUserCalls     int
 }
 
 func (r *identityFailRepo) Create(context.Context, *domain.User) error            { return nil }
@@ -85,7 +87,8 @@ func (r *identityFailRepo) UpdateAuthTransactionStatus(context.Context, string, 
 	return nil
 }
 func (r *identityFailRepo) SetAuthTransactionUserID(context.Context, string, string) error {
-	return nil
+	r.setTxUserCalls++
+	return r.setTxUserErr
 }
 func (r *identityFailRepo) CleanExpiredAuthTransactions(context.Context) error { return nil }
 func (r *identityFailRepo) CreateOTPChallenge(context.Context, *domain.CustomerOTPChallenge) error {

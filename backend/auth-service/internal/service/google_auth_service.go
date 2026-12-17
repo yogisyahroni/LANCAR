@@ -190,6 +190,28 @@ func NewGoogleAuthService(repo GoogleAuthRepository, df domain.DeviceFingerprint
 	}
 }
 
+// writeGoogleAuditLog menulis audit log alur sosial dan TIDAK menelan kegagalannya.
+//
+// Kelasnya sama dengan audit log di `auth_service.go`: kegagalan tidak membuka
+// akses, tetapi menghapus kemampuan menjawab "siapa melakukan apa" pada alur
+// masuk, penautan akun, dan pengiriman OTP.
+//
+// Tidak menggagalkan alur: pada titik-titik ini sesi mungkin sudah terbit, dan
+// mencabutnya karena baris audit gagal akan menghukum pengguna atas kegagalan
+// pencatatan. Yang diperlukan adalah jejak yang bisa ditindaklanjuti.
+func (s *GoogleAuthService) writeGoogleAuditLog(ctx context.Context, log *domain.AuditLog) {
+	if s.repo == nil || log == nil {
+		return
+	}
+	if err := s.repo.CreateAuditLog(ctx, log); err != nil {
+		slog.ErrorContext(ctx, "audit log NOT persisted — action has no accountability trail",
+			"action", log.Action,
+			"actor_id", log.ActorID,
+			"target_id", log.TargetID,
+			"error", err)
+	}
+}
+
 // NewAppleAuthService creates the same hardened social-auth flow for Apple.
 // The provider is opt-in through feature flags and Apple client IDs; no
 // credential or token is embedded in the binary.
@@ -666,7 +688,7 @@ func (s *GoogleAuthService) SendCustomerOTP(ctx context.Context, req *domain.Cus
 
 			if smsErr != nil {
 				// Both channels failed — fail closed
-				_ = s.repo.CreateAuditLog(ctx, &domain.AuditLog{
+				s.writeGoogleAuditLog(ctx, &domain.AuditLog{
 					ActorID:  "system",
 					Action:   "otp_both_channels_failed",
 					TargetID: challenge.ID,
@@ -688,7 +710,7 @@ func (s *GoogleAuthService) SendCustomerOTP(ctx context.Context, req *domain.Cus
 	}
 
 	// Audit log (no PII, no OTP plaintext)
-	_ = s.repo.CreateAuditLog(ctx, &domain.AuditLog{
+	s.writeGoogleAuditLog(ctx, &domain.AuditLog{
 		ActorID:  "system",
 		Action:   "customer_otp_sent",
 		TargetID: challenge.ID,
@@ -921,7 +943,7 @@ func (s *GoogleAuthService) completeRegistration(ctx context.Context, tx *domain
 	}
 
 	// Audit
-	_ = s.repo.CreateAuditLog(ctx, &domain.AuditLog{
+	s.writeGoogleAuditLog(ctx, &domain.AuditLog{
 		ActorID:  user.ID,
 		Action:   "customer_" + provider + "_registration_completed",
 		TargetID: user.ID,
@@ -940,7 +962,7 @@ func (s *GoogleAuthService) completeStepUp(ctx context.Context, tx *domain.Custo
 		return nil, errors.New("akun tidak ditemukan")
 	}
 
-	_ = s.repo.CreateAuditLog(ctx, &domain.AuditLog{
+	s.writeGoogleAuditLog(ctx, &domain.AuditLog{
 		ActorID:  user.ID,
 		Action:   "customer_step_up_otp_completed",
 		TargetID: user.ID,
@@ -985,7 +1007,7 @@ func (s *GoogleAuthService) completeLinkSocial(ctx context.Context, tx *domain.C
 		}
 	}
 
-	_ = s.repo.CreateAuditLog(ctx, &domain.AuditLog{
+	s.writeGoogleAuditLog(ctx, &domain.AuditLog{
 		ActorID:  user.ID,
 		Action:   "customer_" + provider + "_linked",
 		TargetID: user.ID,
@@ -1106,7 +1128,16 @@ func (s *GoogleAuthService) issueOTPVerifySession(ctx context.Context, user *dom
 
 func (s *GoogleAuthService) triggerStepUpOTP(ctx context.Context, user *domain.User, transactionID, deviceID, purpose string) (*domain.GoogleAuthCompleteResponse, error) {
 	if transactionID != "" {
-		_ = s.repo.SetAuthTransactionUserID(ctx, transactionID, user.ID)
+		// Transaksi yang tidak terikat ke pengguna akan gagal JAUH kemudian di
+		// completeStepUp dengan pesan "sesi tidak valid: user tidak ditemukan" —
+		// error yang menunjuk ke tempat yang salah, setelah pengguna menerima
+		// respons "butuh step-up" dan mengirim OTP. Berhenti sekarang, dengan
+		// penyebab yang benar.
+		if linkErr := s.repo.SetAuthTransactionUserID(ctx, transactionID, user.ID); linkErr != nil {
+			slog.ErrorContext(ctx, "auth transaction NOT bound to user — step-up would fail later with a misleading error",
+				"transaction_id", transactionID, "user_id", user.ID, "error", linkErr)
+			return nil, fmt.Errorf("gagal menyiapkan verifikasi tambahan: %w", linkErr)
+		}
 	}
 
 	phoneNumber := user.PhoneNumber
