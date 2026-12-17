@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -34,18 +35,38 @@ type stubIncidentSvc struct {
 	listCalls  int
 	lastState  string
 	lastLimit  int
+	lastCursor string
 	listResult []domain.SafetyIncident
 	listErr    error
+	nextCursor string
+
+	transitionCalls  int
+	lastTarget       domain.SafetyIncidentState
+	transitionResult *domain.SafetyIncident
+	transitionErr    error
 }
 
-func (s *stubIncidentSvc) List(_ context.Context, state string, limit int) ([]domain.SafetyIncident, error) {
+func (s *stubIncidentSvc) List(_ context.Context, state, cursor string, limit int) ([]domain.SafetyIncident, string, error) {
 	s.listCalls++
 	s.lastState = state
+	s.lastCursor = cursor
 	s.lastLimit = limit
 	if s.listErr != nil {
-		return nil, s.listErr
+		return nil, "", s.listErr
 	}
-	return s.listResult, nil
+	return s.listResult, s.nextCursor, nil
+}
+
+func (s *stubIncidentSvc) Transition(_ context.Context, incidentID uuid.UUID, target domain.SafetyIncidentState) (*domain.SafetyIncident, error) {
+	s.transitionCalls++
+	s.lastTarget = target
+	if s.transitionErr != nil {
+		return nil, s.transitionErr
+	}
+	if s.transitionResult != nil {
+		return s.transitionResult, nil
+	}
+	return &domain.SafetyIncident{ID: incidentID, State: target}, nil
 }
 
 func (s *stubIncidentSvc) Report(_ context.Context, req domain.ReportIncidentRequest) (*domain.IncidentReportResult, error) {
@@ -246,5 +267,116 @@ func TestListIncidentsRejectsUnknownState(t *testing.T) {
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 untuk status tak dikenal", rec.Code)
+	}
+}
+
+// Paginasi: cursor diteruskan apa adanya, dan next_cursor dikembalikan.
+func TestListIncidentsPassesCursorAndReturnsNext(t *testing.T) {
+	svc := &stubIncidentSvc{
+		listResult: []domain.SafetyIncident{
+			{ID: uuid.New(), Category: "EMERGENCY_SOS", State: domain.SafetyIncidentOpen},
+		},
+		nextCursor: "cursor-halaman-2",
+	}
+	h := NewSafetyIncidentHandler(svc)
+
+	rec := httptest.NewRecorder()
+	h.List(rec, httptest.NewRequest(http.MethodGet, "/api/v1/admin/incidents?cursor=abc123", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if svc.lastCursor != "abc123" {
+		t.Fatalf("cursor diteruskan sebagai %q, want abc123", svc.lastCursor)
+	}
+	if !strings.Contains(rec.Body.String(), "cursor-halaman-2") {
+		t.Fatalf("next_cursor tidak dikembalikan: %s", rec.Body.String())
+	}
+}
+
+// Halaman terakhir: next_cursor kosong, bukan dipalsukan jadi ada.
+func TestListIncidentsLastPageHasEmptyCursor(t *testing.T) {
+	svc := &stubIncidentSvc{listResult: []domain.SafetyIncident{{ID: uuid.New(), State: domain.SafetyIncidentOpen}}}
+	h := NewSafetyIncidentHandler(svc)
+
+	rec := httptest.NewRecorder()
+	h.List(rec, httptest.NewRequest(http.MethodGet, "/api/v1/admin/incidents", nil))
+
+	if !strings.Contains(rec.Body.String(), `"next_cursor":""`) {
+		t.Fatalf("halaman terakhir harus mengembalikan next_cursor kosong: %s", rec.Body.String())
+	}
+}
+
+// Transisi sah: status tujuan diteruskan dan hasilnya dikembalikan.
+func TestTransitionIncidentAppliesState(t *testing.T) {
+	incidentID := uuid.New()
+	svc := &stubIncidentSvc{}
+	h := NewSafetyIncidentHandler(svc)
+
+	req := httptest.NewRequest(http.MethodPatch, "/api/v1/admin/incidents/"+incidentID.String()+"/state",
+		strings.NewReader(`{"state":"resolved"}`))
+	req.SetPathValue("id", incidentID.String())
+	rec := httptest.NewRecorder()
+	h.Transition(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if svc.lastTarget != domain.SafetyIncidentResolved {
+		t.Fatalf("target = %q, want RESOLVED", svc.lastTarget)
+	}
+}
+
+// Transisi tidak sah -> 409, bukan 400: bentuknya benar, keadaannya yang tidak.
+func TestTransitionIncidentRejectsIllegalTransition(t *testing.T) {
+	incidentID := uuid.New()
+	svc := &stubIncidentSvc{transitionErr: fmt.Errorf("%w: transisi OPEN -> RESOLVED tidak diizinkan", domain.ErrSafetyIncidentInvalid)}
+	h := NewSafetyIncidentHandler(svc)
+
+	req := httptest.NewRequest(http.MethodPatch, "/api/v1/admin/incidents/"+incidentID.String()+"/state",
+		strings.NewReader(`{"state":"resolved"}`))
+	req.SetPathValue("id", incidentID.String())
+	rec := httptest.NewRecorder()
+	h.Transition(rec, req)
+
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409 untuk transisi tidak sah", rec.Code)
+	}
+}
+
+// Tanpa state -> 400 dan service tidak dipanggil.
+func TestTransitionIncidentRequiresState(t *testing.T) {
+	incidentID := uuid.New()
+	svc := &stubIncidentSvc{}
+	h := NewSafetyIncidentHandler(svc)
+
+	req := httptest.NewRequest(http.MethodPatch, "/api/v1/admin/incidents/"+incidentID.String()+"/state",
+		strings.NewReader(`{}`))
+	req.SetPathValue("id", incidentID.String())
+	rec := httptest.NewRecorder()
+	h.Transition(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+	if svc.transitionCalls != 0 {
+		t.Fatal("service dipanggil padahal state kosong")
+	}
+}
+
+// Insiden tidak ditemukan -> 404, bukan 500.
+func TestTransitionIncidentNotFound(t *testing.T) {
+	incidentID := uuid.New()
+	svc := &stubIncidentSvc{transitionErr: domain.ErrSafetyIncidentNotFound}
+	h := NewSafetyIncidentHandler(svc)
+
+	req := httptest.NewRequest(http.MethodPatch, "/api/v1/admin/incidents/"+incidentID.String()+"/state",
+		strings.NewReader(`{"state":"acknowledged"}`))
+	req.SetPathValue("id", incidentID.String())
+	rec := httptest.NewRecorder()
+	h.Transition(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", rec.Code)
 	}
 }

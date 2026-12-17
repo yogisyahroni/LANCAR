@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -26,6 +27,41 @@ type fakeSafetyIncidentRepo struct {
 	domain.SafetyIncidentRepository
 	created []*domain.SafetyIncident
 	err     error
+
+	listResult       []domain.SafetyIncident
+	listErr          error
+	lastLimit        int
+	lastState        domain.SafetyIncidentState
+	lastCursor       domain.SafetyIncidentCursor
+	storedIncident   *domain.SafetyIncident
+	updateStateCalls int
+	updatedState     domain.SafetyIncidentState
+}
+
+func (f *fakeSafetyIncidentRepo) List(_ context.Context, state domain.SafetyIncidentState, cursor domain.SafetyIncidentCursor, limit int) ([]domain.SafetyIncident, error) {
+	f.lastState = state
+	f.lastCursor = cursor
+	f.lastLimit = limit
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
+	return f.listResult, nil
+}
+
+func (f *fakeSafetyIncidentRepo) GetByID(context.Context, uuid.UUID) (*domain.SafetyIncident, error) {
+	if f.storedIncident == nil {
+		return nil, domain.ErrSafetyIncidentNotFound
+	}
+	return f.storedIncident, nil
+}
+
+func (f *fakeSafetyIncidentRepo) UpdateState(_ context.Context, _ uuid.UUID, state domain.SafetyIncidentState) error {
+	f.updateStateCalls++
+	f.updatedState = state
+	if f.storedIncident != nil {
+		f.storedIncident.State = state
+	}
+	return nil
 }
 
 func (f *fakeSafetyIncidentRepo) Create(_ context.Context, incident *domain.SafetyIncident) error {
@@ -175,5 +211,118 @@ func TestReportWorksWithoutBenefitService(t *testing.T) {
 	}
 	if result.Benefit != nil || result.BenefitReason == "" {
 		t.Fatal("tanpa layanan santunan, alasan harus dinyatakan")
+	}
+}
+
+// Paginasi: limit+1 dibaca agar kehadiran halaman berikutnya terbukti tanpa
+// kueri hitung terpisah, dan cursor yang dikembalikan menunjuk baris terakhir
+// yang BENAR-BENAR terkirim (bukan baris ekstra yang dibuang).
+func TestListReturnsNextCursorOnlyWhenMoreRowsExist(t *testing.T) {
+	base := time.Now().Add(-time.Hour)
+	var made []domain.SafetyIncident
+	for i := 0; i < 3; i++ {
+		made = append(made, domain.SafetyIncident{
+			ID:        uuid.New(),
+			State:     domain.SafetyIncidentOpen,
+			CreatedAt: base.Add(time.Duration(i) * time.Minute),
+		})
+	}
+	// Repository mengembalikan 3 baris untuk limit 2 -> berarti masih ada lanjutan.
+	repo := &fakeSafetyIncidentRepo{listResult: made}
+	svc := NewSafetyIncidentService(repo, nil)
+
+	rows, next, err := svc.List(context.Background(), "", "", 2)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("baris = %d, want 2 (limit)", len(rows))
+	}
+	if next == "" {
+		t.Fatal("next cursor kosong padahal masih ada baris")
+	}
+	if repo.lastLimit != 3 {
+		t.Fatalf("repository diminta limit %d, want 3 (limit+1)", repo.lastLimit)
+	}
+	// Cursor harus menunjuk baris terakhir yang terkirim.
+	want := rows[len(rows)-1]
+	decoded, err := decodeIncidentCursor(next)
+	if err != nil {
+		t.Fatalf("decode cursor: %v", err)
+	}
+	if decoded.ID != want.ID {
+		t.Fatalf("cursor menunjuk %s, want %s", decoded.ID, want.ID)
+	}
+}
+
+// Halaman terakhir: tidak ada cursor lanjutan.
+func TestListReturnsEmptyCursorOnLastPage(t *testing.T) {
+	repo := &fakeSafetyIncidentRepo{listResult: []domain.SafetyIncident{
+		{ID: uuid.New(), State: domain.SafetyIncidentOpen, CreatedAt: time.Now()},
+	}}
+	svc := NewSafetyIncidentService(repo, nil)
+
+	rows, next, err := svc.List(context.Background(), "", "", 5)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(rows) != 1 || next != "" {
+		t.Fatalf("rows=%d next=%q, want 1 dan cursor kosong", len(rows), next)
+	}
+}
+
+// Cursor rusak DITOLAK, bukan diam-diam kembali ke halaman pertama — itu akan
+// mengulang data tanpa terlihat.
+func TestListRejectsMalformedCursor(t *testing.T) {
+	svc := NewSafetyIncidentService(&fakeSafetyIncidentRepo{}, nil)
+
+	if _, _, err := svc.List(context.Background(), "", "bukan-cursor", 10); err == nil {
+		t.Fatal("cursor rusak harus ditolak")
+	}
+	if _, _, err := svc.List(context.Background(), "", "!!!", 10); err == nil {
+		t.Fatal("cursor tidak base64 harus ditolak")
+	}
+}
+
+// Transisi tidak sah ditolak sebelum menulis apa pun.
+func TestTransitionRejectsIllegalMove(t *testing.T) {
+	incident := &domain.SafetyIncident{ID: uuid.New(), State: domain.SafetyIncidentResolved}
+	repo := &fakeSafetyIncidentRepo{storedIncident: incident}
+	svc := NewSafetyIncidentService(repo, nil)
+
+	// RESOLVED -> OPEN tidak ada di tabel transisi (harus lewat REOPENED).
+	if _, err := svc.Transition(context.Background(), incident.ID, domain.SafetyIncidentOpen); err == nil {
+		t.Fatal("transisi RESOLVED -> OPEN harus ditolak")
+	}
+	if repo.updateStateCalls != 0 {
+		t.Fatal("status tersimpan padahal transisi tidak sah")
+	}
+}
+
+// Transisi sah tersimpan.
+func TestTransitionAppliesLegalMove(t *testing.T) {
+	incident := &domain.SafetyIncident{ID: uuid.New(), State: domain.SafetyIncidentOpen}
+	repo := &fakeSafetyIncidentRepo{storedIncident: incident}
+	svc := NewSafetyIncidentService(repo, nil)
+
+	got, err := svc.Transition(context.Background(), incident.ID, domain.SafetyIncidentAcknowledged)
+	if err != nil {
+		t.Fatalf("Transition: %v", err)
+	}
+	if got.State != domain.SafetyIncidentAcknowledged {
+		t.Fatalf("state = %q, want ACKNOWLEDGED", got.State)
+	}
+	if repo.updateStateCalls != 1 {
+		t.Fatalf("UpdateState dipanggil %d kali, want 1", repo.updateStateCalls)
+	}
+}
+
+// Status tujuan tak dikenal ditolak.
+func TestTransitionRejectsUnknownTarget(t *testing.T) {
+	incident := &domain.SafetyIncident{ID: uuid.New(), State: domain.SafetyIncidentOpen}
+	svc := NewSafetyIncidentService(&fakeSafetyIncidentRepo{storedIncident: incident}, nil)
+
+	if _, err := svc.Transition(context.Background(), incident.ID, domain.SafetyIncidentState("NYAWA")); err == nil {
+		t.Fatal("status tujuan tak dikenal harus ditolak")
 	}
 }
