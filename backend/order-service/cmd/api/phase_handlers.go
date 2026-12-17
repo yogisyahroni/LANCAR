@@ -110,6 +110,12 @@ func (a *app) phaseHandlers() {
 	// setter so the constructor above keeps its three arguments and no other call
 	// site changes.
 	a.rideAbuseAppealHandler.SetQueue(rideAbuseSvc)
+
+	// L11 / Pasal 4(2) huruf j: the driver-facing explanation of automated
+	// decisions. Needs no dependency because the catalog is a pure function of the
+	// domain rule - if it ever needs a lookup, the explanation has become a
+	// decision and that belongs in the domain, not here.
+	a.rideDisclosureHandler = handler.NewRideDisclosureHandler()
 	a.wsHandler = handler.NewWSHandler(a.eb)
 	a.paymentHandler = handler.NewPaymentHandler(a.paymentSvc)
 	a.payoutHandler = handler.NewPayoutHandler(a.payoutSvc)

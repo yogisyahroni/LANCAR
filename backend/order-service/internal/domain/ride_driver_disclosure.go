@@ -213,6 +213,52 @@ func NewRideRestrictionNotice(code RideRestrictionReasonCode) (RideRestrictionNo
 	return notice, nil
 }
 
+// RideRestrictionExplanations returns every automated decision that can affect a
+// driver, with the text they are entitled to read.
+//
+// L11 / Pasal 4(2) huruf j requires an explanation of automated systems that
+// affect the driver's service — not merely a reason shown at the moment a
+// penalty lands. A driver who can only read the reason AFTER a punitive decision
+// has been told what the penalty means, not how the system decides. This catalog
+// is what a "how your account is decided" surface needs to exist before anything
+// goes wrong.
+//
+// Order is fixed (by the declaration order of rideRestrictionReasonOrder) so a
+// client diff, snapshot, or test does not fail for a reason that means nothing.
+//
+// The slice is built fresh on every call: callers get a value they may reorder or
+// annotate without corrupting the catalog for everyone else.
+func RideRestrictionExplanations() []RideRestrictionNotice {
+	explanations := make([]RideRestrictionNotice, 0, len(rideRestrictionReasonOrder))
+	for _, code := range rideRestrictionReasonOrder {
+		notice, err := NewRideRestrictionNotice(code)
+		if err != nil {
+			// Tidak mungkin terjadi: rideRestrictionReasonOrder dan
+			// rideRestrictionReasonTexts dijaga oleh test yang sama. Melewati diam-diam
+			// akan menyembunyikan kode yang tidak bisa dijelaskan, jadi lebih baik
+			// katalognya lebih pendek dan terlihat.
+			continue
+		}
+		explanations = append(explanations, notice)
+	}
+	return explanations
+}
+
+// rideRestrictionReasonOrder is the display order for the catalog.
+//
+// Kept as an explicit list rather than ranging over the map, because map order is
+// random in Go and a driver-facing explanation list that reshuffles on every
+// request looks broken.
+var rideRestrictionReasonOrder = []RideRestrictionReasonCode{
+	RideReasonAccountSuspendedReview,
+	RideReasonAccountTerminatedPolicy,
+	RideReasonIncentiveHeldFraud,
+	RideReasonIncentiveHeldPickupIneligible,
+	RideReasonOfferBlockedHoursLimit,
+	RideReasonOfferBlockedKYC,
+	RideReasonDocumentExpired,
+}
+
 // RideComplaintCategory is what a driver is complaining about.
 type RideComplaintCategory string
 

@@ -144,6 +144,12 @@ func (a *app) phaseRoutes() {
 	// method and path shape, and the staff rule is enforced in the handler.
 	a.mux.HandleFunc("GET /api/v1/ride/abuse/appeals/pending",
 		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideAbuseAppealHandler.Pending))))
+	// L11 / Pasal 4(2) huruf j: the driver reads how automated decisions work
+	// BEFORE one lands on them. A reason code shown only after a penalty has been
+	// applied explains the penalty, not the system. Behind auth for the same reason
+	// as the appeal queue: a catalog of enforcement rules is not served to strangers.
+	a.mux.HandleFunc("GET /api/v1/ride/driver/algorithm-explanations",
+		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideDisclosureHandler.ListExplanations))))
 	a.mux.HandleFunc("/api/resi/render/{awb}", middleware.LimitByIP(a.rdb)(middleware.BaseChain(a.resiHandler.RenderResi)))
 
 	// Protected Routes (Wrapped in Auth + Base Middleware)
