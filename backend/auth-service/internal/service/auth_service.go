@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"strings"
 	"tembus/auth-service/internal/domain"
+	"tembus/auth-service/internal/middleware"
 	"tembus/auth-service/internal/observability"
 	"tembus/auth-service/pkg/utils"
 	"time"
@@ -319,7 +320,7 @@ func (s *AuthService) ConfirmCustomerPasswordReset(ctx context.Context, email, c
 		failed = true
 		return err
 	}
-	_ = s.auditRepo.CreateAuditLog(ctx, &domain.AuditLog{
+	s.writeAuditLog(ctx, &domain.AuditLog{
 		ActorID:  user.ID,
 		Action:   "customer_password_reset",
 		TargetID: user.ID,
@@ -984,7 +985,7 @@ func (s *AuthService) SetPIN(ctx context.Context, userID string, pin string) err
 	}
 
 	// Create Audit Log
-	_ = s.auditRepo.CreateAuditLog(ctx, &domain.AuditLog{
+	s.writeAuditLog(ctx, &domain.AuditLog{
 		ActorID:  userID,
 		Action:   "set_pin",
 		TargetID: userID,
@@ -1045,7 +1046,7 @@ func (s *AuthService) AdminSetCourierProfilePhoto(ctx context.Context, adminID, 
 	}
 
 	// 4. Audit log
-	_ = s.auditRepo.CreateAuditLog(ctx, &domain.AuditLog{
+	s.writeAuditLog(ctx, &domain.AuditLog{
 		ActorID:  adminID,
 		Action:   "admin_lock_courier_profile_photo",
 		TargetID: courierUserID,
@@ -1070,8 +1071,12 @@ func (s *AuthService) UpdateUserRole(ctx context.Context, userID string, role st
 	}
 
 	// Create Audit Log
-	_ = s.auditRepo.CreateAuditLog(ctx, &domain.AuditLog{
-		ActorID:  "system", // Ideally get from context if available
+	//
+	// Pelaku diambil dari konteks, bukan di-hardcode "system". Jejak yang tidak
+	// menyebut admin yang sebenarnya tidak berguna untuk pertanggungjawaban —
+	// catatannya ada, tetapi tidak menjawab "siapa".
+	s.writeAuditLog(ctx, &domain.AuditLog{
+		ActorID:  getActorIDFromContext(ctx),
 		Action:   "update_user_role",
 		TargetID: userID,
 		Payload:  fmt.Sprintf(`{"role": "%s"}`, role),
@@ -1122,7 +1127,7 @@ func (s *AuthService) RegisterCourier(ctx context.Context, userID string, vehicl
 	}
 
 	// Create Audit Log
-	_ = s.auditRepo.CreateAuditLog(ctx, &domain.AuditLog{
+	s.writeAuditLog(ctx, &domain.AuditLog{
 		ActorID:  userID,
 		Action:   "register_courier",
 		TargetID: userID,
@@ -1157,7 +1162,7 @@ func (s *AuthService) UploadCourierDocument(ctx context.Context, userID string, 
 	}
 
 	// Create Audit Log
-	_ = s.auditRepo.CreateAuditLog(ctx, &domain.AuditLog{
+	s.writeAuditLog(ctx, &domain.AuditLog{
 		ActorID:  userID,
 		Action:   "upload_document",
 		TargetID: profile.ID,
@@ -1189,7 +1194,7 @@ func (s *AuthService) VerifyCourier(ctx context.Context, userID string) error {
 
 	// Create Audit Log
 	actorID := getActorIDFromContext(ctx)
-	_ = s.auditRepo.CreateAuditLog(ctx, &domain.AuditLog{
+	s.writeAuditLog(ctx, &domain.AuditLog{
 		ActorID:  actorID,
 		Action:   "verify_courier",
 		TargetID: userID,
@@ -1224,7 +1229,7 @@ func (s *AuthService) SuspendCourier(ctx context.Context, userID string) error {
 
 	// Create Audit Log
 	actorID := getActorIDFromContext(ctx)
-	_ = s.auditRepo.CreateAuditLog(ctx, &domain.AuditLog{
+	s.writeAuditLog(ctx, &domain.AuditLog{
 		ActorID:  actorID,
 		Action:   "suspend_courier",
 		TargetID: userID,
@@ -1247,7 +1252,7 @@ func (s *AuthService) AssignCourierZone(ctx context.Context, userID string, zone
 
 	// Create Audit Log
 	actorID := getActorIDFromContext(ctx)
-	_ = s.auditRepo.CreateAuditLog(ctx, &domain.AuditLog{
+	s.writeAuditLog(ctx, &domain.AuditLog{
 		ActorID:  actorID,
 		Action:   "assign_courier_zone",
 		TargetID: userID,
@@ -1405,7 +1410,7 @@ func (s *AuthService) CreateAdminUser(ctx context.Context, actorID string, fullN
 	}
 
 	// Create Audit Log
-	_ = s.auditRepo.CreateAuditLog(ctx, &domain.AuditLog{
+	s.writeAuditLog(ctx, &domain.AuditLog{
 		ActorID:  actorID,
 		Action:   "create_admin_user",
 		TargetID: user.ID,
@@ -1437,7 +1442,7 @@ func (s *AuthService) VerifyCourierLiveness(ctx context.Context, userID string, 
 		}
 
 		// Create Audit Log
-		_ = s.auditRepo.CreateAuditLog(ctx, &domain.AuditLog{
+		s.writeAuditLog(ctx, &domain.AuditLog{
 			ActorID:  userID,
 			Action:   "liveness_verification_success",
 			TargetID: profile.ID,
@@ -1598,7 +1603,7 @@ func (s *AuthService) VerifyCourierKTP(ctx context.Context, userID string, image
 // auditIdentity records the verdict without any identity data: no NIK, name,
 // birth date, or image reference reaches the audit log.
 func (s *AuthService) auditIdentity(ctx context.Context, userID, profileID, docID, action, provider, reason string) {
-	_ = s.auditRepo.CreateAuditLog(ctx, &domain.AuditLog{
+	s.writeAuditLog(ctx, &domain.AuditLog{
 		ActorID:  userID,
 		Action:   action,
 		TargetID: profileID,
@@ -1652,13 +1657,41 @@ func (s *AuthService) LogLocalSecurityEvent(ctx context.Context, userID string, 
 // Digunakan di audit log agar actorID mencerminkan admin yang benar-benar melakukan aksi,
 // bukan hardcoded "admin".
 // Fallback ke "system" jika context tidak mengandung user ID (misal: background job).
+//
+// PENTING: kunci konteks harus memakai `middleware.UserIDKey`, bukan tipe lokal di
+// berkas ini. `context.WithValue` membandingkan TIPE dan nilai sekaligus, sehingga
+// tipe `contextKey` lokal — meski nilainya sama-sama "user_id" — tidak akan pernah
+// cocok dengan yang disimpan middleware. Sebelum diperbaiki, fungsi ini SELALU
+// mengembalikan "system", dan seluruh audit log auth-service mencatat pelaku yang
+// salah meski penulisannya berhasil.
 func getActorIDFromContext(ctx context.Context) string {
-	type contextKey string
-	const userIDKey contextKey = "user_id"
-	if v, ok := ctx.Value(userIDKey).(string); ok && v != "" {
+	if v, ok := ctx.Value(middleware.UserIDKey).(string); ok && v != "" {
 		return v
 	}
 	return "system"
+}
+
+// writeAuditLog menulis audit log dan TIDAK menelan kegagalannya.
+//
+// Audit log adalah satu-satunya cara menjawab "siapa melakukan apa". Bila
+// penulisannya gagal tanpa jejak, sebuah penangguhan atau perubahan peran terjadi
+// tanpa pertanggungjawaban — berbeda dari celah akses: dampaknya pada kemampuan
+// mengaudit, bukan pada akses langsung.
+//
+// Kegagalannya TIDAK menggagalkan tindakan yang sudah terjadi. Penangguhan yang
+// sudah tersimpan tidak boleh dibatalkan hanya karena baris auditnya gagal; yang
+// diperlukan adalah jejak yang bisa ditindaklanjuti.
+func (s *AuthService) writeAuditLog(ctx context.Context, log *domain.AuditLog) {
+	if s.auditRepo == nil || log == nil {
+		return
+	}
+	if err := s.auditRepo.CreateAuditLog(ctx, log); err != nil {
+		slog.ErrorContext(ctx, "audit log NOT persisted — action has no accountability trail",
+			"action", log.Action,
+			"actor_id", log.ActorID,
+			"target_id", log.TargetID,
+			"error", err)
+	}
 }
 
 // UpdateBankProfile memperbarui data rekening bank penjual/kurir untuk pencairan dana/settlement.
