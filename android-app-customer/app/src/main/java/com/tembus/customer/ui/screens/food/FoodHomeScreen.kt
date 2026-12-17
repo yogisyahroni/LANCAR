@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -551,7 +553,13 @@ private fun FoodFilterRow(
     onHalalChange: (String) -> Unit,
     onSortChange: (String) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth()) {
+    // Motion Spec: perubahan filter beranimasi sebagai layout animation
+    // singkat, dan menjadi 0 ms saat pengguna mematikan animasi sistem.
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = tween(com.tembus.customer.ui.designsystem.motionDurationMillis(180))),
+    ) {
         LazyRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             items(FoodDiscoveryControls.filterOptions, key = { it.first }) { (value, label) ->
                 TembusChip(label = label, onClick = { onHalalChange(value) }, selected = halalFilter == value)
