@@ -53,7 +53,11 @@ fi
 # tercakup, dan itu dihitung sebagai temuan terbuka, bukan sebagai bersih.
 REPO_PATTERN='(^|[^A-Za-z0-9_])(_|_, _)[[:space:]]*=[[:space:]]*[A-Za-z_][A-Za-z0-9_.]*[Rr]epo\.[A-Z][A-Za-z0-9_]*\('
 repo_findings="$(grep -rEn --include='*.go' --exclude='*_test.go' -- "$REPO_PATTERN" backend 2>/dev/null || true)"
-repo_count="$(printf '%s' "$repo_findings" | grep -c . 2>/dev/null || echo 0)"
+# grep -c mencetak 0 DAN keluar dengan status 1 saat tidak ada baris. Rantai
+# `|| echo 0` lama menambahkan "0" kedua, sehingga repo_count berisi "0\n0" dan
+# perbandingan aritmetika di bawah gagal diam-diam — skrip keluar 0 seolah bersih.
+# Hitung dengan wc -l agar hasilnya selalu satu angka.
+repo_count="$(printf '%s\n' "$repo_findings" | sed '/^$/d' | wc -l | tr -d ' ')"
 
 echo "✅ tidak ada tulisan DB gaya-SQL yang ditelan (pola '_ =' / '_, _ =' pada Exec/Update/Create/...)"
 if [ "$repo_count" -gt 0 ]; then
