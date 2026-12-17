@@ -24,9 +24,8 @@ import (
 // ulang, bukan penyerang tetap punya kunci.
 
 type resetSessionStub struct {
-	revokeErr     error
-	revokeCalls   int
-	trustedDevErr error
+	revokeErr   error
+	revokeCalls int
 }
 
 func (s *resetSessionStub) CreateSession(context.Context, *domain.Session) error { return nil }
