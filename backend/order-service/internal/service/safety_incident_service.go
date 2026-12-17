@@ -93,3 +93,22 @@ func benefitReason(err error) string {
 		return fmt.Sprintf("santunan gagal dibuat: %v", err)
 	}
 }
+
+// List mengembalikan insiden terbaru dahulu, opsional difilter status.
+//
+// Status yang tidak dikenal DITOLAK alih-alih diabaikan: filter yang salah ketik
+// akan diam-diam menampilkan semua insiden, sehingga admin mengira sedang
+// melihat daftar yang sempit padahal tidak.
+func (s *safetyIncidentService) List(ctx context.Context, state string, limit int) ([]domain.SafetyIncident, error) {
+	trimmed := strings.TrimSpace(strings.ToUpper(state))
+	if trimmed != "" {
+		switch domain.SafetyIncidentState(trimmed) {
+		case domain.SafetyIncidentOpen, domain.SafetyIncidentAcknowledged,
+			domain.SafetyIncidentEscalated, domain.SafetyIncidentResolved,
+			domain.SafetyIncidentReopened, domain.SafetyIncidentDismissed:
+		default:
+			return nil, fmt.Errorf("%w: status %q tidak dikenal", domain.ErrSafetyIncidentInvalid, state)
+		}
+	}
+	return s.repo.List(ctx, domain.SafetyIncidentState(trimmed), limit)
+}

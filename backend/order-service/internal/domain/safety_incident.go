@@ -13,6 +13,9 @@ import (
 // ErrSafetyIncidentNotFound dipakai repository saat insiden tidak ada.
 var ErrSafetyIncidentNotFound = errors.New("insiden keselamatan tidak ditemukan")
 
+// ErrSafetyIncidentInvalid menandai masukan insiden yang tidak bisa dipakai.
+var ErrSafetyIncidentInvalid = errors.New("insiden keselamatan tidak valid")
+
 type SafetySeverity string
 
 const (
@@ -137,6 +140,11 @@ type SafetyIncidentRepository interface {
 	Create(ctx context.Context, incident *SafetyIncident) error
 	GetByID(ctx context.Context, id uuid.UUID) (*SafetyIncident, error)
 	UpdateState(ctx context.Context, id uuid.UUID, state SafetyIncidentState) error
+	// List mengembalikan insiden terbaru dahulu. `state` kosong berarti semua.
+	//
+	// Tanpa daftar, admin harus tahu UUID insiden untuk melihat santunannya —
+	// artinya fitur ini hanya bisa dipakai orang yang sudah tahu jawabannya.
+	List(ctx context.Context, state SafetyIncidentState, limit int) ([]SafetyIncident, error)
 }
 
 // ReportIncidentRequest adalah insiden yang dilaporkan lewat HTTP.
@@ -176,4 +184,5 @@ type IncidentReportResult struct {
 // SafetyIncidentService adalah permukaan yang dipakai handler.
 type SafetyIncidentService interface {
 	Report(ctx context.Context, req ReportIncidentRequest) (*IncidentReportResult, error)
+	List(ctx context.Context, state string, limit int) ([]SafetyIncident, error)
 }

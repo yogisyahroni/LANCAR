@@ -2,7 +2,9 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -145,5 +147,40 @@ func (h *SafetyIncidentHandler) Report(w http.ResponseWriter, r *http.Request) {
 		// seperti kegagalan yang disembunyikan.
 		"benefit":        result.Benefit,
 		"benefit_reason": result.BenefitReason,
+	})
+}
+
+// List menampilkan insiden terbaru, opsional disaring status.
+//
+// Tanpa endpoint ini, admin harus tahu UUID insiden untuk melihat santunannya —
+// artinya fitur hanya bisa dipakai orang yang sudah tahu jawabannya.
+func (h *SafetyIncidentHandler) List(w http.ResponseWriter, r *http.Request) {
+	correlation := middleware.GetCorrelationID(r.Context())
+
+	state := strings.TrimSpace(r.URL.Query().Get("state"))
+	limit := 50
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed <= 0 || parsed > 200 {
+			middleware.WriteError(w, http.StatusBadRequest, "ERR_BAD_REQUEST",
+				"limit harus bilangan 1-200", correlation)
+			return
+		}
+		limit = parsed
+	}
+
+	incidents, err := h.svc.List(r.Context(), state, limit)
+	if err != nil {
+		if errors.Is(err, domain.ErrSafetyIncidentInvalid) {
+			middleware.WriteError(w, http.StatusBadRequest, "ERR_BAD_REQUEST", err.Error(), correlation)
+			return
+		}
+		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INCIDENT_LIST", "Gagal memuat insiden", correlation)
+		return
+	}
+
+	middleware.WriteSuccess(w, http.StatusOK, map[string]any{
+		"incidents": incidents,
+		"count":     len(incidents),
 	})
 }

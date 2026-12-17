@@ -30,6 +30,22 @@ type stubIncidentSvc struct {
 	lastReq domain.ReportIncidentRequest
 	result  *domain.IncidentReportResult
 	err     error
+
+	listCalls  int
+	lastState  string
+	lastLimit  int
+	listResult []domain.SafetyIncident
+	listErr    error
+}
+
+func (s *stubIncidentSvc) List(_ context.Context, state string, limit int) ([]domain.SafetyIncident, error) {
+	s.listCalls++
+	s.lastState = state
+	s.lastLimit = limit
+	if s.listErr != nil {
+		return nil, s.listErr
+	}
+	return s.listResult, nil
 }
 
 func (s *stubIncidentSvc) Report(_ context.Context, req domain.ReportIncidentRequest) (*domain.IncidentReportResult, error) {
@@ -173,5 +189,62 @@ func TestReportIncidentWithoutBenefitStillExplainsWhy(t *testing.T) {
 	}
 	if !strings.Contains(out, "aturan tidak menghasilkan santunan") {
 		t.Fatalf("alasan tidak diteruskan: %s", out)
+	}
+}
+
+// Daftar insiden: default limit 50, filter state diteruskan.
+func TestListIncidentsReturnsRecentWithDefaults(t *testing.T) {
+	svc := &stubIncidentSvc{listResult: []domain.SafetyIncident{
+		{ID: uuid.New(), Category: "EMERGENCY_SOS", Severity: domain.SafetySeverityCritical, State: domain.SafetyIncidentOpen},
+		{ID: uuid.New(), Category: "EMERGENCY_SOS", Severity: domain.SafetySeverityHigh, State: domain.SafetyIncidentResolved},
+	}}
+	h := NewSafetyIncidentHandler(svc)
+
+	rec := httptest.NewRecorder()
+	h.List(rec, httptest.NewRequest(http.MethodGet, "/api/v1/admin/incidents", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if svc.lastLimit != 50 {
+		t.Fatalf("limit = %d, want 50 (default)", svc.lastLimit)
+	}
+	if svc.lastState != "" {
+		t.Fatalf("state = %q, want kosong (tanpa filter)", svc.lastState)
+	}
+	if !strings.Contains(rec.Body.String(), "EMERGENCY_SOS") {
+		t.Fatalf("respons tidak memuat insiden: %s", rec.Body.String())
+	}
+}
+
+// limit di luar 1-200 ditolak, tidak dibulatkan diam-diam.
+func TestListIncidentsRejectsInvalidLimit(t *testing.T) {
+	for _, raw := range []string{"0", "-5", "999", "abc"} {
+		svc := &stubIncidentSvc{}
+		h := NewSafetyIncidentHandler(svc)
+
+		rec := httptest.NewRecorder()
+		h.List(rec, httptest.NewRequest(http.MethodGet, "/api/v1/admin/incidents?limit="+raw, nil))
+
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("limit %q: status = %d, want 400", raw, rec.Code)
+		}
+		if svc.listCalls != 0 {
+			t.Fatalf("limit %q: service dipanggil padahal limit tidak sah", raw)
+		}
+	}
+}
+
+// Status tak dikenal ditolak, bukan diabaikan: filter salah ketik yang diabaikan
+// akan menampilkan semua insiden dan menyesatkan admin.
+func TestListIncidentsRejectsUnknownState(t *testing.T) {
+	svc := &stubIncidentSvc{listErr: domain.ErrSafetyIncidentInvalid}
+	h := NewSafetyIncidentHandler(svc)
+
+	rec := httptest.NewRecorder()
+	h.List(rec, httptest.NewRequest(http.MethodGet, "/api/v1/admin/incidents?state=BUKAN_STATUS", nil))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 untuk status tak dikenal", rec.Code)
 	}
 }

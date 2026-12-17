@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
@@ -78,4 +79,34 @@ func (r *safetyIncidentRepository) UpdateState(ctx context.Context, id uuid.UUID
 		return domain.ErrSafetyIncidentNotFound
 	}
 	return nil
+}
+
+// List mengembalikan insiden terbaru dahulu.
+//
+// Memakai index yang sudah ada: `idx_safety_incidents_queue (state, severity,
+// created_at)`. Saat `state` kosong, kueri tetap diurutkan `created_at DESC`
+// sehingga halaman pertama berisi insiden terbaru — yang biasanya sedang
+// ditangani.
+func (r *safetyIncidentRepository) List(ctx context.Context, state domain.SafetyIncidentState, limit int) ([]domain.SafetyIncident, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+
+	base := `
+		SELECT id, reporter_id, counterparty_id, order_id, service_code, market_code,
+		       category, severity, state, escalation_state, latitude, longitude,
+		       created_at, updated_at
+		FROM safety_incidents`
+
+	rows := []domain.SafetyIncident{}
+	var err error
+	if strings.TrimSpace(string(state)) == "" {
+		err = r.db.SelectContext(ctx, &rows, base+` ORDER BY created_at DESC LIMIT $1`, limit)
+	} else {
+		err = r.db.SelectContext(ctx, &rows, base+` WHERE state = $1 ORDER BY created_at DESC LIMIT $2`, state, limit)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("list safety incidents: %w", err)
+	}
+	return rows, nil
 }
