@@ -1,13 +1,13 @@
 # BUG-SWALLOW-003 — audit `_ =` saya sendiri tidak menjangkau 93 penulisan repository
 
-Status: **PARTIAL** — 12 lokasi diperbaiki dan diuji; **47 lain terdaftar** dan diprioritaskan.
+Status: **PARTIAL** — 12 lokasi diperbaiki dan diuji; **41 lain terdaftar** dan diprioritaskan.
 
 Angka ini bukan angka tetap: setiap kali satu lokasi diperbaiki, skrip melaporkan jumlah di luar
-cakupan yang lebih kecil. Pada ronde terakhir ia membaca **47**.
+cakupan yang lebih kecil. Pada ronde terakhir ia membaca **41**.
 
 Angka pada versi pertama dokumen ini (89 total, 82 sisa) saya hitung sebelum semua perbaikan
 selesai dan tidak cocok dengan hasil yang dapat direproduksi. Setelah 9 perbaikan, pola yang sama
-memberi **47**. Total semula di bawah pola ini karena itu 93, bukan 89. Angka di bawah adalah yang
+memberi **41**. Total semula di bawah pola ini karena itu 93, bukan 89. Angka di bawah adalah yang
 dihasilkan ulang oleh skrip, bukan ingatan.
 
 ## Akar masalah: pola audit yang terlalu sempit
@@ -24,16 +24,49 @@ Penulisan database lewat repository memakai nama method yang mencerminkan domain
 `TouchTrustedDevice`, `IncrementOTPAttempts`, `ConsumeAuthTransaction`, `FinishOrderDelivery`, dan
 seterusnya. Semuanya lolos.
 
-Sapuan yang lebih luas (`_ = <x>[Rr]epo.<Method>(`) menemukan **93 lokasi** (47 tersisa setelah 46
+Sapuan yang lebih luas (`_ = <x>[Rr]epo.<Method>(`) menemukan **93 lokasi** (41 tersisa setelah 52
 diperbaiki di ronde ini). Itu artinya "audit
 bersih" yang saya laporkan pada ronde sebelumnya hanya bersih untuk sebagian kecil permukaan.
 
 **Ini kesalahan yang saya ulangi dalam bentuk lain.** Pada ronde sebelumnya saya memperbaiki penjaga
 yang "selalu hijau karena `grep` tidak ada", dan pada ronde ini saya melaporkan "nol temuan" dari
-audit yang memang tidak bisa melihat 47 lokasi itu. Dua-duanya kegagalan yang sama: **penjaga yang
+audit yang memang tidak bisa melihat 41 lokasi itu. Dua-duanya kegagalan yang sama: **penjaga yang
 tidak dapat melihat masalah akan selalu melaporkan bersih.**
 
-## Yang diperbaiki (46 lokasi)
+## Yang diperbaiki (52 lokasi)
+
+### Auth sosial: audit log dan pengikatan transaksi (6 lokasi) — `google_auth_service.go`
+
+**Dua kelompok dengan bobot berbeda, karena itu perlakuannya berbeda.**
+
+**1. Lima audit log ditelan (L669, L691, L924, L943, L988).**
+
+Alur masuk sosial, penautan akun, dan pengiriman OTP menulis audit dengan `_ =`.
+Kelasnya sama dengan `auth_service.go`: kegagalannya tidak membuka akses, tetapi
+menghapus kemampuan menjawab "siapa melakukan apa".
+
+Kelimanya dialihkan ke `writeGoogleAuditLog` yang mencatat kegagalan dengan `action`,
+`actor_id`, `target_id`, dan penyebabnya. Kegagalan audit **tidak** menggagalkan alur:
+pada titik-titik ini sesi bisa sudah terbit, dan mencabutnya akan menghukum pengguna
+atas kegagalan pencatatan.
+
+**2. Transaksi step-up tidak terikat ke pengguna (L1131).**
+
+`triggerStepUpOTP` mengikat transaksi ke user dengan `_ =`. Bila gagal, transaksi tetap
+tanpa user, dan alur baru berhenti **jauh kemudian** di `completeStepUp` dengan pesan
+"sesi tidak valid: user tidak ditemukan" — error yang menunjuk ke tempat yang salah.
+
+Pengguna menerima respons "butuh step-up", mengirim OTP, lalu gagal dengan pesan yang
+tidak menjelaskan apa pun; penyebab sebenarnya (pengikatan gagal) hilang tanpa jejak.
+
+Karena itu yang ini **menggagalkan alur sekarang**, dengan penyebab yang benar. Kedua
+pemanggil produksi memakai `return s.triggerStepUpOTP(...)`, sehingga error langsung
+diteruskan ke atas — kontraknya aman.
+
+Bukti: `TestCompleteStepUpLogsFailedAuditWrite` gagal dengan log kosong;
+`TestTriggerStepUpOTPRejectsWhenTransactionBindingFails` gagal dengan
+"step-up dilanjutkan padahal transaksi gagal diikat ke pengguna". Keduanya lulus
+sesudahnya, dan mutasi mengembalikan penelanan memerahkan test audit.
 
 ### Auth: identitas sosial yang gagal tersimpan (2 lokasi) — `google_auth_service.go`
 
@@ -282,7 +315,7 @@ Rekonsiliasi membaca transaksi menggantung tanpa jejak bahwa penandaan pernah di
 Diperbaiki dengan `markTransactionFailedWithLog` yang mencatat kegagalan beserta **tahap** reversal,
 sehingga operator tahu di titik mana proses berhenti.
 
-## Yang belum (47 lokasi), dan mengapa tidak saya kerjakan sekaligus
+## Yang belum (41 lokasi), dan mengapa tidak saya kerjakan sekaligus
 
 Daftar lengkapnya dapat direproduksi dengan perintah di §Reproduksi. Yang paling perlu perhatian,
 diurutkan menurut risiko:
@@ -295,7 +328,7 @@ diurutkan menurut risiko:
 | `integration-gateway/handler/pos_handler.go` | 4× `FinishOrderDelivery`, `FinishSyncOperation`, `RecordHealth` | order POS tertahan sebagai "sedang berjalan" |
 | `order-service` | ~10× `eventRepo.SaveEvent` | riwayat order hilang, sementara alur tetap lanjut |
 
-Saya **tidak** mengubah 47 lokasi itu dalam ronde ini: memperbaiki semuanya sekaligus tanpa test
+Saya **tidak** mengubah 41 lokasi itu dalam ronde ini: memperbaiki semuanya sekaligus tanpa test
 per lokasi berarti menulis ulang perilaku pada jalur yang tidak saya pahami sepenuhnya (mis. kapan
 kegagalan audit log pantas menggagalkan login). Itu akan menjadi perubahan besar tanpa bukti, yang
 justru lebih berbahaya daripada penelanan yang terdokumentasi.
@@ -306,7 +339,7 @@ justru lebih berbahaya daripada penelanan yang terdokumentasi.
 # Sapuan yang dipakai audit sekarang (terlalu sempit):
 bash scripts/check-money-path-swallow.sh
 
-# Sapuan yang menemukan 47 lokasi (93 sebelum 46 perbaikan):
+# Sapuan yang menemukan 41 lokasi (93 sebelum 52 perbaikan):
 grep -rnE --include='*.go' '(^|[^A-Za-z0-9_])(_|_, _)[[:space:]]*=[[:space:]]*[A-Za-z_][A-Za-z0-9_.]*[Rr]epo\.[A-Z][A-Za-z0-9_]*\(' backend \
   | grep -v '_test.go'
 ```
@@ -322,6 +355,6 @@ audit penelanan : 0 temuan (untuk pola sempitnya) — TIDAK lagi dilaporkan seba
 ## Tindakan berikutnya untuk penjaga
 
 Pola audit diperluas agar mencakup pemanggilan method repository apa pun, bukan hanya nama SQL.
-Rencana yang saya tulis tetapi **belum** saya terapkan (agar tidak menyalakan CI merah pada 47 lokasi
+Rencana yang saya tulis tetapi **belum** saya terapkan (agar tidak menyalakan CI merah pada 41 lokasi
 sekaligus): tambahkan aturan baru sebagai peringatan lebih dulu, perbaiki per berkas, lalu jadikan
 gagal keras setelah nol.

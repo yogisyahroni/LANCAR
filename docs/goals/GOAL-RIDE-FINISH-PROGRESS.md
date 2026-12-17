@@ -7,7 +7,7 @@ Branch dasar: `staging`. Berkas ini diperbarui setelah tiap item.
 | Item | Status | Bukti |
 |---|---|---|
 | 1. Refund P0 (klaim, idempotensi, error) | DONE | `a0cea7b4`, `docs/bug-sweep/BUG-REFUND-001.md` |
-| 2. Error ditelan (P0/P1) | **PARTIAL** — 59 diperbaiki, 47 terdaftar | `BUG-SWALLOW-001` (11) + `-002` (14) + `-003` (46) + daftar prioritas |
+| 2. Error ditelan (P0/P1) | **PARTIAL** — 65 diperbaiki, 41 terdaftar | `BUG-SWALLOW-001` (11) + `-002` (14) + `-003` (52) + daftar prioritas |
 | 3. CI `-race` + kanari | **DONE untuk jalur uang** | run `49787813006` @ `9079fc78`: `Order Service Test (race)` dan `Payment Service Test (race)` **success** |
 | 4. Task inti RH/AUD/L8–L17 | IN_PROGRESS | lihat tabel di bawah |
 | 5. Sapu authz seluruh service | **DONE (item 1a–1f)** | `AUTHZ-SWEEP.md` — 11 service + api-gateway; 3 celah ditutup; test otorisasi di **9 service**, routing beralasan |
