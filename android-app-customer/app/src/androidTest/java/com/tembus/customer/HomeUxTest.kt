@@ -1,13 +1,21 @@
 package com.tembus.customer
 
+import android.content.ContentValues
+import android.graphics.Bitmap
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.tembus.customer.ui.screens.main.FigmaHomeHeader
 import com.tembus.customer.ui.screens.main.TembusHomeServiceGrid
 import com.tembus.customer.ui.theme.TEMBUSCustomerTheme
@@ -27,6 +35,22 @@ class HomeUxTest {
     val composeRule = createComposeRule()
 
     private val address = "Jl. Sudirman, Kecamatan Setiabudi, Jakarta Selatan"
+
+    /** Menyimpan tampilan test ke Downloads/HomeShots agar bisa dilihat tanpa login. */
+    private fun captureHomeScreenshot(fileName: String) {
+        val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
+        val resolver = InstrumentationRegistry.getInstrumentation().targetContext.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/HomeShots")
+        }
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: error("cannot create screenshot entry")
+        resolver.openOutputStream(uri)?.use { output ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+        } ?: error("cannot open screenshot output")
+    }
 
     @Test
     fun locationAppearsOnceWithoutTheDuplicateAreaPill() {
@@ -49,6 +73,7 @@ class HomeUxTest {
             .assertCountEquals(1)
         composeRule.onNodeWithContentDescription("Pilih area dan aktifkan lokasi").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Lokasi aktif", substring = true).assertDoesNotExist()
+        captureHomeScreenshot("home_header_location.png")
     }
 
     @Test
@@ -72,6 +97,7 @@ class HomeUxTest {
         composeRule
             .onNodeWithText("2 Voucher")
             .assertHeightIsAtLeast(48.dp)
+        captureHomeScreenshot("home_header_wallet.png")
     }
 
     @Test
@@ -102,5 +128,6 @@ class HomeUxTest {
             composeRule.onNodeWithText(subtitle, useUnmergedTree = true).assertExists()
         }
         composeRule.onNodeWithContentDescription("Cari").assertHeightIsAtLeast(48.dp)
+        captureHomeScreenshot("home_service_grid.png")
     }
 }
