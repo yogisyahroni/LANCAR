@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -56,6 +58,7 @@ import com.tembus.customer.ui.theme.Error
 import com.tembus.customer.ui.theme.OnOrangeCta
 import com.tembus.customer.ui.theme.OrangeCta
 import com.tembus.customer.ui.theme.Success
+import com.tembus.customer.ui.designsystem.motionDurationMillis
 import com.tembus.customer.ui.theme.TembusRadius
 import com.tembus.customer.ui.theme.AccentSoft
 import com.tembus.customer.ui.theme.PrimarySoft
@@ -182,8 +185,15 @@ internal fun CompactActiveOrdersSummaryCard(
                 }
             }
             Spacer(Modifier.height(5.dp))
+            // Motion Spec: progres status order bertransisi halus, 0 ms saat
+            // pengguna mematikan animasi sistem.
+            val orderProgress = animateFloatAsState(
+                targetValue = activeOrderProgress(primaryOrder.status.lowercase()),
+                animationSpec = tween(motionDurationMillis(300)),
+                label = "active-order-progress",
+            )
             LinearProgressIndicator(
-                progress = { activeOrderProgress(primaryOrder.status.lowercase()) },
+                progress = { orderProgress.value },
                 modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
                 color = OrangeCta,
                 trackColor = PrimarySoft,
