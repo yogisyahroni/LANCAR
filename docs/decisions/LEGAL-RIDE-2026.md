@@ -515,8 +515,11 @@ PASS=17 FAIL=0
 
 **Yang belum, dan tidak diklaim:**
 
-1. **Halaman penjelasan algoritma untuk pengemudi belum dibangun.** Aturan dan kode
-   alasannya siap; permukaan aplikasi (Android) yang menampilkannya belum ada.
+1. ~~**Halaman penjelasan algoritma untuk pengemudi belum dibangun.**~~ **Selesai
+   2026-12-17.** Katalog penjelasan, endpoint `GET /api/v1/ride/driver/
+   algorithm-explanations`, dan layar pengemudi ("Bagaimana Keputusan Otomatis
+   Bekerja") sudah ada. Kompilasi lulus; uji perangkat belum dilakukan. Bukti:
+   `docs/task-evidence/L11.md`.
 2. **Timer belum tampil di admin web.** `RideAbuseAppeal.SLA(now)` tersedia dan
    teruji, tetapi belum ada endpoint atau komponen UI yang merendernya.
 3. **Alert ke operator belum dikirim ke kanal mana pun.** Status alert dihitung dan
@@ -534,9 +537,9 @@ dan tidak diberi angka yang dikarang.
 | **L8** | Jaminan sosial pengemudi: kesehatan, kecelakaan kerja, kematian; iuran JKK/JKM mengikuti PP 50/2025 | Pasal 14; Pasal 26 huruf a | **Sebagian terbukti.** Tiga jenis jaminan ada di naskah perjanjian (Pasal 8) dan di `courier_insurance` / `InsuranceService.EnrollBPJSTK`. Angka iuran dan cakupan aktual **UNVERIFIED** — menunggu teks PP 50/2025. |
 | **L9** | Penyelesaian pengaduan dalam batas waktu, dengan kode alasan dan jalur keberatan | Pasal 16, Pasal 19 | **Terbukti.** L7 sudah membangun SLA, kode alasan, dan jalur banding (`RideAbuseAppeal`, `RideComplaint`, 17 test). |
 | **L10** | Akses pengemudi terhadap data transaksi miliknya | Pasal 4(2) huruf i | **Terbukti.** Ringkasan penghasilan (`GetCourierEarnings`) dan struk terperinci (L6). |
-| **L11** | Penjelasan sistem otomatis berbasis algoritma yang berdampak pada layanan | Pasal 4(2) huruf j | **Sebagian.** Aturan dan kode alasan siap; halaman penjelasan untuk pengemudi belum dibangun (lihat butir 1 di atas). |
+| **L11** | Penjelasan sistem otomatis berbasis algoritma yang berdampak pada layanan | Pasal 4(2) huruf j | **Terpenuhi di kode.** Katalog penjelasan (`RideRestrictionExplanations`) + endpoint `GET /api/v1/ride/driver/algorithm-explanations` + layar pengemudi. Uji perangkat belum; lihat `docs/task-evidence/L11.md`. |
 | **L12** | Perubahan perjanjian wajib disertai ringkasan dan persetujuan ulang | Pasal 4(2) huruf l | **Terbukti di mekanisme.** `PartnershipAgreementVersion` menolak versi >1 tanpa `RevisionSummary`; persetujuan dicatat per versi. Naskah hukumnya **UNVERIFIED**. |
-| **L13** | Pembatasan akun wajib disertai alasan tertulis, kode alasan, dan jalur keberatan | Pasal 4(2) huruf m | **Sebagian.** Jalur keberatan ada (L9); alasan pembatasan akun saat ini dicatat sebagai teks bebas, belum kode alasan tertutup. |
+| **L13** | Pembatasan akun wajib disertai alasan tertulis, kode alasan, dan jalur keberatan | Pasal 4(2) huruf m | **Terpenuhi.** Tujuh kode alasan tertutup (`RideRestrictionReasonCode`) dengan teks Indonesia, penanda dapat-diajukan-keberatan, dan jalur banding (L9). Kode tanpa teks ditolak, bukan diganti pesan umum. Lihat `docs/task-evidence/L13.md`. |
 | **L14** | Pelindungan penyandang disabilitas pada layanan | Pasal 6 huruf g | **UNVERIFIED.** Kewajiban disebut di Pasal 6, tetapi bentuk pemenuhannya (atribut kendaraan, pelatihan) tidak diatur di teks yang saya baca. |
 | **L15** | Keselamatan dan keamanan penyelenggaraan | Pasal 3 ayat (2) | **Terbukti.** Toolkit keselamatan ride (SOS, kontak darurat, share trip, alert deviasi rute) beserta test-nya. |
 | **L16** | Larangan penyalahgunaan data pribadi konsumen oleh pengemudi | UU PDP; Pasal 4(2) huruf c | **Terbukti sebagian.** Nomor telepon konsumen tidak lagi sampai ke perangkat pengemudi (dihapus dari state ride dan lima layar roadside), kontak hanya in-app, dan purge terjadwal 30 hari. Kewajiban hukum lain di luar lingkup ride. |
