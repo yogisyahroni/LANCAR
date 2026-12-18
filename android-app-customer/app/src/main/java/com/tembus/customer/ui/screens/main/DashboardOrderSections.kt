@@ -16,8 +16,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -144,8 +148,20 @@ internal fun CompactActiveOrdersSummaryCard(
         Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("$serviceLabel  •  #$orderRef", fontSize = 12.sp, color = Muted, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                val statusFadeIn = motionDurationMillis(180)
+                val statusFadeOut = motionDurationMillis(120)
                 Surface(color = AccentSoft, shape = RoundedCornerShape(999.dp)) {
-                    Text(statusPill, color = OrangeCta, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
+                    // Motion Spec: status order berganti dengan crossfade 180 ms,
+                    // 0 ms saat animasi sistem dimatikan.
+                    AnimatedContent(
+                        targetState = statusPill,
+                        transitionSpec = {
+                            fadeIn(tween(statusFadeIn)) togetherWith fadeOut(tween(statusFadeOut))
+                        },
+                        label = "active-order-status",
+                    ) { pill ->
+                        Text(pill, color = OrangeCta, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
+                    }
                 }
             }
             Spacer(Modifier.height(3.dp))
