@@ -296,6 +296,25 @@ func (o *Order) ApplyCanonicalOrderContract() {
 	if category != nil {
 		o.ServiceCategory = *category
 	}
+	// L14: `RideAccessibilityNeeds` bertanda `db:"-"` — tidak pernah datang dari
+	// kolom, melainkan dari `service_metadata.ride.accessibility_needs` yang
+	// ditulis saat order dibuat. Tanpa hidrasi di sini, order ride yang dimuat
+	// dari database kehilangan kebutuhan penumpangnya, sehingga penyaringan
+	// kendaraan di jalur dispatch selalu melihat daftar kosong dan terlihat
+	// benar sekaligus tidak pernah menyaring.
+	//
+	// Vertikal non-ride dikosongkan: kebutuhan aksesibilitas bukan data yang
+	// berlaku untuk order makanan atau paket, dan membiarkannya berarti
+	// menyimpan klaim yang tidak bisa dipakai siapa pun.
+	if category != nil && *category == CanonicalRideHailing {
+		if o.ServiceMetadata.Ride != nil {
+			needs := make([]string, len(o.ServiceMetadata.Ride.AccessibilityNeeds))
+			copy(needs, o.ServiceMetadata.Ride.AccessibilityNeeds)
+			o.RideAccessibilityNeeds = needs
+		}
+	} else {
+		o.RideAccessibilityNeeds = nil
+	}
 	o.ActorOwnership = OrderActorOwnership{
 		CustomerID: o.CustomerID,
 		MerchantID: o.MerchantID,
