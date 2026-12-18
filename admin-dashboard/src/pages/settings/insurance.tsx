@@ -106,6 +106,25 @@ export function InsurancePanel({ data }: { data: SettingsData }) {
     slaData,
   } = data;
 
+  // Pesan kesalahan tabel lapisan, ditampilkan di bawah editor. Disimpan di state
+  // karena textarea-nya uncontrolled: tanpa pesan yang terlihat, suntingan yang
+  // ditolak tampak seperti tersimpan.
+  const [tierError, setTierError] = useState<string | null>(null)
+
+  // submitTierJson validates before sending. A malformed table that reaches the
+  // server fails BPJS enrolment with an error far from the typo that caused it, so
+  // it is rejected here while the operator is still looking at the field.
+  const submitTierJson = (raw: string) => {
+    const result = validateTiers(raw)
+    if (!result.ok) {
+      setTierError(result.reason)
+      toast.error(`Tabel lapisan tidak disimpan: ${result.reason}`)
+      return
+    }
+    setTierError(null)
+    updateConfigMutation.mutate({ key: 'bpjstk_earnings_tiers', value: result.tiers })
+  }
+
   return (
     <>              <motion.div 
                 key="insurance"
@@ -275,9 +294,94 @@ export function InsurancePanel({ data }: { data: SettingsData }) {
                         />
                       </div>
                     </div>
+
+                    {/* Tabel lapisan dasar penghasilan BPJS. Disimpan sebagai JSON
+                        array karena ia daftar, bukan satu angka. BPJS memotong
+                        persentase dari DASAR LAPISAN, bukan dari upah persis —
+                        itulah sebabnya penghasilan Rp1.100.000 beriuran Rp12.000
+                        (dasar 1.200.000), bukan Rp11.000.
+
+                        Divalidasi di klien sebelum dikirim supaya salah ketik JSON
+                        tertolak di sini, bukan menggagalkan pendaftaran BPJS di
+                        server dengan pesan yang jauh dari penyebabnya. */}
+                    <div className="space-y-3 pt-4">
+                      <label
+                        htmlFor="bpjstk-earnings-tiers"
+                        className="text-xs font-bold text-foreground-muted tracking-wide"
+                      >
+                        BPJS Earnings Tiers (JSON)
+                      </label>
+                      <textarea
+                        id="bpjstk-earnings-tiers"
+                        aria-label="BPJS Earnings Tiers (JSON)"
+                        rows={8}
+                        defaultValue={formatTiers(getConfig('bpjstk_earnings_tiers', []))}
+                        onBlur={(e) => submitTierJson(e.target.value)}
+                        className="w-full bg-surface-subtle border border-border rounded-2xl py-4 px-5 font-mono text-xs text-foreground-muted focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
+                        placeholder='[{"min_idr":0,"max_idr":1099000,"base_idr":1000000}]'
+                      />
+                      <p className="text-xs text-foreground-muted font-bold italic">
+                        Setiap lapisan: min_idr, max_idr (0 = terbuka ke atas), base_idr. Lapisan harus menaik dan tidak tumpang tindih.
+                      </p>
+                      {tierError && (
+                        <p role="alert" className="text-xs font-bold text-error">
+                          Tidak disimpan: {tierError}
+                        </p>
+                      )}
+                    </div>
                   </div>
                 </div>
               </motion.div>
     </>
   );
+}
+
+// formatTiers renders the tier table as readable JSON for the editor.
+//
+// Pretty-printed on purpose: the value is edited by hand, and a single dense line
+// is where a missing comma survives review. Empty or non-array input renders as an
+// empty array rather than as an error, so the field is never blank for a table
+// that simply has not been seeded yet.
+function formatTiers(value: unknown): string {
+  if (Array.isArray(value) && value.length > 0) {
+    return JSON.stringify(value, null, 2)
+  }
+  return '[]'
+}
+
+// validateTiers mirrors the server-side rules, so a typo is rejected in the form
+// instead of surfacing later as a failed BPJS enrolment far from its cause.
+//
+// The rules are the ones that make the table decidable: tiers must ascend and must
+// not overlap, because two tiers claiming one income means the contribution
+// depends on which row is read first.
+function validateTiers(raw: string): { ok: true; tiers: unknown[] } | { ok: false; reason: string } {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return { ok: false, reason: 'JSON tidak valid' }
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) {
+    return { ok: false, reason: 'harus berupa array dan tidak kosong' }
+  }
+  let previousMax: number | null = null
+  for (let i = 0; i < parsed.length; i++) {
+    const tier = parsed[i] as { min_idr?: number; max_idr?: number; base_idr?: number }
+    if (typeof tier?.min_idr !== 'number' || typeof tier?.base_idr !== 'number') {
+      return { ok: false, reason: `lapisan ${i + 1}: min_idr dan base_idr wajib berupa angka` }
+    }
+    if (tier.min_idr < 0 || tier.base_idr <= 0) {
+      return { ok: false, reason: `lapisan ${i + 1}: min_idr tidak boleh negatif, base_idr harus positif` }
+    }
+    const max = typeof tier.max_idr === 'number' ? tier.max_idr : 0
+    if (max !== 0 && max < tier.min_idr) {
+      return { ok: false, reason: `lapisan ${i + 1}: max_idr lebih kecil dari min_idr` }
+    }
+    if (previousMax !== null && tier.min_idr <= previousMax) {
+      return { ok: false, reason: `lapisan ${i + 1}: tumpang tindih dengan lapisan sebelumnya` }
+    }
+    previousMax = max === 0 ? Number.MAX_SAFE_INTEGER : max
+  }
+  return { ok: true, tiers: parsed }
 }
