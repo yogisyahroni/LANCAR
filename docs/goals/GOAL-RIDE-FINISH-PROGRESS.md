@@ -349,6 +349,21 @@ commit sebelumnya, dan isi commit ini tidak menyentuh notifikasi sama sekali, ja
 gangguan jaringan keluar. Dicatat di sini karena run merah yang tidak dijelaskan akan terbaca
 sebagai regresi pada pemeriksaan berikutnya.
 
+### Ronde 95 — gerbang akhirnya tersambung ke CI
+
+Ronde sebelumnya memperbaiki `make test` (4 → 14 layanan) dan menambah
+`scripts/check-test-target-coverage.sh`, lalu mencatat sendiri bahwa CI tidak memanggil
+`make lint` maupun `make check-lint` sama sekali. Akibatnya gate itu hanya melindungi
+orang yang menjalankannya dari terminal.
+
+Pemeriksaan ronde ini menemukan hal yang lebih luas: **nol** skrip `scripts/check-*`
+dipanggil CI. `check-money-path-swallow.sh` sudah ada lebih lama dan juga tidak pernah
+jalan di pipeline, padahal ia menjaga jalur uang.
+
+Ditambahkan job `repo-gates` (`Repository Gates`) di `staging.yml`: tanpa postgres,
+redis, atau build, hanya menjalankan ketiga skrip. Kegagalannya menyebut penyebab dalam
+hitungan detik, bukan setelah sebelas layanan selesai. Dibuktikan pada commit `20d90df0`:
+job muncul dan hijau, 34 job sukses, 0 gagal.
 ## Protokol
 
 - Awal sesi: `git status`, `git log -20`, baca berkas ini.
