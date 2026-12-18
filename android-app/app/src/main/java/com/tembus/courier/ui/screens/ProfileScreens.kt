@@ -411,6 +411,19 @@ internal fun ProfileContent(
                             }
                         }
                     }
+                    // L11 butir 3 / Pasal 4(2) huruf j: kode alasan di kartu ini
+                    // adalah istilah yang tidak bisa ditafsirkan pengemudi tanpa
+                    // katalognya. Tautan ini menaruh penjelasannya di tempat orang
+                    // sedang bingung, bukan hanya di menu profil.
+                    OutlinedButton(
+                        onClick = onOpenAlgorithmExplanations,
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Apa arti alasan pembatasan ini?")
+                    }
                 }
             }
         }
