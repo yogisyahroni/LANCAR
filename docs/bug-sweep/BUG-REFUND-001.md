@@ -150,5 +150,19 @@ ok  tembus/order-service/internal/repository  0.345s
   `CGO_ENABLED=1 go test -race ./internal/service -run "ProcessPendingRefunds|Refund|Settlement" ./...`
   dari `backend/order-service`, dan
   `CGO_ENABLED=1 go test -race ./...` dari `backend/payment-service`.
+
+  **Verifikasi ulang (2026-12-18), pada commit `761d5992`:**
+
+  ```text
+  sha        : 761d59926b95a1c8e11c4c0b13519906e8da579a
+  run id     : 50256279770  (CI/CD Staging, completed/success)
+  job Order Service Test (race)   : id 155003527071  success
+  job Payment Service Test (race) : id 155003527196  success
+  ```
+
+  Job order-service menjalankan `go test -race -timeout 20m ./...` dengan
+  `TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL` dan `REDIS_URL` terisi, sehingga test ber-DB
+  **dijalankan** dan tidak di-skip. Ini verifikasi kedua untuk commit yang berbeda, jadi
+  hijau di `9079fc78` bukan kebetulan satu run.
 - **Pemindahan uang dua kali antar-worker belum diuji dengan dua proses nyata**; yang diuji
   adalah dua pemanggil terhadap database yang sama.
