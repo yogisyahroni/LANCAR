@@ -85,15 +85,55 @@ shell-db: ## Buka psql shell ke database
 ## ─────────────────────────────────────────────
 ## TESTING
 ## ─────────────────────────────────────────────
-test: ## Jalankan semua tests
+# RH-009 butir 2. Target ini dulu berlabel "Jalankan semua tests" sementara
+# hanya menjalankan empat dari empat belas layanan — dan yang terlewat justru
+# payment-service dan merchant-service, dua yang paling mungkin merusak jalur
+# uang. Tidak ada yang gagal, karena target yang diam-diam melewatkan pekerjaan
+# terlihat sama persis dengan target yang mengerjakannya.
+#
+# Cakupannya sekarang dijaga `scripts/check-test-target-coverage.sh`, yang gagal
+# bila ada layanan ber-test yang tidak dijalankan dari sini. Label tanpa
+# mekanisme hanyalah klaim; skrip itu mekanismenya.
+#
+# SYARAT: order-service punya test integrasi yang SENGAJA gagal keras ketika
+# TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL kosong — lihat komentar pada
+# openRideAudioTestDB ("harus gagal keras di lokal yang lupa mengekspor DSN").
+# Itu keputusan penulis test, bukan cacat, jadi DSN wajib diisi sebelum target
+# ini dijalankan. Contoh:
+#
+#   TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL='postgres://user:pass@127.0.0.1:5432/db?sslmode=disable' make test
+test: ## Jalankan test SELURUH layanan (Go dan Node)
 	@echo "→ Auth Service tests..."
-	cd backend/auth-service && go test -v -timeout 5m ./...
+	cd backend/auth-service && go test -timeout 5m ./...
+	@echo "→ Ads Service tests..."
+	cd backend/ads-service && go test -timeout 5m ./...
+	@echo "→ Datalake Worker tests..."
+	cd backend/datalake-worker && go test -timeout 5m ./...
+	@echo "→ Developer Platform Service tests..."
+	cd backend/developer-platform-service && go test -timeout 5m ./...
+	@echo "→ Integration Gateway tests..."
+	cd backend/integration-gateway && go test -timeout 5m ./...
+	@echo "→ Merchant Service tests..."
+	cd backend/merchant-service && go test -timeout 5m ./...
+	@echo "→ Notification Service tests..."
+	cd backend/notification-service && go test -timeout 5m ./...
+	@echo "→ Order Service tests..."
+	cd backend/order-service && go test -timeout 5m ./...
+	@echo "→ Payment Service tests..."
+	cd backend/payment-service && go test -timeout 5m ./...
+	@echo "→ Routing Service tests..."
+	cd backend/routing-service && go test -timeout 5m ./...
+	@echo "→ Search Service tests..."
+	cd backend/search-service && go test -timeout 5m ./...
+	@echo "→ Support AI Service tests..."
+	cd backend/support-ai-service && go test -timeout 5m ./...
 	@echo "→ Admin Service tests..."
 	cd backend/admin-service && npm test
-	@echo "→ Routing Service tests..."
-	cd backend/routing-service && go test -v -timeout 5m ./...
-	@echo "→ Order Service tests..."
-	cd backend/order-service && go test -v -timeout 5m ./...
+	@echo "→ API Gateway tests..."
+	cd backend/api-gateway && npm test
+
+check-test-coverage: ## Gagal bila ada layanan ber-test yang tidak dijalankan `make test`
+	@bash scripts/check-test-target-coverage.sh
 
 test-auth: ## Test auth-service saja
 	cd backend/auth-service && go test -v -timeout 5m ./...
