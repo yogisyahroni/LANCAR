@@ -4,12 +4,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"tembus/order-service/internal/domain"
+	"tembus/order-service/internal/middleware"
 )
 
 func extractUUIDFromPath(path string) (uuid.UUID, error) {
@@ -21,12 +23,26 @@ func extractUUIDFromPath(path string) (uuid.UUID, error) {
 }
 
 type AggregatorFinanceHandler struct {
-	svc  domain.AggregatorFinanceService
-	repo domain.AggregatorFinanceRepository
+	svc            domain.AggregatorFinanceService
+	repo           domain.AggregatorFinanceRepository
+	internalAPIKey string
 }
 
 func NewAggregatorFinanceHandler(svc domain.AggregatorFinanceService, repo domain.AggregatorFinanceRepository) *AggregatorFinanceHandler {
-	return &AggregatorFinanceHandler{svc: svc, repo: repo}
+	return &AggregatorFinanceHandler{svc: svc, repo: repo, internalAPIKey: os.Getenv("INTERNAL_API_KEY")}
+}
+
+// requireInternal menutup rute aggregator-finance untuk pemanggil luar. Sebelumnya
+// sembilan handler di berkas ini tidak memeriksa kunci sama sekali, padahal
+// handler internal lain di service ini memeriksanya; yang terbuka justru
+// persetujuan invoice dan keputusan klaim. Gagal-tertutup: kunci yang tidak
+// dikonfigurasi tidak pernah meloloskan permintaan (lihat IsInternalAPIKeyValid).
+func (h *AggregatorFinanceHandler) requireInternal(w http.ResponseWriter, r *http.Request, action string) bool {
+	if !middleware.RequireInternalAPIKey(r, h.internalAPIKey, r.Header.Get("X-Internal-Api-Key"), action) {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return false
+	}
+	return true
 }
 
 type CreateInvoiceRequest struct {
@@ -39,6 +55,9 @@ type CreateInvoiceRequest struct {
 }
 
 func (h *AggregatorFinanceHandler) ImportInvoice(w http.ResponseWriter, r *http.Request) {
+	if !h.requireInternal(w, r, "aggregator_finance.invoice.import") {
+		return
+	}
 	var req CreateInvoiceRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
@@ -73,6 +92,9 @@ func (h *AggregatorFinanceHandler) ImportInvoice(w http.ResponseWriter, r *http.
 }
 
 func (h *AggregatorFinanceHandler) ListInvoices(w http.ResponseWriter, r *http.Request) {
+	if !h.requireInternal(w, r, "aggregator_finance.invoice.list") {
+		return
+	}
 	providerName := r.URL.Query().Get("provider_name")
 	status := r.URL.Query().Get("status")
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
@@ -91,6 +113,9 @@ func (h *AggregatorFinanceHandler) ListInvoices(w http.ResponseWriter, r *http.R
 }
 
 func (h *AggregatorFinanceHandler) ReconcileInvoice(w http.ResponseWriter, r *http.Request) {
+	if !h.requireInternal(w, r, "aggregator_finance.invoice.reconcile") {
+		return
+	}
 	id, err := extractUUIDFromPath(r.URL.Path)
 	if err != nil {
 		http.Error(w, "invalid invoice id", http.StatusBadRequest)
@@ -108,6 +133,9 @@ func (h *AggregatorFinanceHandler) ReconcileInvoice(w http.ResponseWriter, r *ht
 }
 
 func (h *AggregatorFinanceHandler) ApproveInvoice(w http.ResponseWriter, r *http.Request) {
+	if !h.requireInternal(w, r, "aggregator_finance.invoice.approve") {
+		return
+	}
 	id, err := extractUUIDFromPath(r.URL.Path)
 	if err != nil {
 		http.Error(w, "invalid invoice id", http.StatusBadRequest)
@@ -130,6 +158,9 @@ func (h *AggregatorFinanceHandler) ApproveInvoice(w http.ResponseWriter, r *http
 }
 
 func (h *AggregatorFinanceHandler) ListPolicies(w http.ResponseWriter, r *http.Request) {
+	if !h.requireInternal(w, r, "aggregator_finance.policy.list") {
+		return
+	}
 	policies, err := h.repo.ListPolicies(r.Context())
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -140,6 +171,9 @@ func (h *AggregatorFinanceHandler) ListPolicies(w http.ResponseWriter, r *http.R
 }
 
 func (h *AggregatorFinanceHandler) UpdatePolicy(w http.ResponseWriter, r *http.Request) {
+	if !h.requireInternal(w, r, "aggregator_finance.policy.update") {
+		return
+	}
 	var pol domain.LogisticsExceptionPolicy
 	if err := json.NewDecoder(r.Body).Decode(&pol); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
@@ -157,6 +191,9 @@ func (h *AggregatorFinanceHandler) UpdatePolicy(w http.ResponseWriter, r *http.R
 }
 
 func (h *AggregatorFinanceHandler) SubmitClaim(w http.ResponseWriter, r *http.Request) {
+	if !h.requireInternal(w, r, "aggregator_finance.claim.submit") {
+		return
+	}
 	var claim domain.LogisticsExceptionClaim
 	if err := json.NewDecoder(r.Body).Decode(&claim); err != nil {
 		http.Error(w, "invalid claim payload", http.StatusBadRequest)
@@ -175,6 +212,9 @@ func (h *AggregatorFinanceHandler) SubmitClaim(w http.ResponseWriter, r *http.Re
 }
 
 func (h *AggregatorFinanceHandler) ListClaims(w http.ResponseWriter, r *http.Request) {
+	if !h.requireInternal(w, r, "aggregator_finance.claim.list") {
+		return
+	}
 	status := r.URL.Query().Get("status")
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
@@ -193,6 +233,9 @@ func (h *AggregatorFinanceHandler) ListClaims(w http.ResponseWriter, r *http.Req
 }
 
 func (h *AggregatorFinanceHandler) ResolveClaim(w http.ResponseWriter, r *http.Request) {
+	if !h.requireInternal(w, r, "aggregator_finance.claim.resolve") {
+		return
+	}
 	id, err := extractUUIDFromPath(r.URL.Path)
 	if err != nil {
 		http.Error(w, "invalid claim id", http.StatusBadRequest)

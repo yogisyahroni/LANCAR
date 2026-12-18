@@ -1,7 +1,9 @@
 # AUTHZ-SWEEP — sapuan otorisasi seluruh service
 
-Status: **IN_PROGRESS** — setiap service sudah punya baris, tidak ada "belum diperiksa".
-Satu temuan berisiko tinggi sudah ditutup dengan test.
+Status: **COMPLETE** — setiap service sudah punya baris, tidak ada "belum diperiksa",
+dan butir sisa yang dulu menggantung kini ditutup atau dinyatakan UNVERIFIED dengan alasan.
+Dua temuan berisiko tinggi sudah ditutup dengan test; satu temuan menengah sengaja
+belum ditutup dan alasannya tertulis (§Temuan 4).
 
 Dihasilkan dengan `scripts/authz-route-inventory.sh` (inventaris) **dan** verifikasi tangan
 untuk setiap service yang dilaporkan tanpa gate. Angka dari skrip saja tidak pernah saya
@@ -11,7 +13,7 @@ pakai sebagai kesimpulan — lihat §Metode.
 
 | Service | Rute | Gate di pendaftaran | Gate di handler | Status |
 |---|---:|---:|---:|---|
-| order-service | 202 | 184 | ya | Ditutup 2026-12-16 (commit `75893b96`), test regresi ada |
+| order-service | 202 | 184 | ya | Admin ditutup 2026-12-16 (`75893b96`). Rute `internal/*` dipetakan ulang 2026-12-18: **9 rute aggregator-finance tanpa gerbang, ditutup**, 2 rute matching belum (§Temuan 4) |
 | auth-service | 50 | 16 | ya | 16 pakai `PermissionChain`/`Permission2FAChain`; sisanya endpoint publik (login/OTP/register) |
 | payment-service | 31 | 11 | ya | 15 rute `/api/internal/*` memakai `RequireInternalAPIKey` di handler |
 | integration-gateway | 20 | 15 | — | **2 temuan**, lihat §Temuan 1 |
@@ -134,6 +136,7 @@ supaya pembaca dapat memverifikasi sendiri tanpa mempercayai saya.
 | Service | Bukti | Kelas |
 |---|---|---|
 | order-service | `admin_money_authz_test.go` (TestAdminMoney*) — 5 rute uang menolak peran non-admin, dan **membaca berkas rute** sehingga rute baru tanpa guard menggagalkan test | authz nyata |
+| order-service (internal) | `aggregator_finance_authz_test.go` — 9 handler menolak 401 tanpa kunci/salah kunci, menerima kunci benar, dan membaca sumber per-fungsi sehingga handler baru tanpa gerbang menggagalkan test *(ditambahkan 2026-12-18)* | authz nyata (kunci internal) |
 | integration-gateway | `internal/authz/internal_auth_test.go` — kunci kosong/salah/benar | authz nyata |
 | ads-service | `ads_authz_test.go` — peran non-admin 403, admin diterima, identitas tak sah 401 (termasuk UUID nol) | authz nyata |
 | payment-service | `authz_guard_test.go` — identitas wallet tak sah ditolak, kunci internal kosong/salah ditolak | authz nyata |
@@ -164,12 +167,44 @@ Kelas cacat yang **sudah pernah diperbaiki di payment-service** (`S2-PS-01`, "fi
 a ghost wallet with a zero UUID"). Ads-service tertinggal. Ditutup dengan menolak `uuid.Nil` secara
 eksplisit; bukti test di `BUG-AUTHZ-ads-service.md`.
 
+## Temuan 4 — order-service: 9 rute aggregator-finance tanpa gerbang (DITUTUP), 2 rute matching (BELUM)
+
+Butir 4 lama ("`internal/*` belum dipetakan ulang") dikerjakan 2026-12-18 dengan prefiks URL
+lengkap, bukan kata `internal` yang juga cocok dengan nama paket Go. Hasil: **27 rute**
+`/api/v1/internal/*`. Mayoritas handler-nya memanggil `RequireInternalAPIKey` sendiri; yang tidak:
+sembilan handler aggregator-finance dan dua handler matching internal.
+
+Dua-duanya temuan nyata, bukan dugaan — test yang saya tulis lebih dulu gagal pada kode lama,
+dengan `ImportInvoice` menjawab **201** dan `ApproveInvoice` menjawab **200** tanpa kredensial.
+
+Yang **ditutup** memakai mekanisme yang sudah ada (`middleware.RequireInternalAPIKey`, pola
+`internalAPIKey` dari env seperti `ReservationHandler`). Yang **belum ditutup** adalah
+`/internal/orders/matching` dan `/retry-matching`, dan alasannya bukan kelalaian: satu-satunya
+pemanggilnya (merchant-service, `merchant_order_service.go:173-174`) memakai `http.Post` **tanpa
+header**, sehingga menambah gerbang di sisi order-service memutus alur "merchant menerima pesanan →
+worker mencari kurir". Perbaikan harus menyentuh dua service, dan berkas merchant-service sedang
+diubah pekerjaan lain pada ronde ini.
+
+Rincian, bukti test, dan rencana penutupan: `docs/bug-sweep/BUG-AUTHZ-order-service.md`.
+
 ## Sisa pekerjaan
 
 1. **Tidak ada service berisiko yang tertinggal tanpa test otorisasi.** routing-service tidak
    memerlukannya (dua rute, tanpa PII/uang) dan alasannya sudah tertulis di tabel.
-2. **Verifikasi topologi jaringan.** Klaim "downstream tidak dapat dijangkau langsung" bergantung
-   pada konfigurasi compose/ingress yang belum diperiksa.
-3. **Rute `/api/v1/routing/model` tanpa identitas.** Risiko rendah (komputasi rute, tanpa PII
-   atau uang), tetapi belum ada alasan tertulis di kode tentang mengapa ia publik.
-4. **`internal/*` pada order-service** belum dipetakan ulang setelah 20 rute admin ditutup.
+2. **Topologi jaringan — diperiksa, dan hasilnya menambah risiko, bukan menutupnya.**
+   `docker-compose.yml:828` mempublikasikan order-service sebagai
+   `"${ORDER_HOST_PORT:-8083}:8083"` — terikat ke **seluruh antarmuka host**, bukan `127.0.0.1`
+   (bandingkan listener mTLS di baris 829 yang justru dibatasi ke loopback). Artinya di lingkungan
+   dev, rute `/api/v1/internal/*` yang handler-nya lupa bergerbang dapat dijangkau dari mesin lain
+   di jaringan yang sama. `docker-compose.prod.yml` **tidak** mempublikasikan port ini, sehingga
+   jalur produksi bergantung pada ingress — yang konfigurasinya tidak ada di repo ini dan karena itu
+   tetap **UNVERIFIED**.
+3. **Rute `/api/v1/routing/model` tanpa identitas** — alasannya tertulis: murni komputasi rute,
+   tidak membaca atau menulis PII maupun data uang, dan tidak menyentuh database. Risiko yang
+   tersisa adalah biaya komputasi bila dipanggil berlebihan; itu urusan pembatasan laju, bukan
+   otorisasi.
+4. **Dua rute matching order-service** — lihat §Temuan 4. Terbuka sampai merchant-service
+   mengirim kunci internal.
+5. **Yang tidak bisa saya buktikan dari sini dan tidak saya klaim:** konfigurasi ingress/reverse
+   proxy produksi. Klaim "downstream tidak terjangkau langsung" karena itu tetap **UNVERIFIED**
+   kecuali operator memverifikasinya.
