@@ -311,4 +311,88 @@ class RideBookingViewModelTest {
         assertNull(sent.passengerName)
         assertNull(sent.passengerPhone)
     }
+
+    // ── L14: kebutuhan khusus penumpang ───────────────────────────────────────
+
+    @Test
+    fun bookingWithoutAccessibilityNeedSendsNull() = runTest {
+        // Jalur lama tidak boleh berubah: tanpa memilih kebutuhan, request harus
+        // identik dengan sebelum fitur ini ada. Null, bukan list kosong — server
+        // membedakan "tidak butuh apa-apa" dari "data tidak dikirim" lewat ada
+        // tidaknya nilai, dan daftar kosong akan menjadi nilai yang dikirim.
+        val repo = FakeRideRepository()
+        val vm = readyToConfirm(repo)
+
+        vm.confirmBooking()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(1, repo.createCalls)
+        assertNull(repo.createRequests.single().rideAccessibilityNeeds)
+    }
+
+    @Test
+    fun selectedAccessibilityNeedsAreSentSorted() = runTest {
+        val repo = FakeRideRepository()
+        val vm = readyToConfirm(repo)
+
+        // Sengaja dipilih dalam urutan tidak alfabetis.
+        vm.toggleAccessibilityNeed("wheelchair_ramp")
+        vm.toggleAccessibilityNeed("child_seat")
+
+        vm.confirmBooking()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        val sent = repo.createRequests.single().rideAccessibilityNeeds
+        assertNotNull(sent)
+        // Terurut dan lengkap: bentuk yang bisa dibandingkan tanpa memedulikan
+        // urutan penekanan tombol.
+        assertEquals(listOf("child_seat", "wheelchair_ramp"), sent)
+    }
+
+    @Test
+    fun togglingTheSameNeedTwiceRemovesIt() = runTest {
+        val repo = FakeRideRepository()
+        val vm = readyToConfirm(repo)
+
+        vm.toggleAccessibilityNeed("child_seat")
+        assertEquals(setOf("child_seat"), vm.uiState.value.accessibilityNeeds)
+        vm.toggleAccessibilityNeed("child_seat")
+        assertEquals(emptySet<String>(), vm.uiState.value.accessibilityNeeds)
+
+        vm.confirmBooking()
+        dispatcher.scheduler.advanceUntilIdle()
+        // Kembali ke null: kebutuhan yang dilepas tidak boleh ikut terkirim.
+        assertNull(repo.createRequests.single().rideAccessibilityNeeds)
+    }
+
+    @Test
+    fun accessingNeedsIsCaseAndWhitespaceInsensitive() = runTest {
+        // Nilai dari UI bisa datang dengan spasi atau huruf besar; katalog server
+        // memakai huruf kecil, jadi normalisasi harus terjadi di klien agar
+        // pilihan yang sama tidak terkirim dua kali.
+        val repo = FakeRideRepository()
+        val vm = readyToConfirm(repo)
+
+        vm.toggleAccessibilityNeed("  Child_Seat ")
+        vm.toggleAccessibilityNeed("CHILD_SEAT")
+
+        assertEquals(emptySet<String>(), vm.uiState.value.accessibilityNeeds)
+    }
+
+    @Test
+    fun togglingAccessibilityNeedDoesNotDiscardTheQuote() = runTest {
+        // Harga tidak bergantung pada kebutuhan khusus. Meminta tarif ulang akan
+        // memaksa penumpang menunggu perhitungan yang hasilnya sama, dan membuang
+        // quote yang sah membuatnya bisa kedaluwarsa sebelum sempat memesan.
+        val repo = FakeRideRepository()
+        val vm = readyToConfirm(repo)
+        val quoteBefore = vm.uiState.value.quote
+        assertNotNull(quoteBefore)
+
+        vm.toggleAccessibilityNeed("wheelchair_ramp")
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(quoteBefore, vm.uiState.value.quote)
+        assertEquals(RideBookingPolicy.BookingState.CONFIRM, vm.uiState.value.state)
+    }
 }

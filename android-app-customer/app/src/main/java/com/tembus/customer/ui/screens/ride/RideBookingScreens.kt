@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -635,6 +636,19 @@ fun RideConfirmScreen(
             FareLine(CustomerTextCatalog.translate("Total"), quote.totalPriceIdr, bold = true)
         }
 
+        // L14 / Pasal 6 huruf g: kebutuhan khusus penumpang.
+        //
+        // Ditempatkan di layar konfirmasi, bukan disembunyikan di pengaturan akun:
+        // kebutuhan ini berlaku untuk PERJALANAN INI, dan penumpang yang butuh
+        // kursi roda tidak akan mencarinya di menu lain sebelum memesan.
+        //
+        // Memilih kebutuhan tidak meminta tarif ulang — harga tidak bergantung
+        // padanya — sehingga daftar ini aman ditekan bolak-balik.
+        AccessibilityNeedSelector(
+            selected = uiState.accessibilityNeeds,
+            onToggle = viewModel::toggleAccessibilityNeed,
+        )
+
         uiState.errorMessage?.let { message ->
             Text(
                 text = CustomerTextCatalog.translate("Tarif tidak dapat dihitung"),
@@ -788,3 +802,78 @@ private fun RideBookForOtherSection(
 }
 
 internal fun formatRupiah(amountIdr: Long): String = "Rp%1\$d".format(amountIdr)
+
+// AccessibilityNeedSelector menampilkan kebutuhan khusus penumpang (L14).
+//
+// Katalog kode dan labelnya sengaja ditulis di klien HANYA sebagai tampilan:
+// server tetap memvalidasi terhadap katalog tertutupnya sendiri, dan kode yang
+// tidak dikenal ditolak. Menyalin label ke sini tidak berbahaya karena label bukan
+// aturan; yang berbahaya adalah mengarang kode yang tidak ada di server.
+//
+// Setiap tombol memakai tinggi minimum 44dp sesuai standar aksesibilitas repo.
+// Kebutuhan khusus dipilih justru oleh orang yang paling terdampak bila target
+// sentuhnya terlalu kecil.
+private data class AccessibilityNeedOption(val code: String, val label: String)
+
+private val accessibilityNeedOptions = listOf(
+    AccessibilityNeedOption("wheelchair_ramp", "Butuh ruang kursi roda"),
+    AccessibilityNeedOption("child_seat", "Butuh kursi anak"),
+    AccessibilityNeedOption("service_animal", "Membawa hewan pendamping"),
+    AccessibilityNeedOption("hearing_support", "Butuh komunikasi tulis"),
+)
+
+@Composable
+internal fun AccessibilityNeedSelector(
+    selected: Set<String>,
+    onToggle: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = CustomerTextCatalog.translate("Kebutuhan khusus (opsional)"),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = CustomerTextCatalog.translate(
+                "Sampaikan bila kamu membutuhkannya. Pengemudi melihat ini sebelum menerima pesanan.",
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        accessibilityNeedOptions.forEach { option ->
+            val isSelected = option.code in selected
+            androidx.compose.material3.OutlinedButton(
+                onClick = { onToggle(option.code) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    // Status terpilih disampaikan lewat semantik, bukan hanya warna
+                    // border: pembaca layar tidak melihat border, dan penanda yang
+                    // hanya berupa warna membuat "sudah dipilih" tak terbedakan dari
+                    // "belum" bagi sebagian pengguna.
+                    .semantics {
+                        this.selected = isSelected
+                        contentDescription = if (isSelected) {
+                            CustomerTextCatalog.translate("${option.label}, dipilih")
+                        } else {
+                            option.label
+                        }
+                    },
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    if (isSelected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.outline,
+                ),
+            ) {
+                Text(
+                    text = option.label,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                )
+            }
+        }
+    }
+}

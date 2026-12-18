@@ -132,6 +132,14 @@ data class CreateRideOrderRequest(
     // server menolak pesanan untuk orang lain — penumpang tidak membuka aplikasi,
     // jadi pemesan satu-satunya yang bisa memastikan.
     @SerialName("passenger_consent") val passengerConsent: Boolean = false,
+    // L14 / Pasal 6 huruf g: kebutuhan khusus penumpang.
+    //
+    // Kosong/null berarti tidak ada kebutuhan khusus, dan itu jalur lama yang
+    // harus tetap terkirim persis seperti sebelumnya. Kodenya berasal dari katalog
+    // tertutup di server; server menolak kode tak dikenal, karena permintaan yang
+    // tidak bisa dicocokkan kendaraan mana pun berarti penumpang menunggu tanpa
+    // batas.
+    @SerialName("ride_accessibility_needs") val rideAccessibilityNeeds: List<String>? = null,
 )
 
 @Serializable

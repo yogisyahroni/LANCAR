@@ -68,6 +68,16 @@ class RideBookingViewModel @Inject constructor(
         // driver. Penumpang tidak membuka aplikasi, jadi tidak ada cara lain
         // memastikan selain pernyataan ini.
         val passengerConsent: Boolean = false,
+        // L14 / Pasal 6 huruf g: kebutuhan khusus penumpang.
+        //
+        // Disimpan sebagai himpunan kode katalog tertutup. Kosong berarti tidak ada
+        // kebutuhan khusus, dan itu jalur lama yang harus tetap terkirim sama
+        // seperti sebelumnya.
+        //
+        // Memilih kebutuhan TIDAK memicu quote ulang: harga tidak bergantung pada
+        // kebutuhan, dan menghapus quote yang sah akan memaksa penumpang menunggu
+        // perhitungan yang hasilnya sama.
+        val accessibilityNeeds: Set<String> = emptySet(),
         // Preferensi kendaraan dari Home (Motor/Mobil); null berarti semua.
         val preferredVehicle: String? = null,
         // Peta layar ride: konfigurasi penyedia dimuat dari server yang sama
@@ -297,6 +307,25 @@ class RideBookingViewModel @Inject constructor(
         if (current.selectedClass != null) requestQuote()
     }
 
+    // toggleAccessibilityNeed menambah atau melepas satu kebutuhan khusus penumpang.
+    //
+    // Sengaja TIDAK memicu quote ulang: harga tidak bergantung pada kebutuhan, dan
+    // menghapus quote yang sah akan memaksa penumpang menunggu perhitungan yang
+    // hasilnya sama. Quote hanya diminta ulang ketika sesuatu yang mempengaruhi
+    // tarif berubah.
+    fun toggleAccessibilityNeed(code: String) {
+        val normalized = code.trim().lowercase()
+        if (normalized.isEmpty()) return
+        _uiState.update(_uiState.value) { state ->
+            val next = if (normalized in state.accessibilityNeeds) {
+                state.accessibilityNeeds - normalized
+            } else {
+                state.accessibilityNeeds + normalized
+            }
+            state.copy(accessibilityNeeds = next)
+        }
+    }
+
     private fun requestQuote() {
         val pickup = _uiState.value.pickup ?: return
         val dropoff = _uiState.value.dropoff ?: return
@@ -388,6 +417,12 @@ class RideBookingViewModel @Inject constructor(
                     passengerName = if (bookingForOther) current.passengerName.trim() else null,
                     passengerPhone = if (bookingForOther) current.passengerPhone.trim() else null,
                     passengerConsent = bookingForOther && current.passengerConsent,
+                    // L14: hanya dikirim bila penumpang benar-benar menyatakan
+                    // kebutuhan. Set kosong dikirim sebagai null supaya jalur tanpa
+                    // kebutuhan tetap identik dengan request sebelumnya.
+                    rideAccessibilityNeeds = current.accessibilityNeeds
+                        .takeIf { it.isNotEmpty() }
+                        ?.sorted(),
                 ),
             ).onSuccess { created ->
                 funnel.record(
