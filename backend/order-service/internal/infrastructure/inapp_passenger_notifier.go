@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"tembus/order-service/internal/domain"
+	"tembus/order-service/internal/pkg/resilience"
 )
 
 // F6: penyalur notifikasi penumpang lewat notification-service internal.
@@ -83,20 +84,61 @@ func (n *InAppPassengerNotifier) NotifyPassengerBookedForOther(ctx context.Conte
 		return fmt.Errorf("susun notifikasi penumpang: %w", err)
 	}
 
+	return n.postNotification(ctx, body)
+}
+
+// postNotification mengirim satu notifikasi dengan percobaan ulang.
+//
+// Kenapa retry aman di sini padahal ini menulis: `idempotency_key` diturunkan
+// dari orderID ("ride-booked-for-other:"+orderID), dan notification-service
+// menegakkannya di database — kunci yang sama mengembalikan id notifikasi
+// pertama dengan duplicate=true, bukan membuat baris kedua
+// (lihat notification-service/internal/repository/postgres.go). Jadi percobaan
+// ulang tidak bisa menggandakan kabar ke penumpang.
+//
+// Ini pembeda yang penting dari klien pemindah uang (disburse, hold-deduct,
+// sos-penalty): di sana retry tanpa idempotensi justru menciptakan pembayaran
+// ganda, dan itu lebih buruk daripada gangguan jaringan yang hendak diperbaiki.
+//
+// Request dibangun ulang tiap percobaan karena body adalah io.Reader sekali
+// pakai; mengulang request yang sama akan mengirim body kosong pada percobaan
+// kedua. 5xx dan kegagalan transport diulang; 4xx tidak, karena permintaan yang
+// sama akan ditolak dengan cara yang sama.
+func (n *InAppPassengerNotifier) postNotification(ctx context.Context, body []byte) error {
 	url := n.baseURL + "/internal/v1/notifications"
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
-	if err != nil {
-		return fmt.Errorf("buat permintaan notifikasi: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Internal-Api-Key", n.apiKey)
+	var (
+		lastErr  error
+		lastResp *http.Response
+	)
+	retryErr := resilience.WithRetry(ctx, resilience.DefaultRetryConfig(), func() (bool, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+		if err != nil {
+			lastErr = fmt.Errorf("buat permintaan notifikasi: %w", err)
+			return false, lastErr
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Internal-Api-Key", n.apiKey)
 
-	resp, err := n.client.Do(req)
-	if err != nil {
-		return fmt.Errorf("kirim notifikasi penumpang: %w", err)
+		resp, err := n.client.Do(req)
+		if err != nil {
+			lastErr = fmt.Errorf("kirim notifikasi penumpang: %w", err)
+			return true, lastErr
+		}
+		if resp.StatusCode >= 500 {
+			_ = resp.Body.Close()
+			lastErr = fmt.Errorf("notification-service gagal sementara (status %d)", resp.StatusCode)
+			return true, lastErr
+		}
+		lastErr = nil
+		lastResp = resp
+		return false, nil
+	})
+	if retryErr != nil {
+		return lastErr
 	}
+
+	resp := lastResp
 	defer func() { _ = resp.Body.Close() }()
-
 	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
 		// Badan respons dibaca terbatas: cukup untuk diagnosa, tanpa menggemukkan log.
 		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
