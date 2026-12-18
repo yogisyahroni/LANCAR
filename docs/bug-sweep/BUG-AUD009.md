@@ -9,7 +9,7 @@ bukan dibulatkan menjadi PASS.
 | 2 | Snapshot tarif terkunci saat accept | PASS | Snapshot final ditulis saat penawaran dan settlement membaca snapshot itu, bukan tarif hari ini (`driver_offer_snapshots` → `buildRideSettlementLedgerEntries`). Perubahan konfigurasi tarif setelah accept tidak mengubah angka yang sudah dibekukan. |
 | 3 | `TotalAmount float64` tidak dipakai untuk kalkulasi uang | PASS | `integration_gateway_client.go:79` hanya field pada DTO respons AWB. `CreateAWB` (baris 159–165) mengembalikan `AWBResponse` tanpa `TotalAmount`; tidak ada satu pun pembacaan `.TotalAmount` pada kode non-test di order-service. |
 | 4 | Kill switch per vertikal dipasang di create/dispatch/pricing | PARTIAL | `IsKillSwitchActive` dipakai 5 kali: `reader.go` (definisi), `food_order_service.go:24`, `order_create.go:80`. Jalur **pricing** tidak memanggilnya secara langsung — belum ada bukti bahwa kill switch menahan harga, hanya bahwa ia menahan pembuatan order. |
-| 5 | Rekonsiliasi wallet vs ledger | PASS (keberadaan) / NOT_VERIFIED (perilaku) | `backend/admin-service/src/controllers/walletReconciliation.controller.ts` ada. Perilaku pembandingan saldo vs jurnal tidak diuji di ronde ini. |
+| 5 | Rekonsiliasi wallet vs ledger | **FAIL → FIXED (2026-12-18)** | Keberadaannya ada, tetapi perilakunya ternyata **rusak total**: endpoint menjawab 500 untuk semua permintaan (subquery berkorelasi ke `o.id` dalam SELECT ber-agregat), dan enam query menghitung nilai induk sekali per baris anak (fan-out). Keduanya ditutup dengan test dua arah — lihat §Butir 5 di bawah. |
 | 6 | Ingest lokasi: throttle/validasi frekuensi, tidak membanjiri DB, tidak bocor saat putus-sambung | NOT_VERIFIED | Belum diperiksa. Membutuhkan uji beban/koneksi, bukan pembacaan kode. |
 | 7 | Timeout/circuit breaker pada HTTP client order-service | PARTIAL (dikoreksi dua kali 2026-12-16) | **Koreksi klaim lama, dan koreksi koreksi saya sendiri.** Versi pertama butir ini menyebut "3 dari 12 `http.Client` tanpa Timeout, tidak ada circuit breaker". Keduanya salah, karena metode saya: saya mencocokkan `Timeout` pada baris yang sama dengan literal `http.Client{`, padahal ketiga klien itu multi-baris. Diperiksa dengan konteks enam baris: **12 dari 12 menyetel `Timeout`** (`maps_repository.go:36` memakai variabel `timeout`, `http_provider.go:40` default 15 detik). Circuit breaker **ada**: `internal/pkg/resilience/circuitbreaker.go`, dipakai `midtrans_gateway.go:106` dan `:196` dengan pola breaker→retry. Koreksi kedua: saya lalu menulis "retry absen", dan itu juga salah — `resilience.WithRetry` (`retry.go:34`) memberi exponential backoff 3 percobaan (300 ms → 3 s) dan **dipakai** di `midtrans_gateway.go:107,:197` serta integration-gateway lewat `doHTTPWithRetry`. Yang **benar-benar** kurang: (a) ~~tidak ada **jitter**~~ — **[SELESAI, diperiksa 2026-12-18]** jitter sudah ada: `DefaultJitterFraction = 0.3`, `applyJitter` hanya memendekkan delay (plafon `MaxDelay` tetap batas atas), dan 5 test lulus termasuk `TestWithRetryAppliesDefaultJitterWhenUnset` serta `TestApplyJitterDiffersBetweenClients`. Klaim "tidak ada jitter" sudah basi. (b) dari ~10 klien HTTP keluar di order-service, hanya payment gateway yang memakai `WithRetry` — `integration_gateway_client.go`, `mlclient`, `maps_repository`, `notification/http_provider`, `inapp_passenger_notifier`, `sos_service`, `driver_penalty_service`, dan `merchant_settlement_disburse_service` memanggil `client.Do` langsung. Jadi PARTIAL karena **cakupan retry dan absennya jitter**, bukan karena timeout atau breaker. |
 | 8 | Silent failure dan kebocoran error | PASS (diperbarui 2026-12-16) | **Koreksi status.** Ke-14 lokasi yang dulu terdaftar di sini sudah diperbaiki di commit `164efa7a` dan `f8d451f5` (lihat `BUG-SWALLOW-002.md`), dan sapuan ulang dengan `scripts/check-money-path-swallow.sh` kini **0 temuan di seluruh backend** — termasuk 4 lokasi tambahan yang ditemukan penjaga baru (`SuspendCourier`, `CleanupRateWindows`, `last_used_at`, dua compensating delete item menu). Penjaga itu sendiri dulu rusak: resep lamanya memakai `grep` yang tidak ada di PATH Windows, gagal, lalu `|| echo "✅ ..."` melaporkan bersih tanpa memindai satu berkas pun. Yang tetap tidak diklaim: 280 titik handler yang mengirim `err.Error()` ke klien baru disampel, bukan diperiksa semua. |
@@ -44,6 +44,92 @@ terhadap **nama identifier**, bukan nilai rahasia:
   terpotong pada halaman dokumentasi publik, bukan token yang bisa dipakai
 
 Sisa temuan belum ditriase satu per satu. Karena itu statusnya PARTIAL, bukan PASS.
+
+## Butir 5 — rekonsiliasi wallet vs ledger: dua cacat nyata (2026-12-18)
+
+Butir ini sebelumnya berstatus "keberadaan PASS". Ronde ini menjalankan perilakunya, dan
+hasilnya jauh dari sekadar belum diuji.
+
+### Cacat 1 — endpoint SELURUHNYA gagal 500
+
+Query `platform_fee_vs_ledger` memakai subquery berkorelasi ke `o.id` di dalam `SELECT`
+yang juga berisi agregat. PostgreSQL menolaknya:
+
+```text
+subquery uses ungrouped column "o.id" from outer query
+```
+
+Karena sepuluh query dijalankan berurutan dalam satu `try`, satu query yang galat membuat
+**seluruh endpoint rekonsiliasi menjawab 500 untuk setiap permintaan** — bukan hanya baris
+`platform_fee` yang kosong. Fitur ini tidak pernah bisa dipakai; "berkasnya ada" menutupi
+fakta itu.
+
+### Cacat 2 — fan-out: nilai induk terhitung sekali per baris anak
+
+Enam query mem-SUM kolom induk dan kolom anak dalam satu hasil join. Reproduksi SQL langsung,
+satu order 100000 dengan dua baris pembayaran:
+
+```text
+--- query lama (SUM induk + LEFT JOIN anak) ---
+ expected_idr | actual_idr
+       200000 |     100000        <- selisih palsu 100000
+
+--- agregasi anak lebih dulu ---
+ expected_idr | actual_idr
+       100000 |     100000
+```
+
+Dampaknya bukan hanya alarm palsu: selisih **negatif** palsu dapat menutupi selisih
+**positif** nyata pada order lain, karena yang dibandingkan adalah jumlah agregat.
+
+Bentuk data ini nyata di basis uji: **111 order** punya lebih dari satu baris pembayaran
+(`order` + `service_adjustment`), dan `voucher_usages` hanya unik per
+`(voucher_id, order_id)` sehingga satu order boleh memakai beberapa voucher.
+
+**Perbaikan.** Enam query mengagregasi anak lebih dulu (`GROUP BY`) lalu join ke induk:
+`payment_vs_order`, `merchant_settlement_vs_release`, `provider_cost_vs_invoice`,
+`promo_subsidy_vs_redemption`, `voucher_discount_vs_usage`, `refund_vs_ledger`. Query
+`platform_fee_vs_ledger` memakai pra-agregasi (`WITH fee_ledger`) menggantikan subquery
+berkorelasi.
+
+**Keputusan pada `refund_vs_ledger`:** join lama memetakan jurnal refund ke order lewat
+`j.reference_id = o.id`, padahal jurnal refund memakai id **refund**, sehingga cabang itu
+praktis tidak pernah cocok. Kini dipetakan lewat `payments` → `order_id`, sama seperti dua
+query lain di berkas ini.
+
+### Bukti test — dua arah, terhadap Postgres nyata
+
+Test baru menjalankan **query asli** controller dalam transaksi yang selalu di-rollback.
+Mock sengaja tidak dipakai: cacatnya berada di SQL, dan klien palsu tidak akan menangkapnya.
+Test aktif hanya bila `ADMIN_SERVICE_TEST_DATABASE_URL` diisi — **melewatinya berarti bukti
+belum ada, bukan lulus**.
+
+```text
+# KODE LAMA (perbaikan di-stash) — harus gagal
+× dua voucher pada satu order tidak melipatgandakan nilai expected
+× penggandaan tidak kembali saat pemakaian voucher bertambah jadi tiga
+× selisih nyata tetap terdeteksi, bukan ikut tertutup perbaikan
+Tests: 3 failed, 3 total
+
+# KODE BARU
+√ dua voucher pada satu order tidak melipatgandakan nilai expected (357 ms)
+√ penggandaan tidak kembali saat pemakaian voucher bertambah jadi tiga (174 ms)
+√ selisih nyata tetap terdeteksi, bukan ikut tertutup perbaikan (167 ms)
+Tests: 3 passed, 3 total
+
+npx tsc -b --noEmit → exit 0
+```
+
+Test kedua memakai **tiga** baris anak, bukan dua: perbaikan yang hanya menambal kasus dua
+baris akan menggandakan lagi di tiga baris, dan test itu yang menangkapnya.
+
+### Batas yang tidak diklaim
+
+- **Angka absolut tidak diuji.** Endpoint menjumlahkan seluruh database, jadi asersi memakai
+  selisih terhadap baseline dalam transaksi yang sama. Yang dibuktikan adalah invariannya.
+- **Enam query lain tidak punya test fan-out sendiri.** Perbaikannya sejenis dan diterapkan,
+  tetapi hanya `voucher_discount_vs_usage` yang diuji perilakunya per-baris.
+- **Butir 6 (ingest lokasi) tetap NOT_VERIFIED** — butuh uji beban dan putus-sambung jaringan.
 
 ## Kesimpulan (ditulis ulang 2026-12-16)
 

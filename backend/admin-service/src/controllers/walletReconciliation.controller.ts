@@ -135,13 +135,25 @@ export const getReconciliationSummary = async (req: Request, res: Response): Pro
     // All amounts below use the canonical columns from the active migrations.
     // The previous implementation referenced total_amount/amount and silently
     // failed against the current schema.
+    //
+    // Setiap query di bawah mengagregasi tabel anak LEBIH DULU, lalu join ke
+    // induknya. Sebelumnya induk dan anak di-SUM dalam satu baris hasil join:
+    // satu order dengan dua pembayaran membuat o.total_price_idr terhitung dua
+    // kali, sehingga "expected" membengkak dan dashboard melaporkan selisih
+    // palsu. Kesalahan itu terbukti pada reproduksi SQL: expected 200000 untuk
+    // order 100000 dengan dua pembayaran.
     const orderPaymentRes = await readDb.query(`
       SELECT COALESCE(SUM(o.total_price_idr), 0)::bigint AS expected_idr,
-             COALESCE(SUM(p.amount_idr) FILTER (WHERE LOWER(p.status::text) IN ('paid', 'settled')), 0)::bigint AS actual_idr,
+             COALESCE(SUM(paid.total_idr), 0)::bigint AS actual_idr,
              COUNT(o.id)::int AS order_count,
-             COUNT(p.id) FILTER (WHERE LOWER(p.status::text) IN ('paid', 'settled'))::int AS matched_count
+             COUNT(paid.order_id)::int AS matched_count
       FROM orders o
-      LEFT JOIN payments p ON p.order_id = o.id
+      LEFT JOIN (
+        SELECT order_id, SUM(amount_idr) AS total_idr
+        FROM payments
+        WHERE LOWER(status::text) IN ('paid', 'settled')
+        GROUP BY order_id
+      ) paid ON paid.order_id = o.id
       WHERE LOWER(o.status::text) IN ('delivered', 'completed', 'pod_completed')${orderFilter}
     `, params);
 
@@ -166,20 +178,29 @@ export const getReconciliationSummary = async (req: Request, res: Response): Pro
     const settlementRes = await readDb.query(`
       SELECT
         COALESCE(SUM(ms.net_payout_idr), 0)::bigint AS expected_idr,
-        COALESCE(SUM(mle.amount_idr) FILTER (WHERE mle.entry_type = 'SETTLEMENT_RELEASE' AND mle.status = 'POSTED'), 0)::bigint AS actual_idr,
+        COALESCE(SUM(released.total_idr), 0)::bigint AS actual_idr,
         COUNT(ms.id)::int AS settlement_count
       FROM merchant_settlements ms
       JOIN orders o ON o.id = ms.order_id
-      LEFT JOIN merchant_settlement_ledger_entries mle ON mle.settlement_id = ms.id
+      LEFT JOIN (
+        SELECT settlement_id, SUM(amount_idr) AS total_idr
+        FROM merchant_settlement_ledger_entries
+        WHERE entry_type = 'SETTLEMENT_RELEASE' AND status = 'POSTED'
+        GROUP BY settlement_id
+      ) released ON released.settlement_id = ms.id
       WHERE LOWER(ms.status::text) IN ('holding', 'processing', 'completed', 'disputed')${orderFilter}
     `, params);
 
     const providerRes = await readDb.query(`
       SELECT
         COALESCE(SUM(COALESCE(o.logistics_net_cost_idr, 0)), 0)::bigint AS expected_idr,
-        COALESCE(SUM(pii.claimed_amount_idr), 0)::bigint AS actual_idr
+        COALESCE(SUM(claimed.total_idr), 0)::bigint AS actual_idr
       FROM orders o
-      LEFT JOIN provider_invoice_items pii ON pii.order_id = o.id
+      LEFT JOIN (
+        SELECT order_id, SUM(claimed_amount_idr) AS total_idr
+        FROM provider_invoice_items
+        GROUP BY order_id
+      ) claimed ON claimed.order_id = o.id
       WHERE LOWER(o.status::text) IN ('delivered', 'completed', 'pod_completed')
         AND o.logistics_provider IS NOT NULL${orderFilter}
     `, params);
@@ -187,42 +208,69 @@ export const getReconciliationSummary = async (req: Request, res: Response): Pro
     const promoRes = await readDb.query(`
       SELECT
         COALESCE(SUM(o.promo_subsidy_idr), 0)::bigint AS expected_idr,
-        COALESCE(SUM(pr.discount_idr), 0)::bigint AS actual_idr
+        COALESCE(SUM(redeemed.total_idr), 0)::bigint AS actual_idr
       FROM orders o
-      LEFT JOIN promo_redemptions pr ON pr.order_id = o.id AND pr.status = 'redeemed'
+      LEFT JOIN (
+        SELECT order_id, SUM(discount_idr) AS total_idr
+        FROM promo_redemptions
+        WHERE status = 'redeemed'
+        GROUP BY order_id
+      ) redeemed ON redeemed.order_id = o.id
       WHERE LOWER(o.status::text) IN ('delivered', 'completed', 'pod_completed')${orderFilter}
     `, params);
 
     const voucherRes = await readDb.query(`
       SELECT
         COALESCE(SUM(o.discount_idr), 0)::bigint AS expected_idr,
-        COALESCE(SUM(vu.discount_idr), 0)::bigint AS actual_idr
+        COALESCE(SUM(used.total_idr), 0)::bigint AS actual_idr
       FROM orders o
-      LEFT JOIN voucher_usages vu ON vu.order_id = o.id
+      LEFT JOIN (
+        SELECT order_id, SUM(discount_idr) AS total_idr
+        FROM voucher_usages
+        GROUP BY order_id
+      ) used ON used.order_id = o.id
       WHERE LOWER(o.status::text) IN ('delivered', 'completed', 'pod_completed')${orderFilter}
     `, params);
 
+    // Subquery berkorelasi ke o.id di dalam SELECT yang juga berisi agregat
+    // ditolak PostgreSQL: "subquery uses ungrouped column o.id from outer query".
+    // Akibatnya SELURUH endpoint rekonsiliasi menjawab 500 untuk semua permintaan,
+    // bukan hanya baris ini. Jurnal karena itu dipetakan ke order lewat pra-agregasi.
     const platformFeeRes = await readDb.query(`
+      WITH fee_ledger AS (
+        SELECT COALESCE(p.order_id, ord.id) AS order_id,
+               SUM(e.credit_idr) AS total_idr
+        FROM ledger_entries e
+        JOIN ledger_journals j ON j.id = e.journal_id
+        LEFT JOIN payments p ON p.id::text = j.reference_id
+        LEFT JOIN orders ord ON ord.id::text = j.reference_id
+        WHERE j.journal_type IN ('payment', 'order_payment', 'payment_settlement')
+          AND e.account_name = 'platform_fee_revenue'
+        GROUP BY COALESCE(p.order_id, ord.id)
+      )
       SELECT
         COALESCE(SUM(o.platform_fee_idr), 0)::bigint AS expected_idr,
-        COALESCE((SELECT SUM(e.credit_idr) FROM ledger_entries e
-          JOIN ledger_journals j ON j.id = e.journal_id
-          LEFT JOIN payments p ON p.id::text = j.reference_id
-          WHERE j.journal_type IN ('payment', 'order_payment', 'payment_settlement')
-            AND e.account_name = 'platform_fee_revenue'
-            AND (p.order_id = o.id OR j.reference_id = o.id::text)), 0)::bigint AS actual_idr
+        COALESCE(SUM(fee_ledger.total_idr), 0)::bigint AS actual_idr
       FROM orders o
+      LEFT JOIN fee_ledger ON fee_ledger.order_id = o.id
       WHERE LOWER(o.status::text) IN ('delivered', 'completed', 'pod_completed')${orderFilter}
     `, params);
 
     const refundRes = await readDb.query(`
       SELECT
         COALESCE(SUM(r.amount_idr), 0)::bigint AS expected_idr,
-        COALESCE(SUM(e.credit_idr) FILTER (WHERE e.account_name = 'customer_refund_payable'), 0)::bigint AS actual_idr
+        COALESCE(SUM(posted.total_idr), 0)::bigint AS actual_idr
       FROM refunds r
       JOIN orders o ON o.id = r.order_id
-      LEFT JOIN ledger_journals j ON j.reference_id = o.id::text AND j.journal_type IN ('refund', 'order_refund')
-      LEFT JOIN ledger_entries e ON e.journal_id = j.id
+      LEFT JOIN (
+        SELECT p.order_id, SUM(e.credit_idr) AS total_idr
+        FROM ledger_entries e
+        JOIN ledger_journals j ON j.id = e.journal_id
+        JOIN payments p ON p.id::text = j.reference_id
+        WHERE e.account_name = 'customer_refund_payable'
+          AND j.journal_type IN ('refund', 'order_refund')
+        GROUP BY p.order_id
+      ) posted ON posted.order_id = r.order_id
       WHERE LOWER(r.status::text) IN ('processed', 'processing', 'refunded')${orderFilter}
     `, params);
 
