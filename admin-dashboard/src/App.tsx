@@ -20,6 +20,7 @@ import CourierPerformance from './pages/CourierPerformance'
 import MerchantPerformance from './pages/MerchantPerformance' // FOOD-BIKE-051
 import DriverWalletHold from './pages/DriverWalletHold' // FOOD-BIKE-054
 import RideAppealQueue from './pages/RideAppealQueue' // RH-017
+import RideIncentiveHolds from './pages/RideIncentiveHolds' // RH-016 butir 3
 import CourierPublicRegistration from './pages/CourierPublicRegistration'
 import PricingConfig from './pages/PricingConfig'
 import RidePricing from './pages/RidePricing'
@@ -202,6 +203,18 @@ function App() {
             element={
               <ProtectedRoute>
                 <RideAppealQueue />
+              </ProtectedRoute>
+            }
+          />
+          {/* RH-016 butir 3: antrean tahanan insentif ride. Backend-nya ada,
+              tetapi tanpa layar ini tahanan hanya bisa ditemukan dengan menggrep
+              log dispatcher — dan tahanan yang tidak pernah dibaca tidak pernah
+              diputuskan. */}
+          <Route
+            path="/ride-incentive-holds"
+            element={
+              <ProtectedRoute>
+                <RideIncentiveHolds />
               </ProtectedRoute>
             }
           />
