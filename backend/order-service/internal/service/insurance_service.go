@@ -37,25 +37,51 @@ func (s *insuranceService) EnrollBPJSTK(ctx context.Context, courierID uuid.UUID
 	}
 
 	coverageIDR := s.configRepo.GetIntConfig(ctx, "bpjstk_coverage_idr", 50000000)
-	// L8 / PP 50/2025: iuran dihitung dari dasar penghasilan dan keringanan yang
-	// sedang berlaku, bukan dari satu angka tetap. Alasannya bukan kerapian:
-	// keringanan 50% berakhir pada iuran Maret 2027, dan angka yang ditanam akan
-	// menjadi salah diam-diam pada April 2027 tanpa ada yang tahu kapan berubah.
+	// L8 / PP 50/2025: seluruh ANGKA tarif dibaca dari system_configs, bukan dari
+	// konstanta. Admin dapat mengubahnya lewat PATCH /admin/settings/:key, termasuk
+	// mengakhiri periode keringanan lebih awal atau memperpanjangnya. Default di
+	// kode hanya dipakai bila baris config belum ada.
 	//
-	// Konfigurasi tetap menang bila diisi: operator mungkin perlu menyesuaikan
-	// sebelum tarif resmi berubah. Nilai dari perhitungan PP hanya dipakai sebagai
-	// fallback yang jujur, dan fallback itu ditandai di komentar ini.
+	// Bila config berisi angka yang mustahil, pendaftaran GAGAL — bukan diam-diam
+	// kembali ke default. Konfigurasi yang tampak berlaku tetapi diabaikan akan
+	// membuat operator mengira tarifnya sudah berubah.
+	rates, ratesErr := domain.LoadBPJSRates(ctx, s.configRepo)
+	if ratesErr != nil {
+		return nil, fmt.Errorf("BPJS rates are not usable: %w", ratesErr)
+	}
+
 	earningsBaseIDR := s.configRepo.GetIntConfig(ctx, "bpjstk_earnings_base_idr", 1_200_000)
-	reliefActive := domain.BPJSReliefAppliesTo(time.Now().Format("2006-01"))
-	calcJKK, calcJKM := domain.BPJSContributionIDR(earningsBaseIDR, reliefActive)
+	reliefActive := rates.ReliefAppliesTo(time.Now().Format("2006-01"))
+	calcJKK, calcJKM := rates.Contribution(earningsBaseIDR, reliefActive)
 	calcTotal := calcJKK + calcJKM
 
-	premiumMonthlyIDR := s.configRepo.GetIntConfig(ctx, "bpjstk_premium_monthly_idr", calcTotal)
+	// Total TIDAK boleh punya kunci config sendiri.
+	//
+	// Sebelumnya ada `bpjstk_premium_monthly_idr` dengan nilai lama 16.800. Karena
+	// config selalu menang atas hasil hitungan, perhitungan PP 50/2025 tidak pernah
+	// terpakai: DB berisi 16.800 sementara tarif JKK 1% + JKM 6.800 dengan
+	// keringanan 50% menghasilkan 9.400. Angka lama itu adalah hardcode yang
+	// berpindah ke database — tetap satu angka, tetap tidak bisa diturunkan dari
+	// tarif, dan tetap salah ketika periode keringanan berganti.
+	//
+	// Sekarang hanya TARIF yang menjadi konfigurasi (persen JKK, rupiah JKM,
+	// persen keringanan, jendela bulan). Total dan pembagiannya DITURUNKAN dari
+	// situ, sehingga mustahil ada dua sumber kebenaran untuk angka yang sama.
+	premiumMonthlyIDR := calcTotal
+
+	// Porsi kurir adalah angka kebijakan (siapa menanggung berapa), bukan hasil
+	// perhitungan tarif, jadi ia wajar dikonfigurasi. Dibatasi agar tidak melebihi
+	// total: porsi di atas total berarti perusahaan menagih kurir lebih besar
+	// daripada iurannya sendiri.
 	courierShareIDR := s.configRepo.GetIntConfig(ctx, "bpjstk_courier_share_idr", calcTotal)
+	if courierShareIDR < 0 || courierShareIDR > premiumMonthlyIDR {
+		return nil, fmt.Errorf("bpjstk_courier_share_idr (%d) must be between 0 and the monthly premium (%d)",
+			courierShareIDR, premiumMonthlyIDR)
+	}
 	// Bagian perusahaan adalah selisih, bukan angka terpisah: dengan begitu
 	// iuran total selalu sama dengan jumlah kedua bagian, bahkan ketika tarif
 	// berubah karena periode keringanan berganti.
-	companyShareIDR := s.configRepo.GetIntConfig(ctx, "bpjstk_company_share_idr", premiumMonthlyIDR-courierShareIDR)
+	companyShareIDR := premiumMonthlyIDR - courierShareIDR
 
 	ins := &domain.CourierInsurance{
 		CourierID:         courierID,

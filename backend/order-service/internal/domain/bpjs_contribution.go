@@ -1,98 +1,171 @@
 package domain
 
-import "strings"
-
-// L8 / Perpres 27/2026 Pasal 14 dan Pasal 26 huruf a, dengan angka dari
-// PP 50/2025.
-//
-// Angka dan sumbernya, dinyatakan di sini supaya tidak perlu dicari ulang dan
-// tidak bisa berubah tanpa jejak:
-//
-//   - JKK: 1% dari dasar penghasilan penetapan manfaat.
-//   - JKM: Rp6.800 flat, tidak bergantung besaran upah.
-//   - Keringanan: 50% dari iuran yang seharusnya (Pasal 4 ayat (1) PP 50/2025).
-//   - Periode keringanan sektor transportasi: iuran Januari 2026 sampai
-//     Maret 2027.
-//
-// TEMUAN YANG BELUM TERTUTUP — lapisan dasar penghasilan. Contoh resmi BPJS
-// menyebut upah Rp1.100.000–1.299.000 beriuran Rp12.000. Tarif 1% dari batas
-// bawah rentang itu menghasilkan Rp11.000, bukan Rp12.000; Rp12.000 setara 1%
-// dari Rp1.200.000. Artinya BPJS memakai DASAR PER LAPISAN, bukan upah persis
-// yang dilaporkan. Tabel lapisan lengkapnya tidak terbaca di sesi ini, jadi
-// fungsi di bawah menghitung 1% dari dasar yang diberikan dan TIDAK mengarang
-// lapisan. Pemanggil yang punya dasar per lapisan akan mendapat angka yang
-// benar; pemanggil yang memberi upah mentah akan mendapat angka sedikit di
-// bawah contoh resmi untuk rentang tersebut. Perbedaan ini sengaja dibiarkan
-// terlihat, bukan disembunyikan dengan pembulatan.
-//
-// Sumber: BPJS Ketenagakerjaan, "Diskon 50 persen Iuran BPJS Ketenagakerjaan
-// Ini Dia Syaratnya" (19 Feb 2026), yang mengutip Pasal 2 dan Pasal 4 PP
-// 50/2025; teks peraturan tercatat di JDIH BPK (LN 2025/191, TLN 7150).
-//
-// Mengapa tarif dihitung alih-alih disimpan sebagai satu angka jadi: tarif
-// JKK bergantung pada dasar penghasilan, dan keringanan berakhir pada tanggal
-// tertentu. Konstanta "premium = 8.400" akan menjadi salah diam-diam begitu
-// Maret 2027 lewat, tanpa ada yang tahu kapan harus mengubahnya.
-
-const (
-	// BPJSJKKRatePercent adalah tarif JKK untuk peserta bukan penerima upah.
-	BPJSJKKRatePercent = 1
-	// BPJSJKMContributionIDR adalah iuran JKM flat per bulan.
-	BPJSJKMContributionIDR = 6_800
-	// BPJSReliefPercent adalah keringanan iuran menurut PP 50/2025 Pasal 4(1).
-	BPJSReliefPercent = 50
+import (
+	"context"
+	"fmt"
+	"strings"
 )
 
-// BPJS relief window for the transport sector, inclusive on both ends.
+// L8 / Perpres 27/2026 Pasal 14 dan Pasal 26 huruf a, dengan angka dari PP 50/2025.
+//
+// Seluruh ANGKA ada di konfigurasi, bukan di kode. Sebelumnya tarif ditulis sebagai
+// konstanta Go di berkas ini, dan itu keliru untuk angka yang bergerak: periode
+// keringanan berakhir Maret 2027, dan sebuah konstanta akan menjadi salah diam-diam
+// tanpa ada yang tahu kapan harus berubah. Admin kini dapat mengubahnya lewat
+// PATCH /admin/settings/:key tanpa deploy.
+//
+// Yang TETAP di kode hanya NAMA kunci dan default-nya, karena kode harus punya
+// sesuatu untuk dipakai saat baris config belum ada. Default-nya adalah angka
+// resmi PP 50/2025 dan ditandai demikian; nilai config selalu menang.
+//
+// Sumber angka default:
+//   - JKK 1% dari dasar penghasilan — BPJS Ketenagakerjaan, "Diskon 50 persen
+//     Iuran BPJS Ketenagakerjaan Ini Dia Syaratnya" (19 Feb 2026).
+//   - JKM Rp6.800 flat — sumber yang sama.
+//   - Keringanan 50% — PP 50/2025 Pasal 4 ayat (1).
+//   - Jendela transportasi Januari 2026 – Maret 2027 — PP 50/2025 Pasal 3.
+
 const (
-	bpjsReliefFirstMonth = "2026-01"
-	bpjsReliefLastMonth  = "2027-03"
+	// BPJSKeyJKKRatePercent adalah tarif JKK dalam persen (integer).
+	BPJSKeyJKKRatePercent = "bpjstk_jkk_rate_percent"
+	// BPJSKeyJKMContributionIDR adalah iuran JKM per bulan dalam rupiah.
+	BPJSKeyJKMContributionIDR = "bpjstk_jkm_contribution_idr"
+	// BPJSKeyReliefPercent adalah keringanan iuran dalam persen.
+	BPJSKeyReliefPercent = "bpjstk_relief_percent"
+	// BPJSKeyReliefFirstMonth adalah bulan pertama keringanan berlaku (YYYY-MM).
+	BPJSKeyReliefFirstMonth = "bpjstk_relief_first_month"
+	// BPJSKeyReliefLastMonth adalah bulan terakhir keringanan berlaku (YYYY-MM).
+	BPJSKeyReliefLastMonth = "bpjstk_relief_last_month"
 )
 
-// BPJSReliefAppliesTo reports whether the 50% relief applies to the contribution
-// for the given month, formatted YYYY-MM.
+// Default nilai PP 50/2025, dipakai hanya bila baris config belum ada.
+const (
+	BPJSDefaultJKKRatePercent     = 1
+	BPJSDefaultJKMContributionIDR = 6_800
+	BPJSDefaultReliefPercent      = 50
+	BPJSDefaultReliefFirstMonth   = "2026-01"
+	BPJSDefaultReliefLastMonth    = "2027-03"
+)
+
+// BPJSRates adalah angka yang benar-benar dipakai satu perhitungan.
 //
-// Transport is the sector this platform belongs to, so the transport window is
-// the one encoded. A malformed month is treated as outside the window: guessing
-// "probably inside" would reduce a contribution that may legally be full, and
-// under-collecting social insurance is the direction with worse consequences.
-func BPJSReliefAppliesTo(month string) bool {
+// Dibawa sebagai nilai, bukan dibaca ulang di tengah perhitungan: satu permintaan
+// harus memakai satu set angka, walaupun admin mengubah config pada saat yang sama.
+type BPJSRates struct {
+	JKKRatePercent     int
+	JKMContributionIDR int
+	ReliefPercent      int
+	ReliefFirstMonth   string
+	ReliefLastMonth    string
+}
+
+// DefaultBPJSRates returns the PP 50/2025 figures.
+func DefaultBPJSRates() BPJSRates {
+	return BPJSRates{
+		JKKRatePercent:     BPJSDefaultJKKRatePercent,
+		JKMContributionIDR: BPJSDefaultJKMContributionIDR,
+		ReliefPercent:      BPJSDefaultReliefPercent,
+		ReliefFirstMonth:   BPJSDefaultReliefFirstMonth,
+		ReliefLastMonth:    BPJSDefaultReliefLastMonth,
+	}
+}
+
+// LoadBPJSRates reads the rates from configuration, falling back to the PP figures.
+//
+// A config row that exists but holds a nonsensical value is NOT silently replaced
+// by the default: a negative rate or a percent above 100 is refused here, because
+// a configuration that looks applied but is ignored is worse than a visible error.
+// Genuinely missing rows fall back, which is the documented behaviour for a
+// platform that has not seeded the values yet.
+func LoadBPJSRates(ctx context.Context, cfg ConfigRepository) (BPJSRates, error) {
+	rates := DefaultBPJSRates()
+	if cfg == nil {
+		return rates, nil
+	}
+
+	rates.JKKRatePercent = cfg.GetIntConfig(ctx, BPJSKeyJKKRatePercent, rates.JKKRatePercent)
+	rates.JKMContributionIDR = cfg.GetIntConfig(ctx, BPJSKeyJKMContributionIDR, rates.JKMContributionIDR)
+	rates.ReliefPercent = cfg.GetIntConfig(ctx, BPJSKeyReliefPercent, rates.ReliefPercent)
+	rates.ReliefFirstMonth = cfg.GetStringConfig(ctx, BPJSKeyReliefFirstMonth, rates.ReliefFirstMonth)
+	rates.ReliefLastMonth = cfg.GetStringConfig(ctx, BPJSKeyReliefLastMonth, rates.ReliefLastMonth)
+
+	if err := rates.Validate(); err != nil {
+		return BPJSRates{}, err
+	}
+	return rates, nil
+}
+
+// Validate refuses values that cannot produce a lawful contribution.
+func (r BPJSRates) Validate() error {
+	if r.JKKRatePercent < 0 || r.JKKRatePercent > 100 {
+		return fmt.Errorf("%s must be between 0 and 100, got %d", BPJSKeyJKKRatePercent, r.JKKRatePercent)
+	}
+	if r.JKMContributionIDR < 0 {
+		return fmt.Errorf("%s must not be negative, got %d", BPJSKeyJKMContributionIDR, r.JKMContributionIDR)
+	}
+	if r.ReliefPercent < 0 || r.ReliefPercent > 100 {
+		return fmt.Errorf("%s must be between 0 and 100, got %d", BPJSKeyReliefPercent, r.ReliefPercent)
+	}
+	for _, m := range []struct {
+		key   string
+		value string
+	}{
+		{BPJSKeyReliefFirstMonth, r.ReliefFirstMonth},
+		{BPJSKeyReliefLastMonth, r.ReliefLastMonth},
+	} {
+		if !isYearMonth(m.value) {
+			return fmt.Errorf("%s must be YYYY-MM, got %q", m.key, m.value)
+		}
+	}
+	if r.ReliefFirstMonth > r.ReliefLastMonth {
+		return fmt.Errorf("%s (%s) is after %s (%s)",
+			BPJSKeyReliefFirstMonth, r.ReliefFirstMonth, BPJSKeyReliefLastMonth, r.ReliefLastMonth)
+	}
+	return nil
+}
+
+// ReliefAppliesTo reports whether the relief covers the contribution for a month
+// (YYYY-MM). A malformed month counts as OUTSIDE the window: under-collecting
+// social insurance is the worse direction to be wrong in.
+func (r BPJSRates) ReliefAppliesTo(month string) bool {
 	trimmed := strings.TrimSpace(month)
-	if len(trimmed) != len("2006-01") {
+	if !isYearMonth(trimmed) {
 		return false
 	}
-	// String comparison is valid for YYYY-MM because the format is fixed-width
-	// and big-endian. Parsing a date would accept "2026-1" and similar, which is
-	// a needless way to get the boundary wrong.
-	return trimmed >= bpjsReliefFirstMonth && trimmed <= bpjsReliefLastMonth
+	// Fixed-width big-endian format means string comparison is date comparison.
+	return trimmed >= r.ReliefFirstMonth && trimmed <= r.ReliefLastMonth
 }
 
-// BPJSJKKContributionIDR returns the JKK contribution for a monthly earnings
-// base, before any relief.
+// Contribution returns the JKK and JKM contributions for one month.
 //
-// Rounded down rather than up. The regulation sets a percentage; rounding up
-// would collect slightly more than the percentage allows, and the direction of
-// that error favours nobody but the collector. A negative or zero base yields
-// zero rather than a negative contribution.
-func BPJSJKKContributionIDR(baseIDR int) int {
-	if baseIDR <= 0 {
-		return 0
+// JKK rounds DOWN. The regulation sets a percentage; rounding up would collect more
+// than the percentage allows, and that error favours only the collector.
+func (r BPJSRates) Contribution(baseIDR int, withRelief bool) (jkkIDR, jkmIDR int) {
+	if baseIDR > 0 {
+		jkkIDR = baseIDR * r.JKKRatePercent / 100
 	}
-	return baseIDR * BPJSJKKRatePercent / 100
-}
-
-// BPJSContributionIDR returns the JKK and JKM contributions for one month,
-// applying the PP 50/2025 relief when withRelief is true.
-//
-// The relief is applied to each programme separately because JKM is a flat
-// amount rather than a percentage: halving the JKK percentage and halving the
-// JKM rupiah are different operations that happen to share a number today.
-func BPJSContributionIDR(baseIDR int, withRelief bool) (jkkIDR, jkmIDR int) {
-	jkkIDR = BPJSJKKContributionIDR(baseIDR)
-	jkmIDR = BPJSJKMContributionIDR
+	jkmIDR = r.JKMContributionIDR
 	if withRelief {
-		jkkIDR = jkkIDR * (100 - BPJSReliefPercent) / 100
-		jkmIDR = jkmIDR * (100 - BPJSReliefPercent) / 100
+		jkkIDR = jkkIDR * (100 - r.ReliefPercent) / 100
+		jkmIDR = jkmIDR * (100 - r.ReliefPercent) / 100
 	}
 	return jkkIDR, jkmIDR
+}
+
+func isYearMonth(value string) bool {
+	if len(value) != len("2006-01") {
+		return false
+	}
+	if value[4] != '-' {
+		return false
+	}
+	for i, c := range value {
+		if i == 4 {
+			continue
+		}
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
 }
