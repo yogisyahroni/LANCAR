@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"tembus/order-service/internal/domain"
+	"tembus/order-service/internal/pkg/resilience"
 )
 
 // IntegrationGatewayClient adalah implementasi domain.AWBClient yang
@@ -239,10 +240,43 @@ func (c *IntegrationGatewayClient) CheckTariff(ctx context.Context, req domain.C
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("X-Internal-Api-Key", c.apiKey)
 
-	resp, err := c.httpClient.Do(httpReq)
-	if err != nil {
-		return nil, fmt.Errorf("awb_client: tariff http do: %w", err)
+	// Hanya cek tarif yang diberi percobaan ulang, bukan seluruh klien ini.
+	//
+	// Cek tarif adalah GET baca-saja: tidak ada keadaan yang berubah di gateway
+	// maupun di provider, jadi mengulangnya tidak bisa menggandakan efek apa pun.
+	// Dua operasi lain di berkas ini sengaja TIDAK disamakan:
+	//   - CreateAWB membuat pengiriman nyata di provider logistik dan berbiaya;
+	//     ia mengirim X-Idempotency-Key, tetapi apakah provider benar-benar
+	//     menegakkannya belum diverifikasi, jadi mengulangnya belum terbukti aman.
+	//   - SendWhatsApp membakar biaya per pesan dan tidak membawa kunci
+	//     idempotensi sama sekali, sehingga percobaan ulang bisa mengirim pesan
+	//     yang sama dua kali ke pengguna.
+	//
+	// Request tidak perlu dibangun ulang tiap percobaan di sini karena ini GET
+	// tanpa body; berbeda dari klien POST di paket ini.
+	var (
+		lastErr  error
+		lastResp *http.Response
+	)
+	retryErr := resilience.WithRetry(ctx, resilience.DefaultRetryConfig(), func() (bool, error) {
+		resp, err := c.httpClient.Do(httpReq.Clone(ctx))
+		if err != nil {
+			lastErr = fmt.Errorf("awb_client: tariff http do: %w", err)
+			return true, lastErr
+		}
+		if resp.StatusCode >= 500 {
+			_ = resp.Body.Close()
+			lastErr = fmt.Errorf("awb_client: tariff http status %d", resp.StatusCode)
+			return true, lastErr
+		}
+		lastErr = nil
+		lastResp = resp
+		return false, nil
+	})
+	if retryErr != nil {
+		return nil, lastErr
 	}
+	resp := lastResp
 	defer resp.Body.Close()
 
 	respBody, err := io.ReadAll(resp.Body)
