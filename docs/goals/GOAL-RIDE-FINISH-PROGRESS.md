@@ -340,6 +340,15 @@ Status ronde ini: `scripts/check-order-service-line-budget.sh` → **OK**, ketig
 RH-016 tetap `PARTIAL` (antrean tinjauan tahanan belum ada); RH-017, RH-008, RH-018, dan sisa
 L11–L17 belum disentuh.
 
+**CI pada `efac1ae5`:** `CI/CD Staging` pertama kali berstatus *failure*, tetapi job yang gagal
+hanya `Notification` — sebuah langkah `curl` ke api.telegram.org yang berakhir dengan exit 35
+(SSL connect error). Bukan test, bukan build, bukan `-race`. Setelah job itu dijalankan ulang,
+run yang sama selesai **success** pada attempt 2: 33 job sukses, 3 skipped, 0 gagal, termasuk
+`Order Service Test (race)` dan `Payment Service Test (race)`. Job yang sama hijau pada empat
+commit sebelumnya, dan isi commit ini tidak menyentuh notifikasi sama sekali, jadi penyebabnya
+gangguan jaringan keluar. Dicatat di sini karena run merah yang tidak dijelaskan akan terbaca
+sebagai regresi pada pemeriksaan berikutnya.
+
 ## Protokol
 
 - Awal sesi: `git status`, `git log -20`, baca berkas ini.
