@@ -196,6 +196,26 @@ export function InsurancePanel({ data }: { data: SettingsData }) {
                       </select>
                       <p className="text-xs text-foreground-muted font-bold italic">Active partner for claim settlements.</p>
                     </div>
+                    <div className="space-y-4">
+                      {/* Nilai pertanggungan per perjalanan ride. Tanpa angka di sini,
+                          jalur asuransi penumpang ride tidak pernah membuat polis:
+                          0 berarti "produk belum diputuskan", dan itu defaultnya.
+                          Angka awal 5.000.000 adalah keputusan bisnis, bukan hasil
+                          verifikasi regulasi, dan ditandai demikian di migrasi. */}
+                      <label className="text-xs font-bold text-foreground-muted tracking-wide">
+                        Passenger Insurance Declared Value per Ride (IDR)
+                      </label>
+                      <input
+                        type="number"
+                        aria-label="Passenger Insurance Declared Value per Ride (IDR)"
+                        defaultValue={getConfig('ride_passenger_insurance_declared_value_idr', 5000000)}
+                        onBlur={(e) => updateConfigMutation.mutate({ key: 'ride_passenger_insurance_declared_value_idr', value: Number(e.target.value) })}
+                        className="w-full bg-surface-subtle border border-border rounded-2xl py-4 px-5 text-foreground-muted font-black focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
+                      />
+                      <p className="text-xs text-foreground-muted font-bold italic">
+                        0 berarti asuransi penumpang ride tidak dibuat. Angka ini keputusan bisnis, belum ditinjau regulasi.
+                      </p>
+                    </div>
                   </div>
 
                   <div className="pt-12 border-t border-border space-y-8">
@@ -215,32 +235,42 @@ export function InsurancePanel({ data }: { data: SettingsData }) {
                         />
                       </div>
                       <div className="space-y-3">
-                        <label className="text-xs font-bold text-foreground-muted tracking-wide">Monthly Premium (IDR)</label>
-                        <input 
-                          type="number" 
-                          aria-label="Monthly Premium (IDR)"
-                          defaultValue={getConfig('bpjstk_premium_monthly_idr', 16800)}
-                          onBlur={(e) => updateConfigMutation.mutate({ key: 'bpjstk_premium_monthly_idr', value: Number(e.target.value) })}
+                        <label className="text-xs font-bold text-foreground-muted tracking-wide">JKK Rate (% of earnings base)</label>
+                        <input
+                          type="number"
+                          aria-label="JKK Rate (% of earnings base)"
+                          defaultValue={getConfig('bpjstk_jkk_rate_percent', 1)}
+                          onBlur={(e) => updateConfigMutation.mutate({ key: 'bpjstk_jkk_rate_percent', value: Number(e.target.value) })}
                           className="w-full bg-surface-subtle border border-border rounded-2xl py-4 px-5 text-foreground-muted font-black focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
                         />
                       </div>
                       <div className="space-y-3">
-                        <label className="text-xs font-bold text-foreground-muted tracking-wide">Company Share (IDR)</label>
-                        <input 
-                          type="number" 
-                          aria-label="Company Share (IDR)"
-                          defaultValue={getConfig('bpjstk_company_share_idr', 10000)}
-                          onBlur={(e) => updateConfigMutation.mutate({ key: 'bpjstk_company_share_idr', value: Number(e.target.value) })}
+                        <label className="text-xs font-bold text-foreground-muted tracking-wide">JKM Contribution (IDR)</label>
+                        <input
+                          type="number"
+                          aria-label="JKM Contribution (IDR)"
+                          defaultValue={getConfig('bpjstk_jkm_contribution_idr', 6800)}
+                          onBlur={(e) => updateConfigMutation.mutate({ key: 'bpjstk_jkm_contribution_idr', value: Number(e.target.value) })}
                           className="w-full bg-surface-subtle border border-border rounded-2xl py-4 px-5 text-foreground-muted font-black focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
                         />
                       </div>
                       <div className="space-y-3">
-                        <label className="text-xs font-bold text-foreground-muted tracking-wide">Courier Share (IDR)</label>
-                        <input 
-                          type="number" 
-                          aria-label="Courier Share (IDR)"
-                          defaultValue={getConfig('bpjstk_courier_share_idr', 6800)}
-                          onBlur={(e) => updateConfigMutation.mutate({ key: 'bpjstk_courier_share_idr', value: Number(e.target.value) })}
+                        <label className="text-xs font-bold text-foreground-muted tracking-wide">Relief (%) — PP 50/2025</label>
+                        <input
+                          type="number"
+                          aria-label="Relief (%) — PP 50/2025"
+                          defaultValue={getConfig('bpjstk_relief_percent', 50)}
+                          onBlur={(e) => updateConfigMutation.mutate({ key: 'bpjstk_relief_percent', value: Number(e.target.value) })}
+                          className="w-full bg-surface-subtle border border-border rounded-2xl py-4 px-5 text-foreground-muted font-black focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
+                        />
+                      </div>
+                      <div className="space-y-3">
+                        <label className="text-xs font-bold text-foreground-muted tracking-wide">Earnings Base (IDR)</label>
+                        <input
+                          type="number"
+                          aria-label="Earnings Base (IDR)"
+                          defaultValue={getConfig('bpjstk_earnings_base_idr', 1200000)}
+                          onBlur={(e) => updateConfigMutation.mutate({ key: 'bpjstk_earnings_base_idr', value: Number(e.target.value) })}
                           className="w-full bg-surface-subtle border border-border rounded-2xl py-4 px-5 text-foreground-muted font-black focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
                         />
                       </div>
