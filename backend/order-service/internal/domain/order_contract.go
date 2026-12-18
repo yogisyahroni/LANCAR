@@ -86,6 +86,18 @@ type OrderServiceMetadata struct {
 	Aggregator *AggregatorFacts `json:"aggregator,omitempty"`
 	Towing     *TowingFacts     `json:"towing,omitempty"`
 	DineIn     *DineInFacts     `json:"dine_in,omitempty"`
+	// Ride sebelumnya TIDAK ADA, sehingga order ride menerima metadata kosong dan
+	// kebutuhan khusus penumpang tidak punya tempat yang sah untuk disimpan.
+	Ride *RideFacts `json:"ride,omitempty"`
+}
+
+// RideFacts adalah fakta perjalanan ride yang perlu terbaca setelah order dibuat.
+//
+// AccessibilityNeeds disimpan sebagai kode katalog tertutup (lihat
+// ride_accessibility.go), bukan teks bebas: permintaan yang tidak bisa dicocokkan
+// dengan kemampuan kendaraan mana pun berarti penumpang menunggu tanpa batas.
+type RideFacts struct {
+	AccessibilityNeeds []string `json:"accessibility_needs,omitempty"`
 }
 
 // CanonicalServiceCategoryFor returns nil for a genuinely unknown legacy
@@ -210,6 +222,12 @@ func BuildOrderServiceMetadata(o *Order) OrderServiceMetadata {
 		}
 	case CanonicalDineIn:
 		metadata.DineIn = &DineInFacts{}
+	case CanonicalRideHailing:
+		// Blok ride selalu dibuat untuk order ride, bahkan tanpa kebutuhan khusus,
+		// supaya "tidak butuh apa-apa" bisa dibedakan dari "vertikal lain".
+		metadata.Ride = &RideFacts{
+			AccessibilityNeeds: o.RideAccessibilityNeeds,
+		}
 	}
 	return metadata
 }

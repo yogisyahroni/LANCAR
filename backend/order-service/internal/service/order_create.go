@@ -176,6 +176,22 @@ func (s *orderServiceImpl) CreateOrder(ctx context.Context, userID string, req d
 	// membuat tagihan yang sama terlihat berbeda bagi siapa pun yang membacanya
 	// setelah fungsi ini selesai.
 	totalWithWaitingIDR := estimate.TotalPriceIDR
+	// L14 / Pasal 6 huruf g: kebutuhan khusus penumpang hanya berlaku untuk ride,
+	// dan hanya boleh berisi kode yang dikenal. Menolak kode tak dikenal di sini
+	// mencegah penumpang meminta sesuatu yang tidak bisa dicocokkan kendaraan mana
+	// pun lalu menunggu tanpa batas.
+	var rideAccessibilityNeeds []string
+	if len(req.RideAccessibilityNeeds) > 0 {
+		if domain.ResolveCanonicalServiceCategory(estimate.ServiceCategory, estimate.Model) != domain.CanonicalRideHailing {
+			return nil, fmt.Errorf("%w: kebutuhan aksesibilitas hanya berlaku untuk ride", domain.ErrRideWaitingContractInvalidInput)
+		}
+		normalizedNeeds, needsErr := domain.NormalizeRideAccessibilityFeatures(req.RideAccessibilityNeeds)
+		if needsErr != nil {
+			return nil, needsErr
+		}
+		rideAccessibilityNeeds = normalizedNeeds
+	}
+
 	if req.WaitingBlockMinutes > 0 {
 		if domain.ResolveCanonicalServiceCategory(estimate.ServiceCategory, estimate.Model) != domain.CanonicalRideHailing {
 			return nil, fmt.Errorf("%w: kontrak tunggu hanya berlaku untuk ride", domain.ErrRideWaitingContractInvalidInput)
@@ -266,6 +282,9 @@ func (s *orderServiceImpl) CreateOrder(ctx context.Context, userID string, req d
 		WaitingBlockMinutes:  waitingContract.BlockMinutes,
 		WaitingPrepaidIDR:    waitingContract.PrepaidIDR,
 		WaitingPolicyVersion: waitingPolicyVersion,
+		// Kebutuhan khusus ikut tersimpan agar kendaraan bisa dicocokkan dan
+		// pengemudi tahu sebelum menerima order.
+		RideAccessibilityNeeds: rideAccessibilityNeeds,
 	}
 	if snapBytes, errSnap := json.Marshal(estimate); errSnap == nil {
 		order.PricingSnapshot = string(snapBytes)

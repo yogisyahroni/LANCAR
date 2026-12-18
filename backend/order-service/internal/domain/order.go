@@ -176,7 +176,15 @@ type Order struct {
 	PaymentStatus            string               `json:"payment_status,omitempty" db:"payment_status"`
 	ActorOwnership           OrderActorOwnership  `json:"actor_ownership" db:"-"`
 	ServiceMetadata          OrderServiceMetadata `json:"service_metadata" db:"-"`
-	MerchantID               *string              `json:"merchant_id,omitempty" db:"merchant_id"`
+	// RideAccessibilityNeeds menyatakan kebutuhan khusus penumpang (L14, Pasal 6
+	// huruf g): ruang kursi roda, kursi anak, hewan pendamping, dukungan komunikasi.
+	// Divalidasi terhadap katalog tertutup saat order dibuat, lalu disimpan di
+	// metadata ride supaya kendaraan bisa dicocokkan dengan kebutuhan ini.
+	//
+	// Kosong berarti "tidak ada kebutuhan khusus", bukan "data tidak dikirim" —
+	// keduanya dibedakan oleh ada tidaknya blok ride pada metadata.
+	RideAccessibilityNeeds []string `json:"ride_accessibility_needs,omitempty" db:"-"`
+	MerchantID             *string  `json:"merchant_id,omitempty" db:"merchant_id"`
 	// BranchID is derived server-side from the selected merchant menu items.
 	// It scopes food orders to one operational outlet without trusting a client
 	// supplied branch identifier.
@@ -308,6 +316,15 @@ type CreateOrderRequest struct {
 	// Nilainya divalidasi dan dihargai ulang di server dari konfigurasi yang
 	// berlaku, bukan dari angka yang dikirim klien.
 	WaitingBlockMinutes int `json:"waiting_block_minutes,omitempty"`
+
+	// L14 / Pasal 6 huruf g: kebutuhan khusus penumpang saat memesan ride.
+	//
+	// Divalidasi saat order dibuat dan ditolak bila kodenya tidak dikenal. Menerima
+	// kode bebas akan membuat penumpang meminta sesuatu yang tidak bisa dicocokkan
+	// oleh kendaraan mana pun, lalu menunggu tanpa batas.
+	//
+	// Kosong berarti tidak ada kebutuhan khusus. Vertikal lain mengabaikannya.
+	RideAccessibilityNeeds []string `json:"ride_accessibility_needs,omitempty"`
 }
 
 // ─────────────────────────────────────────────────────────────
