@@ -7,12 +7,62 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
+	"github.com/lib/pq"
 
 	"tembus/order-service/internal/domain"
 )
+
+// rideCatalogRow adalah bentuk baris katalog untuk pembacaan. Ia ada karena
+// `domain.RideCatalogModel.Accessibility` bertipe []string, sedangkan lib/pq
+// mengembalikan `text[]` sebagai nilai yang hanya bisa dipindai lewat tipe
+// driver-aware. Memindai langsung ke []string gagal dengan
+// "unsupported Scan, storing driver.Value type []uint8 into type *[]string",
+// dan kegagalan itu terjadi pada SETIAP pembacaan katalog begitu kolom
+// accessibility ditambahkan — bukan hanya pada baris yang punya nilai.
+//
+// Tipe ini sengaja tinggal di repositori: layer domain tidak boleh mengimpor
+// driver database hanya untuk bentuk penyimpanan.
+type rideCatalogRow struct {
+	ID            uuid.UUID      `db:"id"`
+	Brand         string         `db:"brand"`
+	Model         string         `db:"model"`
+	VehicleType   string         `db:"vehicle_type"`
+	BodyType      *string        `db:"body_type"`
+	EngineCC      *int           `db:"engine_cc"`
+	Powertrain    string         `db:"powertrain"`
+	SeatCount     *int           `db:"seat_count"`
+	TierHint      *string        `db:"tier_hint"`
+	Accessibility pq.StringArray `db:"accessibility"`
+	Active        bool           `db:"active"`
+	CreatedAt     time.Time      `db:"created_at"`
+	UpdatedAt     time.Time      `db:"updated_at"`
+}
+
+func (row rideCatalogRow) toDomain() domain.RideCatalogModel {
+	// Salinan eksplisit: pq.StringArray adalah alias []string, dan mengembalikan
+	// slice milik baris akan membuat pemanggil berbagi memori dengan hasil query.
+	accessibility := make([]string, len(row.Accessibility))
+	copy(accessibility, row.Accessibility)
+	return domain.RideCatalogModel{
+		ID:            row.ID,
+		Brand:         row.Brand,
+		Model:         row.Model,
+		VehicleType:   row.VehicleType,
+		BodyType:      row.BodyType,
+		EngineCC:      row.EngineCC,
+		Powertrain:    row.Powertrain,
+		SeatCount:     row.SeatCount,
+		TierHint:      row.TierHint,
+		Accessibility: accessibility,
+		Active:        row.Active,
+		CreatedAt:     row.CreatedAt,
+		UpdatedAt:     row.UpdatedAt,
+	}
+}
 
 // PostgresRideVehicleRepo — RH-002: katalog kendaraan, aturan kelas layanan
 // ber-versi, dan klasifikasi kendaraan driver. Kendaraan driver memakai tabel
@@ -28,7 +78,7 @@ func NewPostgresRideVehicleRepo(primaryDB, replicaDB *sqlx.DB) *PostgresRideVehi
 }
 
 const rideCatalogColumns = `id, brand, model, vehicle_type, body_type, engine_cc,
-	powertrain, seat_count, tier_hint, active, created_at, updated_at`
+	powertrain, seat_count, tier_hint, accessibility, active, created_at, updated_at`
 
 // CatalogModels mengembalikan model katalog. vehicleType kosong berarti semua
 // tipe; activeOnly=false dipakai layar admin yang perlu melihat model nonaktif.
@@ -38,9 +88,13 @@ func (r *PostgresRideVehicleRepo) CatalogModels(ctx context.Context, vehicleType
 		WHERE ($1 = '' OR vehicle_type = $1)
 		  AND (NOT $2 OR active)
 		ORDER BY brand, model`
-	var models []domain.RideCatalogModel
-	if err := r.replicaDB.SelectContext(ctx, &models, query, vehicleType, activeOnly); err != nil {
+	var rows []rideCatalogRow
+	if err := r.replicaDB.SelectContext(ctx, &rows, query, vehicleType, activeOnly); err != nil {
 		return nil, err
+	}
+	models := make([]domain.RideCatalogModel, len(rows))
+	for i, row := range rows {
+		models[i] = row.toDomain()
 	}
 	return models, nil
 }
@@ -51,6 +105,12 @@ func (r *PostgresRideVehicleRepo) AddCatalogModel(ctx context.Context, model dom
 	if err := model.Validate(); err != nil {
 		return nil, err
 	}
+	// Ditolak di awal, bukan dibiarkan gagal di tengah transaksi: audit_logs
+	// mensyaratkan actor_id, sehingga nil akan muncul sebagai pelanggaran NOT
+	// NULL dari tabel lain — pesan yang tidak menjelaskan apa pun bagi pemanggil.
+	if actorID == nil {
+		return nil, fmt.Errorf("ride catalog change requires an actor")
+	}
 
 	tx, err := r.primaryDB.BeginTxx(ctx, nil)
 	if err != nil {
@@ -58,17 +118,30 @@ func (r *PostgresRideVehicleRepo) AddCatalogModel(ctx context.Context, model dom
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	// Normalisasi sebelum menulis: katalog tertutup, terurut, tanpa duplikat.
+	// Menyimpan nilai mentah dari klien akan membuat dua pernyataan yang sama
+	// tersimpan berbeda, dan pencocokan kebutuhan penumpang menjadi rapuh.
+	normalizedAccessibility, err := domain.NormalizeRideAccessibilityFeatures(model.Accessibility)
+	if err != nil {
+		return nil, err
+	}
+	if normalizedAccessibility == nil {
+		normalizedAccessibility = []string{}
+	}
+
 	query := `
 		INSERT INTO ride_vehicle_catalog
-			(brand, model, vehicle_type, body_type, engine_cc, powertrain, seat_count, tier_hint, active)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+			(brand, model, vehicle_type, body_type, engine_cc, powertrain, seat_count, tier_hint, accessibility, active)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 		RETURNING ` + rideCatalogColumns
 	saved := model
 	if err := tx.QueryRowxContext(ctx, query,
 		strings.TrimSpace(model.Brand), strings.TrimSpace(model.Model), model.VehicleType,
-		model.BodyType, model.EngineCC, model.Powertrain, model.SeatCount, model.TierHint, model.Active,
+		model.BodyType, model.EngineCC, model.Powertrain, model.SeatCount, model.TierHint,
+		pq.Array(normalizedAccessibility), model.Active,
 	).Scan(&saved.ID, &saved.Brand, &saved.Model, &saved.VehicleType, &saved.BodyType, &saved.EngineCC,
-		&saved.Powertrain, &saved.SeatCount, &saved.TierHint, &saved.Active, &saved.CreatedAt, &saved.UpdatedAt); err != nil {
+		&saved.Powertrain, &saved.SeatCount, &saved.TierHint, pq.Array(&saved.Accessibility),
+		&saved.Active, &saved.CreatedAt, &saved.UpdatedAt); err != nil {
 		return nil, err
 	}
 

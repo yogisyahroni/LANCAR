@@ -244,9 +244,13 @@ type RideCatalogModel struct {
 	Powertrain  string    `db:"powertrain" json:"powertrain"`
 	SeatCount   *int      `db:"seat_count" json:"seat_count,omitempty"`
 	TierHint    *string   `db:"tier_hint" json:"tier_hint,omitempty"`
-	Active      bool      `db:"active" json:"active"`
-	CreatedAt   time.Time `db:"created_at" json:"created_at"`
-	UpdatedAt   time.Time `db:"updated_at" json:"updated_at"`
+	// Accessibility declares what a passenger may need from this model (L14).
+	// Stored as a DB array so dispatch can filter with `@>` instead of parsing
+	// JSON per row; see migration 20261218000007.
+	Accessibility []string  `db:"accessibility" json:"accessibility,omitempty"`
+	Active        bool      `db:"active" json:"active"`
+	CreatedAt     time.Time `db:"created_at" json:"created_at"`
+	UpdatedAt     time.Time `db:"updated_at" json:"updated_at"`
 }
 
 // Validate rejects a catalog row that could not be classified.
@@ -255,22 +259,24 @@ func (m RideCatalogModel) Validate() error {
 		return fmt.Errorf("ride catalog model requires brand and model")
 	}
 	return RideVehicleAttributes{
-		VehicleType: m.VehicleType,
-		Powertrain:  m.Powertrain,
-		EngineCC:    m.EngineCC,
-		SeatCount:   m.SeatCount,
-		TierHint:    m.TierHint,
+		VehicleType:   m.VehicleType,
+		Powertrain:    m.Powertrain,
+		EngineCC:      m.EngineCC,
+		SeatCount:     m.SeatCount,
+		TierHint:      m.TierHint,
+		Accessibility: m.Accessibility,
 	}.Validate()
 }
 
 // Attributes returns the classification inputs for this catalog row.
 func (m RideCatalogModel) Attributes() RideVehicleAttributes {
 	return RideVehicleAttributes{
-		VehicleType: m.VehicleType,
-		Powertrain:  m.Powertrain,
-		EngineCC:    m.EngineCC,
-		SeatCount:   m.SeatCount,
-		TierHint:    m.TierHint,
+		VehicleType:   m.VehicleType,
+		Powertrain:    m.Powertrain,
+		EngineCC:      m.EngineCC,
+		SeatCount:     m.SeatCount,
+		TierHint:      m.TierHint,
+		Accessibility: m.Accessibility,
 	}
 }
 
