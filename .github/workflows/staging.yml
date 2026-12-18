@@ -24,6 +24,34 @@ env:
   STAGING_ADMIN_SOCKET_URL: ${{ vars.VITE_SOCKET_URL || 'https://api.tembus.id' }}
 
 jobs:
+  # Gerbang pemeriksa yang murah dan tidak butuh layanan apa pun.
+  #
+  # Kenapa job terpisah, bukan menempel di job lain: dua dari tiga skrip ini
+  # ditemukan dalam keadaan TIDAK dipanggil siapa pun. `check-test-target-coverage`
+  # saya tambahkan 2026-12-18 dan langsung tidak tersambung; `check-money-path-swallow`
+  # sudah lebih lama dari itu dan juga tidak pernah jalan di CI. Gerbang yang tidak
+  # dipanggil tidak menjaga apa pun — ia hanya dokumentasi yang kebetulan bisa
+  # dieksekusi. Job ini yang membuatnya menahan regresi.
+  #
+  # Sengaja tanpa postgres/redis/build: tiap skrip membaca berkas, sehingga
+  # kegagalannya menyebut penyebabnya dalam hitungan detik, bukan setelah
+  # sebelas layanan selesai.
+  repo-gates:
+    name: Repository Gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fail when an order-service file exceeds its line budget
+        shell: bash
+        run: bash scripts/check-order-service-line-budget.sh
+      - name: Fail when make test does not run every service
+        shell: bash
+        run: bash scripts/check-test-target-coverage.sh
+      - name: Fail when a money path swallows an error
+        shell: bash
+        run: bash scripts/check-money-path-swallow.sh
+
   design-system-contract:
     name: LANCAR Design System Contract
     runs-on: ubuntu-latest
