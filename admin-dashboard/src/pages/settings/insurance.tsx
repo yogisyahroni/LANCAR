@@ -329,6 +329,73 @@ export function InsurancePanel({ data }: { data: SettingsData }) {
                         </p>
                       )}
                     </div>
+
+                    {/* Cakupan manfaat jaminan sosial. Sebelumnya hanya iuran yang
+                        tersimpan; manfaat yang dijanjikan ke pengemudi tidak pernah
+                        dihitung di mana pun, padahal angka inilah yang menentukan
+                        eksposur perusahaan bila terjadi kematian.
+
+                        Beasiswa adalah PLAFON TOTAL untuk maksimal 2 anak, bukan
+                        per anak — mengalikannya per anak akan melipatgandakan
+                        eksposur yang dicatat. */}
+                    <div className="pt-6 border-t border-border space-y-6">
+                      <h4 className="text-sm font-black text-foreground-muted tracking-tight">
+                        BPJS Benefit Coverage
+                      </h4>
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+                        <div className="space-y-3">
+                          <label className="text-xs font-bold text-foreground-muted tracking-wide">
+                            JKK Death Benefit (x wage)
+                          </label>
+                          <input
+                            type="number"
+                            aria-label="JKK Death Benefit multiplier"
+                            defaultValue={getConfig('bpjstk_jkk_death_benefit_multiplier', 48)}
+                            onBlur={(e) => updateConfigMutation.mutate({ key: 'bpjstk_jkk_death_benefit_multiplier', value: Number(e.target.value) })}
+                            className="w-full bg-surface-subtle border border-border rounded-2xl py-4 px-5 text-foreground-muted font-black focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
+                          />
+                        </div>
+                        <div className="space-y-3">
+                          <label className="text-xs font-bold text-foreground-muted tracking-wide">
+                            JKM Cash Benefit (IDR)
+                          </label>
+                          <input
+                            type="number"
+                            aria-label="JKM Cash Benefit (IDR)"
+                            defaultValue={getConfig('bpjstk_jkm_cash_benefit_idr', 42000000)}
+                            onBlur={(e) => updateConfigMutation.mutate({ key: 'bpjstk_jkm_cash_benefit_idr', value: Number(e.target.value) })}
+                            className="w-full bg-surface-subtle border border-border rounded-2xl py-4 px-5 text-foreground-muted font-black focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
+                          />
+                        </div>
+                        <div className="space-y-3">
+                          <label className="text-xs font-bold text-foreground-muted tracking-wide">
+                            Scholarship Cap — TOTAL (IDR)
+                          </label>
+                          <input
+                            type="number"
+                            aria-label="Scholarship Cap total (IDR)"
+                            defaultValue={getConfig('bpjstk_scholarship_max_idr', 174000000)}
+                            onBlur={(e) => updateConfigMutation.mutate({ key: 'bpjstk_scholarship_max_idr', value: Number(e.target.value) })}
+                            className="w-full bg-surface-subtle border border-border rounded-2xl py-4 px-5 text-foreground-muted font-black focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
+                          />
+                          <p className="text-xs text-foreground-muted font-bold italic">
+                            Plafon total, bukan per anak.
+                          </p>
+                        </div>
+                        <div className="space-y-3">
+                          <label className="text-xs font-bold text-foreground-muted tracking-wide">
+                            Scholarship Eligible Children
+                          </label>
+                          <input
+                            type="number"
+                            aria-label="Scholarship eligible children"
+                            defaultValue={getConfig('bpjstk_scholarship_max_children', 2)}
+                            onBlur={(e) => updateConfigMutation.mutate({ key: 'bpjstk_scholarship_max_children', value: Number(e.target.value) })}
+                            className="w-full bg-surface-subtle border border-border rounded-2xl py-4 px-5 text-foreground-muted font-black focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
+                          />
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </motion.div>
