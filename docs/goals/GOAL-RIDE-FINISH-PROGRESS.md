@@ -364,6 +364,28 @@ Ditambahkan job `repo-gates` (`Repository Gates`) di `staging.yml`: tanpa postgr
 redis, atau build, hanya menjalankan ketiga skrip. Kegagalannya menyebut penyebab dalam
 hitungan detik, bukan setelah sebelas layanan selesai. Dibuktikan pada commit `20d90df0`:
 job muncul dan hijau, 34 job sukses, 0 gagal.
+### Ronde 96–97 — cacat kelas yang sama pada `make lint`
+
+`make test` sudah diperbaiki (4 → 14 layanan) dan gerbangnya tersambung CI pada ronde
+sebelumnya. Pemeriksaan berikutnya menemukan cacat **kelas yang sama** satu target lebih
+jauh: `make lint` berlabel "Jalankan semua linter" tetapi hanya mem-vet **3 dari 12**
+layanan Go. Sembilan layanan tidak pernah di-`go vet` — termasuk payment-service dan
+merchant-service.
+
+Cara menemukannya sama seperti sebelumnya: menghitung, bukan membaca label.
+
+Diperbaiki: `lint` kini mem-vet 12 layanan, dijaga `scripts/check-lint-target-coverage.sh`
+yang dibuktikan dua arah (gagal menyebut `backend/payment-service` saat barisnya dihapus
+sementara). Dua cacat lain di jalur yang sama ikut ditutup, keduanya bukan dari kode:
+`npm run lint` di admin-service selalu gagal karena paket itu tidak punya skrip `lint`
+(kini `tsc --noEmit`), dan `|| true` penutupnya tidak berfungsi di cmd.exe Windows.
+
+Satu kesalahan saya terulang di ronde ini: menaruh komentar `@#` di dalam resep Makefile,
+yang membuat make di Windows mencoba mengeksekusinya. Pola yang sama sudah menggagalkan saya
+sehari sebelumnya; komentar kini berada di atas definisi target.
+
+`make lint` → exit 0 dengan 12 layanan. CI `35840fe7`: job `Repository Gates` menjalankan
+kelima langkahnya, semuanya success (34 job sukses, 0 gagal).
 ## Protokol
 
 - Awal sesi: `git status`, `git log -20`, baca berkas ini.
