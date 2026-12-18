@@ -162,7 +162,14 @@ Yang **benar-benar** masih terbuka, dan sudah diverifikasi dengan kode:
    dan `merchant_settlement_disburse_service` memanggil `client.Do` langsung.
 2. **Authz baru terenumerasi untuk order-service** (0 dari 33 rute admin tanpa guard). payment,
    merchant, auth, dan admin-service belum dipetakan endpoint per endpoint.
-3. **Gitleaks riwayat git** (`detect --git`) belum dijalankan penuh; yang ditriase adalah pohon kerja.
+3. ~~**Gitleaks riwayat git** (`detect --git`) belum dijalankan penuh; yang ditriase adalah pohon kerja.~~ **Dijalankan 2026-12-18.** `gitleaks detect --source . --redact` memindai **2.635 commit / 168,09 MB** dan menemukan **5 temuan**, semuanya aturan `generic-api-key`:
+   - 2 di `backend/auth-service/internal/service/google_tx_persistence_test.go` — `t.Setenv("JWT_SECRET", "test-secret-untuk-transaksi-sosial-32ch")`. Fixture test yang jelas bukan kredensial, dan diset lewat `t.Setenv` sehingga tidak pernah menjadi konfigurasi lingkungan nyata.
+   - 2 di `docs/task-evidence/RH-009.md` — justru **baris tabel triase ini sendiri** (nama kunci `system_configs`, idempotency key fixture, contoh token terpotong). Aturan itu menandai dokumentasi tentang dirinya sendiri.
+   - 1 di `docs/bug-sweep/BUG-AUD009.md` — contoh `"access_token": "eyJhbGciOiJIUzI1..."` yang terpotong dengan elipsis.
+
+   Tidak ada temuan yang belum tercatat dari triase pohon kerja: pemindaian riwayat **tidak menemukan kebocoran baru**. Yang berubah hanyalah keyakinan — sebelumnya "riwayat belum diperiksa", sekarang "riwayat diperiksa dan bersih dari kredensial yang bisa dipakai".
+
+   Batas yang dinyatakan: `--redact` menyembunyikan nilai pada laporan, dan 5 temuan ini saya klasifikasikan dengan membaca potongan baris pada commit aslinya (`git show <sha>:<path>`), bukan pada HEAD — baris di HEAD sudah bergeser karena dokumennya bertambah.
 
 Catatan metode yang saya bawa dari ronde ini: dua klaim audit saya sendiri salah karena **cara
 memeriksa**, bukan karena kode. Mencocokkan pola pada satu baris untuk konstruksi multi-baris, dan
