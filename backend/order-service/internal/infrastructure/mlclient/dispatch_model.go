@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"tembus/order-service/internal/domain"
+	"tembus/order-service/internal/pkg/resilience"
 )
 
 // ETADispatchModel serves courier arrival estimates from ml-service. It is the
@@ -45,18 +46,15 @@ func (m *ETADispatchModel) Predict(ctx context.Context, input domain.DispatchCan
 	if err != nil {
 		return domain.DispatchModelOutput{}, fmt.Errorf("encode eta request: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.baseURL+"/predict/eta", bytes.NewReader(body))
+	resp, err := m.doETAPredict(ctx, body)
 	if err != nil {
-		return domain.DispatchModelOutput{}, fmt.Errorf("build eta request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Internal-Api-Key", os.Getenv("INTERNAL_API_KEY"))
-
-	resp, err := m.client.Do(req)
-	if err != nil {
-		return domain.DispatchModelOutput{}, fmt.Errorf("eta call failed: %w", err)
+		return domain.DispatchModelOutput{}, err
 	}
 	defer resp.Body.Close()
+	// Dikembalikan seperti semula: respons non-200 bukan payload yang bisa
+	// didekode. Tanpa pemeriksaan ini, 400 dari ml-service akan masuk ke decoder
+	// dan muncul sebagai "decode eta response", menyesatkan siapa pun yang
+	// membaca log ke arah masalah serialisasi alih-alih penolakan permintaan.
 	if resp.StatusCode != http.StatusOK {
 		return domain.DispatchModelOutput{}, fmt.Errorf("eta call status %d", resp.StatusCode)
 	}
@@ -85,6 +83,55 @@ func (m *ETADispatchModel) Predict(ctx context.Context, input domain.DispatchCan
 		ModelVersion: payload.ModelVersion,
 		ETAMinutes:   minutes,
 	}, nil
+}
+
+// doETAPredict menjalankan satu panggilan prediksi dengan percobaan ulang.
+//
+// Kenapa request dibangun ulang tiap percobaan: body adalah io.Reader sekali
+// pakai, sehingga mengulang request yang sama akan mengirim body kosong pada
+// percobaan kedua dan menghasilkan 400 yang terbaca seperti kesalahan ml-service.
+//
+// Kenapa retry aman di sini: prediksi ETA adalah komputasi murni jarak -> menit.
+// Tidak ada keadaan yang berubah di sisi mana pun, jadi percobaan ulang tidak
+// bisa menggandakan efek. Ini berbeda tegas dari klien yang memindahkan uang
+// (disburse, hold-deduct, sos-penalty): di sana retry tanpa idempotensi justru
+// menciptakan pembayaran ganda, dan yang lebih buruk adalah gangguan jaringan
+// yang hendak diperbaiki.
+//
+// 5xx dan kegagalan transport diulang; 4xx tidak, karena permintaan yang sama
+// akan ditolak dengan cara yang sama.
+func (m *ETADispatchModel) doETAPredict(ctx context.Context, body []byte) (*http.Response, error) {
+	var (
+		lastErr  error
+		lastResp *http.Response
+	)
+	retryErr := resilience.WithRetry(ctx, resilience.DefaultRetryConfig(), func() (bool, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.baseURL+"/predict/eta", bytes.NewReader(body))
+		if err != nil {
+			lastErr = fmt.Errorf("build eta request: %w", err)
+			return false, lastErr
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Internal-Api-Key", os.Getenv("INTERNAL_API_KEY"))
+
+		resp, err := m.client.Do(req)
+		if err != nil {
+			lastErr = fmt.Errorf("eta call failed: %w", err)
+			return true, lastErr
+		}
+		if resp.StatusCode >= 500 {
+			_ = resp.Body.Close()
+			lastErr = fmt.Errorf("eta call status %d", resp.StatusCode)
+			return true, lastErr
+		}
+		lastErr = nil
+		lastResp = resp
+		return false, nil
+	})
+	if retryErr != nil {
+		return nil, lastErr
+	}
+	return lastResp, nil
 }
 
 func firstNonEmpty(value, fallback string) string {
