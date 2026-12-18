@@ -2,7 +2,8 @@
 
 **Status:** Aktif — diperbarui setiap kali ada acceptance criteria yang tidak bisa dibuktikan dari sesi server-only
 **Owner:** Pemilik proyek (eksekusi saat perangkat + SIM seluler tersedia)
-**Dibuat:** 2026-12-07 · **Sumber:** paket ride-hailing 05 (RH-011, RH-012, RH-014)
+**Dibuat:** 2026-12-07 · **Terakhir diperbarui:** 2026-12-18
+**Sumber:** paket ride-hailing 05 (RH-011, RH-012, RH-014); bagian 6–10 ditambahkan 2026-12-18 dari sisa kerja L11, L14, RH-018, RH-024, RH-026, RH-027, dan RH-028
 
 ## Aturan pemakaian
 
@@ -96,6 +97,55 @@ perangkat per flow — jadi bukti **serentak** hanya bisa dihasilkan di sini.
 
 Hasil yang diharapkan dicatat di `docs/task-evidence/RH-033.md` bagian "Bukti perangkat",
 beserta tangkapan layar `ride-two-party-01` … `ride-two-party-07` yang dihasilkan flow.
+
+## 6. Permukaan ride yang baru dibangun (L11, L14, RH-024)
+
+Butir-butir ini dikerjakan 2026-12-17/18. Sisi kode selesai dan diuji, tetapi bukti
+rendering dan interaksi hanya bisa dihasilkan di perangkat.
+
+| # | Uji | Kriteria lulus | Prasyarat | Task terkait |
+|---|-----|----------------|-----------|--------------|
+| 6.1 | Tautan "Apa arti alasan pembatasan ini?" pada kartu pembatasan akun **membuka** katalog penjelasan | Tombol terlihat di kartu pembatasan, tertekan, dan membuka layar katalog keputusan otomatis | 1 perangkat kurir dengan `enforcementActions` aktif (bisa disiapkan admin) | L11 butir 3 |
+| 6.2 | Pemilih kebutuhan aksesibilitas di layar konfirmasi ride terbaca pembaca layar | Keempat opsi terbaca beserta keadaan "dipilih"; tinggi sentuh ≥44dp pada `fontScale 2.0` | 1 perangkat customer + TalkBack | L14 |
+| 6.3 | Penumpang yang memilih `wheelchair_ramp` **tidak** ditawari kendaraan tanpa kemampuan itu | Tawaran hanya sampai ke kurir yang kendaraannya menyatakan kemampuan tersebut di katalog | 2 perangkat, 2 akun kurir dengan katalog kendaraan berbeda | L14 |
+| 6.4 | Pemulihan ride aktif setelah aplikasi customer dibunuh (C16) | Membuka ulang aplikasi mengembalikan ke tahap ride yang benar | 1 perangkat + order ride aktif | RH-024 AC2 |
+| 6.5 | Perjalanan penuh lewat UI dengan kurir uji | Memesan → kurir menerima → PIN → perjalanan → selesai, seluruhnya dari layar | 2 perangkat + kurir uji lolos market eligibility | RH-024 AC3 |
+
+## 7. Alur tangkapan identitas kurir (RH-026)
+
+Sisa kerja RH-026 adalah **perekaman**, bukan kode: `locally_actionable_remaining`
+menyebut "merekam jalur penolakan izin kamera di emulator … dan mengunggah satu KTP uji".
+
+| # | Uji | Kriteria lulus | Prasyarat | Task terkait |
+|---|-----|----------------|-----------|--------------|
+| 7.1 | Tolak izin kamera saat verifikasi identitas | Layar menjelaskan izin diperlukan dan tidak macet di kamera kosong | Emulator/perangkat, tanpa kredensial | RH-026 |
+| 7.2 | Unggah satu KTP uji lewat kamera | Unggahan diterima endpoint, NIK tampil termask di layar | Perangkat + akun kurir uji | RH-026 |
+
+## 8. Tawaran ride latar belakang (RH-027)
+
+| # | Uji | Kriteria lulus | Prasyarat | Task terkait |
+|---|-----|----------------|-----------|--------------|
+| 8.1 | Tawaran ride masuk lewat push/socket saat aplikasi di latar belakang, pada dispatch dua pihak nyata | Layar tawaran terbuka; menerima/menolak tercatat; kalah balapan tidak menjadi banner galat | 2 perangkat + kurir lolos market eligibility | RH-027 |
+| 8.2 | GPS perangkat dimatikan saat tawaran | Cabang penolakan tampil dan tidak macet | 1 perangkat | RH-027 |
+
+## 9. Alur ride penuh di aplikasi kurir (RH-028)
+
+`release_followups` RH-028 mencatat login kurir seeded di emulator belum bisa
+diselesaikan, sehingga urutan tawaran-diterima sampai `completed` pada satu order nyata
+belum pernah direkam.
+
+| # | Uji | Kriteria lulus | Prasyarat | Task terkait |
+|---|-----|----------------|-----------|--------------|
+| 9.1 | Login kurir dan alur ride penuh di perangkat | Setiap tahap tampil dan maju sesuai status server; hitung mundur PIN tampil bila `423` terkunci | Perangkat + akun kurir uji + order ride aktif | RH-028 |
+
+## 10. Pembaca layar pada layar penegakan (RH-018)
+
+L10 menyebut audit aksesibilitas sudah dijalankan dan 17 target sentuh dinaikkan ke 44dp,
+tetapi verifikasi TalkBack di perangkat tetap `NOT_RUN`.
+
+| # | Uji | Kriteria lulus | Prasyarat | Task terkait |
+|---|-----|----------------|-----------|--------------|
+| 10.1 | TalkBack pada layar-layar ride baru dan kartu pembatasan | Setiap kontrol terbaca dengan label yang bermakna; urutan fokus masuk akal | 1 perangkat + TalkBack | RH-018 |
 
 ## Setelah uji dijalankan
 
