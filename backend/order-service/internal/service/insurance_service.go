@@ -153,7 +153,7 @@ func (s *insuranceService) CreateOrderInsurance(ctx context.Context, orderID uui
 		PremiumFee:    premium,
 		CoverageLimit: coverageLimit,
 		Status:        domain.InsuranceStatusPendingProviderActivation,
-		Provider:      orderInsuranceProviderName(),
+		Provider:      s.orderInsuranceProviderName(ctx),
 	}
 
 	err := s.insuranceRepo.CreateOrderInsurance(ctx, ins)
@@ -239,17 +239,26 @@ func ValidateInsuranceEvidenceURLs(evidenceURLs []string) (json.RawMessage, erro
 	return encoded, nil
 }
 
-func orderInsuranceProviderName() string {
-	providerName := strings.TrimSpace(os.Getenv("ORDER_INSURANCE_PROVIDER_NAME"))
-	if providerName == "" {
-		return "pending_provider_activation"
-	}
-	return providerName
+// orderInsuranceProviderName resolves the provider recorded on a policy.
+//
+// Config first, then the environment: only config can be changed by an admin
+// without a deploy, so it must win. When neither is set the honest answer is
+// "activation pending", not an invented provider name.
+func (s *insuranceService) orderInsuranceProviderName(ctx context.Context) string {
+	return domain.ResolveOrderInsuranceProviderName(
+		ctx, s.configRepo, os.Getenv("ORDER_INSURANCE_PROVIDER_NAME"))
 }
 
 func (s *insuranceService) ProcessInsuranceReminders(ctx context.Context) error {
-	// Check for insurances expiring in 30, 14, and 7 days
-	reminderDays := []int{30, 14, 7}
+	// Jadwal pengingat adalah kebijakan operasional, bukan sifat sistem: kapan
+	// pengemudi diingatkan menentukan apakah ia sempat memperpanjang. Karena itu ia
+	// dibaca dari konfigurasi, bukan ditanam sebagai literal.
+	reminderDays, daysErr := domain.LoadInsuranceReminderDays(ctx, s.configRepo)
+	if daysErr != nil {
+		// Gagal membaca jadwal tidak boleh diam-diam memakai angka lain: pengingat
+		// yang dikirim pada hari yang salah sama buruknya dengan tidak dikirim.
+		return fmt.Errorf("insurance reminder schedule is not usable: %w", daysErr)
+	}
 
 	for _, days := range reminderDays {
 		expiring, err := s.insuranceRepo.GetExpiringCourierInsurances(ctx, days)

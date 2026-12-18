@@ -57,6 +57,16 @@ func (fakeInsuranceConfig) GetIntConfig(_ context.Context, key string, fallback 
 	return fallback
 }
 
+// GetStringConfig ditimpa secara eksplisit, bukan dibiarkan.
+//
+// Stub ini meng-embed domain.ConfigRepository yang nil, sehingga method yang tidak
+// ditimpa akan PANIK — bukan mengembalikan nol. Penyedia asuransi kini dibaca
+// lewat GetStringConfig, jadi tanpa method ini test gagal karena fixture, bukan
+// karena kode yang diuji.
+func (fakeInsuranceConfig) GetStringConfig(_ context.Context, _ string, fallback string) string {
+	return fallback
+}
+
 func newInsuranceClaimService(repo *fakeInsuranceRepo) domain.InsuranceService {
 	return NewInsuranceService(repo, nil, fakeInsuranceConfig{})
 }
