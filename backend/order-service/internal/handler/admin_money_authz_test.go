@@ -100,17 +100,39 @@ func TestAdminMoneyGuardRejectsNonAdminRoles(t *testing.T) {
 // Diperiksa pada sumber pendaftaran karena itulah satu-satunya tempat cacatnya
 // berada. Bila seseorang menghapus guard dari salah satunya, test ini gagal
 // sebelum bug-nya sampai ke produksi.
-func TestAdminMoneyRoutesAreRoleGuarded(t *testing.T) {
-	source, err := os.ReadFile(filepath.Join("..", "..", "cmd", "api", "phase_routes.go"))
+//
+// Dibaca dari SEMUA berkas phase_routes*.go, bukan satu: rute admin dipindah ke
+// phase_routes_admin.go saat phase_routes.go melewati anggaran baris. Membaca
+// satu berkas saja membuat test ini gagal hanya karena pemindahan, dan yang
+// lebih berbahaya, rute baru di berkas lain akan lolos tanpa diperiksa.
+func readRouteSources(t *testing.T) string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join("..", "..", "cmd", "api", "phase_routes*.go"))
 	if err != nil {
-		t.Fatalf("baca phase_routes.go: %v", err)
+		t.Fatalf("cari berkas rute: %v", err)
 	}
-	text := string(source)
+	if len(files) == 0 {
+		t.Fatalf("tidak ada berkas phase_routes*.go yang ditemukan")
+	}
+	var builder strings.Builder
+	for _, path := range files {
+		source, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("baca %s: %v", filepath.Base(path), err)
+		}
+		builder.Write(source)
+		builder.WriteString("\n")
+	}
+	return builder.String()
+}
+
+func TestAdminMoneyRoutesAreRoleGuarded(t *testing.T) {
+	text := readRouteSources(t)
 
 	for _, route := range adminMoneyRoutes {
 		idx := strings.Index(text, `"`+route+`"`)
 		if idx < 0 {
-			t.Fatalf("rute %s tidak ditemukan di phase_routes.go", route)
+			t.Fatalf("rute %s tidak ditemukan di berkas phase_routes*.go mana pun", route)
 		}
 		rest := text[idx:]
 		end := strings.Index(rest, "\n\ta.mux.HandleFunc(")
@@ -128,11 +150,7 @@ func TestAdminMoneyRoutesAreRoleGuarded(t *testing.T) {
 // Daftar peran di test ini harus sama dengan yang dipakai rute, kalau tidak test
 // perilaku dan rute sebenarnya bisa berbeda diam-diam.
 func TestAdminMoneyRoleListMatchesRoutes(t *testing.T) {
-	source, err := os.ReadFile(filepath.Join("..", "..", "cmd", "api", "phase_routes.go"))
-	if err != nil {
-		t.Fatalf("baca phase_routes.go: %v", err)
-	}
-	text := string(source)
+	text := readRouteSources(t)
 
 	for _, role := range adminMoneyRolesForTest {
 		if !strings.Contains(text, `"`+role+`"`) {

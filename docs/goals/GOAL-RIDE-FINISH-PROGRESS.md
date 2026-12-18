@@ -311,6 +311,35 @@ lagi memicu panik (guard nil + `recover` pada goroutine + kegagalan kirim dicata
 retry tingkat HTTP (hanya cron yang ada), dan idempotensi provider terhadap `ReferenceID` tetap
 UNVERIFIED.
 
+### Ronde 82 — gate anggaran baris gagal karena commit saya sendiri (DIPERBAIKI)
+
+Ronde sebelumnya menambah metrik tahanan insentif ke `ride_dispatch_service.go`. Commit itu
+membuat berkas tersebut 638 → 671 baris, melewati batas 650 yang dijaga
+`scripts/check-order-service-line-budget.sh`. Akibatnya `make lint` gagal — dan **saya tidak
+memeriksanya saat itu**, karena ronde tersebut hanya menjalankan build dan test paket, bukan gate
+lint. Itu kelalaian yang bisa dibuktikan angkanya, bukan dugaan.
+
+Perbaikan: blok RH-016 (ambang, `rideFraudAssessment`, `rideDistanceMetres`,
+`rideFraudSignalNames`) dipindah ke `internal/service/ride_dispatch_fraud.go`. Berkas asal kembali
+ke **580 baris**. Tidak ada simbol yang berubah; `go build` dan `go vet` hijau, dan test service,
+handler, serta telemetry lulus.
+
+Gate yang sama juga menunjuk `cmd/api/phase_routes.go` (653 baris) yang **sudah** melampaui batas
+sebelum commit saya. Itu bukan regresi, tetapi membuat gate tetap merah, jadi diperbaiki dengan
+cara yang sama: 85 baris rute admin dipindah apa adanya ke `cmd/api/phase_routes_admin.go`,
+`phase_routes.go` menjadi 570 baris. Dibuktikan jumlah pendaftaran rute **tidak berubah**: 209
+sebelum, 209 sesudah, tanpa satu pun rute dobel.
+
+Temuan sampingan dari pemindahan itu: `TestAdminMoneyRoutesAreRoleGuarded` membaca satu berkas
+secara hardcoded, sehingga langsung gagal hanya karena rute dipindah — dan, yang lebih berbahaya,
+rute uang yang ditambahkan di berkas rute lain akan lolos tanpa diperiksa. Test kini membaca
+**semua** `phase_routes*.go`. Dibuktikan masih menggigit: dengan `RequireRoles` dihapus sementara
+dari rute payout di berkas baru, test gagal tepat pada rute itu; setelah dipulihkan, hijau.
+
+Status ronde ini: `scripts/check-order-service-line-budget.sh` → **OK**, ketiga paket test hijau.
+RH-016 tetap `PARTIAL` (antrean tinjauan tahanan belum ada); RH-017, RH-008, RH-018, dan sisa
+L11–L17 belum disentuh.
+
 ## Protokol
 
 - Awal sesi: `git status`, `git log -20`, baca berkas ini.
