@@ -150,17 +150,44 @@ test-coverage: ## Test dengan coverage report (auth-service)
 check-line-budget: ## Fail jika ada file .go order-service > 650 baris
 	@bash scripts/check-order-service-line-budget.sh
 
-lint: check-line-budget check-test-coverage ## Jalankan semua linter
+# Catatan: admin-service TIDAK punya skrip `lint` (package.json-nya berisi test,
+# build, openapi:generate, …). `npm run lint` di sana dulu gagal dengan "Missing
+# script", dan `|| true` yang menutupinya justru tidak jalan di cmd.exe Windows
+# ("'true' is not recognized"), sehingga target ini merah karena sebab yang bukan
+# kode. Pemeriksaan yang benar-benar tersedia adalah `tsc --noEmit` — sama dengan
+# yang dipakai target `check-lint` — jadi itu yang dijalankan.
+lint: check-line-budget check-test-coverage check-lint-coverage ## Jalankan semua linter
 	@echo "→ Go lint (auth-service)..."
 	cd backend/auth-service && go vet ./...
+	@echo "→ Go lint (ads-service)..."
+	cd backend/ads-service && go vet ./...
+	@echo "→ Go lint (datalake-worker)..."
+	cd backend/datalake-worker && go vet ./...
+	@echo "→ Go lint (developer-platform-service)..."
+	cd backend/developer-platform-service && go vet ./...
+	@echo "→ Go lint (integration-gateway)..."
+	cd backend/integration-gateway && go vet ./...
+	@echo "→ Go lint (merchant-service)..."
+	cd backend/merchant-service && go vet ./...
+	@echo "→ Go lint (notification-service)..."
+	cd backend/notification-service && go vet ./...
 	@echo "→ Go lint (routing-service)..."
 	cd backend/routing-service && go vet ./...
 	@echo "→ Go lint (order-service)..."
 	cd backend/order-service && go vet ./...
-	@echo "→ Node lint (admin-service)..."
-	cd backend/admin-service && npm run lint || true
-	@echo "→ Node lint (frontend)..."
-	cd frontend && npm run lint || true
+	@echo "→ Go lint (payment-service)..."
+	cd backend/payment-service && go vet ./...
+	@echo "→ Go lint (search-service)..."
+	cd backend/search-service && go vet ./...
+	@echo "→ Go lint (support-ai-service)..."
+	cd backend/support-ai-service && go vet ./...
+	@echo "→ Node typecheck (admin-service)..."
+	cd backend/admin-service && npx tsc --noEmit
+	@echo "→ Node lint (frontend)…"
+	cd frontend && npm run lint
+
+check-lint-coverage: ## Gagal bila ada layanan Go yang tidak di-vet `make lint`
+	@bash scripts/check-lint-target-coverage.sh
 
 sec-audit: ## Security audit Node.js dependencies
 	cd frontend && npm audit --audit-level=high || true

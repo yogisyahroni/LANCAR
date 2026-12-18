@@ -48,6 +48,9 @@ jobs:
       - name: Fail when make test does not run every service
         shell: bash
         run: bash scripts/check-test-target-coverage.sh
+      - name: Fail when make lint does not vet every Go service
+        shell: bash
+        run: bash scripts/check-lint-target-coverage.sh
       - name: Fail when a money path swallows an error
         shell: bash
         run: bash scripts/check-money-path-swallow.sh
