@@ -57,6 +57,9 @@ type BPJSRates struct {
 	ReliefPercent      int
 	ReliefFirstMonth   string
 	ReliefLastMonth    string
+	// EarningsTiers adalah tabel lapisan dasar penghasilan. Disimpan bersama tarif
+	// karena keduanya menentukan angka yang sama: iuran = tarif x dasar lapisan.
+	EarningsTiers []BPJSEarningsTier
 }
 
 // DefaultBPJSRates returns the PP 50/2025 figures.
@@ -67,6 +70,7 @@ func DefaultBPJSRates() BPJSRates {
 		ReliefPercent:      BPJSDefaultReliefPercent,
 		ReliefFirstMonth:   BPJSDefaultReliefFirstMonth,
 		ReliefLastMonth:    BPJSDefaultReliefLastMonth,
+		EarningsTiers:      DefaultBPJSEarningsTiers(),
 	}
 }
 
@@ -88,6 +92,17 @@ func LoadBPJSRates(ctx context.Context, cfg ConfigRepository) (BPJSRates, error)
 	rates.ReliefPercent = cfg.GetIntConfig(ctx, BPJSKeyReliefPercent, rates.ReliefPercent)
 	rates.ReliefFirstMonth = cfg.GetStringConfig(ctx, BPJSKeyReliefFirstMonth, rates.ReliefFirstMonth)
 	rates.ReliefLastMonth = cfg.GetStringConfig(ctx, BPJSKeyReliefLastMonth, rates.ReliefLastMonth)
+
+	// Tabel lapisan juga konfigurasi. Bila barisnya ada tetapi bentuknya rusak,
+	// itu ERROR, bukan alasan memakai default: operator yang menyunting tabel harus
+	// tahu suntingannya tidak dipakai, bukan dibiarkan mengira sudah berlaku.
+	if rawTiers := cfg.GetStringConfig(ctx, BPJSKeyEarningsTiers, ""); strings.TrimSpace(rawTiers) != "" {
+		tiers, tiersErr := ParseBPJSEarningsTiers(rawTiers)
+		if tiersErr != nil {
+			return BPJSRates{}, tiersErr
+		}
+		rates.EarningsTiers = tiers
+	}
 
 	if err := rates.Validate(); err != nil {
 		return BPJSRates{}, err
@@ -121,6 +136,9 @@ func (r BPJSRates) Validate() error {
 		return fmt.Errorf("%s (%s) is after %s (%s)",
 			BPJSKeyReliefFirstMonth, r.ReliefFirstMonth, BPJSKeyReliefLastMonth, r.ReliefLastMonth)
 	}
+	if err := ValidateBPJSEarningsTiers(r.EarningsTiers); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -150,6 +168,22 @@ func (r BPJSRates) Contribution(baseIDR int, withRelief bool) (jkkIDR, jkmIDR in
 		jkmIDR = jkmIDR * (100 - r.ReliefPercent) / 100
 	}
 	return jkkIDR, jkmIDR
+}
+
+// ContributionForEarnings resolves the tier base for a monthly earning and
+// returns the contributions that actually apply.
+//
+// This is the entry point callers should use: passing a raw wage straight to
+// Contribution is what produced Rp11.000 where BPJS charges Rp12.000, because
+// the regulation picks a tier base rather than taking a percentage of the
+// reported wage.
+func (r BPJSRates) ContributionForEarnings(monthlyIDR int, withRelief bool) (jkkIDR, jkmIDR int, baseIDR int, ok bool) {
+	baseIDR, ok = ResolveBPJSEarningsBase(monthlyIDR, r.EarningsTiers)
+	if !ok {
+		return 0, 0, 0, false
+	}
+	jkkIDR, jkmIDR = r.Contribution(baseIDR, withRelief)
+	return jkkIDR, jkmIDR, baseIDR, true
 }
 
 func isYearMonth(value string) bool {

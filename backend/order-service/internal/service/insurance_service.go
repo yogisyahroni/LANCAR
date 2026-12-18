@@ -50,9 +50,21 @@ func (s *insuranceService) EnrollBPJSTK(ctx context.Context, courierID uuid.UUID
 		return nil, fmt.Errorf("BPJS rates are not usable: %w", ratesErr)
 	}
 
-	earningsBaseIDR := s.configRepo.GetIntConfig(ctx, "bpjstk_earnings_base_idr", 1_200_000)
+	// Yang dikonfigurasi adalah PENGHASILAN BULANAN yang dilaporkan, bukan dasar
+	// potongnya. Dasar potong dipilih dari tabel lapisan BPJS, karena peraturan
+	// memotong persentase dari dasar lapisan — bukan dari upah persis. Memakai
+	// upah mentah menghasilkan Rp11.000 di tempat BPJS menagih Rp12.000.
+	//
+	// Dengan default 1.200.000 perilakunya tidak berubah: angka itu memang jatuh di
+	// lapisan yang dasarnya 1.200.000. Perubahan ini membuat tabel lapisan benar-
+	// benar dipakai, bukan sekadar tersedia.
+	reportedEarningsIDR := s.configRepo.GetIntConfig(ctx, "bpjstk_earnings_base_idr", 1_200_000)
 	reliefActive := rates.ReliefAppliesTo(time.Now().Format("2006-01"))
-	calcJKK, calcJKM := rates.Contribution(earningsBaseIDR, reliefActive)
+	calcJKK, calcJKM, resolvedBaseIDR, tierOK := rates.ContributionForEarnings(reportedEarningsIDR, reliefActive)
+	if !tierOK {
+		return nil, fmt.Errorf("penghasilan bulanan %d tidak masuk lapisan BPJS mana pun", reportedEarningsIDR)
+	}
+	_ = resolvedBaseIDR
 	calcTotal := calcJKK + calcJKM
 
 	// Total TIDAK boleh punya kunci config sendiri.

@@ -190,23 +190,39 @@ func TestBPJSRatesContributionArithmetic(t *testing.T) {
 	}
 }
 
-// TEMUAN yang tetap terbuka: dasar penghasilan BPJS memakai LAPISAN, bukan upah
-// persis. Contoh resmi menyebut rentang Rp1.100.000–1.299.000 beriuran Rp12.000,
-// sedangkan 1% dari batas bawah = Rp11.000 dan Rp12.000 = 1% dari Rp1.200.000.
+// Dasar penghasilan BPJS memakai LAPISAN, bukan upah persis.
 //
-// Tabel lapisan tidak terbaca, jadi kode tidak mengarangnya. Test ini mengunci
-// selisih itu supaya tidak hilang bila kelak ada yang "memperbaiki" tarif agar
-// angkanya cocok tanpa membawa tabel yang sebenarnya.
-func TestBPJSOfficialExampleImpliesTieredBase(t *testing.T) {
+// Temuan ini dulu dicatat sebagai terbuka: contoh resmi menyebut rentang
+// Rp1.100.000-1.299.000 beriuran Rp12.000, sedangkan 1% dari batas bawah adalah
+// Rp11.000. Tabel lapisannya kini terbaca (BPJS, 26 Mar 2026) dan terpasang di
+// bpjs_tiers.go, sehingga selisih itu bukan lagi misteri: dasarnya Rp1.200.000.
+//
+// Test ini menegaskan PERILAKU yang benar - iuran dihitung dari dasar lapisan,
+// bukan dari upah mentah - supaya pembaca berikutnya tidak menyimpulkan bahwa
+// tarif dipotong langsung dari penghasilan yang dilaporkan.
+func TestBPJSContributionUsesTierBaseNotRawWage(t *testing.T) {
 	rates := domain.DefaultBPJSRates()
-	official := 12_000
-	fromBandLowerBound, _ := rates.Contribution(1_100_000, false)
-	if fromBandLowerBound == official {
-		t.Fatal("tarif dari batas bawah rentang kini sama dengan contoh resmi; " +
-			"bila itu disengaja, hapus test ini dan catat tabel lapisan yang dipakai")
+	tiers := domain.DefaultBPJSEarningsTiers()
+
+	base, ok := domain.ResolveBPJSEarningsBase(1_100_000, tiers)
+	if !ok {
+		t.Fatal("penghasilan Rp1.100.000 tidak masuk lapisan mana pun")
 	}
-	t.Logf("selisih yang diketahui: 1%% dari Rp1.100.000 = Rp%d, contoh resmi Rp%d "+
-		"(setara 1%% dari Rp1.200.000) — tabel lapisan belum terbaca", fromBandLowerBound, official)
+	if base != 1_200_000 {
+		t.Fatalf("dasar = %d, want 1.200.000", base)
+	}
+
+	jkk, _ := rates.Contribution(base, false)
+	if jkk != 12_000 {
+		t.Fatalf("iuran JKK = %d, want 12.000 (contoh resmi)", jkk)
+	}
+
+	// Kontras yang menjelaskan seluruh temuan: upah mentah menghasilkan angka lain.
+	rawWage, _ := rates.Contribution(1_100_000, false)
+	if rawWage == jkk {
+		t.Fatal("memakai upah mentah kini sama dengan memakai dasar lapisan; " +
+			"test ini berhenti membedakan apa pun")
+	}
 }
 
 // Nilai config dibaca sebagai JSON number, bukan string — memastikan tipe yang
