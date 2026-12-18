@@ -106,6 +106,10 @@ func (a *app) phaseHandlers() {
 	// submission, and adjudication. They share one store and one vocabulary, and
 	// splitting them into three objects would let the schemas drift apart.
 	a.rideAbuseAppealHandler = handler.NewRideAbuseAppealHandler(rideAbuseSvc, rideAbuseSvc, rideAbuseSvc)
+	// RH-016 butir 3: antrean tahanan insentif. Dibaca langsung dari repositori
+	// dispatch karena sumbernya snapshot penawaran yang sudah ada; tidak ada
+	// service perantara yang menambah lapisan tanpa perilaku.
+	a.rideIncentiveHoldHandler = handler.NewRideIncentiveHoldHandler(a.rideDispatchRepo)
 	// The reviewer's queue: the appeals still awaiting an answer. Attached through a
 	// setter so the constructor above keeps its three arguments and no other call
 	// site changes.

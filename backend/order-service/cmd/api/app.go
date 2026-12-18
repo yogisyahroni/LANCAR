@@ -140,6 +140,7 @@ type app struct {
 	rideCancelHandler                *handler.RideCancelHandler
 	rideNoShowHandler                *handler.RideNoShowHandler
 	rideAbuseAppealHandler           *handler.RideAbuseAppealHandler
+	rideIncentiveHoldHandler         *handler.RideIncentiveHoldHandler
 	rideDisclosureHandler            *handler.RideDisclosureHandler
 	wsHandler                        *handler.WSHandler
 	paymentHandler                   *handler.PaymentHandler

@@ -216,3 +216,70 @@ func (r *PostgresRideDispatchRepo) ExpireReservations(ctx context.Context, now t
 	}
 	return affected, nil
 }
+
+// Batas antrean tahanan insentif (RH-016 butir 3). Nilainya sama dengan antrean
+// banding: keduanya permukaan tinjauan operator yang dibaca manusia, bukan API
+// data yang dipakai program.
+const (
+	DefaultRideIncentiveHoldQueueLimit = 50
+	MaxRideIncentiveHoldQueueLimit     = 200
+)
+
+// ListPendingIncentiveHolds mengembalikan tahanan insentif yang masih menunggu
+// keputusan manusia, yang paling lama menunggu lebih dulu.
+//
+// Filternya `incentive_held_idr > 0`, bukan status snapshot: tahanan tetap
+// tahanan meskipun penawaran sudah tidak aktif lagi, dan yang dicari peninjau
+// adalah "uang siapa yang masih berhenti", bukan "penawaran mana yang terbuka".
+//
+// Urutan naik pada offered_at disengaja: tahanan yang paling lama tidak
+// diputuskan adalah yang paling merugikan pengemudi.
+func (r *PostgresRideDispatchRepo) ListPendingIncentiveHolds(ctx context.Context, limit int) ([]domain.RideIncentiveHold, error) {
+	if limit <= 0 {
+		limit = DefaultRideIncentiveHoldQueueLimit
+	}
+	if limit > MaxRideIncentiveHoldQueueLimit {
+		limit = MaxRideIncentiveHoldQueueLimit
+	}
+
+	const query = `
+		SELECT dos.order_id, dos.driver_id, COALESCE(u.full_name, ''), dos.incentive_held_idr,
+		       dos.fare_amount_idr, dos.driver_net_payout_idr, dos.offered_at,
+		       GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (NOW() - dos.offered_at)) / 3600))::int
+		  FROM driver_offer_snapshots dos
+		  LEFT JOIN courier_profiles cp ON cp.id = dos.driver_id
+		  LEFT JOIN users u ON u.id = cp.user_id
+		 WHERE dos.incentive_held_idr > 0
+		 ORDER BY dos.offered_at ASC, dos.order_id ASC
+		 LIMIT $1`
+
+	// Dibaca dari replika: antrean tinjauan bukan jalur penulisan, dan menahan
+	// pembacaan di primary hanya menambah beban pada jalur penawaran.
+	rows, err := r.replicaDB.QueryContext(ctx, query, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list pending incentive holds: %w", err)
+	}
+	defer rows.Close()
+
+	holds := make([]domain.RideIncentiveHold, 0, limit)
+	for rows.Next() {
+		var hold domain.RideIncentiveHold
+		if err := rows.Scan(
+			&hold.OrderID,
+			&hold.DriverID,
+			&hold.CourierName,
+			&hold.HeldIDR,
+			&hold.FareIDR,
+			&hold.DriverNetPayoutIDR,
+			&hold.OfferedAt,
+			&hold.WaitingHours,
+		); err != nil {
+			return nil, fmt.Errorf("scan pending incentive hold: %w", err)
+		}
+		holds = append(holds, hold)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate pending incentive holds: %w", err)
+	}
+	return holds, nil
+}

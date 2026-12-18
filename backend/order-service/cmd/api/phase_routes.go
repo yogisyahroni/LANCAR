@@ -144,6 +144,13 @@ func (a *app) phaseRoutes() {
 	// method and path shape, and the staff rule is enforced in the handler.
 	a.mux.HandleFunc("GET /api/v1/ride/abuse/appeals/pending",
 		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideAbuseAppealHandler.Pending))))
+	// RH-016 butir 3: antrean tahanan insentif ride. Metrik sudah menjawab
+	// "berapa dan karena sinyal apa", rute ini menjawab "order yang mana".
+	// Aturan staf ditegakkan di handler, sama seperti antrean banding di atas —
+	// keduanya menyebut nominal uang per pengemudi, jadi keduanya tidak boleh
+	// dapat dibaca pengguna biasa meski tokennya sah.
+	a.mux.HandleFunc("GET /api/v1/ride/incentive-holds/pending",
+		middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.rideIncentiveHoldHandler.Pending))))
 	// L11 / Pasal 4(2) huruf j: the driver reads how automated decisions work
 	// BEFORE one lands on them. A reason code shown only after a penalty has been
 	// applied explains the penalty, not the system. Behind auth for the same reason
