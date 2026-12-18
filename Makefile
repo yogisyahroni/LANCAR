@@ -150,7 +150,7 @@ test-coverage: ## Test dengan coverage report (auth-service)
 check-line-budget: ## Fail jika ada file .go order-service > 650 baris
 	@bash scripts/check-order-service-line-budget.sh
 
-lint: check-line-budget ## Jalankan semua linter
+lint: check-line-budget check-test-coverage ## Jalankan semua linter
 	@echo "→ Go lint (auth-service)..."
 	cd backend/auth-service && go vet ./...
 	@echo "→ Go lint (routing-service)..."
