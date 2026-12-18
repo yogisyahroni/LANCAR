@@ -3,13 +3,36 @@ package service_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
 	"tembus/order-service/internal/domain"
+	"tembus/order-service/internal/telemetry"
 )
+
+// rideIncentiveHoldMetric reads one counter from the live exposition endpoint.
+// The package-level Default() metrics are shared by every test in this binary,
+// so callers must compare before/after deltas instead of absolute values.
+func rideIncentiveHoldMetric(t *testing.T, series string) int64 {
+	t.Helper()
+	recorder := httptest.NewRecorder()
+	telemetry.Default().Handler().ServeHTTP(recorder, httptest.NewRequest("GET", "/metrics", nil))
+	for _, line := range strings.Split(recorder.Body.String(), "\n") {
+		if strings.HasPrefix(line, series+" ") {
+			var value int64
+			if _, err := fmt.Sscan(strings.TrimPrefix(line, series+" "), &value); err != nil {
+				t.Fatalf("nilai metrik %q tidak terbaca: %v", series, err)
+			}
+			return value
+		}
+	}
+	return 0
+}
 
 // RH-016 AC1: a synthetic farming pattern holds the subsidy, and — the half that
 // matters most — the ride itself still gets priced and persisted. A fraud hold is
@@ -46,6 +69,9 @@ func TestBuildOfferSnapshot_RepeatedShortTripsHoldIncentiveWithoutBlockingOrder(
 	orderRepo := &rideDispatchOrderStub{trips: trips}
 	svc, repo := newRideDispatchService(t, pricing, availability, orderRepo)
 
+	holdsBefore := rideIncentiveHoldMetric(t, "tembus_order_ride_incentive_holds_total")
+	heldIDRBefore := rideIncentiveHoldMetric(t, "tembus_order_ride_incentive_held_idr_total")
+
 	snapshot, err := svc.BuildOfferSnapshot(context.Background(), order, driverID, 1)
 	if err != nil {
 		t.Fatalf("a fraud hold must not fail the offer: %v", err)
@@ -76,6 +102,19 @@ func TestBuildOfferSnapshot_RepeatedShortTripsHoldIncentiveWithoutBlockingOrder(
 	}
 	if err := snapshot.Validate(); err != nil {
 		t.Fatalf("held snapshot must remain valid: %v", err)
+	}
+
+	// RH-016 butir 2: the hold must be visible on /metrics, not only in a log
+	// line. A withheld subsidy an operator cannot count is one they cannot
+	// investigate.
+	if got := rideIncentiveHoldMetric(t, "tembus_order_ride_incentive_holds_total") - holdsBefore; got != 1 {
+		t.Fatalf("incentive hold counter increased by %d, want 1", got)
+	}
+	// This order is otherwise eligible and pays a subsidy, so the withheld
+	// amount must be exactly what the offer would have paid.
+	if got := rideIncentiveHoldMetric(t, "tembus_order_ride_incentive_held_idr_total") - heldIDRBefore; got != snapshot.IncentiveHeldIDR {
+		t.Fatalf("withheld rupiah counter increased by %d, want %d (the amount stored on the snapshot)",
+			got, snapshot.IncentiveHeldIDR)
 	}
 }
 

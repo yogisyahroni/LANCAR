@@ -42,6 +42,17 @@ type Metrics struct {
 	promoBudgetIDR         atomic.Int64
 	promoBudgetUsedIDR     atomic.Int64
 
+	// RH-016 butir 2. Sebelum ini satu-satunya jejak subsidi yang ditahan
+	// adalah log.Printf di ride_dispatch_service.go, sehingga pertanyaan
+	// "berapa subsidi yang ditahan hari ini" hanya bisa dijawab dengan grep
+	// di mesin. Per sinyal dipisah karena angka agregat tidak memberi tahu
+	// apakah hold berasal dari GPS, dari pengulangan trip pendek, atau dari
+	// panen insentif jemput.
+	rideIncentiveHolds     atomic.Int64
+	rideIncentiveHeldIDR   atomic.Int64
+	rideIncentiveHoldMu    sync.Mutex
+	rideIncentiveHoldStats map[string]int64
+
 	slaMu          sync.RWMutex
 	slaSamples     []SLASample
 	slaBreaches    map[string]int64
@@ -56,7 +67,10 @@ type SLASample struct {
 	OnTime    int64
 }
 
-var defaultMetrics = &Metrics{slaBreaches: map[string]int64{}}
+var defaultMetrics = &Metrics{
+	slaBreaches:            map[string]int64{},
+	rideIncentiveHoldStats: map[string]int64{},
+}
 
 func Default() *Metrics { return defaultMetrics }
 
@@ -106,6 +120,34 @@ func (m *Metrics) RecordBoardingPINInvalid() { m.rideBoardingPINInvalid.Add(1) }
 
 // RecordBoardingPINLocked counts an order locked after too many wrong PINs.
 func (m *Metrics) RecordBoardingPINLocked() { m.rideBoardingPINLocked.Add(1) }
+
+// RecordRideIncentiveHold counts one withheld pickup subsidy and the rupiah it
+// withheld, labelled by the RH-016 signals that caused it.
+//
+// A hold with zero amount still counts as a hold: the rule fired, there was
+// simply nothing to withhold. It does not add to the rupiah total, because that
+// total is read as exposure. Loop over signals rather than storing the slice so
+// a caller cannot mutate the label set after the fact.
+func (m *Metrics) RecordRideIncentiveHold(signals []string, heldIDR int64) {
+	m.rideIncentiveHolds.Add(1)
+	if heldIDR > 0 {
+		m.rideIncentiveHeldIDR.Add(heldIDR)
+	}
+	if len(signals) == 0 {
+		signals = []string{"unspecified"}
+	}
+	m.rideIncentiveHoldMu.Lock()
+	if m.rideIncentiveHoldStats == nil {
+		m.rideIncentiveHoldStats = map[string]int64{}
+	}
+	for _, signal := range signals {
+		if signal == "" {
+			signal = "unspecified"
+		}
+		m.rideIncentiveHoldStats[signal]++
+	}
+	m.rideIncentiveHoldMu.Unlock()
+}
 
 // SetPromoBudget publishes the current month promo budget and its usage. The
 // utilization ratio is derived in render(); a zero budget means "not
@@ -195,6 +237,36 @@ func (m *Metrics) render() string {
 	appendSeries("tembus_order_ride_promo_budget_idr", "Promo budget allocated for the current month, in rupiah.", "gauge", fmt.Sprint(promoBudget))
 	appendSeries("tembus_order_ride_promo_budget_used_idr", "Promo budget consumed in the current month, in rupiah.", "gauge", fmt.Sprint(promoUsed))
 	appendSeries("tembus_order_ride_promo_budget_utilization_ratio", "Promo budget used divided by allocated; 1 when no budget is allocated.", "gauge", fmt.Sprintf("%.4f", promoRatio))
+
+	// RH-016 butir 2. The per-signal breakdown is rendered from a copy under
+	// the lock so a concurrent recorder cannot mutate the map mid-render, and
+	// the signal names are sorted so the exposition is stable between scrapes.
+	appendSeries("tembus_order_ride_incentive_holds_total",
+		"RH-016 pickup subsidies withheld since process start, one per hold decision.", "counter",
+		fmt.Sprint(m.rideIncentiveHolds.Load()))
+	appendSeries("tembus_order_ride_incentive_held_idr_total",
+		"Sum of withheld pickup subsidy amounts in rupiah. Holds with nothing to withhold add nothing.",
+		"counter", fmt.Sprint(m.rideIncentiveHeldIDR.Load()))
+
+	m.rideIncentiveHoldMu.Lock()
+	holdSignals := make(map[string]int64, len(m.rideIncentiveHoldStats))
+	for signal, count := range m.rideIncentiveHoldStats {
+		holdSignals[signal] = count
+	}
+	m.rideIncentiveHoldMu.Unlock()
+
+	if len(holdSignals) > 0 {
+		buf = append(buf, "# HELP tembus_order_ride_incentive_hold_signals_total RH-016 holds since process start, by triggering signal.\n# TYPE tembus_order_ride_incentive_hold_signals_total counter\n"...)
+		signalNames := make([]string, 0, len(holdSignals))
+		for signal := range holdSignals {
+			signalNames = append(signalNames, signal)
+		}
+		sort.Strings(signalNames)
+		for _, signal := range signalNames {
+			buf = append(buf, fmt.Sprintf("tembus_order_ride_incentive_hold_signals_total{signal=\"%s\"} %d\n",
+				escapeLabelValue(signal), holdSignals[signal])...)
+		}
+	}
 
 	m.slaMu.RLock()
 	samples := append([]SLASample(nil), m.slaSamples...)

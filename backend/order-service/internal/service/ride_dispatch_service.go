@@ -211,6 +211,15 @@ func (s *rideDispatchServiceImpl) BuildOfferSnapshot(ctx context.Context, order 
 		heldIncentiveIDR = quoted.IncentiveFromCommissionIDR + quoted.IncentiveFromPromoIDR
 	}
 
+	// RH-016: a hold that only reaches the log cannot be counted by an operator.
+	// The metric is recorded here, at the single point where the withheld amount
+	// is already known, so the exported rupiah total cannot drift from what the
+	// snapshot stores. Holds with nothing to withhold (zero amount) still count
+	// as holds; RecordRideIncentiveHold refuses to add zero to the money total.
+	if fraud.HoldIncentive {
+		telemetry.Default().RecordRideIncentiveHold(rideFraudSignalNames(fraud.Signals), heldIncentiveIDR)
+	}
+
 	incentive, err := computeIncentive(maxSubsidyIDR)
 	if err != nil {
 		return nil, err
@@ -433,6 +442,30 @@ func rideDistanceMetres(order *domain.Order) int64 {
 		return 0
 	}
 	return int64(math.Round(order.DistanceKM * 1000))
+}
+
+// rideFraudSignalNames flattens the RH-016 signals for the metric label set.
+// Returned as plain strings so the telemetry package does not have to import
+// the domain, and deduplicated because a label repeated twice in one hold would
+// be counted twice.
+func rideFraudSignalNames(signals []domain.RideFraudSignal) []string {
+	if len(signals) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(signals))
+	seen := make(map[string]struct{}, len(signals))
+	for _, signal := range signals {
+		name := strings.TrimSpace(string(signal))
+		if name == "" {
+			continue
+		}
+		if _, ok := seen[name]; ok {
+			continue
+		}
+		seen[name] = struct{}{}
+		names = append(names, name)
+	}
+	return names
 }
 
 // FinalizeOfferSnapshot marks the winning driver's offer final.

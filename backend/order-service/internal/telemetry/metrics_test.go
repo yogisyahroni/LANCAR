@@ -82,6 +82,54 @@ func TestMetricsPromoUtilizationWithoutBudgetReadsFullyUsed(t *testing.T) {
 	}
 }
 
+// RH-016 butir 2: subsidi yang ditahan harus terlihat dari dashboard, bukan
+// hanya dari grep log dispatcher. Sebelum ini satu-satunya jejaknya adalah
+// log.Printf di ride_dispatch_service.go, sehingga operator tidak bisa
+// menjawab "berapa yang ditahan hari ini" tanpa masuk ke mesin.
+func TestMetricsRenderExposesRideIncentiveHolds(t *testing.T) {
+	metrics := &Metrics{}
+	metrics.RecordRideIncentiveHold([]string{"short_trip_repeat", "pickup_incentive_harvest"}, 7_000)
+	metrics.RecordRideIncentiveHold([]string{"short_trip_repeat"}, 2_500)
+
+	recorder := httptest.NewRecorder()
+	metrics.Handler().ServeHTTP(recorder, httptest.NewRequest("GET", "/metrics", nil))
+	body := recorder.Body.String()
+
+	expected := []string{
+		`tembus_order_ride_incentive_holds_total 2`,
+		`tembus_order_ride_incentive_held_idr_total 9500`,
+		`# TYPE tembus_order_ride_incentive_holds_total counter`,
+		// Per sinyal, supaya terlihat pola mana yang memicu hold — angka
+		// agregat saja tidak memberi tahu apakah hold berasal dari GPS atau
+		// dari pengulangan trip pendek.
+		`tembus_order_ride_incentive_hold_signals_total{signal="short_trip_repeat"} 2`,
+		`tembus_order_ride_incentive_hold_signals_total{signal="pickup_incentive_harvest"} 1`,
+	}
+	for _, line := range expected {
+		if !strings.Contains(body, line) {
+			t.Errorf("metrics body missing %q\n%s", line, body)
+		}
+	}
+}
+
+// Hold tanpa nominal (mis. sinyal tanpa subsidi yang bisa ditahan) tidak boleh
+// menambah penghitung rupiah, karena angka itu dipakai sebagai nilai eksposur.
+func TestMetricsIncentiveHoldWithoutAmountCountsNoRupiah(t *testing.T) {
+	metrics := &Metrics{}
+	metrics.RecordRideIncentiveHold([]string{"gps_spoofed"}, 0)
+
+	recorder := httptest.NewRecorder()
+	metrics.Handler().ServeHTTP(recorder, httptest.NewRequest("GET", "/metrics", nil))
+	body := recorder.Body.String()
+
+	if !strings.Contains(body, `tembus_order_ride_incentive_holds_total 1`) {
+		t.Errorf("hold tanpa nominal harus tetap terhitung sebagai hold:\n%s", body)
+	}
+	if !strings.Contains(body, `tembus_order_ride_incentive_held_idr_total 0`) {
+		t.Errorf("hold tanpa nominal tidak boleh menambah nilai rupiah:\n%s", body)
+	}
+}
+
 func TestMetricsRenderExposesSLAOnTimeSnapshot(t *testing.T) {
 	metrics := &Metrics{}
 	metrics.SetSLASnapshot([]SLASample{

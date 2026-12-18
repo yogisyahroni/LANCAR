@@ -327,6 +327,25 @@ subsidi/insentif, dan penangguhan akun hanya boleh diputuskan manusia setelah
 meninjau. Ringkasan perilaku ini ada di
 `backend/order-service/internal/domain/ride_incentive_fraud.go`.
 
+Berapa yang ditahan bisa dibaca tanpa masuk ke mesin, dari `/metrics`
+order-service:
+
+- `tembus_order_ride_incentive_holds_total` — jumlah keputusan tahanan sejak
+  proses hidup.
+- `tembus_order_ride_incentive_held_idr_total` — jumlah rupiah yang ditahan.
+- `tembus_order_ride_incentive_hold_signals_total{signal="..."}` — pecahan per
+  pemicu. Nilainya sama dengan konstanta di `ride_incentive_fraud.go`:
+  `short_trip_repeat`, `same_pair_repeat`, `gps_integrity_on_incentive`,
+  `pickup_incentive_harvest`, `boarding_pin_lockout_repeat`,
+  `route_deviation_repeat`. Angka agregat saja tidak memberi tahu apakah tahanan
+  berasal dari GPS atau dari pengulangan trip pendek.
+
+Ini **bukan** alert dan tidak seharusnya dipasangi paging: tahanan adalah
+keputusan bisnis yang menunggu tinjauan manusia, bukan kegagalan sistem.
+Gunakan untuk menjawab "berapa yang kita tahan minggu ini dan karena apa"
+sebelum meninjau antrean di atas. Tahanan bernominal nol tetap terhitung sebagai
+tahanan, tetapi tidak menambah angka rupiah — angka itu dibaca sebagai eksposur.
+
 ## 9. Rollback dan kill switch
 
 Jangan menduplikasi prosedur di sini. Untuk menghentikan order ride baru:
