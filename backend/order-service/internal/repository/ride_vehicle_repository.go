@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -420,4 +421,61 @@ func insertRideVehicleClassAudit(ctx context.Context, tx *sqlx.Tx, actorID uuid.
 	query := `INSERT INTO audit_logs(actor_id, action, target_id, payload) VALUES ($1,$2,$3,$4)`
 	_, err = tx.ExecContext(ctx, query, actorID, action, before.CourierVehicleID, string(payload))
 	return err
+}
+
+// DeclaredAccessibilityForCouriers mengembalikan kemampuan aksesibilitas yang
+// dinyatakan katalog kendaraan untuk setiap courier, dikunci per
+// `courier_profiles.id` — id space yang sama dengan kandidat dispatch dari
+// FindCouriersByCapability.
+//
+// Satu courier bisa punya lebih dari satu baris kendaraan; kemampuannya
+// digabung, karena yang dibutuhkan dispatch adalah "apakah ada kendaraan yang
+// memenuhi kebutuhan ini", bukan kendaraan mana. Couriers tanpa kendaraan
+// katalog tidak muncul di hasil — dan pemanggil memperlakukannya sebagai
+// "tidak menyatakan apa pun", yaitu tidak memenuhi kebutuhan apa pun.
+//
+// Dibaca dari replika: keputusan dispatch tidak boleh bergantung pada primary,
+// dan kemampuan kendaraan bukan data yang berubah di tengah satu penawaran.
+func (r *PostgresRideVehicleRepo) DeclaredAccessibilityForCouriers(ctx context.Context, courierIDs []string) (map[string][]string, error) {
+	out := make(map[string][]string, len(courierIDs))
+	if len(courierIDs) == 0 {
+		return out, nil
+	}
+
+	query := `
+		SELECT cv.courier_profile_id::text AS courier_id, cat.accessibility
+		FROM courier_vehicles cv
+		JOIN ride_vehicle_catalog cat ON cat.id = cv.catalog_id
+		WHERE cv.courier_profile_id::text = ANY($1::text[])`
+
+	type row struct {
+		CourierID     string         `db:"courier_id"`
+		Accessibility pq.StringArray `db:"accessibility"`
+	}
+	var rows []row
+	if err := r.replicaDB.SelectContext(ctx, &rows, query, pq.Array(courierIDs)); err != nil {
+		return nil, err
+	}
+
+	// Digabung dan dideduplikasi: dua kendaraan yang sama-sama menyatakan
+	// wheelchair_ramp bukan dua kemampuan, dan mengirimkannya dua kali akan
+	// membuat pembaca yang menghitung entri salah menilai.
+	seen := make(map[string]map[string]struct{}, len(rows))
+	for _, r := range rows {
+		if seen[r.CourierID] == nil {
+			seen[r.CourierID] = make(map[string]struct{}, len(r.Accessibility))
+		}
+		for _, code := range r.Accessibility {
+			seen[r.CourierID][code] = struct{}{}
+		}
+	}
+	for courierID, codes := range seen {
+		merged := make([]string, 0, len(codes))
+		for code := range codes {
+			merged = append(merged, code)
+		}
+		sort.Strings(merged)
+		out[courierID] = merged
+	}
+	return out, nil
 }

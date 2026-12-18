@@ -74,7 +74,51 @@ func (s *orderServiceImpl) filterEligibleDispatchCouriers(ctx context.Context, o
 			eligible = append(eligible, courierID)
 		}
 	}
-	return eligible
+	return s.filterByAccessibilityNeeds(ctx, order, eligible)
+}
+
+// filterByAccessibilityNeeds menyingkirkan kendaraan yang tidak menyatakan
+// kemampuan yang diminta penumpang (L14, Pasal 6 huruf g).
+//
+// Tanpa langkah ini kebutuhan penumpang hanya tercatat: ia dikirim, divalidasi,
+// disimpan, dan dipulihkan saat order dibaca — lalu tidak dipakai memilih
+// kendaraan. Penumpang pengguna kursi roda tetap ditawari kendaraan yang tidak
+// menyatakannya, dan tidak ada yang terlihat salah.
+//
+// Hanya berlaku untuk ride. Vertikal lain tidak punya kebutuhan aksesibilitas,
+// dan field itu dikosongkan kontrak order untuk mereka.
+//
+// Kegagalan pembacaan diperlakukan gagal-TERTUTUP, sejalan dengan gate
+// ketersediaan: tanpa bukti bahwa kendaraan memenuhi kebutuhan, menawarkannya
+// berarti mengklaim kebutuhan itu terpenuhi padahal tidak diketahui. Yang
+// berbeda adalah reader yang tidak dipasang sama sekali — itu berarti fitur
+// belum diaktifkan di lingkungan tersebut, dan dispatch berjalan seperti biasa
+// alih-alih menghentikan seluruh penawaran ride.
+func (s *orderServiceImpl) filterByAccessibilityNeeds(ctx context.Context, order *domain.Order, courierIDs []string) []string {
+	if len(courierIDs) == 0 || order == nil || len(order.RideAccessibilityNeeds) == 0 {
+		return courierIDs
+	}
+	category := domain.CanonicalServiceCategoryFor(order)
+	if category == nil || *category != domain.CanonicalRideHailing {
+		return courierIDs
+	}
+	if s.rideAccessibility == nil {
+		return courierIDs
+	}
+
+	declared, err := s.rideAccessibility.DeclaredAccessibilityForCouriers(ctx, courierIDs)
+	if err != nil {
+		log.Printf("[Matching] accessibility lookup failed for order %s: %v", order.ID, err)
+		return nil
+	}
+
+	kept := make([]string, 0, len(courierIDs))
+	for _, courierID := range courierIDs {
+		if domain.RideVehicleSatisfiesAccessibility(declared[courierID], order.RideAccessibilityNeeds) {
+			kept = append(kept, courierID)
+		}
+	}
+	return kept
 }
 
 // courierAvailableForMatching is the dispatch gate. It is deliberately

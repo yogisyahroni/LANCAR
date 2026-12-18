@@ -9,6 +9,17 @@ import (
 	"tembus/order-service/internal/featureflags"
 )
 
+// RideVehicleAccessibilityReader membaca kemampuan aksesibilitas yang sudah
+// dinyatakan pemilik kendaraan di katalog (L14), dikunci per courier.
+//
+// Antarmuka terpisah, bukan metode baru pada domain.AvailabilityRepository:
+// menambah metode di sana akan memutus setiap fake yang sudah ada di paket ini
+// dan di handler, padahal ketersediaan dan kemampuan kendaraan adalah dua
+// tanggung jawab berbeda.
+type RideVehicleAccessibilityReader interface {
+	DeclaredAccessibilityForCouriers(ctx context.Context, courierIDs []string) (map[string][]string, error)
+}
+
 // orderServiceRepoDeps holds persistence ports. The groups are embedded so
 // existing s.<field> access and SetXxx wiring stay valid (OS-REFACTOR-007).
 type orderServiceRepoDeps struct {
@@ -40,6 +51,11 @@ type orderServiceRepoDeps struct {
 	// ciphertext (F8). Fitur tetap di belakang flag OFF; repository ini tidak
 	// membaca flag.
 	rideAudioRepo domain.RideAudioRepository
+	// rideAccessibility membaca kemampuan aksesibilitas kendaraan yang
+	// disatakan pemiliknya di katalog (L14). Opsional saat wiring: tanpa ini
+	// dispatch berjalan seperti sebelumnya, dan kebutuhan penumpang tetap
+	// dicatat tetapi tidak dipakai menyaring — lihat komentar di setter.
+	rideAccessibility RideVehicleAccessibilityReader
 }
 
 // orderServicePlatformDeps holds transport and platform ports.
@@ -219,6 +235,18 @@ func (s *orderServiceImpl) SetBookerVerificationReader(r BookedForOtherVerificat
 // repository is the authoritative eligibility check before an offer is sent.
 func (s *orderServiceImpl) SetAvailabilityRepository(ar domain.AvailabilityRepository) {
 	s.availabilityRepo = ar
+}
+
+// SetRideVehicleAccessibilityReader menyambungkan kemampuan aksesibilitas
+// kendaraan ke jalur dispatch (L14).
+//
+// Opsional saat wiring, dan itu disengaja: tanpa reader ini dispatch berjalan
+// seperti sebelumnya, bukan mati. Yang TIDAK boleh terjadi adalah menyaring
+// berdasarkan daftar kosong palsu — karena itu kegagalan pembacaan di dalam
+// filter diperlakukan gagal-tertutup, sedangkan reader yang memang tidak
+// dipasang berarti fitur ini belum diaktifkan di lingkungan tersebut.
+func (s *orderServiceImpl) SetRideVehicleAccessibilityReader(r RideVehicleAccessibilityReader) {
+	s.rideAccessibility = r
 }
 
 // SetMapsRepository injects the existing route provider for ETA prediction.

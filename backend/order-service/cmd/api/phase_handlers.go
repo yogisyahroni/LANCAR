@@ -203,6 +203,16 @@ func (a *app) phaseHandlers() {
 	a.orderSvc.SetServiceReportService(a.serviceReportSvc)
 	a.orderSvc.SetAvailabilityRepository(a.availabilityRepo)
 	a.orderSvc.SetRideDispatchService(a.rideDispatchSvc)
+	// L14: tanpa wiring ini kemampuan aksesibilitas kendaraan hanya tersimpan
+	// di katalog dan tidak pernah dipakai memilih kendaraan, sehingga kebutuhan
+	// pengguna kursi roda tercatat tetapi tidak menyaring apa pun.
+	if configurable, ok := a.orderSvc.(interface {
+		SetRideVehicleAccessibilityReader(service.RideVehicleAccessibilityReader)
+	}); ok {
+		configurable.SetRideVehicleAccessibilityReader(a.rideVehicleRepo)
+	} else {
+		log.Println("[wiring] orderSvc tidak menerima SetRideVehicleAccessibilityReader: penyaringan kendaraan menurut kebutuhan aksesibilitas (L14) tidak aktif")
+	}
 	// F6: memesan ride untuk orang lain. Store dan notifier dipasang di sini
 	// karena keduanya hanya berguna bersama jalur pembuatan order; tanpa wiring
 	// ini fitur hanya hidup di test dan setiap pesanan untuk orang lain akan
