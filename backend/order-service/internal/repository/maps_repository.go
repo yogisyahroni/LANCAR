@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"tembus/order-service/internal/domain"
+	"tembus/order-service/internal/pkg/resilience"
 	"time"
 )
 
@@ -17,6 +18,67 @@ type mapsRepo struct {
 	gatewayURL     string
 	internalAPIKey string
 	httpClient     *http.Client
+}
+
+// doMapsRequest menjalankan satu permintaan ke gateway dengan percobaan ulang
+// pada kegagalan yang memang layak diulang.
+//
+// Kenapa request dibangun ulang tiap percobaan, bukan sekali lalu diulang:
+// body permintaan adalah io.Reader sekali pakai. Mengulang request yang sama
+// akan mengirim body kosong pada percobaan kedua dan menghasilkan 400 yang
+// terlihat seperti kesalahan gateway, bukan kesalahan pemanggil.
+//
+// Apa yang diulang dan apa yang tidak: kegagalan transport dan 5xx diulang
+// (gateway sedang tidak sehat); 4xx TIDAK diulang karena permintaan yang sama
+// akan ditolak dengan cara yang sama, dan mengulangnya hanya membebani jalur
+// yang sudah menolak. Operasi di sini adalah komputasi baca-saja — distance
+// matrix dan optimasi rute tidak mengubah keadaan apa pun — sehingga mengulang
+// tidak berisiko menggandakan efek samping.
+func (r *mapsRepo) doMapsRequest(ctx context.Context, path string, payload any) (*http.Response, error) {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("maps gateway request invalid: %w", err)
+	}
+
+	// Pembawa hasil percobaan terakhir. Sengaja variabel lokal, bukan field pada
+	// mapsRepo: dua permintaan yang berjalan bersamaan akan saling menimpa field
+	// itu, dan respon yang tertukar antara dua pemanggil adalah data race pada
+	// kode yang justru sedang dibuat tahan lama.
+	var (
+		lastErr  error
+		lastResp *http.Response
+	)
+	retryErr := resilience.WithRetry(ctx, resilience.DefaultRetryConfig(), func() (bool, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.gatewayURL+path, bytes.NewReader(body))
+		if err != nil {
+			// Permintaan yang tidak bisa dibangun tidak akan berhasil bila
+			// diulang; hentikan segera.
+			lastErr = fmt.Errorf("maps gateway request invalid: %w", err)
+			return false, lastErr
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if r.internalAPIKey != "" {
+			req.Header.Set("X-Internal-Api-Key", r.internalAPIKey)
+		}
+
+		resp, err := r.httpClient.Do(req)
+		if err != nil {
+			lastErr = fmt.Errorf("maps gateway request failed: %w", err)
+			return true, lastErr
+		}
+		if resp.StatusCode >= 500 {
+			_ = resp.Body.Close()
+			lastErr = fmt.Errorf("maps gateway api error: status %d", resp.StatusCode)
+			return true, lastErr
+		}
+		lastErr = nil
+		lastResp = resp
+		return false, nil
+	})
+	if retryErr != nil {
+		return nil, lastErr
+	}
+	return lastResp, nil
 }
 
 func NewMapsRepository(apiKey string) (domain.MapsRepository, error) {
@@ -69,23 +131,9 @@ func (r *mapsRepo) GetDistanceMatrix(ctx context.Context, originLat, originLng, 
 		UseTraffic: useTraffic,
 	}
 
-	body, err := json.Marshal(payload)
+	resp, err := r.doMapsRequest(ctx, "/api/internal/maps/distance-matrix", payload)
 	if err != nil {
 		return 0, 0, "", "", err
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.gatewayURL+"/api/internal/maps/distance-matrix", bytes.NewReader(body))
-	if err != nil {
-		return 0, 0, "", "", fmt.Errorf("maps gateway request invalid: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if r.internalAPIKey != "" {
-		req.Header.Set("X-Internal-Api-Key", r.internalAPIKey)
-	}
-
-	resp, err := r.httpClient.Do(req)
-	if err != nil {
-		return 0, 0, "", "", fmt.Errorf("maps gateway request failed: %w", err)
 	}
 	defer resp.Body.Close()
 
@@ -130,23 +178,9 @@ func (r *mapsRepo) OptimizeWaypoints(ctx context.Context, origin domain.Waypoint
 		UseTraffic: useTraffic,
 	}
 
-	body, err := json.Marshal(payload)
+	resp, err := r.doMapsRequest(ctx, "/api/internal/maps/optimize-waypoints", payload)
 	if err != nil {
 		return nil, err
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.gatewayURL+"/api/internal/maps/optimize-waypoints", bytes.NewReader(body))
-	if err != nil {
-		return nil, fmt.Errorf("maps gateway optimize request invalid: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if r.internalAPIKey != "" {
-		req.Header.Set("X-Internal-Api-Key", r.internalAPIKey)
-	}
-
-	resp, err := r.httpClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("maps gateway optimize request failed: %w", err)
 	}
 	defer resp.Body.Close()
 
