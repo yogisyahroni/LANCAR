@@ -175,3 +175,22 @@ Catatan metode yang saya bawa dari ronde ini: dua klaim audit saya sendiri salah
 memeriksa**, bukan karena kode. Mencocokkan pola pada satu baris untuk konstruksi multi-baris, dan
 menyimpulkan "tidak ada" dari pencarian yang berisik, keduanya menghasilkan temuan palsu. Angka
 dalam dokumen ini sekarang menyebut bagaimana ia diperoleh.
+
+## Triase lengkap 22 temuan tracked (2026-12-19)
+
+Pemindaian `gitleaks detect --no-git` atas pohon kerja menghasilkan 217 temuan, tetapi
+hanya **22 yang berada di berkas tracked**. Sebelumnya 19 yang ditriase sebagian; dengan
+`git ls-files` sebagai filter, seluruh 22 dibaca barisnya satu per satu dan **semuanya
+positif palsu** aturan `generic-api-key`.
+
+| Kategori | Jumlah | Contoh |
+|---|---|---|
+| Nama kunci konfigurasi (bukan rahasia) | 5 | `PPH21_COURIER_RATE_NON_NPWP`, `PPH21_COURIER_RATE_NPWP` (kode produksi `roadside_settlement_tax_snapshot.go`), `marketing_ad_spend_30d_idr`, `on_demand_safety_v1` |
+| Idempotency key fixture test | 14 | `topup-550e8400-…`, `withdraw-550e8400-…`, `idem-1234567890`, `proposal-key-12345`, `decision-key-12345`, `order-abc-promo-hemat10` |
+| Token contoh terpotong dengan elipsis | 1 | `"access_token": "eyJhbGciOiJIUzI1..."` di `landing-page/src/app/docs/page.tsx` — halaman dokumentasi publik |
+| Respons API E2E lokal | 1 | `scripts/e2e/parity009/proof.txt:47` — artefak run terhadap `127.0.0.1:18083`, bukan kredensial layanan nyata |
+| Dokumentasi triase itu sendiri | 3 | `BUG-AUD009.md` baris 43, 166, 168 — aturan menandai dokumentasi tentang dirinya |
+
+Tidak ada kredensial yang bisa dipakai. Yang perlu dicatat: temuan di
+`roadside_settlement_tax_snapshot.go` — satu-satunya di kode produksi — adalah nama kolom
+`system_configs`, dan justru bukti bahwa tarif PPh21 dibaca dari konfigurasi, bukan literal.

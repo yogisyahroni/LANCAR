@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"tembus/order-service/internal/domain"
+	"tembus/order-service/internal/pkg/resilience"
 )
 
 type DefaultSosService struct {
@@ -316,7 +317,7 @@ func (s *DefaultSosService) executeResolution(ctx context.Context, incident *dom
 
 	if status == domain.SosStatusResolvedFake {
 		// Penalty to victim: 100k
-		go deductFakeSosPenalty(incident.VictimCourierID, 100000, incident.ID.String())
+		go deductFakeSosPenalty(ctx, incident.VictimCourierID, 100000, incident.ID.String())
 
 		// Check and apply suspend/terminate
 		count, err := s.sosRepo.CountFakeSOSByVictim(ctx, incident.VictimCourierID)
@@ -348,7 +349,7 @@ func (s *DefaultSosService) executeResolution(ctx context.Context, incident *dom
 
 		// Reward winning helpers (divide 100k equally, up to 33.3k each, but maybe just 20k flat per helper as agreed)
 		for _, h := range winningHelpers {
-			go creditSosHelperReward(h.HelperCourierID, 20000, incident.ID.String())
+			go creditSosHelperReward(ctx, h.HelperCourierID, 20000, incident.ID.String())
 			if pmErr := s.sosRepo.SetPriorityMultiplier(context.Background(), h.HelperCourierID, 24*time.Hour); pmErr != nil {
 				slog.ErrorContext(ctx, "SOS helper priority multiplier NOT applied",
 					"helper", h.HelperCourierID, "incident_id", incident.ID, "error", pmErr)
@@ -398,56 +399,96 @@ func (s *DefaultSosService) executeResolution(ctx context.Context, incident *dom
 	return nil
 }
 
-func deductFakeSosPenalty(victimID uuid.UUID, amount int64, referenceID string) {
+// postSosWallet memanggil satu endpoint uang di payment-service dengan percobaan
+// ulang yang aman.
+//
+// Kenapa retry aman di sini: penerimanya idempoten per reference_id. Lihat
+// payment-service/internal/service/wallet_service.go — DeductFakeSosPenalty dan
+// CreditSosHelperReward memeriksa GetTransactionByReferenceID sebelum uang
+// bergerak, dan reference_id-nya adalah ID insiden, bukan ID percobaan. Sebelum
+// 2026-12-19 kedua fungsi itu TIDAK memeriksanya, dan menambahkan retry di sini
+// akan menjadi cacat; test regresinya ada di
+// payment-service/internal/service/sos_idempotency_test.go.
+//
+// Kenapa request dibangun ulang tiap percobaan: body adalah io.Reader sekali
+// pakai. Mengulang request yang sama akan mengirim body kosong pada percobaan
+// kedua dan menghasilkan 400 yang terbaca seperti kesalahan pemanggil.
+//
+// Yang juga diperbaiki di sini: fungsi lama tidak pernah memeriksa status
+// respons sama sekali, sehingga 500 dari payment-service ditelan diam-diam dan
+// penalti yang tidak pernah tercatat tampak seperti berhasil. Pemanggilnya
+// berjalan di goroutine sendiri, jadi kegagalan hanya bisa terlihat lewat log —
+// karena itu kegagalan kini dicatat dengan tingkat error, bukan hilang.
+func postSosWallet(ctx context.Context, path, referenceID string, payload map[string]any) error {
 	paymentServiceURL := os.Getenv("PAYMENT_SERVICE_URL")
 	if paymentServiceURL == "" {
 		paymentServiceURL = "http://payment-service:8084"
 	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("encode sos wallet payload: %w", err)
+	}
 
-	payload := map[string]interface{}{
+	client := &http.Client{Timeout: 10 * time.Second}
+	var (
+		lastErr  error
+		lastResp *http.Response
+	)
+	retryErr := resilience.WithRetry(ctx, resilience.DefaultRetryConfig(), func() (bool, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, paymentServiceURL+path, bytes.NewReader(body))
+		if err != nil {
+			lastErr = fmt.Errorf("build sos wallet request: %w", err)
+			return false, lastErr
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Internal-API-Key", os.Getenv("INTERNAL_API_KEY"))
+
+		resp, err := client.Do(req)
+		if err != nil {
+			lastErr = fmt.Errorf("sos wallet call failed: %w", err)
+			return true, lastErr
+		}
+		if resp.StatusCode >= 500 {
+			_ = resp.Body.Close()
+			lastErr = fmt.Errorf("sos wallet status %d for reference %s", resp.StatusCode, referenceID)
+			return true, lastErr
+		}
+		lastErr = nil
+		lastResp = resp
+		return false, nil
+	})
+	if retryErr != nil {
+		return lastErr
+	}
+	defer lastResp.Body.Close()
+	if lastResp.StatusCode < 200 || lastResp.StatusCode >= 300 {
+		return fmt.Errorf("sos wallet rejected reference %s: status %d", referenceID, lastResp.StatusCode)
+	}
+	return nil
+}
+
+func deductFakeSosPenalty(ctx context.Context, victimID uuid.UUID, amount int64, referenceID string) {
+	payload := map[string]any{
 		"victim_id":    victimID,
 		"amount":       amount,
 		"reference_id": referenceID,
 	}
-	body, _ := json.Marshal(payload)
-
-	req, _ := http.NewRequest("POST", paymentServiceURL+"/api/internal/wallet/sos-penalty", bytes.NewBuffer(body))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Internal-API-Key", os.Getenv("INTERNAL_API_KEY"))
-
-	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		slog.Error("Failed to call payment service for penalty", "error", err)
-		return
+	if err := postSosWallet(ctx, "/api/internal/wallet/sos-penalty", referenceID, payload); err != nil {
+		// Tingkat error, bukan warn: uang tidak berpindah dan tidak ada yang
+		// akan memperbaikinya sendiri. Kegagalan harus terlihat di log.
+		slog.ErrorContext(ctx, "SOS penalty NOT applied", "reference_id", referenceID, "amount", amount, "error", err)
 	}
-	defer resp.Body.Close()
 }
 
-func creditSosHelperReward(helperID uuid.UUID, amount int64, referenceID string) {
-	paymentServiceURL := os.Getenv("PAYMENT_SERVICE_URL")
-	if paymentServiceURL == "" {
-		paymentServiceURL = "http://payment-service:8084"
-	}
-
-	payload := map[string]interface{}{
+func creditSosHelperReward(ctx context.Context, helperID uuid.UUID, amount int64, referenceID string) {
+	payload := map[string]any{
 		"helper_id":    helperID,
 		"amount":       amount,
 		"reference_id": referenceID,
 	}
-	body, _ := json.Marshal(payload)
-
-	req, _ := http.NewRequest("POST", paymentServiceURL+"/api/internal/wallet/sos-reward", bytes.NewBuffer(body))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Internal-API-Key", os.Getenv("INTERNAL_API_KEY"))
-
-	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		slog.Error("Failed to call payment service for reward", "error", err)
-		return
+	if err := postSosWallet(ctx, "/api/internal/wallet/sos-reward", referenceID, payload); err != nil {
+		slog.ErrorContext(ctx, "SOS helper reward NOT applied", "reference_id", referenceID, "amount", amount, "error", err)
 	}
-	defer resp.Body.Close()
 }
 
 func (s *DefaultSosService) ArriveAtSOS(ctx context.Context, req domain.SosArriveRequest) error {

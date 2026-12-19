@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strings"
 	"tembus/order-service/internal/domain"
+	"tembus/order-service/internal/pkg/resilience"
 	"tembus/order-service/pkg/alerting"
 	"time"
 )
@@ -163,21 +164,59 @@ func (s *merchantSettlementService) disburseToMerchant(ctx context.Context, sett
 		return s.markFailed(ctx, settlement, fmt.Sprintf("marshal disbursement payload failed: %v", err), maxRetry, retryDelayHours)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		s.gatewayURL+"/api/internal/payment/disburse",
-		bytes.NewReader(bodyBytes))
-	if err != nil {
-		return s.markFailed(ctx, settlement, fmt.Sprintf("build request failed: %v", err), maxRetry, retryDelayHours)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if s.internalAPIKey != "" {
-		req.Header.Set("X-Internal-Api-Key", s.internalAPIKey)
-	}
+	// Percobaan ulang cepat SEBELUM menyerahkan kegagalan ke penjadwal per jam.
+	//
+	// Kenapa aman: disbRef = "SETTLE-"+settlement.ID adalah identitas kewajiban,
+	// bukan identitas percobaan, dan kedua adapter provider meneruskannya sebagai
+	// X-Idempotency-Key (integration-gateway/internal/provider/xendit.go dan
+	// midtrans.go). Percobaan ulang karena itu mengirim operasi yang sama, bukan
+	// pencairan baru.
+	//
+	// Kenapa perlu: jalur lambat di bawah menjadwalkan ulang kegagalan dalam
+	// satuan JAM (merchant_settlement_retry_delay_hours, default 1). Tanpa retry
+	// di sini, satu gangguan jaringan beberapa detik berarti merchant menunggu
+	// satu jam untuk uang yang seharusnya sudah berpindah — padahal percobaan
+	// kedua sedetik kemudian hampir pasti berhasil.
+	//
+	// Request dibangun ulang tiap percobaan, bukan di-Clone: req.Body adalah
+	// io.Reader sekali pakai, dan Clone berbagi Body yang sama. Percobaan kedua
+	// akan mengirim badan kosong dan ditolak 400 — kegagalan yang terbaca seperti
+	// kesalahan payload, bukan seperti kesalahan jaringan.
+	var (
+		lastErr  error
+		lastResp *http.Response
+	)
+	retryErr := resilience.WithRetry(ctx, resilience.DefaultRetryConfig(), func() (bool, error) {
+		attemptReq, err := http.NewRequestWithContext(ctx, http.MethodPost,
+			s.gatewayURL+"/api/internal/payment/disburse",
+			bytes.NewReader(bodyBytes))
+		if err != nil {
+			lastErr = err
+			return false, lastErr
+		}
+		attemptReq.Header.Set("Content-Type", "application/json")
+		if s.internalAPIKey != "" {
+			attemptReq.Header.Set("X-Internal-Api-Key", s.internalAPIKey)
+		}
 
-	resp, err := s.httpClient.Do(req)
-	if err != nil {
-		return s.markFailed(ctx, settlement, fmt.Sprintf("disburse HTTP request failed: %v", err), maxRetry, retryDelayHours)
+		resp, err := s.httpClient.Do(attemptReq)
+		if err != nil {
+			lastErr = err
+			return true, lastErr
+		}
+		if resp.StatusCode >= 500 {
+			_ = resp.Body.Close()
+			lastErr = fmt.Errorf("disbursement gateway status %d", resp.StatusCode)
+			return true, lastErr
+		}
+		lastErr = nil
+		lastResp = resp
+		return false, nil
+	})
+	if retryErr != nil {
+		return s.markFailed(ctx, settlement, fmt.Sprintf("disburse HTTP request failed: %v", lastErr), maxRetry, retryDelayHours)
 	}
+	resp := lastResp
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"tembus/order-service/internal/domain"
+	"tembus/order-service/internal/pkg/resilience"
 
 	"github.com/google/uuid"
 )
@@ -136,26 +137,53 @@ func callHoldDeduct(driverUserID uuid.UUID, amount int64, referenceID string) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, paymentServiceURL+"/api/internal/wallet/hold-deduct", bytes.NewReader(body))
-	if err != nil {
-		slog.Error("hold_deduct_request_failed", "error", err)
+	// Percobaan ulang aman karena penerimanya idempoten: DeductFromHold di
+	// payment-service memanggil GetTransactionByReferenceID lebih dulu dan
+	// berhenti bila reference ini sudah pernah diproses
+	// (wallet_service.go, hold_deduct_idempotent_skip). Tanpa jaminan itu,
+	// mengulang pemotongan hold bisa menahan saldo driver dua kali.
+	//
+	// Request dibangun ulang tiap percobaan karena body adalah io.Reader sekali
+	// pakai. 5xx dan kegagalan transport diulang; 4xx tidak, karena permintaan
+	// yang sama akan ditolak dengan cara yang sama.
+	var (
+		lastErr  error
+		lastResp *http.Response
+	)
+	retryErr := resilience.WithRetry(ctx, resilience.DefaultRetryConfig(), func() (bool, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, paymentServiceURL+"/api/internal/wallet/hold-deduct", bytes.NewReader(body))
+		if err != nil {
+			lastErr = err
+			return false, lastErr
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Internal-API-Key", os.Getenv("INTERNAL_API_KEY"))
+
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			lastErr = err
+			return true, lastErr
+		}
+		if resp.StatusCode >= 500 {
+			_ = resp.Body.Close()
+			lastErr = fmt.Errorf("hold_deduct status %d", resp.StatusCode)
+			return true, lastErr
+		}
+		lastErr = nil
+		lastResp = resp
+		return false, nil
+	})
+	if retryErr != nil {
+		slog.Error("hold_deduct_call_failed", "error", lastErr, "reference_id", referenceID)
 		return
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Internal-API-Key", os.Getenv("INTERNAL_API_KEY"))
+	defer lastResp.Body.Close()
 
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		slog.Error("hold_deduct_call_failed", "error", err, "reference_id", referenceID)
-		return
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 300 {
-		slog.Warn("hold_deduct_rejected", "status", resp.StatusCode, "reference_id", referenceID)
+	if lastResp.StatusCode >= 300 {
+		slog.Warn("hold_deduct_rejected", "status", lastResp.StatusCode, "reference_id", referenceID)
 		return
 	}
 	slog.Info("hold_deduct_completed", "reference_id", referenceID, "amount", amount)
