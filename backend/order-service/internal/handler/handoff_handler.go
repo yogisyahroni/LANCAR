@@ -206,7 +206,7 @@ func (h *HandoffHandler) GetProofRequirements(w http.ResponseWriter, r *http.Req
 
 	requirements, err := h.svc.GetProofRequirements(r.Context(), serviceCategory, stage)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 

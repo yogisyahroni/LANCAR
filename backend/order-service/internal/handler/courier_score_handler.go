@@ -97,7 +97,7 @@ func (h *CourierScoreHandler) AdminOverrideTier(w http.ResponseWriter, r *http.R
 
 	err = h.courierScoreSvc.AdminOverrideTier(r.Context(), courierID, req.NewTier, adminID, req.Note)
 	if err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -120,7 +120,7 @@ func (h *CourierScoreHandler) ListCourierPerformance(w http.ResponseWriter, r *h
 
 	stats, err := h.courierScoreSvc.ListCourierPerformanceStats(r.Context(), limit, offset, search)
 	if err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 

@@ -31,7 +31,7 @@ func (h *SLAHandler) GetDashboard(w http.ResponseWriter, r *http.Request) {
 
 	result, err := h.slaService.GetComplianceDashboard(r.Context(), zoneID, date)
 	if err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_SLA_DASHBOARD", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_SLA_DASHBOARD", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 

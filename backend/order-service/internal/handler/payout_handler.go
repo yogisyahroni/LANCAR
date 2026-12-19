@@ -24,7 +24,7 @@ func (h *PayoutHandler) TriggerBatchPayout(w http.ResponseWriter, r *http.Reques
 	}
 
 	if err := h.payoutService.TriggerBatchPayout(r.Context()); err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_PAYOUT", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_PAYOUT", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -63,7 +63,7 @@ func (h *PayoutHandler) GetCourierEarnings(w http.ResponseWriter, r *http.Reques
 
 	summary, err := h.payoutService.GetCourierEarnings(r.Context(), courierID, period)
 	if err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_EARNINGS", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_EARNINGS", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 

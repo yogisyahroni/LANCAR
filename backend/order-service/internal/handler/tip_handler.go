@@ -93,7 +93,7 @@ func (h *TipHandler) GetTipByOrder(w http.ResponseWriter, r *http.Request) {
 
 	tip, err := h.tipSvc.GetTipByOrder(r.Context(), orderUUID)
 	if err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 	if tip == nil {
@@ -123,7 +123,7 @@ func (h *TipHandler) ListCourierTips(w http.ResponseWriter, r *http.Request) {
 
 	tips, err := h.tipSvc.ListTipsByCourier(r.Context(), courierUUID)
 	if err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 	if tips == nil {
@@ -152,7 +152,7 @@ func (h *TipHandler) GetCourierTipSummary(w http.ResponseWriter, r *http.Request
 
 	summary, err := h.tipSvc.GetTipSummary(r.Context(), courierUUID)
 	if err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 

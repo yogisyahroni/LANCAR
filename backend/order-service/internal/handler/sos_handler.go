@@ -45,7 +45,7 @@ func (h *SosHandler) TriggerSOS(w http.ResponseWriter, r *http.Request) {
 
 	incidentID, err := h.sosSvc.TriggerSOS(r.Context(), req)
 	if err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -82,7 +82,7 @@ func (h *SosHandler) AcceptSOS(w http.ResponseWriter, r *http.Request) {
 
 	incident, err := h.sosSvc.AcceptSOS(r.Context(), req)
 	if err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -118,7 +118,7 @@ func (h *SosHandler) SubmitHelperReport(w http.ResponseWriter, r *http.Request) 
 	req.HelperID = u
 
 	if err := h.sosSvc.SubmitHelperReport(r.Context(), req); err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -153,7 +153,7 @@ func (h *SosHandler) ReportTamper(w http.ResponseWriter, r *http.Request) {
 	req.VictimID = u
 
 	if err := h.sosSvc.MarkAsTampered(r.Context(), req); err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -188,7 +188,7 @@ func (h *SosHandler) ArriveAtSOS(w http.ResponseWriter, r *http.Request) {
 	req.HelperID = u
 
 	if err := h.sosSvc.ArriveAtSOS(r.Context(), req); err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 

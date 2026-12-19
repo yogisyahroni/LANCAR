@@ -73,7 +73,7 @@ func (h *NotificationHandler) NotifyCustomerMerchantAccepted(w http.ResponseWrit
 
 	order, err := h.orderRepo.GetByID(r.Context(), req.OrderID)
 	if err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 	if order == nil {
@@ -96,7 +96,7 @@ func (h *NotificationHandler) NotifyCustomerMerchantAccepted(w http.ResponseWrit
 			"order_no": order.OrderNumber,
 		},
 	}); err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -141,7 +141,7 @@ func (h *NotificationHandler) GetInbox(w http.ResponseWriter, r *http.Request) {
 
 	notifications, err := h.notifSvc.GetInbox(r.Context(), userID, limit, offset)
 	if err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -191,7 +191,7 @@ func (h *NotificationHandler) MarkAsRead(w http.ResponseWriter, r *http.Request)
 	}
 
 	if err := h.notifSvc.MarkAsRead(r.Context(), notifID, userID); err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 	middleware.WriteSuccess(w, http.StatusOK, map[string]string{"status": "ok", "message": "Notification marked as read"})
@@ -212,7 +212,7 @@ func (h *NotificationHandler) GetMerchantPreferences(w http.ResponseWriter, r *h
 	}
 	prefs, err := h.prefsRepo.GetMerchantNotificationPreferences(r.Context(), userID)
 	if err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 	middleware.WriteSuccess(w, http.StatusOK, prefs)
@@ -238,12 +238,12 @@ func (h *NotificationHandler) UpdateMerchantPreferences(w http.ResponseWriter, r
 	}
 	prefs.UserID = userID
 	if err := h.prefsRepo.UpdateMerchantNotificationPreferences(r.Context(), &prefs); err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 	updated, err := h.prefsRepo.GetMerchantNotificationPreferences(r.Context(), userID)
 	if err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 	middleware.WriteSuccess(w, http.StatusOK, updated)

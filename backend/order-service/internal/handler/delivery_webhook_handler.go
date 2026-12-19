@@ -104,7 +104,7 @@ func (h *DeliveryWebhookHandler) HandleChargeback(w http.ResponseWriter, r *http
 
 	if err := h.settlementSvc.ChargebackByOrder(r.Context(), payload.OrderID, adminUUID, payload.Reason); err != nil {
 		slog.ErrorContext(r.Context(), "settlement_chargeback: failed", "order_id", payload.OrderID, "error", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -145,7 +145,7 @@ func (h *DeliveryWebhookHandler) HandleFoodSettlement(w http.ResponseWriter, r *
 
 	if err := h.settlementSvc.HandleFoodOrderDelivered(r.Context(), payload.OrderID); err != nil {
 		slog.ErrorContext(r.Context(), "food_settlement: failed", "order_id", payload.OrderID, "error", err)
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 

@@ -45,7 +45,7 @@ func (h *PushHandler) NotifyCustomerOrderCancelled(w http.ResponseWriter, r *htt
 	}
 
 	if err := h.pushSvc.NotifyCustomerOrderCancelled(r.Context(), req.OrderID, req.Message); err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_PUSH_FAILED", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_PUSH_FAILED", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -79,7 +79,7 @@ func (h *PushHandler) NotifyCustomerOrderUpdated(w http.ResponseWriter, r *http.
 	}
 
 	if err := h.pushSvc.NotifyCustomerOrderUpdated(r.Context(), req.OrderID, req.Message); err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_PUSH_FAILED", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_PUSH_FAILED", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 

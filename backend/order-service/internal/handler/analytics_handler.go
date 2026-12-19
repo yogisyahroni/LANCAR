@@ -44,7 +44,7 @@ func (h *AnalyticsHandler) GetDashboardMetrics(w http.ResponseWriter, r *http.Re
 
 	metrics, err := h.svc.GetDashboardMetrics(r.Context(), start, end, zoneID)
 	if err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_ANALYTICS", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_ANALYTICS", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -89,7 +89,7 @@ func (h *AnalyticsHandler) GetReport(w http.ResponseWriter, r *http.Request) {
 
 	csvBytes, err := h.svc.GenerateCSVReport(r.Context(), start, end, zoneID, reportType)
 	if err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_REPORT", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_REPORT", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -106,7 +106,7 @@ func (h *AnalyticsHandler) RefreshData(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.svc.RefreshData(r.Context()); err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_REFRESH", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_REFRESH", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 

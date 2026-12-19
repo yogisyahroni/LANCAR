@@ -251,6 +251,28 @@ func WriteError(w http.ResponseWriter, status int, code, message, correlationID 
 	})
 }
 
+// WriteInternalError is the only correct way to answer a 5xx caused by an
+// unexpected error.
+//
+// C3: 51 call sites wrote `err.Error()` straight into a 500. A driver or client
+// error carries `pq: ...`, a SQLSTATE, a query fragment, or a database host —
+// so an ordinary failure became internal reconnaissance. The operator still
+// needs the detail, so it goes to the structured log tagged with the same
+// correlation id the client receives; the client gets a stable sentence it can
+// display and a handle to quote in a support ticket.
+//
+// Callers that need a user-actionable message must use a 4xx with a deliberate
+// message, or return a *domain.TypedError through WriteAppError, rather than
+// passing internal text to this function.
+func WriteInternalError(w http.ResponseWriter, err error, code, correlationID string) {
+	if err == nil {
+		err = fmt.Errorf("internal error")
+	}
+	log.Printf("[internal_error] code=%s correlation_id=%s error=%v", code, correlationID, err)
+	WriteError(w, http.StatusInternalServerError, code,
+		"Terjadi kesalahan internal. Hubungi dukungan dengan menyertakan kode korelasi.", correlationID)
+}
+
 // WriteAppError renders a domain.TypedError as a canonical ErrorResponse.
 // CAR-2026-008: error carries correlation id + canonical code so clients
 // render recovery instead of raw internal text.

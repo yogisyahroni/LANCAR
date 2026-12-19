@@ -108,8 +108,7 @@ func (h *TambalBanHandler) CalculateSettlement(w http.ResponseWriter, r *http.Re
 		req.CourierServicePrice, req.TollCost, req.InsuranceFee,
 	)
 	if err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_SETTLEMENT", err.Error(),
-			middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_SETTLEMENT", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 

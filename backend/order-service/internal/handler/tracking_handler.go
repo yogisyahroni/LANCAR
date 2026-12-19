@@ -46,7 +46,7 @@ func (h *TrackingHandler) UpdateLocation(w http.ResponseWriter, r *http.Request)
 			middleware.WriteError(w, http.StatusBadRequest, "ERR_GPS_INVALID_FIX", err.Error(), middleware.GetCorrelationID(r.Context()))
 			return
 		}
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -79,7 +79,7 @@ func (h *TrackingHandler) SyncLocations(w http.ResponseWriter, r *http.Request) 
 			middleware.WriteError(w, http.StatusBadRequest, "ERR_GPS_INVALID_FIX", err.Error(), middleware.GetCorrelationID(r.Context()))
 			return
 		}
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_INTERNAL", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 

@@ -81,7 +81,7 @@ func (h *PaymentLinkHandler) CreateLink(w http.ResponseWriter, r *http.Request) 
 			writeRequoteRequired(w, r)
 			return
 		}
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -136,7 +136,7 @@ func (h *PaymentLinkHandler) ListLinks(w http.ResponseWriter, r *http.Request) {
 
 	links, err := h.svc.ListLinks(r.Context(), merchantID, limit, offset)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -162,7 +162,7 @@ func (h *PaymentLinkHandler) CheckoutLink(w http.ResponseWriter, r *http.Request
 
 	resp, err := h.svc.CheckoutLink(r.Context(), id)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 

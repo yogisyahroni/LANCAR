@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"tembus/order-service/internal/middleware"
 	"tembus/order-service/internal/service"
 )
 
@@ -30,7 +31,7 @@ func (h *ResiHandler) RenderResi(w http.ResponseWriter, r *http.Request) {
 	result, err := h.resiSvc.RenderResiByAWB(r.Context(), awb)
 	if err != nil {
 		// Just simple error response for now
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 

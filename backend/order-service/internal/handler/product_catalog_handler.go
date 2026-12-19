@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"tembus/order-service/internal/domain"
+	"tembus/order-service/internal/middleware"
 	"tembus/order-service/internal/service"
 	"time"
 )
@@ -175,7 +176,7 @@ func (h *ProductCatalogHandler) ListProducts(w http.ResponseWriter, r *http.Requ
 
 	res, err := h.productService.ListProducts(r.Context(), req)
 	if err != nil {
-		h.WriteError(w, http.StatusInternalServerError, err.Error())
+		middleware.WriteInternalError(w, err, "ERR_PRODUCT_CATALOG", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -267,7 +268,7 @@ func (h *ProductCatalogHandler) DeleteProduct(w http.ResponseWriter, r *http.Req
 	}
 
 	if err := h.productService.DeleteProduct(r.Context(), id, customerID); err != nil {
-		h.WriteError(w, http.StatusInternalServerError, err.Error())
+		middleware.WriteInternalError(w, err, "ERR_PRODUCT_CATALOG", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 

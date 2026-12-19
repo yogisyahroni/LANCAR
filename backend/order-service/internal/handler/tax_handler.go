@@ -64,7 +64,7 @@ func (h *TaxHandler) GenerateEFakturExport(w http.ResponseWriter, r *http.Reques
 
 	export, err := h.taxService.GenerateEFakturExport(ctx, month, requestedBy)
 	if err != nil {
-		http.Error(w, `{"error": "`+err.Error()+`"}`, http.StatusInternalServerError)
+		middleware.WriteInternalError(w, err, "ERR_TAX", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -114,7 +114,7 @@ func (h *TaxHandler) UpdateEFakturStatus(w http.ResponseWriter, r *http.Request)
 	}
 
 	if err := h.taxService.UpdateEFakturStatus(ctx, exportID, req.Status); err != nil {
-		http.Error(w, `{"error": "`+err.Error()+`"}`, http.StatusInternalServerError)
+		middleware.WriteInternalError(w, err, "ERR_TAX", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 

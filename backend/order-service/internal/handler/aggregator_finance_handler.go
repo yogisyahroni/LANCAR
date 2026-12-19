@@ -82,7 +82,7 @@ func (h *AggregatorFinanceHandler) ImportInvoice(w http.ResponseWriter, r *http.
 	}
 
 	if err := h.svc.CreateInvoice(r.Context(), inv, req.Items); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -105,7 +105,7 @@ func (h *AggregatorFinanceHandler) ListInvoices(w http.ResponseWriter, r *http.R
 
 	invoices, err := h.repo.ListInvoices(r.Context(), providerName, status, limit, offset)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -124,7 +124,7 @@ func (h *AggregatorFinanceHandler) ReconcileInvoice(w http.ResponseWriter, r *ht
 
 	res, err := h.svc.ReconcileInvoice(r.Context(), id)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -149,7 +149,7 @@ func (h *AggregatorFinanceHandler) ApproveInvoice(w http.ResponseWriter, r *http
 	approverUID, _ := uuid.Parse(body.ApproverID)
 
 	if err := h.svc.ApproveInvoice(r.Context(), id, approverUID); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -163,7 +163,7 @@ func (h *AggregatorFinanceHandler) ListPolicies(w http.ResponseWriter, r *http.R
 	}
 	policies, err := h.repo.ListPolicies(r.Context())
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -181,7 +181,7 @@ func (h *AggregatorFinanceHandler) UpdatePolicy(w http.ResponseWriter, r *http.R
 	}
 
 	if err := h.repo.CreateOrUpdatePolicy(r.Context(), &pol); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -202,7 +202,7 @@ func (h *AggregatorFinanceHandler) SubmitClaim(w http.ResponseWriter, r *http.Re
 
 	res, err := h.svc.SubmitClaim(r.Context(), &claim)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -224,7 +224,7 @@ func (h *AggregatorFinanceHandler) ListClaims(w http.ResponseWriter, r *http.Req
 
 	claims, err := h.repo.ListClaims(r.Context(), status, limit, offset)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -251,7 +251,7 @@ func (h *AggregatorFinanceHandler) ResolveClaim(w http.ResponseWriter, r *http.R
 	}
 
 	if err := h.svc.ResolveClaim(r.Context(), id, body.Status); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 

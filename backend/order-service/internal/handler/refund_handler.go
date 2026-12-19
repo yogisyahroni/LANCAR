@@ -61,7 +61,7 @@ func (h *RefundHandler) CreateItemRefund(w http.ResponseWriter, r *http.Request)
 		IncludeDeliveryFee: req.IncludeDeliveryFee,
 	})
 	if err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_REFUND_FAILED", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_REFUND_FAILED", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
@@ -100,7 +100,7 @@ func (h *RefundHandler) CreateRefund(w http.ResponseWriter, r *http.Request) {
 			ChargeCancellationFeeTo: req.ChargeCancellationFeeTo,
 		})
 		if err != nil {
-			middleware.WriteError(w, http.StatusInternalServerError, "ERR_REFUND_FAILED", err.Error(), middleware.GetCorrelationID(r.Context()))
+			middleware.WriteInternalError(w, err, "ERR_REFUND_FAILED", middleware.GetCorrelationID(r.Context()))
 			return
 		}
 
@@ -116,7 +116,7 @@ func (h *RefundHandler) CreateRefund(w http.ResponseWriter, r *http.Request) {
 
 	// Batch process pending refunds if no order_id specified
 	if err := h.refundService.ProcessPendingRefunds(r.Context()); err != nil {
-		middleware.WriteError(w, http.StatusInternalServerError, "ERR_REFUND_FAILED", err.Error(), middleware.GetCorrelationID(r.Context()))
+		middleware.WriteInternalError(w, err, "ERR_REFUND_FAILED", middleware.GetCorrelationID(r.Context()))
 		return
 	}
 
