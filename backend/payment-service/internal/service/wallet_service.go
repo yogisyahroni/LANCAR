@@ -840,6 +840,21 @@ func (s *walletService) DeductFakeSosPenalty(ctx context.Context, victimID uuid.
 		return nil
 	})
 
+	// Balapan paralel: dua permintaan dengan reference_id sama bisa sama-sama
+	// lolos pre-check lalu bertabrakan di unique index idempotency_key. Yang
+	// kalah menerima 23505. Uang sudah berpindah tepat sekali oleh pemenang, jadi
+	// replay identik harus sukses tanpa efek — bukan galat mentah yang membuat
+	// pemanggil mengulang selamanya. Perlakuan ini sama dengan Deposit
+	// (isUniqueViolation) dan dibuktikan sos_unique_race_test.go.
+	if err != nil && isUniqueViolation(err) {
+		existing, lookupErr := s.repo.GetTransactionByReferenceID(ctx, referenceID)
+		if lookupErr == nil && existing != nil {
+			slog.InfoContext(ctx, "SOS penalty replay after unique conflict",
+				"reference_id", referenceID, "amount", existing.Amount)
+			return nil
+		}
+	}
+
 	return err
 }
 
@@ -907,6 +922,18 @@ func (s *walletService) CreditSosHelperReward(ctx context.Context, helperID uuid
 
 		return nil
 	})
+
+	// Alasannya sama dengan DeductFakeSosPenalty: kalah balapan pada unique
+	// index idempotency_key berarti pemenang sudah menulis hadiah yang sama,
+	// jadi replay identik harus sukses tanpa menambah saldo lagi.
+	if err != nil && isUniqueViolation(err) {
+		existing, lookupErr := s.repo.GetTransactionByReferenceID(ctx, referenceID)
+		if lookupErr == nil && existing != nil {
+			slog.InfoContext(ctx, "SOS reward replay after unique conflict",
+				"reference_id", referenceID, "amount", existing.Amount)
+			return nil
+		}
+	}
 
 	return err
 }
