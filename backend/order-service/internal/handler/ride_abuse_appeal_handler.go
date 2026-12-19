@@ -11,6 +11,7 @@ import (
 	"tembus/order-service/internal/domain"
 	"tembus/order-service/internal/middleware"
 	"tembus/order-service/internal/service"
+	"tembus/order-service/internal/telemetry"
 )
 
 // RH-017 (paket 10) scope item 2: the subject-facing surface for an abuse
@@ -319,10 +320,24 @@ func (h *RideAbuseAppealHandler) Pending(w http.ResponseWriter, r *http.Request)
 
 	now := time.Now().UTC()
 	items := make([]map[string]any, 0, len(appeals))
+	// RH-017 butir 3: ukuran antrean dipublikasikan saat antrean dibaca, karena
+	// itulah satu-satunya saat angkanya benar-benar diketahui tanpa kueri
+	// tambahan. nearSLA memakai sla.Alert — definisi domain sendiri untuk
+	// "operator harus diberi tahu sekarang" (80% dari tenggat keras) — bukan
+	// ambang kedua yang saya karang di sini. Dua definisi berbeda akan membuat
+	// angka alarm dan angka yang dilihat operator tidak pernah cocok.
+	var oldestHours int64
+	var nearSLA int64
 	for _, appeal := range appeals {
 		// The L7 timer travels with the row so the console can show "due in N
 		// hours" without re-deriving the deadline from a second source of truth.
 		sla := appeal.SLA(now)
+		if int64(sla.ElapsedHours) > oldestHours {
+			oldestHours = int64(sla.ElapsedHours)
+		}
+		if sla.Alert {
+			nearSLA++
+		}
 		items = append(items, map[string]any{
 			"appeal_id":           appeal.ID,
 			"escalation_id":       appeal.EscalationID,
@@ -335,6 +350,7 @@ func (h *RideAbuseAppealHandler) Pending(w http.ResponseWriter, r *http.Request)
 			"sla_hours_remaining": sla.HoursRemainingToHardLimit,
 		})
 	}
+	telemetry.Default().SetRideAppealQueue(int64(len(items)), oldestHours, nearSLA)
 	middleware.WriteSuccess(w, http.StatusOK, map[string]any{
 		"appeals": items,
 		"count":   len(items),

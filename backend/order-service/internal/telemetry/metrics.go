@@ -53,6 +53,20 @@ type Metrics struct {
 	rideIncentiveHoldMu    sync.Mutex
 	rideIncentiveHoldStats map[string]int64
 
+	// RH-017 butir 3. Antrean banding abuse bersifat GAUGE, bukan counter:
+	// nilainya naik-turun mengikuti keadaan antrean, dan yang ingin diketahui
+	// operator adalah "berapa yang menunggu SEKARANG", bukan berapa yang pernah
+	// masuk. Tiga sinyal dipisah karena masing-masing menuntut tindakan berbeda:
+	// jumlah terbuka menyatakan beban kerja, umur tertua menyatakan apakah ada
+	// yang menua tanpa keputusan, dan mendekati SLA menyatakan mendesaknya.
+	//
+	// Sebelum ini antrean banding tidak punya sinyal apa pun: sebuah banding
+	// yang tidak dijawab hanya diam sampai lewat tenggat L7, dan tidak ada
+	// angka di mana pun yang membuat seseorang menyadarinya.
+	rideAppealQueueOpen      atomic.Int64
+	rideAppealQueueOldestHrs atomic.Int64
+	rideAppealQueueNearSLA   atomic.Int64
+
 	slaMu          sync.RWMutex
 	slaSamples     []SLASample
 	slaBreaches    map[string]int64
@@ -147,6 +161,30 @@ func (m *Metrics) RecordRideIncentiveHold(signals []string, heldIDR int64) {
 		m.rideIncentiveHoldStats[signal]++
 	}
 	m.rideIncentiveHoldMu.Unlock()
+}
+
+// SetRideAppealQueue publishes the current state of the abuse appeal queue.
+//
+// Dipanggil dari handler saat antrean dibaca, karena itulah satu-satunya saat
+// ukuran antrean benar-benar diketahui tanpa kueri tambahan. Nilai ini adalah
+// keadaan, bukan akumulasi: bila antrean kosong, gauge harus kembali ke nol.
+//
+// nearSLA dihitung pemanggil berdasarkan definisi tenggat yang sama dengan yang
+// menggerakkan label SLA di layar, supaya angka alarm dan angka yang dilihat
+// operator tidak berasal dari dua definisi berbeda.
+func (m *Metrics) SetRideAppealQueue(open int64, oldestHours int64, nearSLA int64) {
+	if open < 0 {
+		open = 0
+	}
+	if oldestHours < 0 {
+		oldestHours = 0
+	}
+	if nearSLA < 0 {
+		nearSLA = 0
+	}
+	m.rideAppealQueueOpen.Store(open)
+	m.rideAppealQueueOldestHrs.Store(oldestHours)
+	m.rideAppealQueueNearSLA.Store(nearSLA)
 }
 
 // SetPromoBudget publishes the current month promo budget and its usage. The
@@ -247,6 +285,20 @@ func (m *Metrics) render() string {
 	appendSeries("tembus_order_ride_incentive_held_idr_total",
 		"Sum of withheld pickup subsidy amounts in rupiah. Holds with nothing to withhold add nothing.",
 		"counter", fmt.Sprint(m.rideIncentiveHeldIDR.Load()))
+
+	// RH-017 butir 3. Tiga sinyal antrean banding, semuanya gauge karena
+	// menyatakan keadaan sekarang. Dibaca oleh alert group
+	// tembus-ride-appeal-queue di observability/slo.yaml; runbook-nya di
+	// docs/runbooks/ride-hailing.md bagian 8.1.
+	appendSeries("tembus_order_ride_appeal_queue_open",
+		"RH-017 abuse appeals currently waiting for an operator decision.", "gauge",
+		fmt.Sprint(m.rideAppealQueueOpen.Load()))
+	appendSeries("tembus_order_ride_appeal_queue_oldest_hours",
+		"Age of the oldest open appeal in hours; 0 when the queue is empty.", "gauge",
+		fmt.Sprint(m.rideAppealQueueOldestHrs.Load()))
+	appendSeries("tembus_order_ride_appeal_queue_near_sla",
+		"Open appeals whose remaining SLA time is under a quarter of the window.", "gauge",
+		fmt.Sprint(m.rideAppealQueueNearSLA.Load()))
 
 	m.rideIncentiveHoldMu.Lock()
 	holdSignals := make(map[string]int64, len(m.rideIncentiveHoldStats))

@@ -346,6 +346,50 @@ Gunakan untuk menjawab "berapa yang kita tahan minggu ini dan karena apa"
 sebelum meninjau antrean di atas. Tahanan bernominal nol tetap terhitung sebagai
 tahanan, tetapi tidak menambah angka rupiah — angka itu dibaca sebagai eksposur.
 
+## 8.1 Antrean banding abuse (RH-017)
+
+Banding pengemudi atas eskalasi abuse punya tenggat berlapis, dan ketiganya
+berasal dari domain yang sama (`internal/domain/ride_driver_disclosure.go`),
+bukan dari angka di alert:
+
+- **72 jam** — target internal (Perpres 27/2026 Pasal 19). Melewatinya bukan
+  pelanggaran, tetapi harus terlihat.
+- **134,4 jam** — 80% dari tenggat keras. Di sinilah `sla.Alert` bernilai true
+  dan alert `TembusRideAppealNearHardLimit` menyala. Satu-satunya alert di
+  antrean ini yang **critical**.
+- **168 jam** — tenggat keras 7 hari. Melewatinya adalah kegagalan kepatuhan.
+
+Angka antrean dibaca dari `/metrics` order-service:
+
+- `tembus_order_ride_appeal_queue_open` — jumlah banding yang menunggu
+  keputusan **sekarang**. Ini gauge, bukan counter: nilainya naik-turun dan
+  kembali nol ketika antrean kosong.
+- `tembus_order_ride_appeal_queue_oldest_hours` — umur banding tertua, dalam
+  jam. Nol saat antrean kosong.
+- `tembus_order_ride_appeal_queue_near_sla` — jumlah banding yang sudah masuk
+  jendela peringatan. Definisi "mendekati" sengaja memakai `sla.Alert` milik
+  domain, supaya angka alarm dan angka yang dilihat operator tidak berasal dari
+  dua definisi berbeda.
+
+Nilainya dipublikasikan saat antrean dibaca (`GET /ride/abuse/appeals/pending`),
+karena itulah satu-satunya saat panjang antrean benar-benar diketahui tanpa
+kueri tambahan. Konsekuensinya yang perlu diketahui saat membaca dashboard:
+**gauge tidak bergerak bila tidak ada yang membuka antrean**. Pada sistem yang
+antreannya jarang dibuka, angka ini bisa tertinggal; alternatifnya adalah
+pekerja yang menghitung ulang secara berkala, yang belum ada.
+
+Dua alert lain menandakan hal berbeda dan jangan dicampur:
+
+- `TembusRideAppealQueueAging` (≥24 jam, warning) — satu banding menua. Tindakan:
+  putuskan atau tugaskan yang tertua.
+- `TembusRideAppealQueueBacklog` (≥20 terbuka selama 1 jam, warning) — kapasitas
+  peninjauan kurang. Tindakan: tambah peninjau, jangan meninjau satu per satu.
+
+Layarnya di admin web: `/ride-appeals`. Menampilkan antrean terlama lebih dulu,
+sisa waktu SLA dari server, dan formulir keputusan yang menolak kirim tanpa
+catatan. Gerbang perannya `domain.IsAdminRole` di handler `Pending`, bukan di
+rute — jadi peran yang ditolak melihat penolakan, bukan antrean kosong.
+
 ## 9. Rollback dan kill switch
 
 Jangan menduplikasi prosedur di sini. Untuk menghentikan order ride baru:

@@ -247,3 +247,53 @@ groups:
         annotations:
           summary: "Verifikasi KTP pengemudi gagal di sisi vendor"
           description: "Lebih dari tiga verifikasi KYC berakhir provider_error dalam 30 menit. Periksa status vendor face match dan kredensial auth-service; jangan minta pengemudi mengulang tanpa batas. Prosedur ada di runbook ride-hailing bagian 7."
+
+  - name: tembus-ride-appeal-queue
+    rules:
+      # RH-017 butir 3. Antrean banding abuse sebelumnya tidak punya sinyal apa
+      # pun: banding yang tidak dijawab hanya diam sampai lewat tenggat L7, dan
+      # tidak ada angka di mana pun yang membuat seseorang menyadarinya.
+      #
+      # Ambang 10 dan 24 jam dipilih dari tenggatnya sendiri, bukan dari rasa:
+      # target internal 72 jam (Perpres 27/2026 Pasal 19) dan tenggat keras 168
+      # jam. Pada 24 jam, seorang peninjau masih punya tiga hari kerja untuk
+      # membaca berkas sebelum target lewat — cukup untuk bertindak, cukup awal
+      # untuk tidak membangunkan orang malam hari.
+      - alert: TembusRideAppealQueueAging
+        expr: |
+          max(tembus_order_ride_appeal_queue_oldest_hours) >= 24
+        for: 30m
+        labels:
+          severity: warning
+          slo: ride-appeal-adjudication
+        annotations:
+          summary: "Banding tertua di antrean sudah menua lebih dari 24 jam"
+          description: "Ada banding yang belum diputuskan selama lebih dari sehari. Buka /ride-appeals di admin, urutkan dari yang terlama, dan putuskan atau tugaskan. Target internal 72 jam dan tenggat keras 168 jam; lihat runbook ride-hailing bagian 8.1."
+
+      # Bila antrean menumpuk, masalahnya bukan satu banding yang lambat
+      # melainkan kapasitas peninjauan. Ambang 20 dipakai karena di atas itu
+      # seorang peninjau tidak lagi bisa menyelesaikan antrean dalam satu sesi.
+      - alert: TembusRideAppealQueueBacklog
+        expr: |
+          max(tembus_order_ride_appeal_queue_open) >= 20
+        for: 1h
+        labels:
+          severity: warning
+          slo: ride-appeal-adjudication
+        annotations:
+          summary: "Antrean banding ride menumpuk (≥20 terbuka)"
+          description: "Jumlah banding terbuka melewati 20 selama satu jam. Tinjau kapasitas peninjau, bukan satu per satu banding. Lihat runbook ride-hailing bagian 8.1."
+
+      # Ini yang paling mendesak: banding yang sudah masuk jendela peringatan
+      # (80% dari tenggat keras, sama dengan `sla.Alert` di domain) dan tetap
+      # terbuka berarti kegagalan kepatuhan, bukan sekadar antrean panjang.
+      - alert: TembusRideAppealNearHardLimit
+        expr: |
+          max(tembus_order_ride_appeal_queue_near_sla) > 0
+        for: 15m
+        labels:
+          severity: critical
+          slo: ride-appeal-compliance
+        annotations:
+          summary: "Banding ride mendekati tenggat keras 7 hari"
+          description: "Setidaknya satu banding berada di jendela peringatan 80% dari tenggat keras 168 jam. Ini risiko kepatuhan Pasal 19, bukan antrean biasa. Putuskan sekarang atau eskalasi ke penanggung jawab. Lihat runbook ride-hailing bagian 8.1."
