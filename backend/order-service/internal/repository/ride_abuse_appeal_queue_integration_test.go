@@ -60,15 +60,30 @@ func TestListPendingRideAbuseAppealsFiltersAndOrders(t *testing.T) {
 
 	// Inserted oldest-last on purpose: if the query returned insertion order instead
 	// of submitted_at order, the assertion below would catch it.
+	//
+	// Tanggalnya sengaja dijangkarkan jauh ke masa lalu, bukan relatif terhadap
+	// `now`. Akar flake yang ditemukan 2026-12-19: database ini dipakai bersama,
+	// dan setelah beberapa run terkumpul 206 appeal pending sementara halaman
+	// dibatasi 200 (MaxRideAbuseAppealQueueLimit). Fixture yang memakai
+	// `now.Add(-72h)` selalu menjadi yang TERMUDA, sehingga tergusur oleh LIMIT
+	// dan test gagal dengan "pending appeals = 1, want 2" — bukan karena filter
+	// atau urutannya salah.
+	//
+	// Menaikkan limit hanya memindahkan ambang dan akan gagal lagi setelah cukup
+	// banyak data terkumpul; itu bukan perbaikan akar. Sebagai gantinya fixture
+	// dijadikan yang TERTUA di antrean, sehingga selalu masuk halaman pertama
+	// berapa pun data yang menumpuk. Jarak antar fixture dipertahankan agar
+	// urutan tetap teruji.
 	now := time.Now().UTC()
+	anchor := now.Add(-365 * 24 * time.Hour)
 	type fixture struct {
 		id          string
 		status      string
 		submittedAt time.Time
 	}
 	appeals := []fixture{
-		{id: uuid.NewString(), status: domain.RideAbuseAppealSubmitted, submittedAt: now.Add(-72 * time.Hour)},
-		{id: uuid.NewString(), status: domain.RideAbuseAppealInReview, submittedAt: now.Add(-48 * time.Hour)},
+		{id: uuid.NewString(), status: domain.RideAbuseAppealSubmitted, submittedAt: anchor.Add(-72 * time.Hour)},
+		{id: uuid.NewString(), status: domain.RideAbuseAppealInReview, submittedAt: anchor.Add(-48 * time.Hour)},
 		{id: uuid.NewString(), status: domain.RideAbuseAppealUpheld, submittedAt: now.Add(-24 * time.Hour)},
 		{id: uuid.NewString(), status: domain.RideAbuseAppealRejected, submittedAt: now.Add(-12 * time.Hour)},
 	}
