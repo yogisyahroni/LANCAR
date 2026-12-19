@@ -75,8 +75,12 @@ func (r *Repository) Search(ctx context.Context, q domain.Query, intent domain.I
 		fetchLimit = 100
 	}
 	items, version, err := firstAvailable(
-		func() ([]domain.Document, error) { return r.searchHybrid(ctx, q, intent, market, locale, fetchLimit, offset) },
-		func() ([]domain.Document, error) { return r.searchOrganic(ctx, q, intent, market, locale, fetchLimit, offset) },
+		func() ([]domain.Document, error) {
+			return r.searchHybrid(ctx, q, intent, market, locale, fetchLimit, offset)
+		},
+		func() ([]domain.Document, error) {
+			return r.searchOrganic(ctx, q, intent, market, locale, fetchLimit, offset)
+		},
 	)
 	if err != nil {
 		return nil, "", err

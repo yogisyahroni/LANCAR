@@ -60,7 +60,7 @@ func (r *postgresMerchantAuditRepository) List(ctx context.Context, merchantID, 
 		if targetID.Valid {
 			entry.TargetID = targetID.String
 		}
-	decodeMerchantAuditPayload(&entry, payload.String)
+		decodeMerchantAuditPayload(&entry, payload.String)
 		entries = append(entries, entry)
 	}
 	if err := rows.Err(); err != nil {

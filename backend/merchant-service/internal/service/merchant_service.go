@@ -1025,4 +1025,3 @@ func (s *merchantServiceImpl) requireApprovedHighRisk(ctx context.Context, userI
 // ─────────────────────────────────────────────
 // Menu
 // ─────────────────────────────────────────────
-
