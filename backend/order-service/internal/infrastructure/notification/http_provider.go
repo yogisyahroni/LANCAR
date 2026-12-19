@@ -101,6 +101,23 @@ func (p *HTTPDeliveryProvider) Deliver(ctx context.Context, notificationID uuid.
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Tembus-Notification-Channel", string(channel))
+	// Kunci idempotensi per notifikasi, bukan per percobaan.
+	//
+	// Kenapa ini ada: retry sudah ditangani worker di lapisan atas
+	// (communication_delivery_worker.go melakukan claim -> kirim -> receipt, dan
+	// menyerah pada percobaan ke-7). Yang belum tertangani adalah kasus vendor
+	// SUDAH memproses pesan tetapi koneksi putus sebelum respons diterima: worker
+	// melihat galat, menganggapnya gagal, lalu mengirim ulang — dan pengguna
+	// menerima pesan yang sama dua kali. Untuk kanal berbayar (SMS/WhatsApp) itu
+	// juga berarti biaya dua kali.
+	//
+	// NotificationID stabil untuk satu notifikasi, jadi vendor yang mendukung
+	// header ini akan mengabaikan kiriman kedua. Vendor yang tidak mendukungnya
+	// akan mengabaikan header ini — tidak ada perilaku yang rusak karena
+	// penambahan ini. Apakah vendor benar-benar menegakkannya TIDAK dapat
+	// diverifikasi dari repo ini (tidak ada dokumentasi vendor di sini), jadi
+	// jaminan dedup di sisi vendor tetap UNVERIFIED.
+	req.Header.Set("Idempotency-Key", notif.ID.String())
 	if token := p.tokens[channel]; token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
