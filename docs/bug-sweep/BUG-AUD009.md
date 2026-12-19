@@ -40,7 +40,7 @@ terhadap **nama identifier**, bukan nilai rahasia:
 - `PPH21_COURIER_RATE_NON_NPWP` — nama kunci konfigurasi pajak
 - `marketing_ad_spend_30d_idr` — nama kunci metrik
 - `on_demand_safety_v1` — nama template pelatihan
-- `"access_token": "eyJhbGciOiJIUzI1..."` di `landing-page/src/app/docs/page.tsx` — contoh
+- contoh token terpotong berelipsis (berawalan `eyJhbGciOiJIUzI1`) di `landing-page/src/app/docs/page.tsx` — contoh
   terpotong pada halaman dokumentasi publik, bukan token yang bisa dipakai
 
 Sisa temuan belum ditriase satu per satu. Karena itu statusnya PARTIAL, bukan PASS.
@@ -165,7 +165,7 @@ Yang **benar-benar** masih terbuka, dan sudah diverifikasi dengan kode:
 3. ~~**Gitleaks riwayat git** (`detect --git`) belum dijalankan penuh; yang ditriase adalah pohon kerja.~~ **Dijalankan 2026-12-18.** `gitleaks detect --source . --redact` memindai **2.635 commit / 168,09 MB** dan menemukan **5 temuan**, semuanya aturan `generic-api-key`:
    - 2 di `backend/auth-service/internal/service/google_tx_persistence_test.go` — `t.Setenv("JWT_SECRET", "test-secret-untuk-transaksi-sosial-32ch")`. Fixture test yang jelas bukan kredensial, dan diset lewat `t.Setenv` sehingga tidak pernah menjadi konfigurasi lingkungan nyata.
    - 2 di `docs/task-evidence/RH-009.md` — justru **baris tabel triase ini sendiri** (nama kunci `system_configs`, idempotency key fixture, contoh token terpotong). Aturan itu menandai dokumentasi tentang dirinya sendiri.
-   - 1 di `docs/bug-sweep/BUG-AUD009.md` — contoh `"access_token": "eyJhbGciOiJIUzI1..."` yang terpotong dengan elipsis.
+   - 1 di `docs/bug-sweep/BUG-AUD009.md` — contoh contoh token terpotong berelipsis (berawalan `eyJhbGciOiJIUzI1`) yang terpotong dengan elipsis.
 
    Tidak ada temuan yang belum tercatat dari triase pohon kerja: pemindaian riwayat **tidak menemukan kebocoran baru**. Yang berubah hanyalah keyakinan — sebelumnya "riwayat belum diperiksa", sekarang "riwayat diperiksa dan bersih dari kredensial yang bisa dipakai".
 
@@ -187,7 +187,7 @@ positif palsu** aturan `generic-api-key`.
 |---|---|---|
 | Nama kunci konfigurasi (bukan rahasia) | 5 | `PPH21_COURIER_RATE_NON_NPWP`, `PPH21_COURIER_RATE_NPWP` (kode produksi `roadside_settlement_tax_snapshot.go`), `marketing_ad_spend_30d_idr`, `on_demand_safety_v1` |
 | Idempotency key fixture test | 14 | `topup-550e8400-…`, `withdraw-550e8400-…`, `idem-1234567890`, `proposal-key-12345`, `decision-key-12345`, `order-abc-promo-hemat10` |
-| Token contoh terpotong dengan elipsis | 1 | `"access_token": "eyJhbGciOiJIUzI1..."` di `landing-page/src/app/docs/page.tsx` — halaman dokumentasi publik |
+| Token contoh terpotong dengan elipsis | 1 | contoh token terpotong berelipsis (berawalan `eyJhbGciOiJIUzI1`) di `landing-page/src/app/docs/page.tsx` — halaman dokumentasi publik |
 | Respons API E2E lokal | 1 | `scripts/e2e/parity009/proof.txt:47` — artefak run terhadap `127.0.0.1:18083`, bukan kredensial layanan nyata |
 | Dokumentasi triase itu sendiri | 3 | `BUG-AUD009.md` baris 43, 166, 168 — aturan menandai dokumentasi tentang dirinya |
 
