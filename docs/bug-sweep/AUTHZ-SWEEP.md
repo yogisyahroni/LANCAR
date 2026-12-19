@@ -143,12 +143,41 @@ supaya pembaca dapat memverifikasi sendiri tanpa mempercayai saya.
 | auth-service | `middleware/rbac_test.go` — `TestPermissionMiddleware`, `TestEnforce2FAMiddleware` | authz nyata |
 | notification-service | `api/handler_test.go` — `TestEnqueueRequiresInternalKey`, `TestEnqueueFailsClosedWithoutConfiguredKey` | authz nyata |
 | support-ai-service | `handler/handler_test.go` — `TestSendMessageRequiresIdentity`, `TestGetConversationScopedToCaller` | authz nyata + kepemilikan |
-| merchant-service | `merchant_authorization_matrix_test.go` — `TestMerchantPermissionMatrixIsServerAuthoritative`, `TestMerchantStepUpRequiresGatewayVerifiedTOTP` | authz nyata |
+| merchant-service | `internal/handler/merchant_authorization_matrix_test.go` — `TestMerchantPermissionMatrixIsServerAuthoritative`, `TestMerchantStepUpRequiresGatewayVerifiedTOTP` (dijalankan ulang 2026-12-19: PASS) | authz nyata |
 | search-service | `handler/authz_test.go` — `TestAdminOnlyRejectsNonAdminRoles`, `TestAdminOnlyToleratesRoleCapitalisation` *(ditambahkan ronde ini)* | authz nyata |
 | developer-platform-service | `internal/authz_internal_test.go` — `TestProvisionClientRejectsMissingConfiguredKey`, `RejectsWrongKey`, `RejectsMissingHeader`, `AcceptsCorrectKey` *(ditambahkan ronde ini)* | authz nyata (kunci internal) |
 | routing-service | tidak ada; hanya dua rute (`/health`, `/api/v1/routing/model`) tanpa PII atau uang | tidak ada, beralasan |
 
-**Sembilan service punya test otorisasi nyata**, satu tanpa dan beralasan.
+**Sepuluh service punya test otorisasi nyata**, satu tanpa dan beralasan.
+
+Hitungan "sembilan" pada versi sebelumnya keliru: tabel di atas memuat dua baris untuk
+order-service (`admin_money_authz_test.go` dan `aggregator_finance_authz_test.go`) yang
+keduanya milik satu service, sehingga baris yang terlihat sebelas sebenarnya mewakili
+**sepuluh service + routing-service**. Dikoreksi 2026-12-19 bersamaan dengan verifikasi di
+bawah.
+
+### Bukti eksekusi 2026-12-19 (bukan hanya keberadaan berkas)
+
+Perintah dijalankan pada commit `ec603620`, semuanya `-count=1` agar tidak memakai cache:
+
+| Service | Perintah | Hasil |
+|---|---|---|
+| order-service | `go test ./internal/handler -run 'TestAdminMoney\|TestAggregator'` | ok |
+| auth-service | `go test ./internal/middleware -run 'TestPermission\|TestEnforce2FA'` | ok |
+| merchant-service | `go test ./internal/handler -run 'TestMerchantPermissionMatrix\|TestMerchantStepUp'` | ok |
+| ads-service | `go test ./internal/handler -run 'TestAdminOnly\|TestActorID\|Test.*Admin'` | ok |
+| search-service | `go test ./internal/handler -run 'TestAdminOnly'` | ok |
+| payment-service | `go test ./internal/handler -run 'Test.*Authz\|Test.*Guard'` | ok |
+| notification-service | `go test ./internal/api -run 'TestEnqueue'` | ok |
+| support-ai-service | `go test ./internal/handler -run 'TestSendMessageRequiresIdentity\|TestGetConversationScopedToCaller'` | ok |
+| developer-platform-service | `go test ./internal -run 'TestProvisionClient'` | ok |
+| integration-gateway | `go test ./internal/authz -run 'Test'` | ok |
+| routing-service | tidak ada test — hanya `/health` dan `POST /api/v1/routing/model` | beralasan |
+
+Alasan routing-service dinyatakan dengan isi handler, bukan dugaan: `routeModelHandler`
+(`backend/routing-service/main.go:268`) hanya menerima koordinat, membatasi body 16 KiB, dan
+mengembalikan model rute. Tidak ada identitas pengguna, tidak ada PII, dan tidak ada mutasi
+uang atau status — sehingga tidak ada objek otorisasi yang bisa diuji.
 
 ## Temuan 3 — ads-service: UUID nol lolos sebagai identitas admin (DITUTUP)
 

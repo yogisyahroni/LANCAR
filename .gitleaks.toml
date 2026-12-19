@@ -22,8 +22,54 @@ paths = [
 # path in the Ads evidence and immutable market compliance policy versions.
 # Keep the patterns narrow so real credentials in the same files remain
 # visible to the scanner.
+#
+# ── Triase 2026-12-19: 20 temuan pada berkas tracked ────────────────────────
+# Setiap entri di bawah adalah satu temuan `generic-api-key` yang sudah dibaca
+# barisnya dan dipastikan bukan kredensial. Aturan itu menandai BENTUK
+# `kata_kunci = "nilai"` tanpa tahu apa yang diikatnya, sehingga nama kunci
+# konfigurasi dan idempotency key fixture test ikut tertandai. Pola ditulis
+# sepersempit mungkin: nilai rahasia sungguhan di berkas yang sama tetap
+# terlihat oleh pemindai.
+#
+# Kategori 1 — nama kunci konfigurasi di `system_configs` (bukan nilai rahasia):
+#   PPH21_COURIER_RATE_NON_NPWP / PPH21_COURIER_RATE_NPWP  (tarif PPh21 dibaca
+#     dari config; keberadaannya justru bukti angka tidak di-hardcode)
+#   marketing_ad_spend_30d_idr, on_demand_safety_v1
+#
+# Kategori 2 — idempotency key fixture test (UUID palsu dan string buatan):
+#   topup-…, withdraw-…, idem-1234567890, proposal-key-12345,
+#   decision-key-12345, order-abc-promo-hemat10
+#
+# Kategori 3 — contoh token terpotong berelipsis di halaman dokumentasi publik.
+#
+# Kategori 4 — respons API dari backend lokal 127.0.0.1 di artefak bukti E2E.
+#
+# Kategori 5 — kosakata desain ("token neutral: surface/bg/dot") yang memuat
+#   kata "token" tanpa nilai apa pun.
+regexTarget = "match"
+
 regexes = [
   '''backend/api-gateway/''',
   '''compliance-id-jk-v1''',
-  '''terms-id-jk-v1'''
+  '''terms-id-jk-v1''',
+  # Kategori 1 — nama kunci konfigurasi
+  '''PPH21_COURIER_RATE_(NON_)?NPWP''',
+  '''marketing_ad_spend_30d_idr''',
+  '''on_demand_safety_v1''',
+  # Kategori 2 — idempotency key fixture test
+  '''(topup|withdraw)-550e8400-e29b-41d4-a716-446655440000''',
+  '''idem-1234567890''',
+  '''proposal-key-12345''',
+  '''decision-key-12345''',
+  '''order-abc-promo-hemat10''',
+  # Kategori 3 — contoh token terpotong (elipsis wajib ikut, agar token utuh
+  # dengan awalan sama tetap tertangkap)
+  '''eyJhbGciOiJIUzI1\.\.\.''',
+  # Kategori 5 — kosakata desain
+  '''token neutral: surface/bg/dot''',
+  # Kategori 4 — artefak bukti E2E: nilai yang tertangkap dari backend LOKAL
+  # (127.0.0.1:18083) saat run parity009, bukan kredensial layanan nyata.
+  # Pola dikunci pada nama field + UUID contoh ini saja, sehingga handover_token
+  # sungguhan di berkas lain tetap tertangkap.
+  '''handover_token":"273315e3-3795-4225-aa80-fabe5f05ca21'''
 ]

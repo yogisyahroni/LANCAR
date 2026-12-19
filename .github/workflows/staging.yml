@@ -54,6 +54,24 @@ jobs:
       - name: Fail when a money path swallows an error
         shell: bash
         run: bash scripts/check-money-path-swallow.sh
+      - name: Fail when a tracked file holds a secret
+        shell: bash
+        run: |
+          # gitleaks sudah punya langkah tersendiri di job security-scan, tetapi
+          # langkah itu memindai seluruh pohon kerja tanpa memisahkan berkas
+          # TERLACAK, dan pada 2026-12-19 melaporkan 215 "leak" yang 195 di
+          # antaranya artefak lokal. Gate ini memakai filter git ls-files
+          # sehingga hanya berkas yang benar-benar masuk repo yang dinilai, dan
+          # keluar 2 (bukan 0) bila laporannya tidak terbentuk.
+          GITLEAKS_VERSION=8.30.1
+          GITLEAKS_TARBALL="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${GITLEAKS_TARBALL}" \
+            -o "/tmp/${GITLEAKS_TARBALL}"
+          tar -xzf "/tmp/${GITLEAKS_TARBALL}" -C /tmp gitleaks
+          sudo install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+          bash scripts/check-secret-scan.sh
 
   design-system-contract:
     name: LANCAR Design System Contract
