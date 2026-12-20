@@ -56,6 +56,29 @@ column "verified_by" is of type uuid but expression is of type text (42804)
 `ELSE NULL`, padahal kolomnya `uuid`. Diperbaiki dengan `$3::uuid`. Keduanya
 ditemukan **hanya** karena test-nya mengeksekusi SQL ke Postgres.
 
+### Status test per query
+
+| # | Query | Bukti `PREPARE` | Test integrasi |
+|---|---|---|---|
+| 1 | merchant `TransitionOrder` | 42P08 | ada (accept/ready/cancel/replay) |
+| 2 | auth `UpdateStatus` | 42P08 | ada (`postgres_courier_status_test.go`) |
+| 3 | developer-platform `MarkDeliveryFailure` | 42P08 | **tidak ada** — lihat di bawah |
+| 4 | order `UpdateStatusOptimistic` | 42P08 | ada (`order_placeholder_integration_test.go`) |
+| 5 | order `SetVerificationStatus` | 42P08 lalu 42804 | ada (berkas yang sama) |
+
+**Kenapa nomor 3 tidak punya test integrasi.** `developer_webhook_deliveries`
+mewajibkan rantai `users → developer_api_clients → developer_webhook_subscriptions →
+developer_webhook_deliveries`, dan `source_event_id` ber-FK ke **`event_outbox`** — antrean
+event bersama yang dipakai seluruh sistem. Menyisipkan baris ke sana dari satu test
+integrasi akan mengotori tabel bersama, bukan menyiapkan fixture yang wajar. Percobaan
+pertama saya berhenti tepat di situ, dan saya memilih menghapus test yang belum jadi
+daripada menulis ke tabel antrean bersama atau menandainya "selesai" secara palsu.
+
+Bukti untuk query ini tetap ada dan tidak bergantung pada test: `PREPARE` atas teks aslinya
+mengembalikan `inconsistent types deduced for parameter $2 ... text versus character varying`,
+dan setelah cast `$2::text` statement itu valid. Yang belum ada hanyalah eksekusi lewat Go
+pada database sungguhan.
+
 ## Mengapa ini lolos selama ini
 
 Test yang ada memakai `sqlmock`, yang mencocokkan SQL sebagai regex dan **tidak
