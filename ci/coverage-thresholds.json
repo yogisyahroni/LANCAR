@@ -18,79 +18,90 @@
       "profile": "backend/ads-service/coverage.out",
       "metric": "statement",
       "baseline": 17.05,
-      "minimum": 16.75
+      "minimum": 16.75,
+      "maxSkips": 0
     },
     "backend/auth-service": {
       "ecosystem": "go",
       "profile": "backend/auth-service/coverage.out",
       "metric": "statement",
       "baseline": 22.86,
-      "minimum": 22.56
+      "minimum": 22.56,
+      "maxSkips": 0
     },
     "backend/datalake-worker": {
       "ecosystem": "go",
       "profile": "backend/datalake-worker/coverage.out",
       "metric": "statement",
       "baseline": 35.32,
-      "minimum": 35.1
+      "minimum": 35.1,
+      "maxSkips": 0
     },
     "backend/developer-platform-service": {
       "ecosystem": "go",
       "profile": "backend/developer-platform-service/coverage.out",
       "metric": "statement",
       "baseline": 15.37,
-      "minimum": 15.07
+      "minimum": 15.07,
+      "maxSkips": 0
     },
     "backend/integration-gateway": {
       "ecosystem": "go",
       "profile": "backend/integration-gateway/coverage.out",
       "metric": "statement",
       "baseline": 29.08,
-      "minimum": 28.78
+      "minimum": 28.78,
+      "maxSkips": 1
     },
     "backend/merchant-service": {
       "ecosystem": "go",
       "profile": "backend/merchant-service/coverage.out",
       "metric": "statement",
       "baseline": 13.18,
-      "minimum": 12.88
+      "minimum": 12.88,
+      "maxSkips": 10
     },
     "backend/notification-service": {
       "ecosystem": "go",
       "profile": "backend/notification-service/coverage.out",
       "metric": "statement",
-      "baseline": 53.6,
-      "minimum": 53.3,
-      "measuredInCi": false,
-      "note": "Ditambahkan 2026-12-20 (butir 2 GOAL coverage). Angka ini hasil ukur LOKAL, dipakai hanya agar gate mulai mengukur layanan ini di CI; floor final menunggu angka run CI hijau. Sebelum ini layanan tidak ada di manifest sehingga tidak pernah diukur sama sekali."
+      "baseline": 53.78,
+      "minimum": 53.48,
+      "measuredInCi": true,
+      "note": "Ditambahkan 2026-12-20 (butir 2 GOAL coverage). Floor dipatok pada angka run CI 50598009288 (SHA 6ef9fb94), bukan angka lokal. Sebelumnya layanan ini tidak ada di manifest sehingga tidak pernah diukur sama sekali.",
+      "maxSkips": 0
     },
     "backend/order-service": {
       "ecosystem": "go",
       "profile": "backend/order-service/coverage.out",
       "metric": "statement",
       "baseline": 38.43,
-      "minimum": 38.13
+      "minimum": 38.13,
+      "maxSkips": 8
     },
     "backend/payment-service": {
       "ecosystem": "go",
       "profile": "backend/payment-service/coverage.out",
       "metric": "statement",
       "baseline": 34.06,
-      "minimum": 33.76
+      "minimum": 33.76,
+      "maxSkips": 2
     },
     "backend/pkg/logger": {
       "ecosystem": "go",
       "profile": "backend/pkg/logger/coverage.out",
       "metric": "statement",
       "baseline": 63.16,
-      "minimum": 63.1
+      "minimum": 63.1,
+      "maxSkips": 0
     },
     "backend/pkg/resilience": {
       "ecosystem": "go",
       "profile": "backend/pkg/resilience/coverage.out",
       "metric": "statement",
       "baseline": 76.58,
-      "minimum": 76.28
+      "minimum": 76.28,
+      "maxSkips": 0
     },
     "backend/pkg/sentry": {
       "ecosystem": "go",
@@ -98,30 +109,34 @@
       "metric": "statement",
       "baseline": 42.5,
       "minimum": 42.4,
-      "note": "Was 0.0% (no test files). redactEvent/getEnv/CaptureError covered by sentry_test.go added in DX-2026-003."
+      "note": "Was 0.0% (no test files). redactEvent/getEnv/CaptureError covered by sentry_test.go added in DX-2026-003.",
+      "maxSkips": 0
     },
     "backend/routing-service": {
       "ecosystem": "go",
       "profile": "backend/routing-service/coverage.out",
       "metric": "statement",
       "baseline": 31.25,
-      "minimum": 30.95
+      "minimum": 30.95,
+      "maxSkips": 0
     },
     "backend/search-service": {
       "ecosystem": "go",
       "profile": "backend/search-service/coverage.out",
       "metric": "statement",
       "baseline": 18.83,
-      "minimum": 18.53
+      "minimum": 18.53,
+      "maxSkips": 5
     },
     "backend/support-ai-service": {
       "ecosystem": "go",
       "profile": "backend/support-ai-service/coverage.out",
       "metric": "statement",
-      "baseline": 43.7,
-      "minimum": 43.4,
-      "measuredInCi": false,
-      "note": "Ditambahkan 2026-12-20 (butir 2 GOAL coverage). Angka ini hasil ukur LOKAL, dipakai hanya agar gate mulai mengukur layanan ini di CI; floor final menunggu angka run CI hijau. Sebelum ini layanan tidak ada di manifest sehingga tidak pernah diukur sama sekali."
+      "baseline": 43.68,
+      "minimum": 43.38,
+      "measuredInCi": true,
+      "note": "Ditambahkan 2026-12-20 (butir 2 GOAL coverage). Floor dipatok pada angka run CI 50598009288 (SHA 6ef9fb94), bukan angka lokal. Sebelumnya layanan ini tidak ada di manifest sehingga tidak pernah diukur sama sekali.",
+      "maxSkips": 0
     },
     "frontend": {
       "ecosystem": "node",
@@ -143,6 +158,12 @@
     "workflow": "Coverage Gate",
     "runId": 50591271008,
     "sha": "1407b363fe401bb692e017b90ed43554aa312e29",
+    "conclusion": "success"
+  },
+  "measuredSkipRun": {
+    "workflow": "Coverage Gate",
+    "runId": 50598009288,
+    "sha": "6ef9fb94",
     "conclusion": "success"
   }
 }

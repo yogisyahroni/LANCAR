@@ -386,6 +386,54 @@ sehari sebelumnya; komentar kini berada di atas definisi target.
 
 `make lint` → exit 0 dengan 12 layanan. CI `35840fe7`: job `Repository Gates` menjalankan
 kelima langkahnya, semuanya success (34 job sukses, 0 gagal).
+
+## Coverage floor — ratchet, dua layanan hilang, kanari skip (ronde 107)
+
+Floor di `ci/coverage-thresholds.json` diukur 2026-12-07, sebelum ratusan commit dan banyak
+test baru. Aturan berkas itu sendiri: floor hanya naik setelah run hijau membuktikan angka
+lebih tinggi. Ronde ini menjalankan aturan itu.
+
+**Sumber angka: runner, bukan mesin lokal.** Dua run hijau dipakai: `50591271008` (SHA
+`1407b363`) untuk coverage, `50598009288` (SHA `6ef9fb94`) untuk jumlah skip. Angka lokal
+sengaja tidak dipakai — lokal tanpa Postgres/Redis membuat test ber-DB di-skip dan mengukur
+program yang lebih kecil daripada yang dikirim.
+
+**11 floor naik**: ads 15.00→16.75, auth 16.20→22.56, developer-platform 13.00→15.07,
+integration-gateway 27.80→28.78, merchant 12.70→12.88, order 20.90→38.13, payment
+14.70→33.76, routing 30.70→30.95, search 13.10→18.53, pkg/resilience 75.40→76.28,
+admin-service 44.50→46.90.
+
+**4 floor sengaja TIDAK dinaikkan** karena `terukur − 0.3` akan jatuh di bawah floor lama:
+datalake-worker, pkg/logger, pkg/sentry, frontend. Baseline tetap diperbarui ke angka terukur,
+minimum tidak diturunkan.
+
+**Dua layanan yang tidak pernah diukur**: `notification-service` dan `support-ai-service` punya
+`go.mod` dan test tetapi tidak ada di manifest, sehingga gate melaporkan "semua di atas floor"
+sambil tidak pernah melihat keduanya. Sekarang terdaftar dengan angka CI (53.78% dan 43.68%),
+dan `scripts/ci/coverage-gate.test.mjs` gagal bila ada `backend/*/go.mod` yang tidak terdaftar
+tanpa pengecualian tertulis. Test itu dibuktikan merah dulu — ia menyebut kedua nama itu.
+
+**Kanari skip**: test yang di-skip meninggalkan profil yang sah, jadi pemeriksaan "profil
+hilang" tidak bisa melihatnya. `scripts/ci/go-skip-count.py` menghitung event `skip` yang punya
+field `Test`, dan gate gagal bila melebihi `maxSkips` per layanan. Batas dari run `50598009288`:
+merchant 10, order 8, search 5, payment 2, integration-gateway 1, sisanya 0. Batas hanya boleh
+turun. Konektivitas DB kini diperiksa eksplisit oleh `scripts/ci/dsnprobe` (program Go), bukan
+`psql` — versi pertama memakai `psql` dengan stderr dibuang, sehingga "psql tidak terpasang"
+tidak bisa dibedakan dari "database mati" dan gate merah karena alasan yang salah.
+
+**Tiga bug saya sendiri, tercatat karena gate yang hijau karena alasan salah adalah persis
+yang dicegah tugas ini**: (1) penghitung skip merakit JSON dengan menambal berkas setengah
+terbuka dan memeriksa `endswith('}')` yang selalu benar, sehingga penutup luar tak pernah
+ditulis → `JSONDecodeError` di CI; (2) unit test lolos sementara CLI gagal, karena tidak pernah
+menjalankan CLI; (3) satu test CLI "lolos" karena `python3` tidak ada di Windows, bukan karena
+CLI menolak argumen.
+
+**Gate lokal bisa merah saat CI hijau, dan itu benar.** Mesin tanpa Postgres/Redis mengukur
+order-service 21.05% melawan floor 38.13%. Itu bukan alasan menurunkan floor; itu sinyal yang
+sama yang ditangkap kanari skip.
+
+Bukti lengkap: `docs/task-evidence/DX-2026-003.md`, bagian "Ratchet 2026-12-20".
+
 ## Protokol
 
 - Awal sesi: `git status`, `git log -20`, baca berkas ini.
