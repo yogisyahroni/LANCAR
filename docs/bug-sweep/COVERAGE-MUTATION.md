@@ -89,6 +89,26 @@ Hasil: **5 terbunuh, 0 hidup.**
    akan dilaporkan HIDUP secara palsu. Mutasi harus benar-benar mengubah kode atau
    dilaporkan SKIP — tidak ada jalan tengah.
 
+## 2026-12-20 — `payment-service/internal/domain/wallet.go`
+
+Aritmetika saldo: `AvailableBalance` (yang boleh dipakai/ditarik) dan
+`HoldShortfall` (kekurangan jaminan). Invarian uangnya: saldo tersedia tidak
+pernah negatif, dan kekurangan hold nol begitu jaminan tercukupi.
+
+| # | Mutasi | Perilaku yang dijaga | Hasil |
+|---|---|---|---|
+| 1 | Izinkan `AvailableBalance` negatif | Saldo tersedia tidak boleh negatif saat hold melebihi saldo | **TERBUNUH** |
+| 2 | Abaikan hold | Hold harus mengurangi saldo tersedia | **TERBUNUH** |
+| 3 | `HoldShortfall` selalu nol | Kekurangan jaminan harus dihitung, bukan dianggap cukup | **TERBUNUH** |
+| 4 | `HoldShortfall` arah terbalik | Selisih harus `minimum - hold`, bukan sebaliknya | **TERBUNUH** |
+
+Hasil: **4 terbunuh, 0 hidup.**
+
+Catatan jujur: grup `payment/wallet` hanya naik 25.03 → 25.73 karena grup itu
+mencakup tiga berkas (`domain` 179 baris, `handler` 644, `service` 1478) dan test
+baru hanya menyentuh dua fungsi murni di `domain`. Floor-nya dinaikkan sebesar
+kenaikan yang terbukti, tidak lebih.
+
 ## Target berikutnya
 
 Grup jalur uang yang masih terendah setelah ronde ini (angka run CI `50613358788`):
