@@ -37,11 +37,18 @@ for dir in "$ROOT"/backend/*/; do
   name="$(basename "$dir")"
   [ -f "$dir/go.mod" ] || continue
   # Only services that actually have .go files to vet.
-  if ! find "$dir" -name '*.go' -print -quit | grep -q .; then
+  #
+  # `grep -rq` instead of `find ... | grep -q .`. With `set -o pipefail`, `grep
+  # -q` exits at the first match and the writer gets SIGPIPE (141), which
+  # pipefail turns into a failed pipeline — so "found a .go file" could be read
+  # as "found none", at random. A gate whose answer changes between runs cannot
+  # be trusted; it just teaches people to ignore it.
+  if ! grep -rq --include='*.go' . "$dir"; then
     continue
   fi
 
-  if ! printf '%s\n' "$recipe" | grep -q "backend/$name"; then
+  # Here-string for the same reason: no writer process, so no SIGPIPE.
+  if ! grep -q "backend/$name" <<< "$recipe"; then
     echo "FAIL: backend/$name has Go code but 'make lint' never vets it"
     fail=1
   fi

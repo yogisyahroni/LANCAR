@@ -43,7 +43,20 @@ for dir in "$ROOT"/backend/*/; do
   fi
   [ "$has_go" -eq 0 ] && [ "$has_node" -eq 0 ] && continue
 
-  if ! printf '%s\n' "$recipe" | grep -q "backend/$name"; then
+  # Here-string, bukan `printf ... | grep -q`.
+  #
+  # Versi sebelumnya memakai pipeline. Dengan `set -o pipefail`, `grep -q`
+  # keluar begitu ia menemukan kecocokan, sehingga proses yang menulis ke pipa
+  # menerima SIGPIPE (141). Pipefail lalu menggagalkan SELURUH pipeline, dan
+  # `if !` membacanya sebagai "tidak ditemukan" — padahal barisnya ada. Karena
+  # itu bergantung pada kapan grep berhenti, hasilnya berubah-ubah: diukur
+  # 2026-12-20, tujuh run menghasilkan satu merah (search-service) dan enam
+  # hijau. Gate yang kesimpulannya berubah tiap dijalankan tidak dapat
+  # dipercaya, dan justru melatih orang mengabaikannya.
+  #
+  # Here-string tidak melibatkan proses penulis, jadi SIGPIPE tidak mungkin
+  # terjadi di sini.
+  if ! grep -q "backend/$name" <<< "$recipe"; then
     echo "FAIL: backend/$name has tests but the 'test' target never runs it"
     fail=1
   fi
