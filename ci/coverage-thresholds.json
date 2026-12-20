@@ -159,8 +159,8 @@
       "ecosystem": "go",
       "profile": "backend/payment-service/coverage.out",
       "metric": "statement",
-      "baseline": 35.39,
-      "minimum": 35.09,
+      "baseline": 35.56,
+      "minimum": 35.26,
       "maxSkips": 2,
       "criticalFiles": [
         {
@@ -168,8 +168,8 @@
           "patterns": [
             "internal/.*wallet"
           ],
-          "baseline": 25.03,
-          "minimum": 24.73
+          "baseline": 25.73,
+          "minimum": 25.43
         },
         {
           "name": "ledger",
@@ -280,8 +280,8 @@
   "criticalFilesNote": "Floor per kelompok berkas jalur uang. minimum diisi HANYA dari angka run CI hijau (ratchet: hanya naik). Pola sengaja tidak menyebut direktori karena berkas jalur uang tersebar (payment-service punya refund di internal/handler).",
   "criticalFilesMeasuredRun": {
     "workflow": "Coverage Gate",
-    "runId": 50621542285,
-    "sha": "a762b011",
+    "runId": 50623309381,
+    "sha": "c2291858",
     "conclusion": "success"
   }
 }
