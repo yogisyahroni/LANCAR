@@ -116,10 +116,13 @@ jobs:
 
           # Skip canary input. `-json` records which tests actually ran, so the
           # gate can fail when tests stop running instead of only when their
-          # coverage drops. Counting happens in one pass at the end.
-          rm -f ci/skip-counts.json
-          echo '{' > ci/skip-counts.json
-          first=1
+          # coverage drops. Counting happens once, at the end, from the saved
+          # streams: the counter assembles one JSON object and writes it in a
+          # single pass, rather than appending to a half-open file (that version
+          # left the closing brace unwritten and the workflow died on
+          # JSONDecodeError).
+          rm -f ci/skip-counts.json /tmp/skip-pairs.txt
+          : > /tmp/skip-pairs.txt
 
           while read -r dir; do
             [ -n "$dir" ] || continue
@@ -128,21 +131,11 @@ jobs:
             ( cd "$dir" && go test -count=1 -timeout 15m -coverprofile=coverage.out -json ./... ) \
               > "/tmp/go-test-${name}.json"
             echo "::endgroup::"
-
-            python3 scripts/ci/go-skip-count.py "/tmp/go-test-${name}.json" "$dir" "ci/skip-counts.json" "$first"
-            first=0
+            printf '%s=/tmp/go-test-%s.json\n' "$dir" "$name" >> /tmp/skip-pairs.txt
           done < <(node scripts/ci/coverage-gate.mjs --list-go)
 
-          python3 - <<'PY'
-          import json, pathlib
-          p = pathlib.Path('ci/skip-counts.json')
-          text = p.read_text(encoding='utf-8').rstrip()
-          if not text.endswith('}'):
-              text += '\n}'
-          p.write_text(text, encoding='utf-8')
-          json.loads(p.read_text(encoding='utf-8'))  # fail loudly if malformed
-          print('skip-counts.json valid:', len(json.loads(p.read_text(encoding='utf-8'))), 'layanan')
-          PY
+          # shellcheck disable=SC2046
+          python3 scripts/ci/go-skip-count.py ci/skip-counts.json $(cat /tmp/skip-pairs.txt)
 
       - name: Measure admin-service line coverage
         working-directory: backend/admin-service
