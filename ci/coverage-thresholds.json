@@ -65,19 +65,25 @@
           "name": "finance-report",
           "patterns": [
             "internal/.*report"
-          ]
+          ],
+          "baseline": 13.29,
+          "minimum": 12.99
         },
         {
           "name": "ads-spend",
           "patterns": [
             "internal/.*ads"
-          ]
+          ],
+          "baseline": 35.68,
+          "minimum": 35.38
         },
         {
           "name": "enforcement",
           "patterns": [
             "internal/.*enforcement"
-          ]
+          ],
+          "baseline": 0.0,
+          "minimum": 0.0
         }
       ]
     },
@@ -103,37 +109,49 @@
           "name": "refund",
           "patterns": [
             "internal/.*refund"
-          ]
+          ],
+          "baseline": 48.93,
+          "minimum": 48.63
         },
         {
           "name": "settlement",
           "patterns": [
             "internal/.*settle"
-          ]
+          ],
+          "baseline": 44.9,
+          "minimum": 44.6
         },
         {
           "name": "wallet-ledger",
           "patterns": [
             "internal/.*(wallet|ledger)"
-          ]
+          ],
+          "baseline": 24.46,
+          "minimum": 24.16
         },
         {
           "name": "payout-disbursement",
           "patterns": [
             "internal/.*(payout|disburs)"
-          ]
+          ],
+          "baseline": 36.54,
+          "minimum": 36.24
         },
         {
           "name": "dispatch",
           "patterns": [
             "internal/.*dispatch"
-          ]
+          ],
+          "baseline": 61.63,
+          "minimum": 61.33
         },
         {
           "name": "idempotency",
           "patterns": [
             "internal/.*idempot"
-          ]
+          ],
+          "baseline": 83.5,
+          "minimum": 83.2
         }
       ]
     },
@@ -149,25 +167,33 @@
           "name": "wallet",
           "patterns": [
             "internal/.*wallet"
-          ]
+          ],
+          "baseline": 25.03,
+          "minimum": 24.73
         },
         {
           "name": "ledger",
           "patterns": [
             "internal/.*ledger"
-          ]
+          ],
+          "baseline": 0.0,
+          "minimum": 0.0
         },
         {
           "name": "disbursement",
           "patterns": [
             "internal/.*disburs"
-          ]
+          ],
+          "baseline": 13.79,
+          "minimum": 13.49
         },
         {
           "name": "refund",
           "patterns": [
             "internal/.*refund"
-          ]
+          ],
+          "baseline": 9.35,
+          "minimum": 9.05
         }
       ]
     },
@@ -251,5 +277,11 @@
     "conclusion": "success"
   },
   "criticalFilesAddedAt": "2026-12-20",
-  "criticalFilesNote": "Floor per kelompok berkas jalur uang. minimum diisi HANYA dari angka run CI hijau (ratchet: hanya naik). Pola sengaja tidak menyebut direktori karena berkas jalur uang tersebar (payment-service punya refund di internal/handler)."
+  "criticalFilesNote": "Floor per kelompok berkas jalur uang. minimum diisi HANYA dari angka run CI hijau (ratchet: hanya naik). Pola sengaja tidak menyebut direktori karena berkas jalur uang tersebar (payment-service punya refund di internal/handler).",
+  "criticalFilesMeasuredRun": {
+    "workflow": "Coverage Gate",
+    "runId": 50613358788,
+    "sha": "3af44055",
+    "conclusion": "success"
+  }
 }
