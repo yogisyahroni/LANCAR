@@ -38,16 +38,19 @@ seed + env lengkap pada 2026-12-20:
 | `TestMerchantFinanceMarketCurrencyBoundaryIntegration` | sama | **AKTIF di CI** | PASS lokal + hijau CI `50640364822` |
 | `TestMerchantBranchScopedReportsIntegration` | sama | **AKTIF di CI** | PASS lokal + hijau CI `50640364822` |
 | `TestMerchantQualityScoreIntegration` | `merchant_quality_integration_test.go` | **AKTIF di CI** | asersi tautologis diganti agregat berbobot; test membuat menu item sendiri |
-| `TestMerchantEnforcementIntegration` | `merchant_enforcement_integration_test.go` | tetap skip sementara | fixture membuat order `preparing` tanpa `order_legs`, ditolak trigger `enforce_order_leg_lifecycle` |
+| `TestMerchantEnforcementIntegration` | `merchant_enforcement_integration_test.go` | **AKTIF di CI** | order fixture dibuat lewat urutan yang dituntut `enforce_order_leg_lifecycle`: status terminal dulu, `order_legs` leg 1, baru status hidup. Simulasi "order selesai" juga pindah status ke `completed` sebelum leg dihapus, karena trigger menolak menghapus leg saat order masih aktif. Hijau CI `50651038880` |
 | `TestMerchantLifecycleReleaseGateIntegration` | `merchant_lifecycle_release_gate_integration_test.go` | **AKTIF di CI** | rantai aktivasi ditambahkan ke seed (`merchant_legal_profiles` + `merchant_market_verification_requirements` + `merchant_documents` + transisi lewat `transition_merchant_onboarding`); branch fixture jadi `MAIN`; hijau CI `50648044017` |
 
-Sisa skip merchant-service karena itu **1** (`TestMerchantEnforcementIntegration`), dan
-`maxSkips` diturunkan 9 → 2 dari run `50640364822`, lalu 2 → 1 dari run `50648044017`
-(SHA `e356d1a4`) setelah lifecycle release gate ikut berjalan. Yang tersisa menunggu
-butir berikutnya: fixture membuat order `preparing` tanpa `order_legs`, sehingga
-`enforce_order_leg_lifecycle` menolaknya. Perbaikannya adalah urutan pembuatan order
-yang sama seperti sudah dipakai test transisi: status terminal dulu, tambah leg 1,
-baru pindah ke `preparing`.
+Sisa skip merchant-service karena itu **0**: kesepuluh test integrasinya berjalan di CI.
+`maxSkips` diturunkan 9 → 2 dari run `50640364822`, 2 → 1 dari run `50648044017`
+(SHA `e356d1a4`), lalu 1 → **0** dari run `50651038880` (SHA `fec39993`) setelah
+enforcement ikut aktif. Batas itu sekarang berarti "tidak boleh ada test merchant yang
+di-skip lagi"; menambahkan skip baru akan memerahkan gate.
+
+Angka 79.49% pada grup `enforcement` (dari 38.46%) berasal dari seluruh alur enforcement
+yang akhirnya benar-benar dieksekusi: keempat scope (merchant/branch/item/ads), penundaan
+aksi ke `pending_safe_completion` selama order aktif, penolakan menonaktifkan branch saat
+order berjalan, aktivasi setelah order selesai, serta invariant appeal unik.
 
 `TestMerchantQualityScoreIntegration` dulu dinyatakan "tetap skip karena skor hanya
 berasal dari rating bintang". Itu **kesimpulan yang salah dari asersi yang salah**:
