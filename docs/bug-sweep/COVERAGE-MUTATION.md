@@ -61,6 +61,34 @@ kredit ganda.
 
 Hasil: **4 terbunuh, 0 hidup.**
 
+## 2026-12-20 — `payment-service/internal/service/disbursement_service.go`
+
+Pengiriman payout ke integration-gateway. Invarian uang: payout yang ditolak gateway
+wajib dilaporkan sebagai galat — menelannya menandai penarikan "selesai" padahal uang
+tidak pernah keluar. Provider dipilih lewat feature flag, dengan fallback midtrans bila
+flag mati atau tidak terbaca, supaya gangguan flag tidak membuat payout macet.
+
+| # | Mutasi | Perilaku yang dijaga | Hasil |
+|---|---|---|---|
+| 1 | Telan penolakan gateway (`>=400`) | Penolakan harus jadi galat, bukan sukses senyap | **TERBUNUH** |
+| 2 | Abaikan feature flag (selalu midtrans) | Provider mengikuti flag | **TERBUNUH** |
+| 3 | Gagalkan payout saat flag gagal dibaca | Flag error harus fallback, bukan menggagalkan payout | **TERBUNUH** |
+| 4 | Selalu kirim `X-Internal-Api-Key` walau kosong | Header kredensial hanya dikirim bila diset | **TERBUNUH** |
+| 5 | Telan galat transport | Gateway tak terjangkau harus jadi galat | **TERBUNUH** |
+
+Hasil: **5 terbunuh, 0 hidup.**
+
+### Dua cacat pada test/harness yang ditemukan di ronde ini
+
+1. **Helper test menerima `*stubFlagReader`, bukan antarmuka.** `nil` yang dioper ke
+   parameter bertipe pointer menjadi antarmuka **tidak** nil, sehingga `flagReader != nil`
+   bernilai benar dan metodenya memanggil pointer nil → panic. Jalur "tanpa flag reader"
+   tidak pernah benar-benar teruji; test-nya gagal dengan `nil pointer dereference`.
+   Diperbaiki dengan menerima `featureflags.FlagReader` sehingga `nil` adalah antarmuka nil.
+2. **Mutasi ke-5 awalnya memakai `old == new`**, sehingga tidak mengubah kode apa pun dan
+   akan dilaporkan HIDUP secara palsu. Mutasi harus benar-benar mengubah kode atau
+   dilaporkan SKIP — tidak ada jalan tengah.
+
 ## Target berikutnya
 
 Grup jalur uang yang masih terendah setelah ronde ini (angka run CI `50613358788`):
