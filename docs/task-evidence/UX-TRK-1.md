@@ -1,3 +1,30 @@
+---
+task_id: UX-TRK-1
+status: COMPLETE
+
+# frontmatter_added_retroactively: 2026-12-20 — status disalin dari badan dokumen, bukan diverifikasi ulang.
+
+reality_2026_003: PARTIAL
+reality_2026_011: PARTIAL
+implementation_ref: NONE
+tests: PARTIAL
+integration: PARTIAL
+e2e: PARTIAL
+migration: N/A
+migration_na_reason: "Tidak ada perubahan skema yang diklaim berkas ini."
+observability: PARTIAL
+security_privacy: PARTIAL
+rollback_recovery: NOT_RUN
+task_scope_external_proof_required: false
+external_runtime_validation: PARTIAL
+unproven_requirements: "Lihat bagian bukti di badan dokumen; berkas ini tidak memisahkan secara eksplisit mana yang terbukti dan mana yang belum."
+known_blockers: "Tidak dicatat sebagai blocker terpisah di berkas ini."
+locally_actionable_remaining: "Lihat badan dokumen; sisa pekerjaan disebut dalam narasi, bukan sebagai daftar terpisah."
+unblock_condition: "Tidak dinyatakan."
+dependency_chain_blocked: false
+next_eligible_task: NONE
+updated_at: 2026-12-20
+---
 # UX-TRK-1 — State kurir diam lama + jalur bantuan
 
 **Sumber:** `docs/UX-AUDIT-CUSTOMER-APP-FULL-2026.md` §2.8, backlog #13.
