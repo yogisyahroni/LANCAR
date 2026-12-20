@@ -39,12 +39,15 @@ seed + env lengkap pada 2026-12-20:
 | `TestMerchantBranchScopedReportsIntegration` | sama | **AKTIF di CI** | PASS lokal + hijau CI `50640364822` |
 | `TestMerchantQualityScoreIntegration` | `merchant_quality_integration_test.go` | **AKTIF di CI** | asersi tautologis diganti agregat berbobot; test membuat menu item sendiri |
 | `TestMerchantEnforcementIntegration` | `merchant_enforcement_integration_test.go` | tetap skip sementara | fixture membuat order `preparing` tanpa `order_legs`, ditolak trigger `enforce_order_leg_lifecycle` |
-| `TestMerchantLifecycleReleaseGateIntegration` | `merchant_lifecycle_release_gate_integration_test.go` | tetap skip sementara | aktivasi merchant butuh rantai `merchant_legal_profiles` + `merchant_market_verification_requirements`; tanpa itu `verification_status` dipaksa `pending` oleh trigger `guard_merchant_onboarding_state` |
+| `TestMerchantLifecycleReleaseGateIntegration` | `merchant_lifecycle_release_gate_integration_test.go` | **AKTIF di CI** | rantai aktivasi ditambahkan ke seed (`merchant_legal_profiles` + `merchant_market_verification_requirements` + `merchant_documents` + transisi lewat `transition_merchant_onboarding`); branch fixture jadi `MAIN`; hijau CI `50648044017` |
 
-Sisa skip merchant-service karena itu **2** (enforcement + lifecycle), dan `maxSkips`
-diturunkan 9 → 2 dari run `50640364822`. Dua yang tersisa menunggu butir berikutnya:
-rantai fixture legal-profile/verification (lifecycle) dan `order_legs` untuk order
-`preparing` (enforcement).
+Sisa skip merchant-service karena itu **1** (`TestMerchantEnforcementIntegration`), dan
+`maxSkips` diturunkan 9 → 2 dari run `50640364822`, lalu 2 → 1 dari run `50648044017`
+(SHA `e356d1a4`) setelah lifecycle release gate ikut berjalan. Yang tersisa menunggu
+butir berikutnya: fixture membuat order `preparing` tanpa `order_legs`, sehingga
+`enforce_order_leg_lifecycle` menolaknya. Perbaikannya adalah urutan pembuatan order
+yang sama seperti sudah dipakai test transisi: status terminal dulu, tambah leg 1,
+baru pindah ke `preparing`.
 
 `TestMerchantQualityScoreIntegration` dulu dinyatakan "tetap skip karena skor hanya
 berasal dari rating bintang". Itu **kesimpulan yang salah dari asersi yang salah**:
