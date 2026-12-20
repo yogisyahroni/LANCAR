@@ -480,3 +480,42 @@ Tiga perubahan yang disetujui:
 **Yang TIDAK berubah:** test gagal dulu, perbaikan akar, test regresi, evidence, dan validator lokal.
 Push tetap ke `staging` langsung, tanpa branch fitur dan tanpa PR (AGENTS.md §5). Penurunan kualitas
 gate apa pun tetap dilarang.
+
+## Ronde 4 — 2026-12-20: floor per berkas jalur uang ditegakkan
+
+Delapan kelompok berkas jalur uang dinaikkan, semuanya lewat run CI hijau dan uji mutasi
+lebih dulu. Tidak ada floor atau `maxSkips` yang diturunkan (diverifikasi ulang: 0 penurunan).
+
+| Grup | Sebelum | Sesudah | Mutasi terbunuh | Run |
+|---|---:|---:|---:|---|
+| payment / ledger | 0.00 | 94.44 | 4 | 50614958157 |
+| payment / refund | 9.35 | 14.02 | 4 | 50619647222 |
+| payment / disbursement | 13.79 | 93.10 | 5 | 50621542285 |
+| payment / wallet | 25.03 | 25.73 | 4 | 50623309381 |
+| merchant / enforcement | 0.00 | 38.46 | 5 | 50625193664 |
+| order / settlement | 44.90 | 45.98 | 5 | 50627960156 |
+| order / wallet-ledger | 24.46 | 58.80 | 5 | 50630036504 |
+| merchant / finance-report | 13.29 | 16.52 | 5 | 50632817445 |
+
+Floor tingkat layanan ikut bergerak: payment 33.76 → 35.26, merchant 12.88 → 14.37,
+order 38.13 → 38.47. `maxSkips` merchant tetap 9 (diturunkan 10 → 9 lebih awal).
+
+**Cacat pada alat uji mutasi saya sendiri, tiga kali, semuanya menghasilkan "HIDUP" palsu:**
+pola test per-mutasi (`TestProcessTip|TestRefundTip` tanpa `TestProcessRefund`), konstanta
+`ALL_*` yang ditambahkan tetapi tidak dipakai, dan mutasi dengan `old == new` yang tidak
+mengubah kode. Aturannya sekarang: setiap mutasi diuji oleh **seluruh himpunan test paket**,
+dan mutasi yang tidak benar-benar mengubah kode dilaporkan SKIP.
+
+**Dua kali nyaris menimpa test yang sudah ada.** Berkas refund benar-benar tertimpa dan gate
+menangkapnya (refund turun ke 8.41%); kedua test asli dipulihkan verbatim. Berkas
+`ride_ledger_separation_test.go` diperiksa lebih dulu dan penulisan dibatalkan. Sejak itu
+setiap berkas test baru didahului pemetaan test yang sudah ada.
+
+**`make lint` lulus** (0 error, 510 warning lama). **`make test` dengan DSN** gagal pada dua
+test yang tidak disentuh ronde ini (`ride_incentive_hold_queue`, `safety_incident_paging`);
+keduanya hijau di CI, jadi kegagalannya berasal dari residu database lokal.
+
+**Sisa pekerjaan untuk ronde berikutnya:** enam test merchant masih berbagi satu DSN dengan
+`TestMerchantFinanceStatementIntegration` yang gagal (9 entri vs 8 diharapkan); sampai itu
+dipahami, hanya test ADS yang boleh diaktifkan. `merchant/enforcement` dan
+`payment/refund` masih grup terendah.
