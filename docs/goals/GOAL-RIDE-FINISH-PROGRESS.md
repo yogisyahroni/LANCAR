@@ -591,3 +591,66 @@ hijau). Total skip repo 26 → 16.
    migrasi+seed, bukan menebak dari log CI.
 4. Heredoc `python - <<EOF` gagal di PowerShell (beberapa kali). Solusi yang dipakai:
    tulis skrip ke berkas.
+
+## Ronde 6 — 2026-12-21: sapuan placeholder, market_code, skip bertentangan, -race
+
+Bukan ronde menaikkan angka, melainkan menutup cacat yang membuat test tidak bisa dipercaya.
+Hasil sampingannya: **empat bug produksi tambahan** di luar `BUG-MERCHANT-TRANSITION-001`.
+
+### 1. Sapuan placeholder ganda — lima query yang tidak pernah bisa dieksekusi
+
+1.710 literal SQL disisir, 41 kandidat diuji `PREPARE` ke Postgres sungguhan. Empat selain yang
+sudah dikenal ditolak server **sebelum eksekusi**:
+
+| Berkas | Akibat bagi pengguna |
+|---|---|
+| `auth-service` `UpdateStatus` | `SuspendCourier` selalu gagal — kurir tidak bisa ditangguhkan |
+| `developer-platform-service` `MarkDeliveryFailure` | Jadwal retry webhook tidak pernah ditulis |
+| `order-service` `UpdateStatusOptimistic` | Transisi optimistik (jalur utama klien) selalu gagal |
+| `order-service` `SetVerificationStatus` | Verifikasi kendaraan kurir selalu gagal (42P08 lalu 42804) |
+
+Nuansa: varian non-optimistik `UpdateStatus` lolos hanya karena `AND (status = $1 ...)` menambatkan
+tipe. Keberuntungan, bukan keamanan — keduanya kini bercast eksplisit.
+
+Guard otomatis di CI (`SQL placeholder type guard (42P08)`) + 9 test. Guard versi pertama
+menghasilkan 13 positif palsu karena membaca `AND status = $2` di WHERE sebagai penetapan;
+sekarang dibatasi ke klausa `SET`.
+
+### 2. market_code — satu perbandingan memang tidak menormalkan
+
+Diukur: kebijakan `'id'` vs merchant `'ID'` = **0 cocok** tanpa normalisasi, **1 cocok** dengan
+`lower()`. Merchant diam-diam jatuh ke kebijakan `'*'`. Diperbaiki di `QualityScore` (termasuk
+prioritas `ORDER BY`). Tanpa perubahan data/skema.
+
+Test-nya salah tiga kali sebelum benar — ketiganya jenis yang sama: menjalankan salinan SQL,
+memilih merchant yang kebetulan huruf kecil, lalu cleanup salah urutan yang menelan galat FK.
+Setelah diperbaiki, tiga mutasi terbunuh.
+
+### 3. Skip yang bertentangan — dua fakta tentang dua layanan
+
+`TestMerchantBranchCheckoutBoundaryIntegration` hidup di **order-service**, tapi membaca env
+fixture merchant yang dulu hanya diekspor untuk iterasi merchant-service. Jadi test itu skip
+setiap run, sementara `maxSkips` merchant 0 memang benar. Kini env-nya diekspor untuk
+order-service juga; test berjalan dan PASS.
+
+### 4. -race
+
+Job race merchant-service **tidak ada sama sekali** sebelumnya. Job race payment-service menyuntik
+`TEMBUS_PAYMENT_TEST_DATABASE_URL` yang tidak dibaca siapa pun — dua suite payment diam-diam skip.
+Ditambah: job race merchant-service, DSN payment dengan nama benar, env enforcement untuk job race
+order-service, `-v` agar PASS/SKIP per test terlihat di log.
+
+Kegagalan pertama run `e977a780` (dua job merah) penyebabnya nyata dan bukan tebakan: job race
+order-service tidak me-seed fixture (`merchant_branches_merchant_id_fkey`), dan job auth-service
+tidak punya DSN sehingga test regresi courier fail-closed. Keduanya diperbaiki di `eb6c9cde`;
+run `50669630399` hijau dengan keempat job race sukses.
+
+`-race` tidak bisa dijalankan lokal (`gcc` tidak ada), jadi seluruh buktinya dari runner Ubuntu.
+
+### Cacat alat yang tercatat ronde ini
+
+- Skrip verifikasi pertama mengimpor modul bantu yang tidak ada, dan test guard memakai `require`
+  di berkas `.mjs`. Keduanya kesalahan saya sendiri, diperbaiki sebelum dipakai.
+- `uuid.MustParse` atas env yang bisa kosong akan panic, bukan skip — diganti fallback query.
+- Cleanup test yang menelan galat FK meninggalkan data lintas run dan membuat run berikutnya
+  gagal karena alasan yang salah.
