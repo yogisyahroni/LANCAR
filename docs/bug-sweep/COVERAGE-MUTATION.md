@@ -129,6 +129,26 @@ pembatasan" bagi merchant yang mungkin sedang disuspend.
 
 Hasil: **5 terbunuh, 0 hidup.** Grup `merchant/enforcement` naik 0.00 → 38.46%.
 
+## 2026-12-20 — `order-service/internal/service/roadside_settlement_tax.go`
+
+Potongan PPh 21 kurir untuk settlement roadside. Invarian uang: konfigurasi yang hilang
+atau lookup NPWP yang gagal **tidak boleh** dibaca sebagai "tanpa potongan"; tarif lebih
+tinggi berlaku saat profil pajak tidak dapat dipercaya.
+
+| # | Mutasi | Perilaku yang dijaga | Hasil |
+|---|---|---|---|
+| 1 | Konfigurasi hilang dianggap nol | Repo nil harus galat, bukan potongan nol | **TERBUNUH** |
+| 2 | Telan galat lookup NPWP | Galat lookup harus diteruskan | **TERBUNUH** |
+| 3 | Tukar tarif default NPWP/non-NPWP | 2.5% ber-NPWP, 3% tanpa NPWP | **TERBUNUH** |
+| 4 | Abaikan tarif dari konfigurasi | Tarif dari config harus menang atas default | **TERBUNUH** |
+| 5 | `FromRate` melakukan lookup ulang | Rate immutable dari finalizer tidak boleh di-lookup ulang | **TERBUNUH** |
+
+Hasil: **5 terbunuh, 0 hidup.**
+
+Catatan lingkungan: coverage order-service **lokal** (33.79%) jauh di bawah CI karena
+test ber-DB di-skip tanpa `TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL`. Angka lokal itu
+**tidak dipakai** untuk ratchet; floor hanya bergerak dari angka run CI.
+
 ## Target berikutnya
 
 Grup jalur uang yang masih terendah setelah ronde ini (angka run CI `50613358788`):
