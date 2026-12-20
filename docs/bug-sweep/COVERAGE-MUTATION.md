@@ -254,6 +254,31 @@ Setelah asersi tautologis diperbaiki, test gagal pada `SELECT ... FROM merchant_
 (`sql: no rows`) karena merchant fixture tidak punya menu item. Test kini membuat itemnya
 sendiri (dengan cleanup) alih-alih bergantung baris fixture bersama — jalan di lokal maupun CI.
 
+## 2026-12-20 — `postgres_merchant_order_repository.go` (BUG-MERCHANT-TRANSITION-001)
+
+Ditemukan saat mengaktifkan test lifecycle: setiap transisi order oleh merchant gagal
+dengan `42P08 inconsistent types deduced for parameter $1`. Bug ini **tidak pernah bisa
+berjalan**, tetapi tetap terlihat hijau karena satu-satunya test yang menyentuhnya
+di-skip di CI.
+
+| # | Mutasi | Perilaku yang dijaga | Hasil |
+|---|---|---|---|
+| 1 | Cabut cast `$1::text` pada `SET status` | Transisi merchant benar-benar dieksekusi | **TERBUNUH** (42P08 muncul kembali) |
+
+Akar masalah, perbaikan, empat test regresi, dan peta dampak lintas lapisan ada di
+`docs/bug-sweep/BUG-MERCHANT-TRANSITION-001.md`.
+
+**Dua mutasi dikeluarkan sebagai tidak sah** (bukan HIDUP, bukan TERBUNUH): mencabut
+cast pada satu pembanding `CASE WHEN $1 = ...` atau pada `NULLIF($2,'')` tidak
+menciptakan ambiguitas selama `SET status = $1::text` masih ada — Postgres tetap
+menyimpulkan `text`, jadi bug-nya tidak kembali. Melaporkannya sebagai HIDUP akan
+menyesatkan; yang benar adalah menyatakannya tidak sah dan tidak dihitung.
+
+**Cacat alat yang keempat kalinya** (pola sama): percobaan pertama saya memutasi
+asersi test alih-alih kode yang menghasilkan keadaan, lalu melaporkan dua HIDUP palsu.
+Aturan yang kini dipegang: mutasi harus mengembalikan kode produksi ke bentuk yang
+benar-benar bug, dan bila tidak bisa, ia tidak dihitung.
+
 ## Target berikutnya
 
 Grup jalur uang yang masih terendah setelah ronde ini (angka run CI `50613358788`):

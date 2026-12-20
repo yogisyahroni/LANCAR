@@ -115,18 +115,34 @@ func TestMerchantLifecycleReleaseGateIntegration(t *testing.T) {
 		t.Fatalf("catalog item was not bound to MAIN branch: got=%s want=%s", itemBranchID, mainBranch.ID)
 	}
 
+	// The order must be inserted with a TERMINAL status first, then get its
+	// execution leg, and only then move to pending_merchant. Inserting it as
+	// pending_merchant directly is rejected by the enforce_order_leg_lifecycle
+	// trigger ("order ... in status pending_merchant has no execution leg"),
+	// and the leg cannot be created before the order exists (FK). Terminal
+	// statuses are exempt from the leg requirement, which is what makes this
+	// two-step form the only workable one.
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO orders (
 			id, order_number, customer_id, merchant_id, model, status,
 			pickup_location, pickup_address, dropoff_location, dropoff_address,
 			base_price_idr, total_price_idr, ppn_idr, mdr_idr,
 			service_category, service_sub_type, service_code, prep_time_minutes
-		) VALUES ($1, $2, $3, $4, 'p2p', 'pending_merchant',
+		) VALUES ($1, $2, $3, $4, 'p2p', 'delivered',
 			ST_SetSRID(ST_MakePoint(106.797, -6.261), 4326), 'merchant gate pickup',
 			ST_SetSRID(ST_MakePoint(106.798, -6.262), 4326), 'merchant gate dropoff',
 			27500, 35000, 0, 0, 'food', 'food_delivery', 'food_delivery', 12)`,
 		orderID, "mlg-"+orderID[:12], ownerID, merchantID); err != nil {
-		t.Fatalf("insert pending food order: %v", err)
+		t.Fatalf("insert seeded food order: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO order_legs (order_id, leg_number, status, assigned_fee_idr)
+		VALUES ($1, 1, 'pending', 0)`, orderID); err != nil {
+		t.Fatalf("insert execution leg: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		UPDATE orders SET status = 'pending_merchant' WHERE id = $1`, orderID); err != nil {
+		t.Fatalf("move seeded order to pending_merchant: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO food_order_items (id, order_id, menu_item_id, item_name, item_price, quantity, subtotal)

@@ -65,18 +65,26 @@ func (r *postgresMerchantOrderRepository) TransitionOrder(ctx context.Context, m
 		return fmt.Errorf("order tidak dapat diubah dari %s ke %s", currentStatus, targetStatus)
 	}
 
+	// $1 is used both as the assigned value (status) and as the right-hand side
+	// of string comparisons in the CASE arms below. Without an explicit cast
+	// Postgres deduces two different types for the same parameter and rejects
+	// the whole statement with
+	//   "inconsistent types deduced for parameter $1 ... (42P08)"
+	// which broke every merchant order transition (accept/ready/cancel) and was
+	// invisible while the lifecycle integration test was skipped. The cast pins
+	// the type to text so every use agrees.
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE orders
-		SET status = $1,
-		    merchant_accepted_at = CASE WHEN $1 = 'preparing' THEN COALESCE(merchant_accepted_at, NOW()) ELSE merchant_accepted_at END,
+		SET status = $1::text,
+		    merchant_accepted_at = CASE WHEN $1::text = 'preparing' THEN COALESCE(merchant_accepted_at, NOW()) ELSE merchant_accepted_at END,
 		    food_ready_at = CASE
-		        WHEN $1 = 'preparing' THEN NOW() + (COALESCE(prep_time_minutes, 15) * INTERVAL '1 minute')
-		        WHEN $1 = 'searching' THEN NOW()
+		        WHEN $1::text = 'preparing' THEN NOW() + (COALESCE(prep_time_minutes, 15) * INTERVAL '1 minute')
+		        WHEN $1::text = 'searching' THEN NOW()
 		        ELSE food_ready_at
 		    END,
-		    cancellation_reason = CASE WHEN $1 = 'cancelled' THEN NULLIF($2, '') ELSE cancellation_reason END,
-		    reject_reason = CASE WHEN $1 = 'cancelled' THEN NULLIF($3, '') ELSE reject_reason END,
-		    cancelled_at = CASE WHEN $1 = 'cancelled' THEN NOW() ELSE cancelled_at END,
+		    cancellation_reason = CASE WHEN $1::text = 'cancelled' THEN NULLIF($2::text, '') ELSE cancellation_reason END,
+		    reject_reason = CASE WHEN $1::text = 'cancelled' THEN NULLIF($3::text, '') ELSE reject_reason END,
+		    cancelled_at = CASE WHEN $1::text = 'cancelled' THEN NOW() ELSE cancelled_at END,
 		    updated_at = NOW()
 		WHERE id = $4`, targetStatus, reason, rejectReason, orderID); err != nil {
 		return fmt.Errorf("persist merchant order transition: %w", err)

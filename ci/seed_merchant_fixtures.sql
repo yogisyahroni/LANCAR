@@ -77,11 +77,15 @@ ON CONFLICT (id) DO UPDATE
 -- Outlet. Diperlukan test yang membaca laporan per cabang
 -- (TestMerchantBranchScopedReportsIntegration): tanpa baris ini test berhenti
 -- dengan "resolve fixture order branch: sql: no rows in result set".
+-- Kode branch adalah `MAIN`, bukan `FIXTURE-OUTLET-01`: test lifecycle release
+-- gate mensyaratkan branch aktif berkode `MAIN` sebagai cabang utama merchant
+-- (merchant_lifecycle_release_gate_integration_test.go). Tidak ada test lain
+-- yang bergantung pada kode lama, dan keunikannya per (merchant_id, code).
 INSERT INTO merchant_branches (id, merchant_id, code, name, address)
 VALUES (
   '00000000-0000-4000-8000-00000000f040',
   '00000000-0000-4000-8000-00000000f010',
-  'FIXTURE-OUTLET-01',
+  'MAIN',
   'Fixture Outlet',
   'Jl. Fixture No. 1, Jakarta'
 )
@@ -167,5 +171,85 @@ ON CONFLICT (id) DO UPDATE
       ppn_idr = EXCLUDED.ppn_idr,
       mdr_idr = EXCLUDED.mdr_idr,
       branch_id = EXCLUDED.branch_id;
+
+-- =====================================================================
+-- Rantai aktivasi merchant (untuk test lifecycle release gate).
+--
+-- `merchant_onboarding_requirements_met()` bernilai false tanpa tiga hal:
+--   1. baris `merchant_legal_profiles` untuk merchant (memberi legal_entity_type);
+--   2. `merchant_market_verification_requirements` untuk market merchant itu
+--      yang PERSIS sama dengan `merchants.market_code` (trigger meng-upper
+--      nilai itu, jadi di sini 'ID', bukan 'id' seperti di courier_market_configs);
+--   3. satu baris `merchant_documents` untuk setiap doc_type wajib.
+-- Selama salah satu hilang, `required_count = 0` dan aktivasi selalu ditolak.
+--
+-- Perpindahan status HARUS lewat `transition_merchant_onboarding`, bukan UPDATE
+-- langsung: trigger `guard_merchant_onboarding_state` menolak perubahan
+-- onboarding_status di luar jalur itu. Rantainya bertahap
+-- (SUBMITTED -> VERIFYING -> ACTIVE), dan `verification_status` mengikuti.
+-- =====================================================================
+INSERT INTO merchant_legal_profiles (
+  merchant_id, legal_entity_type, legal_name, registration_reference,
+  owner_user_id, operator_user_id, market_code, payout_account_reference
+)
+VALUES (
+  '00000000-0000-4000-8000-00000000f010',
+  'perusahaan',
+  'Fixture Merchant Legal',
+  'NIB-FIXTURE-0001',
+  '00000000-0000-4000-8000-00000000f001',
+  '00000000-0000-4000-8000-00000000f001',
+  'ID',
+  'BCA-1234567890-FIXTURE'
+)
+ON CONFLICT (merchant_id) DO NOTHING;
+
+INSERT INTO merchant_market_verification_requirements (
+  market_code, legal_entity_type, document_type, is_required, is_active,
+  effective_from, policy_version
+)
+SELECT 'ID', 'perusahaan', document_type, TRUE, TRUE, NOW(), 'fixture-v1'
+FROM (VALUES ('ktp_pemilik'), ('foto_tempat_usaha'), ('rekening_bank'), ('nib'))
+  AS required(document_type)
+ON CONFLICT DO NOTHING;
+
+-- merchant_documents tidak punya kunci unik (satu dokumen bisa diunggah
+-- berulang), jadi ON CONFLICT tidak mendedup di sini. Tanpa NOT EXISTS,
+-- setiap seed menambah 4 baris duplikat - terbukti saat menjalankan seed dua
+-- kali (run kedua tetap "INSERT 0 4").
+INSERT INTO merchant_documents (merchant_id, doc_type, file_url)
+SELECT '00000000-0000-4000-8000-00000000f010', required.document_type,
+       'https://fixture.local/' || required.document_type || '.pdf'
+FROM (VALUES ('ktp_pemilik'), ('foto_tempat_usaha'), ('rekening_bank'), ('nib'))
+  AS required(document_type)
+WHERE NOT EXISTS (
+  SELECT 1 FROM merchant_documents existing
+  WHERE existing.merchant_id = '00000000-0000-4000-8000-00000000f010'
+    AND existing.doc_type = required.document_type
+);
+
+-- Idempoten: transisi hanya dijalankan bila status masih di bawah ACTIVE.
+-- Mengulang seed pada merchant yang sudah ACTIVE tidak boleh melempar
+-- "invalid merchant onboarding transition".
+DO $$
+DECLARE
+  current_status TEXT;
+BEGIN
+  SELECT onboarding_status INTO current_status
+  FROM merchants WHERE id = '00000000-0000-4000-8000-00000000f010';
+
+  IF current_status = 'SUBMITTED' THEN
+    PERFORM transition_merchant_onboarding(
+      '00000000-0000-4000-8000-00000000f010', 'VERIFYING',
+      '00000000-0000-4000-8000-00000000f001', 'fixture seed', '{}'::jsonb);
+    current_status := 'VERIFYING';
+  END IF;
+
+  IF current_status = 'VERIFYING' THEN
+    PERFORM transition_merchant_onboarding(
+      '00000000-0000-4000-8000-00000000f010', 'ACTIVE',
+      '00000000-0000-4000-8000-00000000f001', 'fixture seed', '{}'::jsonb);
+  END IF;
+END $$;
 
 COMMIT;
