@@ -109,6 +109,26 @@ mencakup tiga berkas (`domain` 179 baris, `handler` 644, `service` 1478) dan tes
 baru hanya menyentuh dua fungsi murni di `domain`. Floor-nya dinaikkan sebesar
 kenaikan yang terbukti, tidak lebih.
 
+## 2026-12-20 — `merchant-service/internal/repository/merchant_enforcement_repository.go`
+
+Fungsi `scanMerchantEnforcementAction` dan `scanMerchantEnforcementAppeal` mengubah
+kolom SQL nullable menjadi policy overlay yang dilihat merchant: cabang/menu mana yang
+dibatasi, alasannya, dan apakah banding dimungkinkan. Diuji tanpa database memakai
+scanner palsu. Invarian: NULL menjadi nilai **absen** (bukan string kosong), kolom
+terisi terbawa apa adanya, beberapa field opsional tetap **independen**, dan galat scan
+tidak boleh berubah menjadi hasil kosong — hasil kosong terbaca sebagai "tidak ada
+pembatasan" bagi merchant yang mungkin sedang disuspend.
+
+| # | Mutasi | Perilaku yang dijaga | Hasil |
+|---|---|---|---|
+| 1 | Abaikan `Valid` pada `TargetBranchID` | NULL harus jadi pointer nil, bukan string kosong | **TERBUNUH** |
+| 2 | Satukan variabel scan (aliasing pointer) | Setiap field opsional harus menunjuk nilainya sendiri | **TERBUNUH** |
+| 3 | Telan galat scan action | Galat scan tidak boleh jadi action kosong | **TERBUNUH** |
+| 4 | Telan galat scan appeal | Galat scan tidak boleh jadi appeal kosong | **TERBUNUH** |
+| 5 | Abaikan `Valid` pada `RevokedBy` | NULL harus jadi nil | **TERBUNUH** |
+
+Hasil: **5 terbunuh, 0 hidup.** Grup `merchant/enforcement` naik 0.00 → 38.46%.
+
 ## Target berikutnya
 
 Grup jalur uang yang masih terendah setelah ronde ini (angka run CI `50613358788`):
