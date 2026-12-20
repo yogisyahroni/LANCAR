@@ -42,7 +42,15 @@ func TestCompensationGuardAgainstStagingPostgres(t *testing.T) {
 	}
 	defer func() { _, _ = baseDB.ExecContext(ctx, `DROP SCHEMA `+schema+` CASCADE`) }()
 
-	guardDB, err := sql.Open("postgres", dsn+` options='-c search_path=`+schema+`,public'`)
+	// search_path is set with a statement below, not by pasting
+	// `options='-c search_path=...'` onto the DSN. Appending it produced
+	//
+	//   sslmode=disable options='-c search_path=...'
+	//
+	// which lib/pq parses as the single value "disable options='...'" and
+	// rejects: `wrong value for "sslmode"`. The append also corrupted the DSN
+	// whenever it already carried parameters, so the test could only ever skip.
+	guardDB, err := sql.Open("postgres", dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,6 +59,8 @@ func TestCompensationGuardAgainstStagingPostgres(t *testing.T) {
 	if err := guardDB.PingContext(ctx); err != nil {
 		t.Fatal(err)
 	}
+	// One connection is pinned by SetMaxOpenConns(1), so this setting applies to
+	// every statement the test issues.
 	if _, err := guardDB.ExecContext(ctx, `SET search_path TO `+schema+`, public`); err != nil {
 		t.Fatal(err)
 	}

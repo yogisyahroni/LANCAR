@@ -472,6 +472,12 @@ jobs:
           # Satu variabel ini yang mengubah tes ber-DB dari SKIP menjadi jalan.
           TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL: "postgres://${{ env.CI_POSTGRES_USER }}:${{ env.CI_POSTGRES_PASSWORD }}@localhost:5432/${{ env.CI_POSTGRES_DB }}?sslmode=disable"
           REDIS_URL: "redis://localhost:6379"
+          # TestMerchantBranchCheckoutBoundaryIntegration lives in order-service
+          # but reads the merchant enforcement fixture variables. Without them
+          # it skips under -race, so the branch-deactivation boundary was never
+          # exercised concurrently.
+          TEMBUS_MERCHANT_ENFORCEMENT_TEST_DATABASE_URL: "postgres://${{ env.CI_POSTGRES_USER }}:${{ env.CI_POSTGRES_PASSWORD }}@localhost:5432/${{ env.CI_POSTGRES_DB }}?sslmode=disable"
+          TEMBUS_MERCHANT_ENFORCEMENT_TEST_MERCHANT_ID: "00000000-0000-4000-8000-00000000f010"
 
   payment-service:
     name: Payment Service Test (race)
@@ -507,7 +513,69 @@ jobs:
         working-directory: ./backend/payment-service
         run: go test -race -timeout 20m ./...
         env:
-          TEMBUS_PAYMENT_TEST_DATABASE_URL: "postgres://${{ env.CI_POSTGRES_USER }}:${{ env.CI_POSTGRES_PASSWORD }}@localhost:5432/${{ env.CI_POSTGRES_DB }}?sslmode=disable"
+          # The DB-backed payment repository tests read
+          # TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL. This job used to set
+          # TEMBUS_PAYMENT_TEST_DATABASE_URL instead, a name nothing reads, so
+          # both suites skipped under -race and the refund/chargeback ledger
+          # paths were never exercised concurrently.
+          TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL: "postgres://${{ env.CI_POSTGRES_USER }}:${{ env.CI_POSTGRES_PASSWORD }}@localhost:5432/${{ env.CI_POSTGRES_DB }}?sslmode=disable"
+
+  merchant-service:
+    name: Merchant Service Test (race)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        # Same PostGIS image the Coverage Gate uses: migrations create
+        # geospatial types and functions.
+        image: mirror.gcr.io/postgis/postgis:15-3.4
+        env:
+          POSTGRES_USER: ${{ env.CI_POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ env.CI_POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ env.CI_POSTGRES_DB }}
+        ports: [5432:5432]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 10s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.12'
+          cache-dependency-path: backend/merchant-service/go.sum
+      - name: Apply migrations to the race database
+        run: |
+          set -euo pipefail
+          go install github.com/pressly/goose/v3/cmd/goose@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          "$(go env GOPATH)/bin/goose" -dir database/migrations postgres \
+            "host=localhost port=5432 user=${{ env.CI_POSTGRES_USER }} password=${{ env.CI_POSTGRES_PASSWORD }} dbname=${{ env.CI_POSTGRES_DB }} sslmode=disable" up
+      - name: Seed merchant money-path fixtures
+        run: |
+          set -euo pipefail
+          psql "host=localhost port=5432 user=${{ env.CI_POSTGRES_USER }} password=${{ env.CI_POSTGRES_PASSWORD }} dbname=${{ env.CI_POSTGRES_DB }} sslmode=disable" \
+            -v ON_ERROR_STOP=1 -f ci/seed_merchant_fixtures.sql
+      - name: Run tests with race detector
+        working-directory: ./backend/merchant-service
+        run: go test -race -timeout 20m ./...
+        env:
+          # Merchant-service had no race job at all before this, so its entire
+          # finance/quality/enforcement suite ran only without -race.
+          TEMBUS_MERCHANT_FINANCE_TEST_DATABASE_URL: "postgres://${{ env.CI_POSTGRES_USER }}:${{ env.CI_POSTGRES_PASSWORD }}@localhost:5432/${{ env.CI_POSTGRES_DB }}?sslmode=disable"
+          TEMBUS_MERCHANT_FINANCE_TEST_MERCHANT_ID: "00000000-0000-4000-8000-00000000f010"
+          TEMBUS_MERCHANT_FINANCE_TEST_ORDER_ID: "00000000-0000-4000-8000-00000000f030"
+          TEMBUS_MERCHANT_FINANCE_TEST_USER_ID: "00000000-0000-4000-8000-00000000f001"
+          TEMBUS_MERCHANT_ADS_TEST_DATABASE_URL: "postgres://${{ env.CI_POSTGRES_USER }}:${{ env.CI_POSTGRES_PASSWORD }}@localhost:5432/${{ env.CI_POSTGRES_DB }}?sslmode=disable"
+          TEMBUS_MERCHANT_ADS_TEST_MERCHANT_ID: "00000000-0000-4000-8000-00000000f010"
+          TEMBUS_MERCHANT_ADS_TEST_USER_ID: "00000000-0000-4000-8000-00000000f001"
+          TEMBUS_MERCHANT_LIFECYCLE_TEST_DATABASE_URL: "postgres://${{ env.CI_POSTGRES_USER }}:${{ env.CI_POSTGRES_PASSWORD }}@localhost:5432/${{ env.CI_POSTGRES_DB }}?sslmode=disable"
+          TEMBUS_MERCHANT_LIFECYCLE_TEST_MERCHANT_ID: "00000000-0000-4000-8000-00000000f010"
+          TEMBUS_MERCHANT_LIFECYCLE_TEST_OWNER_ID: "00000000-0000-4000-8000-00000000f001"
+          TEMBUS_MERCHANT_ENFORCEMENT_TEST_DATABASE_URL: "postgres://${{ env.CI_POSTGRES_USER }}:${{ env.CI_POSTGRES_PASSWORD }}@localhost:5432/${{ env.CI_POSTGRES_DB }}?sslmode=disable"
+          TEMBUS_MERCHANT_ENFORCEMENT_TEST_MERCHANT_ID: "00000000-0000-4000-8000-00000000f010"
+          TEMBUS_MERCHANT_ENFORCEMENT_TEST_USER_ID: "00000000-0000-4000-8000-00000000f001"
 
   migration-test:
     name: Migration Test
