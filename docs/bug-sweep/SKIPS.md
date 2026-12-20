@@ -68,10 +68,10 @@ terbukti membunuhnya.
 | `TestETADispatchModelAgainstLiveGateway` | `infrastructure/mlclient/dispatch_model_test.go` | tetap skip | butuh `ML_INTEGRATION_URL`, layanan ML hidup di luar CI |
 | `TestTrackingLiveIndexRoundTripAgainstRealServices` | `repository/tracking_live_index_integration_test.go` | tetap skip | butuh Redis dengan dukungan GEO (`GEO >= 3.2`) dan fixture courier |
 | `TestFoodRepositoryReadsCanonicalOperatingState` | `repository/merchant_operating_state_integration_test.go` | tetap skip | butuh `TEMBUS_OPERATING_STATE_TEST_MERCHANT_ID` yang lolos syarat discovery |
-| `TestMerchantAdsBoundaryIntegration` | `repository/merchant_ads_boundary_integration_test.go` | tetap skip | berbagi berkas/env dengan batas merchant; menunggu fixture merchant matang |
-| `TestMerchantBranchCheckoutBoundaryIntegration` | `repository/merchant_enforcement_integration_test.go` | tetap skip | idem |
-| `TestMerchantDiscoveryCheckoutReleaseGateIntegration` | `repository/merchant_discovery_checkout_release_gate_integration_test.go` | tetap skip | idem |
-| `TestMerchantQualityDiscoveryEligibilityIntegration` | `repository/merchant_quality_discovery_integration_test.go` | tetap skip | idem |
+| `TestMerchantAdsBoundaryIntegration` | `repository/merchant_ads_boundary_integration_test.go` | tetap skip | butuh env ads/merchant tersendiri yang belum diekspor untuk order-service |
+| `TestMerchantBranchCheckoutBoundaryIntegration` | `repository/merchant_enforcement_integration_test.go` | **AKTIF di CI** | memakai `TEMBUS_MERCHANT_ENFORCEMENT_*`, yang kini diekspor untuk iterasi order-service juga (bukan hanya merchant-service). Bukti: PASS lokal dengan env, dan suite order-service hijau di DB bersih dari migrasi+seed |
+| `TestMerchantDiscoveryCheckoutReleaseGateIntegration` | `repository/merchant_discovery_checkout_release_gate_integration_test.go` | tetap skip | butuh fixture discovery yang belum ada di seed CI |
+| `TestMerchantQualityDiscoveryEligibilityIntegration` | `repository/merchant_quality_discovery_integration_test.go` | tetap skip | butuh fixture quality-score di side order-service, belum di-seed |
 
 ### search-service
 
