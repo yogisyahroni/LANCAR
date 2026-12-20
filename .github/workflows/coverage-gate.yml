@@ -182,18 +182,30 @@ jobs:
               )
             fi
 
+            # `set -euo pipefail` used to abort the whole step the moment a
+            # suite failed, so the failure-surfacing block below never ran and
+            # the gate went red without naming a single test (observed
+            # 2026-12-20). Capture the status instead and report afterwards.
+            test_status=0
             ( cd "$dir" && env "${merchant_env[@]}" \
                 go test -count=1 -timeout 15m -coverprofile=coverage.out -json ./... ) \
-              > "/tmp/go-test-${name}.json"
+              > "/tmp/go-test-${name}.json" || test_status=$?
             echo "::endgroup::"
 
             # Surface failures instead of hiding them in a temp file. Before
             # this, a failing suite produced a red step with no message at all,
             # and the job log only showed an empty group.
-            if grep -q '"Action":"fail"' "/tmp/go-test-${name}.json"; then
-              echo "::error::go test $dir FAILED"
+            if [ "$test_status" -ne 0 ] || grep -q '"Action":"fail"' "/tmp/go-test-${name}.json"; then
+              echo "::error::go test $dir FAILED (exit ${test_status})"
               grep '"Action":"fail"' "/tmp/go-test-${name}.json" \
                 | sed -n 's/.*"Test":"\([^"]*\)".*/  FAIL \1/p' | sort -u | head -20
+              # Package-level failures (compile errors, panics before a test
+              # starts) carry no "Test" field, so also show the raw output lines
+              # that name them. Without this a failing build reads as silence.
+              grep '"Action":"output"' "/tmp/go-test-${name}.json" \
+                | grep -E 'undefined|cannot use|FAIL|panic:|build failed' \
+                | sed -n 's/.*"Output":"\(.*\)"}$/  \1/p' | head -20
+              exit 1
             fi
 
             printf '%s=/tmp/go-test-%s.json\n' "$dir" "$name" >> /tmp/skip-pairs.txt

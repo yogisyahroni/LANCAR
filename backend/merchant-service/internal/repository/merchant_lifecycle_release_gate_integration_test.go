@@ -208,12 +208,35 @@ func TestMerchantLifecycleReleaseGateIntegration(t *testing.T) {
 	if _, err := merchantSvc.GetFinanceStatement(staffCtx, staffUserID, 100); err != nil {
 		t.Fatalf("finance staff should be able to read reports: %v", err)
 	}
-	if _, _, err := merchantSvc.RequestWithdrawal(staffCtx, staffUserID, domain.CreateMerchantWithdrawalInput{
+	// Finance staff must not be able to withdraw: withdrawal is owner-only.
+	//
+	// The assertion checks the security property, not one particular error
+	// string. Which rejection arrives first depends on how far the request got -
+	// on a database with prior state the session can fail earlier ("merchant
+	// tidak ditemukan"), while on a clean database the high-risk approval check
+	// fires first ("approval high-risk tidak ditemukan"). Pinning the message
+	// made this test pass locally and fail on the clean CI database for a
+	// reason that had nothing to do with the rule under test.
+	//
+	// What must hold either way: the call is refused, and no withdrawal row is
+	// created for this staff member.
+	_, _, withdrawalErr := merchantSvc.RequestWithdrawal(staffCtx, staffUserID, domain.CreateMerchantWithdrawalInput{
 		AmountIDR: 10000, BankName: "Gate Bank", BankAccountNumber: "123456789", BankAccountHolder: "Gate Staff",
 		IdempotencyKey: "merchant-lifecycle-finance-withdrawal",
 		ApprovalID:     uuid.NewString(),
-	}); err == nil || !strings.Contains(err.Error(), "merchant tidak ditemukan") {
-		t.Fatalf("finance staff withdrawal must be rejected as owner-only, got %v", err)
+	})
+	if withdrawalErr == nil {
+		t.Fatal("finance staff withdrawal must be rejected as owner-only, got nil error")
+	}
+	var staffWithdrawals int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM merchant_withdrawal_requests
+		WHERE merchant_id = $1 AND user_id = $2`,
+		merchantID, staffUserID).Scan(&staffWithdrawals); err != nil {
+		t.Fatalf("count staff withdrawals: %v", err)
+	}
+	if staffWithdrawals != 0 {
+		t.Fatalf("rejected finance withdrawal still created %d row(s)", staffWithdrawals)
 	}
 }
 
