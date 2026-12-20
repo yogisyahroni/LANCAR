@@ -164,8 +164,13 @@ jobs:
             # orders.ppn_idr > 0). The test now pins the shape per entry type and
             # asserts the tax row does not move the balance, so all six finance
             # integration tests run here instead of skipping.
-            # The lifecycle/quality/enforcement DSNs stay absent: those suites
-            # still fail, and filling their env turns SKIP into FAIL.
+            # The lifecycle and enforcement suites are wired as well. Both were
+            # blocked by fixtures rather than by product bugs: the enforcement
+            # test inserted an order as `preparing` with no execution leg (the
+            # enforce_order_leg_lifecycle trigger refuses that), and the
+            # lifecycle test needed the activation chain in the seed. Both now
+            # follow the same rule - terminal status first, leg second, then the
+            # live status - and pass on a database built from migrations+seed.
             merchant_env=()
             if [ "$name" = "merchant-service" ]; then
               merchant_env=(
@@ -179,6 +184,9 @@ jobs:
                 "TEMBUS_MERCHANT_LIFECYCLE_TEST_DATABASE_URL=$MERCHANT_FIXTURE_DSN"
                 "TEMBUS_MERCHANT_LIFECYCLE_TEST_MERCHANT_ID=00000000-0000-4000-8000-00000000f010"
                 "TEMBUS_MERCHANT_LIFECYCLE_TEST_OWNER_ID=00000000-0000-4000-8000-00000000f001"
+                "TEMBUS_MERCHANT_ENFORCEMENT_TEST_DATABASE_URL=$MERCHANT_FIXTURE_DSN"
+                "TEMBUS_MERCHANT_ENFORCEMENT_TEST_MERCHANT_ID=00000000-0000-4000-8000-00000000f010"
+                "TEMBUS_MERCHANT_ENFORCEMENT_TEST_USER_ID=00000000-0000-4000-8000-00000000f001"
               )
             fi
 

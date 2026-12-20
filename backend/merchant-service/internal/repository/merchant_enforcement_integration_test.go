@@ -39,6 +39,7 @@ func TestMerchantEnforcementIntegration(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = db.ExecContext(ctx, `DELETE FROM merchant_enforcement_actions WHERE id = ANY($1::uuid[])`, pq.Array(actionIDs))
 		_, _ = db.ExecContext(ctx, `DELETE FROM food_order_items WHERE id = $1`, orderItemID)
+		_, _ = db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM merchant_menu_items WHERE id = $1`, itemID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM merchant_branches WHERE id = $1`, branchID)
@@ -57,18 +58,33 @@ func TestMerchantEnforcementIntegration(t *testing.T) {
 		itemID, merchantID, branchID); err != nil {
 		t.Fatalf("insert menu fixture: %v", err)
 	}
+	// The order must exist with a TERMINAL status first, then get its execution
+	// leg, and only then move to `preparing`. Inserting it as `preparing`
+	// directly is rejected by the enforce_order_leg_lifecycle trigger ("order
+	// ... in status preparing has no execution leg"), and the leg cannot be
+	// created before the order exists (FK). Terminal statuses are exempt from
+	// the leg requirement, which is what makes this two-step form work.
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO orders
 			(id, order_number, customer_id, merchant_id, model, status,
 			 pickup_location, pickup_address, dropoff_location, dropoff_address,
 			 base_price_idr, total_price_idr, ppn_idr, mdr_idr,
 			 service_category, service_sub_type, service_code)
-		VALUES ($1, $2, $3, $4, 'p2p', 'preparing',
+		VALUES ($1, $2, $3, $4, 'p2p', 'delivered',
 			 ST_SetSRID(ST_MakePoint(106.8, -6.2), 4326), 'merchant pickup',
 			 ST_SetSRID(ST_MakePoint(106.81, -6.21), 4326), 'customer dropoff',
 			 25000, 25000, 0, 0, 'food', 'food_delivery', 'food_delivery')`,
 		orderID, "enf-"+orderID[:20], actorID, merchantID); err != nil {
-		t.Fatalf("insert active food order fixture: %v", err)
+		t.Fatalf("insert food order fixture: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO order_legs (order_id, leg_number, status, assigned_fee_idr)
+		VALUES ($1, 1, 'pending', 0)`, orderID); err != nil {
+		t.Fatalf("insert execution leg: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		UPDATE orders SET status = 'preparing' WHERE id = $1`, orderID); err != nil {
+		t.Fatalf("move order to preparing: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO food_order_items (id, order_id, menu_item_id, item_name, item_price, quantity, subtotal)
@@ -132,21 +148,28 @@ func TestMerchantEnforcementIntegration(t *testing.T) {
 		t.Fatalf("expected one action transition, changed=%d", changed)
 	}
 	var status string
-	var activeOrderCount int
 	if err := db.QueryRowContext(ctx, `SELECT status FROM merchant_enforcement_actions WHERE id = $1`, actionIDs[0]).Scan(&status); err != nil {
 		t.Fatal(err)
 	}
 	if status != "pending_safe_completion" {
 		t.Fatalf("active order must defer enforcement activation, got %s", status)
 	}
+	// The invariant is about THIS order: while it is still being fulfilled it
+	// must keep matching the enforcement action, which is what defers the
+	// action to pending_safe_completion. A global COUNT would also be counting
+	// whatever other orders happen to exist for the fixture merchant - it read
+	// 5 on a database with leftover orders from earlier runs, which says
+	// nothing about the rule under test and makes the test depend on database
+	// tidiness rather than behaviour.
+	var thisOrderMatches bool
 	if err := db.QueryRowContext(ctx, `
-		SELECT COUNT(*)::int FROM orders order_row
-		WHERE merchant_enforcement_order_matches(
-			(SELECT action FROM merchant_enforcement_actions action WHERE action.id = $1), order_row.id)`, actionIDs[0]).Scan(&activeOrderCount); err != nil {
-		t.Fatalf("count matching active order: %v", err)
+		SELECT merchant_enforcement_order_matches(
+			(SELECT action FROM merchant_enforcement_actions action WHERE action.id = $1), $2)`,
+		actionIDs[0], orderID).Scan(&thisOrderMatches); err != nil {
+		t.Fatalf("match active order against enforcement action: %v", err)
 	}
-	if activeOrderCount != 1 {
-		t.Fatalf("expected active order to remain matched, got %d", activeOrderCount)
+	if !thisOrderMatches {
+		t.Fatal("the active food order must remain matched to its enforcement action")
 	}
 
 	// Branch lifecycle is guarded by the same active-order boundary: a
@@ -183,6 +206,18 @@ func TestMerchantEnforcementIntegration(t *testing.T) {
 	}
 
 	if _, err := db.ExecContext(ctx, `DELETE FROM food_order_items WHERE id = $1`, orderItemID); err != nil {
+		t.Fatal(err)
+	}
+	// Simulating "the order is finished" is now a status change first, not a
+	// delete: the leg trigger refuses to remove a leg while the order is still
+	// active ("the leg is the state of record the earnings ledger was written
+	// from"). A terminal status is the real transition the enforcement refresh
+	// reacts to, so this is also a more faithful simulation than deleting rows.
+	if _, err := db.ExecContext(ctx, `UPDATE orders SET status = 'completed' WHERE id = $1`, orderID); err != nil {
+		t.Fatal(err)
+	}
+	// The leg references the order, so it has to go before the order itself.
+	if _, err := db.ExecContext(ctx, `DELETE FROM order_legs WHERE order_id = $1`, orderID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID); err != nil {
