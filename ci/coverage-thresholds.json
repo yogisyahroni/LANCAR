@@ -59,7 +59,27 @@
       "metric": "statement",
       "baseline": 13.18,
       "minimum": 12.88,
-      "maxSkips": 10
+      "maxSkips": 9,
+      "criticalFiles": [
+        {
+          "name": "finance-report",
+          "patterns": [
+            "internal/.*report"
+          ]
+        },
+        {
+          "name": "ads-spend",
+          "patterns": [
+            "internal/.*ads"
+          ]
+        },
+        {
+          "name": "enforcement",
+          "patterns": [
+            "internal/.*enforcement"
+          ]
+        }
+      ]
     },
     "backend/notification-service": {
       "ecosystem": "go",
@@ -77,7 +97,45 @@
       "metric": "statement",
       "baseline": 38.43,
       "minimum": 38.13,
-      "maxSkips": 8
+      "maxSkips": 8,
+      "criticalFiles": [
+        {
+          "name": "refund",
+          "patterns": [
+            "internal/.*refund"
+          ]
+        },
+        {
+          "name": "settlement",
+          "patterns": [
+            "internal/.*settle"
+          ]
+        },
+        {
+          "name": "wallet-ledger",
+          "patterns": [
+            "internal/.*(wallet|ledger)"
+          ]
+        },
+        {
+          "name": "payout-disbursement",
+          "patterns": [
+            "internal/.*(payout|disburs)"
+          ]
+        },
+        {
+          "name": "dispatch",
+          "patterns": [
+            "internal/.*dispatch"
+          ]
+        },
+        {
+          "name": "idempotency",
+          "patterns": [
+            "internal/.*idempot"
+          ]
+        }
+      ]
     },
     "backend/payment-service": {
       "ecosystem": "go",
@@ -85,7 +143,33 @@
       "metric": "statement",
       "baseline": 34.06,
       "minimum": 33.76,
-      "maxSkips": 2
+      "maxSkips": 2,
+      "criticalFiles": [
+        {
+          "name": "wallet",
+          "patterns": [
+            "internal/.*wallet"
+          ]
+        },
+        {
+          "name": "ledger",
+          "patterns": [
+            "internal/.*ledger"
+          ]
+        },
+        {
+          "name": "disbursement",
+          "patterns": [
+            "internal/.*disburs"
+          ]
+        },
+        {
+          "name": "refund",
+          "patterns": [
+            "internal/.*refund"
+          ]
+        }
+      ]
     },
     "backend/pkg/logger": {
       "ecosystem": "go",
@@ -162,8 +246,10 @@
   },
   "measuredSkipRun": {
     "workflow": "Coverage Gate",
-    "runId": 50598009288,
-    "sha": "6ef9fb94",
+    "runId": 50611530919,
+    "sha": "5d1f9708",
     "conclusion": "success"
-  }
+  },
+  "criticalFilesAddedAt": "2026-12-20",
+  "criticalFilesNote": "Floor per kelompok berkas jalur uang. minimum diisi HANYA dari angka run CI hijau (ratchet: hanya naik). Pola sengaja tidak menyebut direktori karena berkas jalur uang tersebar (payment-service punya refund di internal/handler)."
 }

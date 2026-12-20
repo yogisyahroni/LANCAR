@@ -47,21 +47,85 @@ if (listGo) {
 
 /** Statement coverage from a Go cover profile: covered stmt / total stmt. */
 function goProfilePct(profilePath) {
+  const { covered, total } = goProfileStats(profilePath, null);
+  if (total === 0) return 0;
+  return (covered / total) * 100;
+}
+
+/**
+ * Accumulate statement coverage from a Go cover profile.
+ *
+ * `include` is null for the whole service, or a function receiving the repo
+ * relative file path (e.g. `internal/service/refund_service.go`) and deciding
+ * whether that file counts. Splitting per file matters because a service-wide
+ * percentage hides the money paths: order-service can sit at 38% while its
+ * refund and payout files are far below that.
+ */
+function goProfileStats(profilePath, include) {
   const text = readFileSync(profilePath, 'utf8');
   let covered = 0;
   let total = 0;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line || line.startsWith('mode:')) continue;
-    const m = /:(\d+)\.(\d+),(\d+)\.(\d+)\s+(\d+)\s+(\d+)$/.exec(line);
+    const m = /^(.*):(\d+)\.(\d+),(\d+)\.(\d+)\s+(\d+)\s+(\d+)$/.exec(line);
     if (!m) throw new Error(`unparsable cover profile line: ${line}`);
-    const numStmt = Number(m[5]);
-    const count = Number(m[6]);
+    const file = m[1];
+    if (include && !include(file)) continue;
+    const numStmt = Number(m[6]);
+    const count = Number(m[7]);
     total += numStmt;
     if (count > 0) covered += numStmt;
   }
-  if (total === 0) return 0;
-  return (covered / total) * 100;
+  return { covered, total };
+}
+
+/**
+ * Repo-relative path of a file as it appears in a cover profile.
+ *
+ * Profile lines start with the import path (`github.com/LANCAR/order-service/
+ * internal/service/refund_service.go`). Thresholds are written against the
+ * repository layout (`internal/service/refund_service.go`), so the module
+ * prefix is stripped by cutting at the first path segment named "internal",
+ * falling back to the part after the module's host+owner+repo.
+ */
+function repoRelativeProfilePath(file) {
+  const marker = file.indexOf('/internal/');
+  if (marker >= 0) return file.slice(marker + 1);
+  return file;
+}
+
+/**
+ * Statement coverage over the union of a service's critical files.
+ *
+ * Returns {matched, covered, total}: `matched` lists the profile files that
+ * matched, which is what makes an empty pattern detectable. A pattern that
+ * matches nothing is a silently dead floor - the gate would report PASS while
+ * measuring nothing at all - so the caller fails on it.
+ */
+function criticalStats(profilePath, patterns) {
+  const regexes = patterns.map((p) => new RegExp(p));
+  const matched = new Set();
+  let covered = 0;
+  let total = 0;
+
+  const text = readFileSync(profilePath, 'utf8');
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('mode:')) continue;
+    const m = /^(.*):(\d+)\.(\d+),(\d+)\.(\d+)\s+(\d+)\s+(\d+)$/.exec(line);
+    if (!m) throw new Error(`unparsable cover profile line: ${line}`);
+    const full = m[1];
+    if (full.endsWith('_test.go')) continue;
+    const rel = repoRelativeProfilePath(full);
+    if (!regexes.some((re) => re.test(rel))) continue;
+    matched.add(rel);
+    const numStmt = Number(m[6]);
+    total += numStmt;
+    if (Number(m[7]) > 0) covered += numStmt;
+  }
+
+  return { matched: [...matched].sort(), covered, total };
 }
 
 function nodeSummaryPct(summaryPath, metric) {
@@ -166,6 +230,8 @@ if (names.length === 0) {
 }
 
 const rows = [];
+const criticalRows = [];
+const criticalBelow50 = [];
 let failed = 0;
 let missing = 0;
 let totalPct = 0;
@@ -209,6 +275,76 @@ for (const name of names) {
     maxSkips: skip.limit,
     skipStatus: skip.state,
   });
+
+  // ----------------------------------------------------- critical files
+  //
+  // A service-wide percentage hides the money paths: order-service can clear
+  // its floor while the refund and payout files sit far below. Each entry gets
+  // its own floor, measured from the same profile - no second test run.
+  if (Array.isArray(cfg.criticalFiles) && cfg.criticalFiles.length > 0) {
+    for (const entry of cfg.criticalFiles) {
+      const patterns = Array.isArray(entry.patterns) ? entry.patterns : [];
+      const label = entry.name || patterns.join('|');
+
+      if (patterns.length === 0) {
+        criticalRows.push({
+          service: name,
+          name: label,
+          pct: null,
+          minimum: entry.minimum ?? null,
+          status: 'EMPTY-PATTERN',
+        });
+        failed += 1;
+        continue;
+      }
+
+      let stats;
+      try {
+        stats = criticalStats(join(ROOT, cfg.profile), patterns);
+      } catch (err) {
+        criticalRows.push({
+          service: name,
+          name: label,
+          pct: null,
+          minimum: entry.minimum ?? null,
+          status: 'PROFILE-ERROR',
+        });
+        failed += 1;
+        continue;
+      }
+
+      // A pattern matching no file is the dangerous case: the floor would
+      // report PASS forever while measuring nothing. Fail loudly instead.
+      if (stats.matched.length === 0) {
+        criticalRows.push({
+          service: name,
+          name: label,
+          pct: null,
+          minimum: entry.minimum ?? null,
+          status: 'NO-MATCH',
+        });
+        failed += 1;
+        continue;
+      }
+
+      const criticalPct = stats.total === 0 ? 0 : (stats.covered / stats.total) * 100;
+      const rounded = Math.round(criticalPct * 100) / 100;
+      const min = typeof entry.minimum === 'number' ? entry.minimum : null;
+      const pass = min === null || rounded >= min;
+      if (!pass) failed += 1;
+      criticalRows.push({
+        service: name,
+        name: label,
+        pct: rounded,
+        minimum: min,
+        status: pass ? 'PASS' : 'FAIL',
+        files: stats.matched,
+      });
+      if (rounded < 50 && min === null) {
+        criticalBelow50.push({ service: name, name: label, pct: rounded });
+      }
+    }
+  }
 }
 
 const aggregate = totalWeight > 0 ? Math.round((totalPct / totalWeight) * 100) / 100 : 0;
@@ -238,6 +374,26 @@ const body = rows.map((r) => {
 });
 
 const verdict = failed === 0 ? 'PASS' : 'FAIL';
+const criticalSection =
+  criticalRows.length === 0
+    ? []
+    : [
+        '',
+        '### Critical files (money paths)',
+        '',
+        'A service-wide percentage hides the money paths, so these files carry their own floors.',
+        '',
+        '| Service | Group | Coverage | Floor | Status | Files |',
+        '| --- | --- | ---: | ---: | :---: | ---: |',
+        ...criticalRows.map((c) => {
+          const cov = c.pct === null ? 'n/a' : `${c.pct.toFixed(2)}%`;
+          const floor = c.minimum === null ? '-' : `${c.minimum.toFixed(1)}%`;
+          const files = Array.isArray(c.files) ? String(c.files.length) : '-';
+          return `| \`${c.service}\` | ${c.name} | ${cov} | ${floor} | ${c.status} | ${files} |`;
+        }),
+        '',
+      ];
+
 const report = [
   `## Coverage gate: ${verdict}`,
   '',
@@ -246,7 +402,7 @@ const report = [
   '',
   ...header,
   ...body,
-  '',
+  ...criticalSection,
   'Floors live in `ci/coverage-thresholds.json`. Raise a floor only after a green run proves it; lowering one requires an evidence note in `docs/task-evidence/DX-2026-003.md`.',
   '',
 ].join('\n');
