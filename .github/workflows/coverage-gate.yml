@@ -105,13 +105,16 @@ jobs:
           # Wiring it is what turns those tests from skipped into executed.
           TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL: postgres://tembus_ci:tembus_ci_ephemeral_db_auth@localhost:5432/tembus_ci?sslmode=disable
           TEMBUS_TEST_DATABASE_URL: postgres://tembus_ci:tembus_ci_ephemeral_db_auth@localhost:5432/tembus_ci?sslmode=disable
-          # merchant-service: satu-satunya test suite merchant yang sudah
-          # terbukti lulus dengan fixture di atas (lihat docs/bug-sweep/SKIPS.md).
-          # DSN finance/lifecycle/enforcement sengaja BELUM diisi: test-nya masih
-          # gagal, dan mengisinya akan mengubah SKIP menjadi FAIL.
-          TEMBUS_MERCHANT_ADS_TEST_DATABASE_URL: postgres://tembus_ci:tembus_ci_ephemeral_db_auth@localhost:5432/tembus_ci?sslmode=disable
-          TEMBUS_MERCHANT_ADS_TEST_MERCHANT_ID: 00000000-0000-4000-8000-00000000f010
-          TEMBUS_MERCHANT_ADS_TEST_USER_ID: 00000000-0000-4000-8000-00000000f001
+          # Merchant fixture values are NOT set here. They are applied only for
+          # the merchant-service iteration below.
+          #
+          # Setting them globally looked harmless and was not: order-service has
+          # tests that read the SAME variable names (merchant_ads_boundary,
+          # merchant_enforcement, merchant_quality_discovery). A global env
+          # switched those on too, they failed, and the gate went red for a
+          # reason unrelated to the service being measured (observed in run
+          # 50600564645). Each service must only see the fixture of the service
+          # being measured.
         run: |
           set -euo pipefail
 
@@ -146,13 +149,40 @@ jobs:
           rm -f ci/skip-counts.json /tmp/skip-pairs.txt
           : > /tmp/skip-pairs.txt
 
+          MERCHANT_FIXTURE_DSN="postgres://tembus_ci:tembus_ci_ephemeral_db_auth@localhost:5432/tembus_ci?sslmode=disable"
+
           while read -r dir; do
             [ -n "$dir" ] || continue
             name="$(basename "$dir")"
             echo "::group::go test $dir"
-            ( cd "$dir" && go test -count=1 -timeout 15m -coverprofile=coverage.out -json ./... ) \
+
+            # Fixture env for merchant-service only (see docs/bug-sweep/SKIPS.md).
+            # Only suites already proven green are wired: the finance/lifecycle/
+            # enforcement DSNs are deliberately absent, because those tests still
+            # fail and filling their env turns SKIP into FAIL.
+            merchant_env=()
+            if [ "$name" = "merchant-service" ]; then
+              merchant_env=(
+                "TEMBUS_MERCHANT_ADS_TEST_DATABASE_URL=$MERCHANT_FIXTURE_DSN"
+                "TEMBUS_MERCHANT_ADS_TEST_MERCHANT_ID=00000000-0000-4000-8000-00000000f010"
+                "TEMBUS_MERCHANT_ADS_TEST_USER_ID=00000000-0000-4000-8000-00000000f001"
+              )
+            fi
+
+            ( cd "$dir" && env "${merchant_env[@]}" \
+                go test -count=1 -timeout 15m -coverprofile=coverage.out -json ./... ) \
               > "/tmp/go-test-${name}.json"
             echo "::endgroup::"
+
+            # Surface failures instead of hiding them in a temp file. Before
+            # this, a failing suite produced a red step with no message at all,
+            # and the job log only showed an empty group.
+            if grep -q '"Action":"fail"' "/tmp/go-test-${name}.json"; then
+              echo "::error::go test $dir FAILED"
+              grep '"Action":"fail"' "/tmp/go-test-${name}.json" \
+                | sed -n 's/.*"Test":"\([^"]*\)".*/  FAIL \1/p' | sort -u | head -20
+            fi
+
             printf '%s=/tmp/go-test-%s.json\n' "$dir" "$name" >> /tmp/skip-pairs.txt
           done < <(node scripts/ci/coverage-gate.mjs --list-go)
 
