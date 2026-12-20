@@ -434,6 +434,26 @@ sama yang ditangkap kanari skip.
 
 Bukti lengkap: `docs/task-evidence/DX-2026-003.md`, bagian "Ratchet 2026-12-20".
 
+### Gate kedua yang flaky, ditemukan saat memverifikasi yang pertama
+
+Saat memastikan `go.mod` baru (`scripts/ci/dsnprobe`) tidak mengganggu gate lain,
+`scripts/check-test-target-coverage.sh` gagal — lalu lulus pada run berikutnya tanpa ada
+berkas yang berubah. Tujuh run berturut-turut menghasilkan satu merah (`search-service`) dan
+enam hijau; sepasang run berikutnya menuduh `support-ai-service`, lalu `auth-service` plus
+`datalake-worker`. Makefile memuat ketiganya sepanjang waktu.
+
+Sebabnya: pemeriksaan ditulis sebagai `if ! printf ... | grep -q ...` di bawah
+`set -o pipefail`. `grep -q` keluar pada kecocokan pertama, penulis pipa menerima SIGPIPE
+(141), dan pipefail menggagalkan seluruh pipeline — sehingga baris yang ADA bisa dilaporkan
+TIDAK ADA, tergantung waktu. Kembarannya di lint punya cacat sama di dua tempat, yang berarti
+laporan "OK: the 'lint' target vets every Go service" saya sebelumnya hijau karena kebetulan,
+bukan karena bukti.
+
+Keduanya kini tanpa pipeline (here-string, dan `grep -rq` untuk mencari `.go`). Dibuktikan dua
+arah, 20 run masing-masing: Makefile benar → 20/20 hijau; satu layanan dihapus → 20/20 merah
+dan semuanya menyebut layanan itu. Gate yang jawabannya berubah tiap run lebih buruk daripada
+tidak ada gate, karena melatih orang mengulang sampai hijau.
+
 ## Protokol
 
 - Awal sesi: `git status`, `git log -20`, baca berkas ini.
