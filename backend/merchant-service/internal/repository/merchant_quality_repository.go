@@ -82,8 +82,14 @@ func (r *postgresReportRepository) QualityScore(ctx context.Context, merchantID 
 			WHERE p.is_active
 			  AND p.effective_from <= NOW()
 			  AND (p.effective_until IS NULL OR p.effective_until > NOW())
-			  AND (p.market_code = m.market_code OR p.market_code = '*')
-			ORDER BY CASE WHEN p.market_code = m.market_code THEN 0 ELSE 1 END,
+			  -- market_code tidak seragam antar tabel: merchants menyimpan 'ID'
+			  -- (trigger meng-upper), sedangkan baris kebijakan bisa ditulis 'id'
+			  -- oleh operator atau seed. Tanpa lower() di KEDUA sisi, kebijakan
+			  -- market spesifik tidak pernah cocok dan kebijakan '*' yang dipakai.
+			  -- Dibuktikan di DB: kebijakan 'id' vs merchant 'ID' = 0 tanpa
+			  -- normalisasi, 1 dengan lower(). Lihat docs/bug-sweep/MARKET-CODE-AUDIT.md.
+			  AND (LOWER(p.market_code) = LOWER(m.market_code) OR p.market_code = '*')
+			ORDER BY CASE WHEN LOWER(p.market_code) = LOWER(m.market_code) THEN 0 ELSE 1 END,
 			         p.effective_from DESC, p.created_at DESC
 			LIMIT 1
 		), computed AS (
