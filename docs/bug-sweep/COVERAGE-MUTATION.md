@@ -279,6 +279,26 @@ asersi test alih-alih kode yang menghasilkan keadaan, lalu melaporkan dua HIDUP 
 Aturan yang kini dipegang: mutasi harus mengembalikan kode produksi ke bentuk yang
 benar-benar bug, dan bila tidak bisa, ia tidak dihitung.
 
+## 2026-12-20 — `payment-service/internal/handler/refund_event_handler.go`
+
+Jalur `Ingest` (callback refund dari provider) sebelumnya **nol** tercakup: sembilan test
+yang ada hanya menguji fungsi status murni, sehingga seluruh badan transaksi ber-DB tidak
+pernah dieksekusi. Delapan test HTTP ber-sqlmock di
+`refund_ingest_test.go` menutup cabang-cabang uang itu.
+
+| # | Mutasi | Perilaku yang dijaga | Hasil |
+|---|---|---|---|
+| 1 | Replay provider tidak dikenali sebagai duplikat | Callback berulang = `duplicate: true`, tanpa entri ledger kedua | **TERBUNUH** |
+| 2 | Cek transisi refund dicabut | Refund terminal tidak boleh mundur | **TERBUNUH** |
+| 3 | Refund `SUCCEEDED` tanpa referensi diterima | Payout wajib punya jejak provider | **TERBUNUH** |
+| 4 | Galat commit ditelan | Klien tidak boleh diberi 200 saat transaksi gagal | **TERBUNUH** |
+
+Hasil: **4 terbunuh, 0 hidup.**
+
+Catatan metode: `sqlmock` dipakai alih-alih DSN nyata karena `TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL`
+sengaja tidak diisi di CI (dua test payment ber-DSN gagal bila diisi, lihat `SKIPS.md`).
+Mengisinya untuk menaikkan angka akan memerah kanari - jadi jalur kode diuji tanpa itu.
+
 ## Target berikutnya
 
 Grup jalur uang yang masih terendah setelah ronde ini (angka run CI `50613358788`):
