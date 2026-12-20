@@ -1,0 +1,97 @@
+# SKIPS.md — test yang di-skip, dan keputusannya
+
+Dibuat 2026-12-20 saat mengaktifkan test integrasi jalur uang (GOAL: coverage jalur uang).
+
+**Sumber data, bukan tebakan.** Daftar ini dihasilkan dari `go test -json` yang mencatat
+event `Action:"skip"` dengan field `Test`, lalu setiap nama dipetakan ke berkasnya dengan
+mencari `func TestX(` di `*_test.go`. Pesan alasan diambil dari `t.Skip` di dalam fungsi
+yang sama. Metode yang sama dipakai gate (`scripts/ci/go-skip-count.py`).
+
+Angka `maxSkips` per service pada manifest (`ci/coverage-thresholds.json`) berasal dari run
+CI `50598009288`. Batas hanya boleh turun.
+
+## Ringkasan
+
+| Service | Skip 2026-12-20 | Keterangan |
+|---|---:|---|
+| merchant-service | 10 | semua bisa diaktifkan secara teknis; 4 masih terblokir rantai fixture |
+| order-service | 7–8 | sebagian butuh merchant fixture; sebagian butuh layanan luar (ML, Redis GEO) |
+| search-service | 5 | butuh `SEARCH_TEST_DSN` + data sesi |
+| payment-service | 2 | butuh DSN pembayaran + fixture customer/order |
+| integration-gateway | 1 | butuh `TEMBUS_POS_INTEGRATION_DATABASE_URL` + fixture merchant/order/branch |
+| **total** | **25** | |
+
+## Keputusan per berkas
+
+### merchant-service
+
+Fixture: `ci/seed_merchant_fixtures.sql` (UUID tetap, idempoten). Hasil ukur lokal dengan
+seed + env lengkap pada 2026-12-20:
+
+| Test | Berkas | Keputusan | Bukti |
+|---|---|---|---|
+| `TestMerchantAdsIntegration` | `merchant_ads_integration_test.go` | **AKTIF di CI** | PASS lokal dengan seed |
+| `TestMerchantBankAccountLifecycleIntegration` | `merchant_finance_statement_integration_test.go` | aktif menyusul | PASS lokal dengan seed |
+| `TestMerchantFinanceDiscrepancyQueueIntegration` | sama | aktif menyusul | PASS lokal dengan seed |
+| `TestMerchantFinanceStatementAppendOnlyIntegration` | sama | aktif menyusul | PASS lokal dengan seed |
+| `TestMerchantFinanceMarketCurrencyBoundaryIntegration` | sama | aktif menyusul | PASS lokal dengan seed |
+| `TestMerchantBranchScopedReportsIntegration` | sama | aktif menyusul | PASS lokal setelah order fixture diberi `merchant_id` |
+| `TestMerchantFinanceStatementIntegration` | sama | **tetap skip sementara** | gagal pada jumlah entri statement (9 vs 8 yang diharapkan); butuh investigasi trigger, dicatat sebagai temuan terbuka |
+| `TestMerchantEnforcementIntegration` | `merchant_enforcement_integration_test.go` | tetap skip sementara | fixture membuat order `preparing` tanpa `order_legs`, ditolak trigger `enforce_order_leg_lifecycle` |
+| `TestMerchantLifecycleReleaseGateIntegration` | `merchant_lifecycle_release_gate_integration_test.go` | tetap skip sementara | aktivasi merchant butuh rantai `merchant_legal_profiles` + `merchant_market_verification_requirements`; tanpa itu `verification_status` dipaksa `pending` oleh trigger `guard_merchant_onboarding_state` |
+| `TestMerchantQualityScoreIntegration` | `merchant_quality_integration_test.go` | tetap skip sementara | skor hanya berasal dari rating bintang; fixture butuh komponen kualitas lain |
+
+Catatan penting: **keenam test "aktif menyusul" berbagi variabel DSN yang sama** dengan
+`TestMerchantFinanceStatementIntegration` (`TEMBUS_MERCHANT_FINANCE_TEST_DATABASE_URL`).
+Selama test itu masih gagal, variabel tersebut tidak boleh diisi di CI — kalau diisi, ia
+GAGAL, bukan lulus. Itulah alasan hanya ADS yang diaktifkan pada putaran ini.
+
+### order-service
+
+| Test | Berkas | Keputusan | Alasan |
+|---|---|---|---|
+| `TestETADispatchModelAgainstLiveGateway` | `infrastructure/mlclient/dispatch_model_test.go` | tetap skip | butuh `ML_INTEGRATION_URL`, layanan ML hidup di luar CI |
+| `TestTrackingLiveIndexRoundTripAgainstRealServices` | `repository/tracking_live_index_integration_test.go` | tetap skip | butuh Redis dengan dukungan GEO (`GEO >= 3.2`) dan fixture courier |
+| `TestFoodRepositoryReadsCanonicalOperatingState` | `repository/merchant_operating_state_integration_test.go` | tetap skip | butuh `TEMBUS_OPERATING_STATE_TEST_MERCHANT_ID` yang lolos syarat discovery |
+| `TestMerchantAdsBoundaryIntegration` | `repository/merchant_ads_boundary_integration_test.go` | tetap skip | berbagi berkas/env dengan batas merchant; menunggu fixture merchant matang |
+| `TestMerchantBranchCheckoutBoundaryIntegration` | `repository/merchant_enforcement_integration_test.go` | tetap skip | idem |
+| `TestMerchantDiscoveryCheckoutReleaseGateIntegration` | `repository/merchant_discovery_checkout_release_gate_integration_test.go` | tetap skip | idem |
+| `TestMerchantQualityDiscoveryEligibilityIntegration` | `repository/merchant_quality_discovery_integration_test.go` | tetap skip | idem |
+
+### search-service
+
+| Test | Berkas | Keputusan | Alasan |
+|---|---|---|---|
+| `TestHybrid*` (4 test) | `repository/retrieval_test.go` | tetap skip | butuh `SEARCH_TEST_DSN` dan korpus data retrieval; bukan jalur uang |
+| `TestPersonalizationIsScopedToTheRequestingUser` | sama | tetap skip | idem |
+| `TestExplicitFavoriteMerchantFeedsPersonalization` | sama | tetap skip | idem |
+
+### payment-service
+
+| Test | Berkas | Keputusan | Alasan |
+|---|---|---|---|
+| `TestCompensationGuardAgainstStagingPostgres` | `repository/compensation_guard_integration_test.go` | tetap skip sementara | butuh `TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL`; dengan DSN terisi test ini GAGAL lokal (butuh fixture tambahan) — jangan diaktifkan sebelum diperbaiki |
+| `TestPaymentIntentAndRefundIdempotencyAgainstStagingSchema` | `repository/postgres_payment_intent_repository_integration_test.go` | tetap skip sementara | butuh fixture customer/order staging |
+
+### integration-gateway
+
+| Test | Berkas | Keputusan | Alasan |
+|---|---|---|---|
+| `TestPOSRepositoryDeliveryLifecycleIntegration` | `repository/postgres_pos_repository_integration_test.go` | tetap skip sementara | butuh `TEMBUS_POS_INTEGRATION_DATABASE_URL` + fixture merchant/order/branch |
+
+## Temuan saat mengerjakan ini
+
+1. **Penghitung skip saja menyesatkan.** Mengukur hanya `Action:"skip"` membuat 16 test yang
+   GAGAL tampak seperti "skip berkurang". Ketiga status (pass/fail/skip) harus dibaca
+   bersamaan sebelum menyimpulkan sebuah test "diaktifkan".
+2. **Trigger `guard_merchant_onboarding_state` menurunkan `verification_status` dari
+   `onboarding_status`**, dan `market_code` di-upper-kan (`id` → `ID`). Seed yang menulis
+   `verification_status='approved'` langsung akan diabaikan. Aktivasi merchant harus lewat
+   `transition_merchant_onboarding`.
+3. **`enforce_order_leg_lifecycle` membandingkan status huruf kecil.** `'DELIVERED'` tidak
+   dikenali sebagai status final, sehingga seed gagal dengan "has no execution leg".
+4. **`merchant_statement_entries` append-only**: `ON CONFLICT DO UPDATE` ditolak trigger dan
+   membatalkan seluruh transaksi seed. Hanya `DO NOTHING` yang sah.
+5. **`ON CONFLICT DO UPDATE` hanya memperbarui kolom yang disebut.** `merchant_id` absen dari
+   daftar SET, sehingga muat ulang seed tidak pernah mengisinya — test branch gagal dengan
+   "sql: no rows in result set" padahal seed "berhasil".

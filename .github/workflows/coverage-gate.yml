@@ -83,6 +83,21 @@ jobs:
           "$(go env GOPATH)/bin/goose" -dir database/migrations postgres \
             "host=localhost port=5432 user=tembus_ci password=tembus_ci_ephemeral_db_auth dbname=tembus_ci sslmode=disable" up
 
+      - name: Seed money-path fixtures
+        run: |
+          set -euo pipefail
+          # Fixture tetap (UUID konstan, idempoten) untuk test integrasi
+          # merchant-service. Dibutuhkan supaya test jalur uang benar-benar
+          # BERJALAN, bukan di-skip: sebelum ini sepuluh test merchant di-skip
+          # karena tidak ada merchant/owner/order yang bisa dirujuk.
+          #
+          # Hanya fixture yang sudah terbukti lulus yang diaktifkan (lihat
+          # docs/bug-sweep/SKIPS.md). Mengisi DSN finance sekarang akan membuat
+          # test yang masih gagal berubah dari SKIP menjadi FAIL, dan itu
+          # bukan kemajuan.
+          psql "host=localhost port=5432 user=tembus_ci password=tembus_ci_ephemeral_db_auth dbname=tembus_ci sslmode=disable" \
+            -v ON_ERROR_STOP=1 -f ci/seed_merchant_fixtures.sql
+
       - name: Measure Go statement coverage
         shell: bash
         env:
@@ -90,6 +105,13 @@ jobs:
           # Wiring it is what turns those tests from skipped into executed.
           TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL: postgres://tembus_ci:tembus_ci_ephemeral_db_auth@localhost:5432/tembus_ci?sslmode=disable
           TEMBUS_TEST_DATABASE_URL: postgres://tembus_ci:tembus_ci_ephemeral_db_auth@localhost:5432/tembus_ci?sslmode=disable
+          # merchant-service: satu-satunya test suite merchant yang sudah
+          # terbukti lulus dengan fixture di atas (lihat docs/bug-sweep/SKIPS.md).
+          # DSN finance/lifecycle/enforcement sengaja BELUM diisi: test-nya masih
+          # gagal, dan mengisinya akan mengubah SKIP menjadi FAIL.
+          TEMBUS_MERCHANT_ADS_TEST_DATABASE_URL: postgres://tembus_ci:tembus_ci_ephemeral_db_auth@localhost:5432/tembus_ci?sslmode=disable
+          TEMBUS_MERCHANT_ADS_TEST_MERCHANT_ID: 00000000-0000-4000-8000-00000000f010
+          TEMBUS_MERCHANT_ADS_TEST_USER_ID: 00000000-0000-4000-8000-00000000f001
         run: |
           set -euo pipefail
 
