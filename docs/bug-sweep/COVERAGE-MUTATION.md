@@ -149,6 +149,38 @@ Catatan lingkungan: coverage order-service **lokal** (33.79%) jauh di bawah CI k
 test ber-DB di-skip tanpa `TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL`. Angka lokal itu
 **tidak dipakai** untuk ratchet; floor hanya bergerak dari angka run CI.
 
+## 2026-12-20 — `order-service/internal/infrastructure/payment_gateway/wallet_gateway.go`
+
+Tip kurir, refund tip, dan refund wallet. Invarian uang: nominal nol/negatif ditolak
+sebelum HTTP apa pun, `reference_id` wajib (itu yang membuat transfer idempoten), status
+**202 diterima** karena berarti "diantrikan" — menganggapnya gagal membuat pemanggil
+mengulang tip yang sudah diterima — dan penolakan gateway harus menyebut alasannya.
+
+| # | Mutasi | Perilaku yang dijaga | Hasil |
+|---|---|---|---|
+| 1 | Tolak status 202 | 202 = diantrikan, bukan gagal | **TERBUNUH** |
+| 2 | Izinkan nominal tip nol/negatif | Nominal harus positif | **TERBUNUH** |
+| 3 | Abaikan alasan galat dari gateway | Alasan gateway harus diteruskan | **TERBUNUH** (setelah test refund ditambahkan) |
+| 4 | Refund tip menembak path tip biasa | Arah uang: refund ke path refund | **TERBUNUH** |
+| 5 | Abaikan `reference_id` refund tip | Idempotensi wajib | **TERBUNUH** |
+
+Hasil: **5 terbunuh, 0 hidup.**
+
+### Mutasi yang sempat hidup, dan cacat alat yang menyebabkannya
+
+Mutasi 3 awalnya HIDUP. Dua sebab berlapis:
+
+1. Mutasi itu mengenai `ProcessRefund`, dan saat itu **belum ada test untuk
+   `ProcessRefund`** — hanya `ProcessTip`/`RefundTip`.
+2. Setelah test `ProcessRefund` ditulis, mutasi **masih** HIDUP karena skrip mutasi
+   memakai pola `TestProcessTip|TestRefundTip` yang tidak memuat `TestProcessRefund`.
+   Mutasi yang diuji oleh himpunan test yang salah akan selalu memberi hasil palsu.
+
+Ini cacat yang **sama** dengan yang sudah dicatat pada `postgres_ledger_repository.go`
+(2026-12-20): sekali pola per-mutasi, sekali konstanta yang tidak dipakai. Pelajaran yang
+saya terapkan sekarang: **pola test mutasi harus memuat seluruh test paket yang relevan**,
+dan diperiksa setiap kali test baru ditambahkan.
+
 ## Target berikutnya
 
 Grup jalur uang yang masih terendah setelah ronde ini (angka run CI `50613358788`):
