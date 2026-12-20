@@ -92,15 +92,52 @@ jobs:
           TEMBUS_TEST_DATABASE_URL: postgres://tembus_ci:tembus_ci_ephemeral_db_auth@localhost:5432/tembus_ci?sslmode=disable
         run: |
           set -euo pipefail
-          # Connectivity is already proven: the migration step above runs under
-          # `set -euo pipefail`, so if the service were unreachable this job would
-          # have failed before reaching here rather than silently skipping tests.
+
+          # Connectivity is checked HERE, explicitly, not inferred from the
+          # migration step. If the database were unreachable, every
+          # postgres-backed test would skip, coverage would fall, and the
+          # failure would look like a code regression instead of a broken
+          # harness. Both DSNs must be present and must answer a query.
+          : "${TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL:?DSN untuk order-service tidak diset}"
+          : "${TEMBUS_TEST_DATABASE_URL:?DSN umum tidak diset}"
+          for dsn_name in TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL TEMBUS_TEST_DATABASE_URL; do
+            dsn="${!dsn_name}"
+            if ! psql "$dsn" -tAc 'SELECT 1' >/dev/null 2>&1; then
+              echo "::error::$dsn_name terisi tetapi database tidak terjangkau; test ber-DB akan di-skip diam-diam"
+              exit 1
+            fi
+          done
+          echo "database terjangkau untuk kedua DSN"
+
+          # Skip canary input. `-json` records which tests actually ran, so the
+          # gate can fail when tests stop running instead of only when their
+          # coverage drops. Counting happens in one pass at the end.
+          rm -f ci/skip-counts.json
+          echo '{' > ci/skip-counts.json
+          first=1
+
           while read -r dir; do
             [ -n "$dir" ] || continue
+            name="$(basename "$dir")"
             echo "::group::go test $dir"
-            ( cd "$dir" && go test -count=1 -timeout 15m -coverprofile=coverage.out ./... )
+            ( cd "$dir" && go test -count=1 -timeout 15m -coverprofile=coverage.out -json ./... ) \
+              > "/tmp/go-test-${name}.json"
             echo "::endgroup::"
+
+            python3 scripts/ci/go-skip-count.py "/tmp/go-test-${name}.json" "$dir" "ci/skip-counts.json" "$first"
+            first=0
           done < <(node scripts/ci/coverage-gate.mjs --list-go)
+
+          python3 - <<'PY'
+          import json, pathlib
+          p = pathlib.Path('ci/skip-counts.json')
+          text = p.read_text(encoding='utf-8').rstrip()
+          if not text.endswith('}'):
+              text += '\n}'
+          p.write_text(text, encoding='utf-8')
+          json.loads(p.read_text(encoding='utf-8'))  # fail loudly if malformed
+          print('skip-counts.json valid:', len(json.loads(p.read_text(encoding='utf-8'))), 'layanan')
+          PY
 
       - name: Measure admin-service line coverage
         working-directory: backend/admin-service

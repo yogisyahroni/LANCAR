@@ -25,6 +25,9 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const THRESHOLDS = join(ROOT, 'ci', 'coverage-thresholds.json');
+// Written by the "Measure Go statement coverage" workflow step: one entry per
+// service, each holding {skips, names} from `go test -json`.
+const SKIP_COUNTS = join(ROOT, 'ci', 'skip-counts.json');
 
 const argv = process.argv.slice(2);
 const allowMissing = argv.includes('--allow-missing');
@@ -79,6 +82,42 @@ function measure(name, cfg) {
   const p = join(ROOT, cfg.summary);
   if (!existsSync(p)) return { state: 'missing', path: cfg.summary };
   return { state: 'ok', pct: nodeSummaryPct(p, cfg.metric), path: cfg.summary };
+}
+
+/**
+ * Skip canary: how many tests were skipped instead of run.
+ *
+ * A skipped test leaves a valid coverage profile behind, so the missing-profile
+ * check cannot see it. Without this, a database-backed test that quietly skips
+ * lowers coverage and looks like a code regression, while the real fault is a
+ * gate measuring nothing.
+ *
+ * Returns null when no skip data exists yet (local run, or a service added
+ * before the measuring step started writing counts). Absent data is reported,
+ * never treated as zero: "0 skips" and "never looked" are different facts.
+ */
+function loadSkipCounts() {
+  if (!existsSync(SKIP_COUNTS)) return null;
+  try {
+    return JSON.parse(readFileSync(SKIP_COUNTS, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+const skipCounts = loadSkipCounts();
+
+/**
+ * @returns {{state: 'ok'|'exceeded'|'unknown', skips: number|null, limit: number|null}}
+ */
+function skipStatus(name, cfg) {
+  const limit = typeof cfg.maxSkips === 'number' ? cfg.maxSkips : null;
+  const recorded = skipCounts && skipCounts[name];
+  const skips = recorded && typeof recorded.skips === 'number' ? recorded.skips : null;
+
+  if (skips === null) return { state: 'unknown', skips: null, limit };
+  if (limit === null) return { state: 'ok', skips, limit: null };
+  return { state: skips > limit ? 'exceeded' : 'ok', skips, limit };
 }
 
 function badgeColor(pct) {
@@ -152,6 +191,10 @@ for (const name of names) {
   const pct = Math.round(result.pct * 100) / 100;
   const ok = pct >= cfg.minimum;
   if (!ok) failed += 1;
+
+  const skip = skipStatus(name, cfg);
+  if (skip.state === 'exceeded') failed += 1;
+
   totalPct += pct;
   totalWeight += 1;
   rows.push({
@@ -162,6 +205,9 @@ for (const name of names) {
     delta: Math.round((pct - cfg.minimum) * 100) / 100,
     status: ok ? 'PASS' : 'FAIL',
     artifact: result.path,
+    skips: skip.skips,
+    maxSkips: skip.limit,
+    skipStatus: skip.state,
   });
 }
 
@@ -170,14 +216,25 @@ const aggregate = totalWeight > 0 ? Math.round((totalPct / totalWeight) * 100) /
 // ---------------------------------------------------------------- report
 
 const header = [
-  '| Service | Metric | Coverage | Floor | Delta | Status |',
-  '| --- | --- | ---: | ---: | ---: | :---: |',
+  '| Service | Metric | Coverage | Floor | Delta | Skips | Status |',
+  '| --- | --- | ---: | ---: | ---: | ---: | :---: |',
 ];
 const body = rows.map((r) => {
   const cov = r.pct === null ? 'n/a' : `${r.pct.toFixed(2)}%`;
   const delta = r.delta === null ? 'n/a' : `${r.delta >= 0 ? '+' : ''}${r.delta.toFixed(2)}`;
-  const mark = r.status === 'PASS' ? 'PASS' : r.status === 'SKIPPED' ? 'SKIPPED' : 'FAIL';
-  return `| \`${r.name}\` | ${r.metric} | ${cov} | ${r.minimum.toFixed(1)}% | ${delta} | ${mark} |`;
+  const skip =
+    r.skips === null || r.skips === undefined
+      ? '-'
+      : `${r.skips}` + (r.maxSkips === null || r.maxSkips === undefined ? '' : `/${r.maxSkips}`);
+  const mark =
+    r.status === 'PASS'
+      ? r.skipStatus === 'exceeded'
+        ? 'SKIP-FAIL'
+        : 'PASS'
+      : r.status === 'SKIPPED'
+        ? 'SKIPPED'
+        : 'FAIL';
+  return `| \`${r.name}\` | ${r.metric} | ${cov} | ${r.minimum.toFixed(1)}% | ${delta} | ${skip} | ${mark} |`;
 });
 
 const verdict = failed === 0 ? 'PASS' : 'FAIL';
