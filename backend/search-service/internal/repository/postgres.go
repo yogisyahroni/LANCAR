@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"sort"
 	"strings"
@@ -162,7 +163,13 @@ func (r *Repository) scanDocuments(ctx context.Context, query string, args []any
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() {
+		// Penutupan bukan alasan menghentikan proses, tetapi galatnya
+		// dicatat: penutupan yang gagal menandakan resource bocor.
+		if closeErr := rows.Close(); closeErr != nil {
+			log.Printf("close rows: %v", closeErr)
+		}
+	}()
 	items := []domain.Document{}
 	for rows.Next() {
 		var item domain.Document
@@ -202,7 +209,13 @@ func (r *Repository) favorites(ctx context.Context, userID string) map[string]bo
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() {
+		// Penutupan bukan alasan menghentikan proses, tetapi galatnya
+		// dicatat: penutupan yang gagal menandakan resource bocor.
+		if closeErr := rows.Close(); closeErr != nil {
+			log.Printf("close rows: %v", closeErr)
+		}
+	}()
 	out := map[string]bool{}
 	for rows.Next() {
 		var id string
@@ -243,7 +256,13 @@ func (r *Repository) ResolveIntent(ctx context.Context, raw, market, locale stri
 	if err != nil {
 		return intent, err
 	}
-	defer rows.Close()
+	defer func() {
+		// Penutupan bukan alasan menghentikan proses, tetapi galatnya
+		// dicatat: penutupan yang gagal menandakan resource bocor.
+		if closeErr := rows.Close(); closeErr != nil {
+			log.Printf("close rows: %v", closeErr)
+		}
+	}()
 	for rows.Next() {
 		var term, replacement string
 		if err := rows.Scan(&term, &replacement); err != nil {
@@ -267,7 +286,13 @@ func (r *Repository) activeRules(ctx context.Context, market, locale, queryTerm 
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() {
+		// Penutupan bukan alasan menghentikan proses, tetapi galatnya
+		// dicatat: penutupan yang gagal menandakan resource bocor.
+		if closeErr := rows.Close(); closeErr != nil {
+			log.Printf("close rows: %v", closeErr)
+		}
+	}()
 	var out []domain.MerchandisingRule
 	for rows.Next() {
 		var rule domain.MerchandisingRule
@@ -362,7 +387,13 @@ func (r *Repository) History(ctx context.Context, userID string) ([]string, erro
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() {
+		// Penutupan bukan alasan menghentikan proses, tetapi galatnya
+		// dicatat: penutupan yang gagal menandakan resource bocor.
+		if closeErr := rows.Close(); closeErr != nil {
+			log.Printf("close rows: %v", closeErr)
+		}
+	}()
 	var out []string
 	for rows.Next() {
 		var s string
@@ -399,7 +430,13 @@ func (r *Repository) ListSynonyms(ctx context.Context, market, locale string) ([
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() {
+		// Penutupan bukan alasan menghentikan proses, tetapi galatnya
+		// dicatat: penutupan yang gagal menandakan resource bocor.
+		if closeErr := rows.Close(); closeErr != nil {
+			log.Printf("close rows: %v", closeErr)
+		}
+	}()
 	var out []domain.Synonym
 	for rows.Next() {
 		var v domain.Synonym
@@ -416,7 +453,13 @@ func (r *Repository) ListRules(ctx context.Context, market, locale string) ([]do
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() {
+		// Penutupan bukan alasan menghentikan proses, tetapi galatnya
+		// dicatat: penutupan yang gagal menandakan resource bocor.
+		if closeErr := rows.Close(); closeErr != nil {
+			log.Printf("close rows: %v", closeErr)
+		}
+	}()
 	var out []domain.MerchandisingRule
 	for rows.Next() {
 		var v domain.MerchandisingRule
@@ -440,7 +483,13 @@ func (r *Repository) Quality(ctx context.Context, market, locale string) (map[st
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() {
+		// Penutupan bukan alasan menghentikan proses, tetapi galatnya
+		// dicatat: penutupan yang gagal menandakan resource bocor.
+		if closeErr := rows.Close(); closeErr != nil {
+			log.Printf("close rows: %v", closeErr)
+		}
+	}()
 	byType := make([]map[string]any, 0)
 	for rows.Next() {
 		var entityType string

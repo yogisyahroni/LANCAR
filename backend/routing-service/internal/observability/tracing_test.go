@@ -2,7 +2,6 @@ package observability
 
 import (
 	"context"
-	"os"
 	"testing"
 )
 
@@ -44,7 +43,9 @@ func TestInitTracingRejectsLocalhostCollectorInProduction(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf")
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318")
 	t.Setenv("ENVIRONMENT", "production")
-	defer os.Unsetenv("NODE_ENV")
+	// Tidak perlu Unsetenv: t.Setenv sudah memulihkan nilainya otomatis
+	// di akhir test. Baris lamanya juga melepas variabel yang tidak pernah
+	// disetel di sini, sehingga tidak menjaga apa pun.
 
 	shutdown, err := InitTracing(context.Background(), "routing-service-test")
 	if err == nil {

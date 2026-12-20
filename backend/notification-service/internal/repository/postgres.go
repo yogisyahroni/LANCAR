@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 
 	"tembus/notification-service/internal/domain"
 
@@ -122,7 +123,11 @@ func (s *PostgresStore) List(userID string, limit int) ([]domain.Notification, e
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			slog.Warn("close notification rows", "error", closeErr)
+		}
+	}()
 	items := []domain.Notification{}
 	for rows.Next() {
 		var n domain.Notification

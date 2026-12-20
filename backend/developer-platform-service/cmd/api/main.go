@@ -33,7 +33,11 @@ func main() {
 	if err != nil {
 		log.Fatalf("open developer platform database: %v", err)
 	}
-	defer db.Close()
+	defer func() {
+		if closeErr := db.Close(); closeErr != nil {
+			slog.Warn("close resource", "target", "db", "error", closeErr)
+		}
+	}()
 	db.SetMaxOpenConns(10)
 	db.SetMaxIdleConns(5)
 	db.SetConnMaxIdleTime(5 * time.Minute)

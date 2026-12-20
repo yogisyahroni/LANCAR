@@ -156,7 +156,11 @@ func (s *Store) ListSubscriptions(ctx context.Context, clientID string) ([]Subsc
 	if err != nil {
 		return nil, fmt.Errorf("list webhook subscriptions: %w", err)
 	}
-	defer rows.Close()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			slog.Warn("close resource", "target", "rows", "error", closeErr)
+		}
+	}()
 	result := make([]SubscriptionView, 0)
 	for rows.Next() {
 		var view SubscriptionView
@@ -334,7 +338,11 @@ func (s *Store) SyncOutboxEvents(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("read developer event stream: %w", err)
 	}
-	defer rows.Close()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			slog.Warn("close resource", "target", "rows", "error", closeErr)
+		}
+	}()
 	var events []EventRecord
 	for rows.Next() {
 		var event EventRecord
@@ -358,13 +366,21 @@ func (s *Store) SyncOutboxEvents(ctx context.Context) error {
 		var sub Subscription
 		var eventsForSub []string
 		if err := subRows.Scan(&sub.ID, &sub.ClientID, &sub.EndpointURL, pq.Array(&eventsForSub), &sub.SecretCiphertext, &sub.Status, &sub.CreatedAt); err != nil {
-			subRows.Close()
+			// Galat close sengaja dibuang: galat scan di bawah adalah penyebab
+			// kegagalan yang sebenarnya dan lebih diagnostik. `_ =` dipakai
+			// agar pengabaian ini dinyatakan, bukan kebetulan.
+			_ = subRows.Close()
+			// dan menjadi penyebab kegagalan yang sebenarnya.
 			return fmt.Errorf("scan active developer subscription: %w", err)
 		}
 		sub.Events = eventsForSub
 		subscriptions = append(subscriptions, sub)
 	}
-	subRows.Close()
+	// Galat close sengaja dibuang: galat scan di bawah adalah penyebab
+	// kegagalan yang sebenarnya dan lebih diagnostik. `_ =` dipakai
+	// agar pengabaian ini dinyatakan, bukan kebetulan.
+	_ = subRows.Close()
+	// dan menjadi penyebab kegagalan yang sebenarnya.
 	for _, event := range events {
 		payload := webhookEnvelope(event)
 		for _, sub := range subscriptions {
@@ -489,7 +505,11 @@ func (s *Store) ListDeliveries(ctx context.Context, clientID, subscriptionID str
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			slog.Warn("close resource", "target", "rows", "error", closeErr)
+		}
+	}()
 	result := make([]DeliveryView, 0)
 	for rows.Next() {
 		var view DeliveryView

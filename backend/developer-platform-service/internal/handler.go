@@ -589,7 +589,11 @@ func (h *Handler) deliverOne(ctx context.Context) error {
 	if err != nil {
 		return h.store.MarkDeliveryFailure(ctx, *delivery, 0, "webhook request failed")
 	}
-	defer response.Body.Close()
+	defer func() {
+		if closeErr := response.Body.Close(); closeErr != nil {
+			slog.Warn("close resource", "target", "response.Body", "error", closeErr)
+		}
+	}()
 	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
 	if response.StatusCode >= 200 && response.StatusCode < 300 {
 		return h.store.MarkDeliverySuccess(ctx, delivery.ID, response.StatusCode)

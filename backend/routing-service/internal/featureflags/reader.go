@@ -59,7 +59,13 @@ func NewFlagReader(db *sql.DB, readDB *sql.DB, rdb *redis.Client) FlagReader {
 func (f *flagReaderImpl) subscribeToInvalidations(ctx context.Context) {
 	defer f.wg.Done()
 	pubsub := f.redis.Subscribe(ctx, "flag:changed")
-	defer pubsub.Close()
+	defer func() {
+		// Penutupan bukan alasan menghentikan proses, tetapi galatnya
+		// dicatat: penutupan yang gagal menandakan resource bocor.
+		if closeErr := pubsub.Close(); closeErr != nil {
+			log.Printf("close pubsub: %v", closeErr)
+		}
+	}()
 
 	ch := pubsub.Channel()
 	for {

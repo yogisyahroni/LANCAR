@@ -27,7 +27,13 @@ func main() {
 	if err != nil {
 		log.Fatal("Could not connect to database:", err)
 	}
-	defer db.Close()
+	defer func() {
+		// Close pool tidak pernah menghentikan proses, tetapi galatnya dicatat:
+		// penutupan yang gagal bisa berarti koneksi bocor.
+		if closeErr := db.Close(); closeErr != nil {
+			log.Printf("close database pool: %v", closeErr)
+		}
+	}()
 	db.SetMaxOpenConns(10)
 	db.SetMaxIdleConns(3)
 	db.SetConnMaxLifetime(5 * time.Minute)

@@ -36,7 +36,13 @@ func main() {
 	if err != nil {
 		log.Fatalf("notification-service db unreachable: %v", err)
 	}
-	defer store.Close()
+	defer func() {
+		// Penutupan store mencakup koneksi database dan klien pendukung; bila
+		// gagal, resource-nya tertinggal sampai proses mati.
+		if closeErr := store.Close(); closeErr != nil {
+			log.Printf("close notification store: %v", closeErr)
+		}
+	}()
 
 	handler := api.New(store, cfg.InternalAPIKey)
 	mux := http.NewServeMux()

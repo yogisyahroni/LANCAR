@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -86,7 +87,13 @@ func (c *OrderClient) request(ctx context.Context, method, path, ownerUserID str
 	if err != nil {
 		return 0, nil, fmt.Errorf("call order-service: %w", err)
 	}
-	defer response.Body.Close()
+	defer func() {
+		// Penutupan bukan alasan menghentikan proses, tetapi galatnya
+		// dicatat: penutupan yang gagal menandakan resource bocor.
+		if closeErr := response.Body.Close(); closeErr != nil {
+			log.Printf("close response.Body: %v", closeErr)
+		}
+	}()
 	responseBody, readErr := io.ReadAll(io.LimitReader(response.Body, maxRequestBody))
 	if readErr != nil {
 		return response.StatusCode, nil, fmt.Errorf("read order-service response: %w", readErr)

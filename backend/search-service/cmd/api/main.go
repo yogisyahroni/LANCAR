@@ -31,7 +31,13 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer db.Close()
+	defer func() {
+		// Penutupan bukan alasan menghentikan proses, tetapi galatnya
+		// dicatat: penutupan yang gagal menandakan resource bocor.
+		if closeErr := db.Close(); closeErr != nil {
+			log.Printf("close db: %v", closeErr)
+		}
+	}()
 	db.SetMaxOpenConns(20)
 	db.SetMaxIdleConns(5)
 	if err := db.Ping(); err != nil {

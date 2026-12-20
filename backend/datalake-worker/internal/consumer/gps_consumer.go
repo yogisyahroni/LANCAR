@@ -44,7 +44,9 @@ func NewGPSConsumer(rabbitURL string) (*GPSConsumer, error) {
 
 	ch, err := conn.Channel()
 	if err != nil {
-		conn.Close()
+		if closeErr := conn.Close(); closeErr != nil {
+			log.Printf("gps consumer: close connection after channel failure: %v", closeErr)
+		}
 		return nil, fmt.Errorf("failed to open a channel: %w", err)
 	}
 
@@ -57,8 +59,12 @@ func NewGPSConsumer(rabbitURL string) (*GPSConsumer, error) {
 		nil,   // arguments
 	)
 	if err != nil {
-		ch.Close()
-		conn.Close()
+		if closeErr := ch.Close(); closeErr != nil {
+			log.Printf("gps consumer: close channel after queue declare failure: %v", closeErr)
+		}
+		if closeErr := conn.Close(); closeErr != nil {
+			log.Printf("gps consumer: close connection after queue declare failure: %v", closeErr)
+		}
 		return nil, fmt.Errorf("failed to declare a queue: %w", err)
 	}
 
@@ -111,7 +117,11 @@ func (c *GPSConsumer) Start(ctx context.Context) error {
 			var msg GPSMessage
 			if err := json.Unmarshal(d.Body, &msg); err != nil {
 				log.Printf("Error unmarshalling message: %v", err)
-				d.Nack(false, false) // Reject and drop
+				// Nack gagal berarti pesan rusak tetap berada di antrean dan akan
+				// dikirim ulang tanpa akhir, menghabiskan throughput consumer.
+				if nackErr := d.Nack(false, false); nackErr != nil {
+					log.Printf("gps consumer: nack malformed message failed: %v", nackErr)
+				}
 				continue
 			}
 
@@ -128,7 +138,14 @@ func (c *GPSConsumer) Start(ctx context.Context) error {
 			size := len(c.buffer)
 			c.mu.Unlock()
 
-			d.Ack(false) // Acknowledge message successfully buffered
+			// Ack gagal berarti broker akan mengirim ulang pesan ini walau
+			// titiknya sudah masuk buffer, sehingga titik GPS yang sama dapat
+			// tercatat dua kali. Duplikasi lebih ringan daripada kehilangan
+			// data perjalanan, jadi pesan tidak dibuang — tetapi kejadiannya
+			// dicatat supaya lonjakan duplikat bisa dilacak ke penyebabnya.
+			if ackErr := d.Ack(false); ackErr != nil {
+				log.Printf("gps consumer: ack failed, message may be redelivered (duplicate gps point possible): %v", ackErr)
+			}
 
 			if size >= BatchSizeLimit {
 				c.flushBuffer()
@@ -168,9 +185,13 @@ func (c *GPSConsumer) flushBuffer() {
 
 func (c *GPSConsumer) Close() {
 	if c.ch != nil {
-		c.ch.Close()
+		if err := c.ch.Close(); err != nil {
+			log.Printf("gps consumer: close channel: %v", err)
+		}
 	}
 	if c.conn != nil {
-		c.conn.Close()
+		if err := c.conn.Close(); err != nil {
+			log.Printf("gps consumer: close connection: %v", err)
+		}
 	}
 }

@@ -80,8 +80,21 @@ func (u *R2Uploader) UploadBatch(logs []GPSLog) error {
 	if err != nil {
 		return fmt.Errorf("failed to create local file: %w", err)
 	}
-	defer os.Remove(tmpFile) // Cleanup
-	defer fw.Close()
+	defer func() {
+		// Cleanup best-effort. Galatnya dicatat tetapi tidak mengubah hasil:
+		// berkas sementara yang tertinggal lebih ringan daripada kegagalan hilir.
+		if removeErr := os.Remove(tmpFile); removeErr != nil && !os.IsNotExist(removeErr) {
+			log.Printf("remove temp parquet %s: %v", tmpFile, removeErr)
+		}
+	}()
+	defer func() {
+		// Penutupan darurat untuk jalur keluar awal (galat writer/row). Pada
+		// jalur sukses, fw sudah ditutup dan diperiksa di bawah; Close kedua
+		// mengembalikan galat yang tidak berarti, jadi ia diabaikan dengan
+		// sengaja di sini — tetapi bukan dengan menelan galat penutupan yang
+		// sesungguhnya, karena itu diperiksa pada jalur utama.
+		_ = fw.Close()
+	}()
 
 	pw, err := writer.NewParquetWriter(fw, new(GPSLog), 4)
 	if err != nil {
@@ -98,7 +111,17 @@ func (u *R2Uploader) UploadBatch(logs []GPSLog) error {
 	if err = pw.WriteStop(); err != nil {
 		return fmt.Errorf("failed to stop parquet writer: %w", err)
 	}
-	fw.Close() // Ensure file is written to disk
+	// Tutup penulis sebelum membaca kembali, dan PERIKSA galatnya.
+	//
+	// Sebelumnya baris ini mengabaikan galat. Akibatnya nyata: bila penutupan
+	// gagal — buffer tidak ter-flush, disk penuh, berkas terpotong — langkah
+	// berikutnya tetap membaca berkas yang belum lengkap lalu mengunggahnya ke
+	// R2 sebagai Parquet yang tampak sah. Data GPS hilang diam-diam, dan
+	// kegagalannya baru terlihat jauh kemudian saat berkas itu dibaca.
+	// Kegagalan penutupan harus menghentikan unggahan.
+	if err := fw.Close(); err != nil {
+		return fmt.Errorf("failed to flush parquet file %s: %w", tmpFile, err)
+	}
 
 	// 2. Read the file back for upload
 	fileData, err := os.ReadFile(tmpFile)
