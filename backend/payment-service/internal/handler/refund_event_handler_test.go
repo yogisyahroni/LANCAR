@@ -1,8 +1,37 @@
 package handler
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 )
+
+// Two tests below were already here before 2026-12-20. They are kept verbatim:
+// one pins the terminal-outcome rule, the other proves Ingest fails closed
+// without the internal key. An earlier edit on 2026-12-20 replaced this whole
+// file with new tests and silently deleted them, which dropped the refund
+// group below its floor - the gate caught it. Do not "clean up" these.
+
+func TestRefundTransitionDoesNotReopenTerminalOutcome(t *testing.T) {
+	if !canTransitionRefund("REQUESTED", "SUCCEEDED") {
+		t.Fatal("requested refund should be able to succeed")
+	}
+	if canTransitionRefund("SUCCEEDED", "PROCESSING") || canTransitionRefund("FAILED", "SUCCEEDED") {
+		t.Fatal("terminal refund status must not regress or be rewritten")
+	}
+}
+
+func TestRefundEventFailsClosedWithoutInternalKey(t *testing.T) {
+	t.Setenv("INTERNAL_PAYMENT_API_KEY", "refund-test-key")
+	h := NewRefundEventHandler(nil)
+	req := httptest.NewRequest(http.MethodPost, "/api/internal/payment/refunds/events", strings.NewReader(`{}`))
+	res := httptest.NewRecorder()
+	h.Ingest(res, req)
+	if res.Code != http.StatusUnauthorized {
+		t.Fatalf("expected internal refund event auth failure, got %d", res.Code)
+	}
+}
 
 // Refund status handling, tested as behaviour rather than line coverage.
 //
