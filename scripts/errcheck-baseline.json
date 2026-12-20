@@ -1,0 +1,19 @@
+{
+  "_comment": "Utang errcheck yang tercatat pada 2026-12-20, saat gate check-lint diperbaiki dan mulai benar-benar memeriksa 12 layanan (sebelumnya hanya 1 karena perintah di dalam loop menghabiskan stdin). Angka ini adalah UTANG, bukan nilai yang benar. Turunkan setiap kali dibayar; jangan pernah dinaikkan.",
+  "_recorded_at": "2026-12-20",
+  "_total": 467,
+  "by_service": {
+    "ads-service": 0,
+    "auth-service": 32,
+    "datalake-worker": 11,
+    "developer-platform-service": 8,
+    "integration-gateway": 45,
+    "merchant-service": 74,
+    "notification-service": 2,
+    "order-service": 263,
+    "payment-service": 15,
+    "routing-service": 7,
+    "search-service": 9,
+    "support-ai-service": 1
+  }
+}

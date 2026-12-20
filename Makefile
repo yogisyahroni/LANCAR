@@ -207,14 +207,8 @@ pre-push: ## Jalankan semua validasi pre-push (lengkap)
 	@echo "═══════════════════════════════════════════"
 	@scripts/pre-push-check.sh
 
-check-lint: ## Cepat: cuma golangci-lint errcheck + migration + tsc
-	@echo "→ errcheck (auth-service)..."
-	@cd backend/auth-service && golangci-lint run --disable-all --enable=errcheck ./... 2>&1 | grep -v "^$$" | grep -v "^\s" | head -20 || echo "  ✅ OK"
-	@echo "→ Migration version..."
-	@ls database/migrations/*.sql | sed 's/.*\///; s/^\([0-9]*\).*/\1/' | sort | uniq -d | grep -q . && { echo "  ❌ DUPLICATE VERSIONS FOUND"; exit 1; } || echo "  ✅ OK"
-	@echo "→ TS build..."
-	@cd admin-dashboard && npx tsc --noEmit 2>&1 && echo "  ✅ OK"
-	@cd backend/admin-service && npx tsc --noEmit 2>&1 && echo "  ✅ OK"
+check-lint: ## Cepat: errcheck seluruh layanan Go + migration + tsc (gagal keras, bukan vacuous)
+	@bash scripts/check-lint.sh
 
 lint-money-path: ## errcheck pada jalur uang + audit penelanan error (semua layanan backend)
 	@echo "→ errcheck jalur uang (order-service: repository + service)..."

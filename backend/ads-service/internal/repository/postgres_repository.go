@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -124,7 +125,11 @@ func (r *PostgresRepository) ListCampaigns(ctx context.Context, ownerID string, 
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			slog.Warn("close campaign rows", "query", "list skim campaigns", "error", closeErr)
+		}
+	}()
 	result := []domain.Campaign{}
 	for rows.Next() {
 		c, err := scanCampaign(rows)
@@ -149,7 +154,11 @@ func (r *PostgresRepository) ListAllCampaigns(ctx context.Context, limit, offset
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			slog.Warn("close campaign rows", "query", "list campaigns", "error", closeErr)
+		}
+	}()
 	result := []domain.Campaign{}
 	for rows.Next() {
 		c, err := scanCampaign(rows)
@@ -261,7 +270,11 @@ func (r *PostgresRepository) ListAudit(ctx context.Context, limit int) ([]map[st
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			slog.Warn("close campaign rows", "query", "list campaign insights", "error", closeErr)
+		}
+	}()
 	items := make([]map[string]any, 0)
 	for rows.Next() {
 		var id, actor, action, scope, reason string
@@ -381,7 +394,11 @@ func (r *PostgresRepository) EligibleCampaigns(ctx context.Context, placement, m
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			slog.Warn("close eligible campaign rows", "query", "list eligible campaigns", "error", closeErr)
+		}
+	}()
 	result := []domain.Campaign{}
 	for rows.Next() {
 		c, err := scanCampaign(rows)
