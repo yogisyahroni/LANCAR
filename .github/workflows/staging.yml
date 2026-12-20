@@ -274,10 +274,12 @@ jobs:
   auth-service:
     name: Auth Service Test
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     services:
       postgres:
-        image: mirror.gcr.io/postgres:15
+        # PostGIS, not plain postgres: the repo's migrations create geospatial
+        # types and functions, so a plain image fails at the first one.
+        image: mirror.gcr.io/postgis/postgis:15-3.4
         env:
           POSTGRES_USER: ${{ env.CI_POSTGRES_USER }}
           POSTGRES_PASSWORD: ${{ env.CI_POSTGRES_PASSWORD }}
@@ -307,6 +309,16 @@ jobs:
         run: |
           go mod tidy
           go mod verify
+      # The DB-backed auth tests (courier status regression, phone verification)
+      # need a schema. Without this step they fail as "relations do not exist" -
+      # a setup failure that reads like a product failure.
+      - name: Apply migrations
+        run: |
+          set -euo pipefail
+          go install github.com/pressly/goose/v3/cmd/goose@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          "$(go env GOPATH)/bin/goose" -dir database/migrations postgres \
+            "host=localhost port=5432 user=${{ env.CI_POSTGRES_USER }} password=${{ env.CI_POSTGRES_PASSWORD }} dbname=${{ env.CI_POSTGRES_DB }} sslmode=disable" up
       - name: Run golangci-lint
         working-directory: backend/auth-service
         run: |
@@ -318,6 +330,9 @@ jobs:
         env:
           DATABASE_URL: "postgresql://${{ env.CI_POSTGRES_USER }}:${{ env.CI_POSTGRES_PASSWORD }}@localhost:5432/${{ env.CI_POSTGRES_DB }}?sslmode=disable"
           REDIS_URL: "redis://localhost:6379"
+          # Read by the DB-backed auth tests. The courier status regression fails
+          # closed in CI when this is absent - that is what turned this job red.
+          TEMBUS_TEST_DATABASE_URL: "postgres://${{ env.CI_POSTGRES_USER }}:${{ env.CI_POSTGRES_PASSWORD }}@localhost:5432/${{ env.CI_POSTGRES_DB }}?sslmode=disable"
 
   datalake-worker:
     name: Datalake Worker Test
@@ -465,6 +480,15 @@ jobs:
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
           "$(go env GOPATH)/bin/goose" -dir database/migrations postgres \
             "host=localhost port=5432 user=${{ env.CI_POSTGRES_USER }} password=${{ env.CI_POSTGRES_PASSWORD }} dbname=${{ env.CI_POSTGRES_DB }} sslmode=disable" up
+      # The enforcement fixture merchant must exist before the test inserts a
+      # branch for it: without the seed the test failed on
+      # merchant_branches_merchant_id_fkey, a missing-fixture failure that reads
+      # like a product bug.
+      - name: Seed merchant money-path fixtures
+        run: |
+          set -euo pipefail
+          psql "host=localhost port=5432 user=${{ env.CI_POSTGRES_USER }} password=${{ env.CI_POSTGRES_PASSWORD }} dbname=${{ env.CI_POSTGRES_DB }} sslmode=disable" \
+            -v ON_ERROR_STOP=1 -f ci/seed_merchant_fixtures.sql
       - name: Run tests with race detector
         working-directory: ./backend/order-service
         run: go test -race -timeout 20m ./...
