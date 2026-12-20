@@ -159,8 +159,8 @@
       "ecosystem": "go",
       "profile": "backend/payment-service/coverage.out",
       "metric": "statement",
-      "baseline": 34.71,
-      "minimum": 34.41,
+      "baseline": 35.39,
+      "minimum": 35.09,
       "maxSkips": 2,
       "criticalFiles": [
         {
@@ -184,8 +184,8 @@
           "patterns": [
             "internal/.*disburs"
           ],
-          "baseline": 13.79,
-          "minimum": 13.49
+          "baseline": 93.1,
+          "minimum": 92.8
         },
         {
           "name": "refund",
@@ -280,8 +280,8 @@
   "criticalFilesNote": "Floor per kelompok berkas jalur uang. minimum diisi HANYA dari angka run CI hijau (ratchet: hanya naik). Pola sengaja tidak menyebut direktori karena berkas jalur uang tersebar (payment-service punya refund di internal/handler).",
   "criticalFilesMeasuredRun": {
     "workflow": "Coverage Gate",
-    "runId": 50619647222,
-    "sha": "9f5006df",
+    "runId": 50621542285,
+    "sha": "a762b011",
     "conclusion": "success"
   }
 }
