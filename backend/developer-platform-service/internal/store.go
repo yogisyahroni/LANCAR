@@ -476,10 +476,19 @@ func (s *Store) MarkDeliveryFailure(ctx context.Context, delivery Delivery, stat
 	if delivery.AttemptCount >= 8 || !retryableWebhookResponse(status) {
 		state = "dead"
 	}
+	// $2 is used both as an assigned value (status = $2) and as the right-hand
+	// side of a text comparison in the CASE arm. Without an explicit cast
+	// Postgres deduces `text` from the comparison and `character varying` from
+	// the column, then rejects the statement before executing it:
+	//
+	//	inconsistent types deduced for parameter $2 ... (42P08)
+	//
+	// Verified with PREPARE against a real database. The effect was that a
+	// failed webhook delivery never got its retry schedule written.
 	_, err := s.db.ExecContext(ctx, `
 		UPDATE developer_webhook_deliveries
-		SET status = $2, response_status = NULLIF($3, 0), last_error = LEFT($4, 500),
-		    next_attempt_at = CASE WHEN $2 = 'retry' THEN $5 ELSE next_attempt_at END, updated_at = NOW()
+		SET status = $2::text, response_status = NULLIF($3, 0), last_error = LEFT($4, 500),
+		    next_attempt_at = CASE WHEN $2::text = 'retry' THEN $5 ELSE next_attempt_at END, updated_at = NOW()
 		WHERE id = $1`, delivery.ID, state, status, message, nextRetry(delivery.AttemptCount, time.Now().UTC()))
 	return err
 }

@@ -234,6 +234,18 @@ jobs:
           npm ci
           npm run test:coverage
 
+      - name: SQL placeholder type guard (42P08)
+        run: |
+          set -euo pipefail
+          # Five production queries were rejected before execution because one
+          # placeholder served as both an assigned value and a text comparison
+          # (`inconsistent types deduced for parameter $N`). The guard catches
+          # the shape statically; its own tests prove it still fires, using the
+          # verbatim queries that actually failed.
+          # See docs/bug-sweep/PLACEHOLDER-SWEEP.md.
+          node --test scripts/ci/sql-placeholder-guard.test.mjs
+          node scripts/ci/sql-placeholder-guard.mjs backend
+
       - name: Enforce per-service floors
         run: node scripts/ci/coverage-gate.mjs
 

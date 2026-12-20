@@ -325,10 +325,20 @@ func (r *PostgresRideVehicleRepo) SetVerificationStatus(ctx context.Context, cou
 		return nil, nil
 	}
 
+	// $2 is assigned to verification_status and also compared with the literal
+	// 'approved' in the CASE arms. Without the casts Postgres deduces two types
+	// for the same parameter (`text` versus `character varying`) and rejects the
+	// statement with 42P08.
+	//
+	// $3 also needs an explicit cast: it is the new verified_by value, and
+	// courier_vehicles.verified_by is uuid. With `ELSE NULL` in the CASE, the
+	// arm's type was resolved to text and Postgres rejected it with 42804
+	// ("column verified_by is of type uuid but expression is of type text").
+	// Both errors happen before execution, so vehicle verification never worked.
 	update := `UPDATE courier_vehicles
-		SET verification_status = $2,
-		    verified_by = CASE WHEN $2 = 'approved' THEN $3 ELSE NULL END,
-		    verified_at = CASE WHEN $2 = 'approved' THEN NOW() ELSE NULL END,
+		SET verification_status = $2::text,
+		    verified_by = CASE WHEN $2::text = 'approved' THEN $3::uuid ELSE NULL END,
+		    verified_at = CASE WHEN $2::text = 'approved' THEN NOW() ELSE NULL END,
 		    updated_at = NOW()
 		WHERE id = $1
 		RETURNING verification_status, verified_by, verified_at`

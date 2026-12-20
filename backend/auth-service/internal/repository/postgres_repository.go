@@ -626,10 +626,20 @@ func (r *postgresRepo) ListProfiles(ctx context.Context, limit, offset int) ([]*
 }
 
 func (r *postgresRepo) UpdateStatus(ctx context.Context, id string, status domain.CourierStatus) error {
+	// $1 is used both as the assigned value (status = $1) and as the right-hand
+	// side of string comparisons in the CASE arms. Without an explicit cast
+	// Postgres deduces two types for the same parameter - text from the
+	// comparison and character varying from the column - and rejects the whole
+	// statement before executing it:
+	//
+	//	inconsistent types deduced for parameter $1 ... text versus character varying (42P08)
+	//
+	// Verified with PREPARE against a real database. The effect was that
+	// SuspendCourier always failed, so a courier could never be suspended.
 	query := `UPDATE courier_profiles
-		SET status = $1,
-		    onboarding_status = CASE WHEN $1 = 'suspended' THEN 'SUSPENDED' ELSE onboarding_status END,
-		    verification_status = CASE WHEN $1 = 'suspended' THEN 'suspended' ELSE verification_status END,
+		SET status = $1::text,
+		    onboarding_status = CASE WHEN $1::text = 'suspended' THEN 'SUSPENDED' ELSE onboarding_status END,
+		    verification_status = CASE WHEN $1::text = 'suspended' THEN 'suspended' ELSE verification_status END,
 		    updated_at = $2
 		WHERE id = $3`
 	_, err := r.db.ExecContext(ctx, query, status, time.Now(), id)

@@ -7,13 +7,24 @@ import (
 	"time"
 )
 
+// The $1::text casts are load-bearing, not cosmetic. $1 is assigned to `status`
+// and also compared with string literals in the CASE arms; without them
+// Postgres deduces `text` from the comparison and `character varying` from the
+// column and rejects the statement with
+// "inconsistent types deduced for parameter $1 ... (42P08)".
+//
+// UpdateStatus only survived by accident: its trailing `AND (status = $1 ...)`
+// happens to pin the parameter to the column type. UpdateStatusOptimistic has no
+// such clause, so it genuinely failed - verified with PREPARE against a real
+// database. Both are cast now so the safety does not depend on a WHERE clause
+// being written a particular way.
 func (r *postgresRepo) UpdateStatus(ctx context.Context, id string, status domain.OrderStatus) error {
 	query := `UPDATE orders
-	             SET status = $1,
+	             SET status = $1::text,
 	                 updated_at = $2,
-	                 food_eta_actual_ready_at = CASE WHEN $1 = 'searching' AND service_sub_type = 'food_delivery' THEN COALESCE(food_eta_actual_ready_at, $2) ELSE food_eta_actual_ready_at END,
-	                 picked_up_at = CASE WHEN $1 = 'picked_up' AND service_sub_type = 'food_delivery' THEN COALESCE(picked_up_at, $2) ELSE picked_up_at END,
-	                 delivered_at = CASE WHEN $1 = 'delivered' AND service_sub_type = 'food_delivery' THEN COALESCE(delivered_at, $2) ELSE delivered_at END
+	                 food_eta_actual_ready_at = CASE WHEN $1::text = 'searching' AND service_sub_type = 'food_delivery' THEN COALESCE(food_eta_actual_ready_at, $2) ELSE food_eta_actual_ready_at END,
+	                 picked_up_at = CASE WHEN $1::text = 'picked_up' AND service_sub_type = 'food_delivery' THEN COALESCE(picked_up_at, $2) ELSE picked_up_at END,
+	                 delivered_at = CASE WHEN $1::text = 'delivered' AND service_sub_type = 'food_delivery' THEN COALESCE(delivered_at, $2) ELSE delivered_at END
 	           WHERE id = $3
 	             AND (status = $1 OR status NOT IN ('delivered', 'cancelled'))`
 	_, err := r.db.ExecContext(ctx, query, status, time.Now(), id)
@@ -30,11 +41,11 @@ func (r *postgresRepo) UpdateStatusOptimistic(ctx context.Context, id string, st
 	}
 	result, err := r.db.ExecContext(ctx, `
 		UPDATE orders
-		   SET status = $1,
+		   SET status = $1::text,
 		       updated_at = $2,
-		       food_eta_actual_ready_at = CASE WHEN $1 = 'searching' AND service_sub_type = 'food_delivery' THEN COALESCE(food_eta_actual_ready_at, $2) ELSE food_eta_actual_ready_at END,
-		       picked_up_at = CASE WHEN $1 = 'picked_up' AND service_sub_type = 'food_delivery' THEN COALESCE(picked_up_at, $2) ELSE picked_up_at END,
-		       delivered_at = CASE WHEN $1 = 'delivered' AND service_sub_type = 'food_delivery' THEN COALESCE(delivered_at, $2) ELSE delivered_at END
+		       food_eta_actual_ready_at = CASE WHEN $1::text = 'searching' AND service_sub_type = 'food_delivery' THEN COALESCE(food_eta_actual_ready_at, $2) ELSE food_eta_actual_ready_at END,
+		       picked_up_at = CASE WHEN $1::text = 'picked_up' AND service_sub_type = 'food_delivery' THEN COALESCE(picked_up_at, $2) ELSE picked_up_at END,
+		       delivered_at = CASE WHEN $1::text = 'delivered' AND service_sub_type = 'food_delivery' THEN COALESCE(delivered_at, $2) ELSE delivered_at END
 		 WHERE id = $3
 		   AND COALESCE(state_version, 1) = $4
 		   AND status NOT IN ('delivered', 'cancelled')`,
