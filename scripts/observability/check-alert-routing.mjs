@@ -156,6 +156,24 @@ const main = async () => {
       annotations: { summary: 'routing probe inhibited', description: 'must not be notified' },
       startsAt,
     },
+    {
+      // RH-017 butir 3. Alert antrean banding adalah kepatuhan, bukan sekadar
+      // operasional, jadi ia harus benar-benar sampai ke kanal — bukan hanya
+      // ada di slo.yaml. Probe ini membuktikan rantai rule → receiver →
+      // kanal untuk alert itu, membedakan service_name dari probe di atas agar
+      // inhibit rule (alertname + service_name) tidak menelannya.
+      labels: {
+        alertname: 'TembusRideAppealNearHardLimit',
+        service_name: 'order-service',
+        slo: 'ride-appeal-compliance',
+        severity: 'critical',
+      },
+      annotations: {
+        summary: 'routing probe ride appeal near hard limit',
+        description: 'synthetic appeal queue compliance alert',
+      },
+      startsAt,
+    },
   ]);
 
   const until = Date.now() + deadline;
@@ -221,6 +239,29 @@ const main = async () => {
   check(
     'inhibited alert is not notified to Slack',
     !slacks.some((payload) => slackText(payload).includes('routing probe inhibited')),
+  );
+
+  // RH-017 butir 3: alert antrean banding harus benar-benar sampai ke kanal.
+  // Tanpa assertion ini, menambahkan alert ke slo.yaml hanya menghasilkan berkas
+  // yang terlihat benar; tidak ada yang membuktikan seorang petugas akan
+  // menerima kabarnya.
+  check(
+    'ride-appeal compliance alert pages PagerDuty',
+    pages.some(
+      (payload) =>
+        payload?.payload?.component === 'order-service' &&
+        payload?.payload?.class === 'TembusRideAppealNearHardLimit',
+    ),
+    JSON.stringify(pages.map((payload) => [payload?.payload?.component, payload?.payload?.class])),
+  );
+  check(
+    'ride-appeal compliance alert posts to the critical Slack channel',
+    slacks.some(
+      (payload) =>
+        payload?.channel === CRITICAL_CHANNEL &&
+        slackTitle(payload).includes('TembusRideAppealNearHardLimit'),
+    ),
+    JSON.stringify(slacks.map((payload) => [payload?.channel, slackTitle(payload)])),
   );
 
   if (failures.length > 0) {
