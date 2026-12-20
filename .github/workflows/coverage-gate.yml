@@ -97,17 +97,22 @@ jobs:
           # migration step. If the database were unreachable, every
           # postgres-backed test would skip, coverage would fall, and the
           # failure would look like a code regression instead of a broken
-          # harness. Both DSNs must be present and must answer a query.
+          # harness.
+          #
+          # The probe is a tiny Go program (scripts/ci/dsnprobe), not `psql`.
+          # The first version of this check used psql with stderr discarded,
+          # which made "psql is not installed on the runner" indistinguishable
+          # from "the database is down" - the gate went red for the wrong
+          # reason.
           : "${TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL:?DSN untuk order-service tidak diset}"
           : "${TEMBUS_TEST_DATABASE_URL:?DSN umum tidak diset}"
           for dsn_name in TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL TEMBUS_TEST_DATABASE_URL; do
             dsn="${!dsn_name}"
-            if ! psql "$dsn" -tAc 'SELECT 1' >/dev/null 2>&1; then
+            if ! ( cd scripts/ci/dsnprobe && go run . "$dsn" "$dsn_name" ); then
               echo "::error::$dsn_name terisi tetapi database tidak terjangkau; test ber-DB akan di-skip diam-diam"
               exit 1
             fi
           done
-          echo "database terjangkau untuk kedua DSN"
 
           # Skip canary input. `-json` records which tests actually ran, so the
           # gate can fail when tests stop running instead of only when their
