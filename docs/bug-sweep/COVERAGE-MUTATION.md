@@ -45,6 +45,22 @@ Dicatat karena keduanya sempat menghasilkan kesimpulan palsu:
 diperiksa sebelum `tx.Rollback()` dipanggil, sehingga ekspektasi rollback masih menggantung.
 Diperbaiki dengan membalik urutan (rollback dulu, baru periksa ekspektasi).
 
+## 2026-12-20 — `payment-service/internal/handler/refund_event_handler.go`
+
+Logika transisi status refund: `validRefundStatus` (daftar status tertutup) dan
+`canTransitionRefund` (aturan perpindahan). Invarian uangnya: refund yang sudah
+`SUCCEEDED` atau `FAILED` bersifat terminal — menghidupkannya lagi membuka jalan
+kredit ganda.
+
+| # | Mutasi | Perilaku yang dijaga | Hasil |
+|---|---|---|---|
+| 1 | Izinkan `SUCCEEDED`/`FAILED` pindah ke status lain | Refund terminal tidak boleh hidup lagi (kredit ganda) | **TERBUNUH** |
+| 2 | Izinkan `PROCESSING`/`UNKNOWN` mundur ke `REQUESTED` | Refund tidak boleh berjalan mundur | **TERBUNUH** |
+| 3 | Tambahkan `CANCELLED` ke daftar status sah | Hanya lima status resmi yang diterima; typo provider tidak boleh menggerakkan status | **TERBUNUH** |
+| 4 | Hapus izin replay (`from == to`) | Callback yang diulang provider harus idempoten, bukan ditolak | **TERBUNUH** |
+
+Hasil: **4 terbunuh, 0 hidup.**
+
 ## Target berikutnya
 
 Grup jalur uang yang masih terendah setelah ronde ini (angka run CI `50613358788`):
