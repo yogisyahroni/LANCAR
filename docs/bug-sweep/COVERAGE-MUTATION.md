@@ -206,6 +206,54 @@ kolom status dibaca sebagai `COALESCE(ms.status, rf.status, wr.status, '')`, seh
 justru berarti "semua sumber NULL". Test dikoreksi untuk mengunci perilaku itu beserta
 alasannya; kode produksi tidak diubah.
 
+## 2026-12-20 — `merchant_finance_statement_integration_test.go` + skor kualitas
+
+Dua asersi yang **dulu tidak memeriksa apa pun**, ditemukan saat membuka DSN finance di CI.
+
+### 1. Entri statement: jumlah total → jumlah per tipe
+
+`TestMerchantFinanceStatementIntegration` menuntut tepat **8** entri baru dan gagal dengan 9.
+Dump membuktikan entri kesembilan adalah `tax` / `debit` / 3500 / **`affects_balance=false`** /
+`order_tax_snapshot` / "Order tax snapshot (informational)" — dihasilkan trigger settlement
+saat `orders.ppn_idr > 0` (fixture: 3500). Net balance 17500 memang sudah mengecualikannya,
+jadi **bukan bug uang**. Test diubah menjadi peta per tipe + asersi bahwa entri pajak tidak
+mengubah saldo.
+
+| # | Mutasi (pada fungsi DB) | Perilaku yang dijaga | Hasil |
+|---|---|---|---|
+| 1 | Entri `tax` dikirim `affects_balance=TRUE` | Pajak informasional tidak boleh memotong saldo | **TERBUNUH** |
+| 2 | Trigger tidak mengirim entri `tax` | Entri uang tidak boleh hilang diam-diam | **TERBUNUH** |
+| 3 | Peta tipe tidak memuat `tax` | Jalur "tipe tak terduga" harus aktif | **TERBUNUH** |
+
+### 2. Skor kualitas: asersi tautologis → agregat berbobot
+
+Asersinya: `CustomerReview == 100 && Score == CustomerReview`. Fixture punya **nol bukti**
+(`total_orders: 0`, `rating_count: 0`) tetapi semua komponen 100, sehingga asersi itu
+**selalu gagal** dan sama sekali tidak membedakan "skor hanya rating" dari "agregat berbobot".
+Diganti invarian `Score == Σ(komponen × bobot kebijakan)`, bobot dibaca dari DB (bukan
+hard-code) dengan pemeriksaan jumlah bobot ≈ 1.0.
+
+| # | Mutasi (pada `merchant_quality_calculate`) | Perilaku yang dijaga | Hasil |
+|---|---|---|---|
+| 4 | `score = customer_review` saja | Skor bukan rating bintang | **TERBUNUH** |
+| 5 | Suku `safety_policy` dibuang | Review keselamatan ikut dihitung | **TERBUNUH** |
+| 6 | Semua bobot diganti rata (1/6) | Pembobotan kebijakan dihormati | **TERBUNUH** |
+
+Hasil: **6 terbunuh, 0 hidup.**
+
+**Cacat alat yang ketiga kali terulang:** percobaan pertama saya memutasi *asersi test*
+(menghapus pengecekan) dan melaporkan 2 HIDUP — mutasi seperti itu tidak mengubah perilaku
+yang dijaga, jadi kode yang benar tetap lulus. Pelajaran yang sama sudah tercatat dua kali
+sebelumnya: **mutasi harus menyentuh kode yang menghasilkan keadaan, bukan asersinya.**
+Pada skor kualitas, mengubah tabel bobot juga tidak sah, karena test membaca bobot dari
+tabel yang sama — mutasinya harus pada badan fungsi hitung.
+
+### Temuan sampingan: test kualitas bergantung pada fixture menu item
+
+Setelah asersi tautologis diperbaiki, test gagal pada `SELECT ... FROM merchant_menu_items`
+(`sql: no rows`) karena merchant fixture tidak punya menu item. Test kini membuat itemnya
+sendiri (dengan cleanup) alih-alih bergantung baris fixture bersama — jalan di lokal maupun CI.
+
 ## Target berikutnya
 
 Grup jalur uang yang masih terendah setelah ronde ini (angka run CI `50613358788`):

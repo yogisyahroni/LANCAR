@@ -60,8 +60,18 @@ func TestMerchantQualityScoreIntegration(t *testing.T) {
 	if first.WindowStart == "" || first.WindowEnd == "" || first.ComputedAt == "" {
 		t.Fatal("scorecard must expose versioned window and computation time")
 	}
-	if first.Components.CustomerReview == 100 && first.Score == first.Components.CustomerReview {
-		t.Fatal("quality score must not be just star rating")
+	// "Not just a star rating" is an invariant, not a data coincidence. This
+	// fixture merchant has no evidence yet, so every component reads 100 and a
+	// bare "score != customer_review" check is vacuous - it cannot tell a
+	// weighted aggregate apart from a star-rating echo. The real invariant is
+	// that the score equals the weighted aggregate of its components. It is
+	// asserted on both scorecards: the second one carries a non-uniform safety
+	// component, so an implementation that ignored the weights (or read only
+	// the rating) disagrees there.
+	weights := loadQualityWeights(t, ctx, db, first.PolicyVersion)
+	if diff := first.Score - weights.aggregate(first.Components); diff > 0.05 || diff < -0.05 {
+		t.Fatalf("score %.2f does not match weighted components %.2f (components=%+v)",
+			first.Score, weights.aggregate(first.Components), first.Components)
 	}
 	if !first.SearchEligible || !first.AdsEligible {
 		t.Fatal("default policy must not gate discovery while apply flags are disabled")
@@ -110,6 +120,16 @@ func TestMerchantQualityScoreIntegration(t *testing.T) {
 	if second.Evidence.ConfirmedPolicyIssues != 1 || second.Components.SafetyPolicy >= 100 {
 		t.Fatalf("reviewed policy input did not affect score: %+v", second)
 	}
+	// Decisive weighting check: the second scorecard has a non-uniform safety
+	// component. If the score were a star-rating echo, or if the weights were
+	// ignored (plain average), this equality would not hold.
+	if diff := second.Score - weights.aggregate(second.Components); diff > 0.05 || diff < -0.05 {
+		t.Fatalf("second scorecard %.2f does not match weighted components %.2f (components=%+v)",
+			second.Score, weights.aggregate(second.Components), second.Components)
+	}
+	if second.Components.SafetyPolicy == second.Components.CustomerReview {
+		t.Fatalf("fixture must make safety differ from review for the weighting check to bite: %+v", second.Components)
+	}
 
 	appeal, err := qualityRepo.SubmitQualityAppeal(ctx, merchantID, second.ID, "safety_policy", "Data review keselamatan perlu diperiksa ulang")
 	if err != nil {
@@ -132,10 +152,19 @@ func TestMerchantQualityScoreIntegration(t *testing.T) {
 	// Catalog moderation is a real reviewed policy source, not only a table
 	// definition. Verify rejection creates a confirmed event and approval
 	// dismisses it again.
+	// The shared fixture merchant has no menu items, so this test creates its
+	// own instead of depending on fixture rows another test might change.
 	var menuItemID string
-	if err := db.QueryRowContext(ctx, `SELECT id::text FROM merchant_menu_items WHERE merchant_id = $1 LIMIT 1`, merchantID).Scan(&menuItemID); err != nil {
-		t.Fatal(err)
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO merchant_menu_items (merchant_id, nama, harga)
+		VALUES ($1, 'Integration moderation item', 15000)
+		RETURNING id::text`, merchantID).Scan(&menuItemID); err != nil {
+		t.Fatalf("create menu item for moderation check: %v", err)
 	}
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(context.Background(),
+			`DELETE FROM merchant_menu_items WHERE id = $1`, menuItemID)
+	})
 	if _, err := db.ExecContext(ctx, `UPDATE merchant_menu_items SET moderation_status = 'rejected', moderation_reason = 'Integration quality review' WHERE id = $1`, menuItemID); err != nil {
 		t.Fatal(err)
 	}

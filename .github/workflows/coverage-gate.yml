@@ -157,15 +157,25 @@ jobs:
             echo "::group::go test $dir"
 
             # Fixture env for merchant-service only (see docs/bug-sweep/SKIPS.md).
-            # Only suites already proven green are wired: the finance/lifecycle/
-            # enforcement DSNs are deliberately absent, because those tests still
-            # fail and filling their env turns SKIP into FAIL.
+            # Only suites already proven green are wired. The finance suite was
+            # blocked because TestMerchantFinanceStatementIntegration counted
+            # entries without separating the informational tax row (the
+            # settlement trigger appends 'tax' with affects_balance = FALSE when
+            # orders.ppn_idr > 0). The test now pins the shape per entry type and
+            # asserts the tax row does not move the balance, so all six finance
+            # integration tests run here instead of skipping.
+            # The lifecycle/quality/enforcement DSNs stay absent: those suites
+            # still fail, and filling their env turns SKIP into FAIL.
             merchant_env=()
             if [ "$name" = "merchant-service" ]; then
               merchant_env=(
                 "TEMBUS_MERCHANT_ADS_TEST_DATABASE_URL=$MERCHANT_FIXTURE_DSN"
                 "TEMBUS_MERCHANT_ADS_TEST_MERCHANT_ID=00000000-0000-4000-8000-00000000f010"
                 "TEMBUS_MERCHANT_ADS_TEST_USER_ID=00000000-0000-4000-8000-00000000f001"
+                "TEMBUS_MERCHANT_FINANCE_TEST_DATABASE_URL=$MERCHANT_FIXTURE_DSN"
+                "TEMBUS_MERCHANT_FINANCE_TEST_MERCHANT_ID=00000000-0000-4000-8000-00000000f010"
+                "TEMBUS_MERCHANT_FINANCE_TEST_ORDER_ID=00000000-0000-4000-8000-00000000f030"
+                "TEMBUS_MERCHANT_FINANCE_TEST_USER_ID=00000000-0000-4000-8000-00000000f001"
               )
             fi
 

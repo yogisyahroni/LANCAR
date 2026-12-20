@@ -52,7 +52,6 @@ func TestMerchantFinanceStatementIntegration(t *testing.T) {
 	if baselineTotals == nil {
 		t.Fatal("fixture must expose an IDR finance bucket")
 	}
-	baselineEntryCount := len(baseline.Entries)
 	settlementID := uuid.New()
 	refundID := uuid.New()
 	withdrawalID := uuid.New()
@@ -166,8 +165,76 @@ func TestMerchantFinanceStatementIntegration(t *testing.T) {
 		totals.NetBalanceMinor-baselineTotals.NetBalanceMinor != 17500 {
 		t.Fatalf("statement category deltas do not reconcile: baseline=%+v actual=%+v", baselineTotals, totals)
 	}
-	if len(statement.Entries)-baselineEntryCount != 8 {
-		t.Fatalf("expected eight generated separated statement entries, baseline=%d actual=%d", baselineEntryCount, len(statement.Entries))
+	// Count by type rather than by total. The settlement trigger appends an
+	// informational tax entry when the order carries PPN (orders.ppn_idr > 0,
+	// fixture = 3500), and that entry is deliberately affects_balance = FALSE.
+	// A total-only assertion cannot tell "the tax entry appeared" apart from
+	// "a money entry went missing and the tax entry replaced it", so the
+	// expected shape is pinned per type below.
+	baselineIDs := make(map[string]bool, len(baseline.Entries))
+	for _, entry := range baseline.Entries {
+		baselineIDs[entry.ID] = true
+	}
+	byType := make(map[string]int)
+	var balanceDelta int64
+	var taxEntries []*domain.MerchantStatementEntry
+	for _, entry := range statement.Entries {
+		if baselineIDs[entry.ID] {
+			continue
+		}
+		byType[entry.EntryType]++
+		if entry.AffectsBalance {
+			balanceDelta += entry.SignedAmountMinor
+		}
+		if entry.EntryType == "tax" {
+			taxEntries = append(taxEntries, entry)
+		}
+	}
+	expectedByType := map[string]int{
+		"sale":          1,
+		"commission":    1,
+		"promo_subsidy": 1,
+		"fee":           1,
+		"refund":        1,
+		"ads_spend":     1,
+		"adjustment":    1,
+		"payout":        1,
+		"tax":           1,
+	}
+	for entryType, want := range expectedByType {
+		if got := byType[entryType]; got != want {
+			t.Fatalf("statement entry type %q produced %d entries, want %d (all types: %v)",
+				entryType, got, want, byType)
+		}
+	}
+	for entryType, got := range byType {
+		if _, expected := expectedByType[entryType]; !expected {
+			t.Fatalf("unexpected statement entry type %q (%d entries): %v", entryType, got, byType)
+		}
+	}
+
+	// The tax entry is informational: it must report affects_balance = FALSE and
+	// must not move the merchant balance.
+	if len(taxEntries) != 1 {
+		t.Fatalf("expected exactly one tax entry, got %d", len(taxEntries))
+	}
+	taxEntry := taxEntries[0]
+	if taxEntry.AffectsBalance {
+		t.Fatalf("informational tax entry must not affect balance: %+v", taxEntry)
+	}
+	if taxEntry.AmountMinor != 3500 || taxEntry.Direction != "debit" {
+		t.Fatalf("tax entry shape unexpected: amount=%d direction=%s", taxEntry.AmountMinor, taxEntry.Direction)
+	}
+
+	// The decisive money assertion: the net balance moved by exactly the signed
+	// sum of balance-affecting entries. If the tax entry were counted, this
+	// would read 14000 instead of 17500.
+	if balanceDelta != 17500 {
+		t.Fatalf("balance-affecting entries sum to %d, want 17500", balanceDelta)
+	}
+	if got := totals.NetBalanceMinor - baselineTotals.NetBalanceMinor; got != balanceDelta {
+		t.Fatalf("net balance delta %d does not match balance-affecting entries %d (tax entry must be excluded)",
+			got, balanceDelta)
 	}
 }
 
