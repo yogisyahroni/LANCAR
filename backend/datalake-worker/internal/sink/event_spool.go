@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
+	"github.com/LANCAR/datalake-worker/internal/closer"
 	"os"
 	"path/filepath"
 	"sync"
@@ -63,15 +63,7 @@ func (s *EventSpool) Write(ctx context.Context, event domain.EventEnvelope) (boo
 	if err != nil {
 		return false, fmt.Errorf("open canonical event spool: %w", err)
 	}
-	defer func() {
-		// Data sudah di-Flush dan di-Sync sebelum titik ini, sehingga galat
-		// Close tidak mungkin menghilangkan baris yang baru ditulis. Tetap
-		// dicatat: kegagalan close pada berkas append bisa berarti deskriptor
-		// bocor, dan itu menumpuk seiring waktu.
-		if closeErr := file.Close(); closeErr != nil {
-			log.Printf("close canonical event spool %s: %v", path, closeErr)
-		}
-	}()
+	defer closer.Log("file", file)
 
 	line, err := json.Marshal(event)
 	if err != nil {

@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+	"tembus-backend/internal/closer"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -277,13 +278,7 @@ func routeModelHandler(engine *routing.RoutingEngine) http.HandlerFunc {
 		}
 
 		r.Body = http.MaxBytesReader(w, r.Body, 16*1024)
-		defer func() {
-			// Penutupan bukan alasan menghentikan proses, tetapi galatnya
-			// dicatat: penutupan yang gagal menandakan resource bocor.
-			if closeErr := r.Body.Close(); closeErr != nil {
-				log.Printf("close r.Body: %v", closeErr)
-			}
-		}()
+		defer closer.Log("body", r.Body)
 
 		var payload routeModelRequest
 		decoder := json.NewDecoder(r.Body)
@@ -354,13 +349,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("Failed to connect to primary database: %v", err)
 	}
-	defer func() {
-		// Penutupan bukan alasan menghentikan proses, tetapi galatnya
-		// dicatat: penutupan yang gagal menandakan resource bocor.
-		if closeErr := db.Close(); closeErr != nil {
-			log.Printf("close db: %v", closeErr)
-		}
-	}()
+	defer closer.Log("db", db)
 
 	if err := db.Ping(); err != nil {
 		log.Fatalf("Failed to ping primary database: %v", err)
@@ -372,13 +361,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("Failed to connect to read replica database: %v", err)
 	}
-	defer func() {
-		// Penutupan bukan alasan menghentikan proses, tetapi galatnya
-		// dicatat: penutupan yang gagal menandakan resource bocor.
-		if closeErr := readDB.Close(); closeErr != nil {
-			log.Printf("close readDB: %v", closeErr)
-		}
-	}()
+	defer closer.Log("readdb", readDB)
 
 	if err := readDB.Ping(); err != nil {
 		log.Fatalf("Failed to ping read replica database: %v", err)
@@ -391,25 +374,13 @@ func main() {
 		log.Fatalf("Failed to parse redis URL: %v", err)
 	}
 	rdb := redis.NewClient(opts)
-	defer func() {
-		// Penutupan bukan alasan menghentikan proses, tetapi galatnya
-		// dicatat: penutupan yang gagal menandakan resource bocor.
-		if closeErr := rdb.Close(); closeErr != nil {
-			log.Printf("close rdb: %v", closeErr)
-		}
-	}()
+	defer closer.Log("rdb", rdb)
 
 	logJSON("info", "redis connected", map[string]interface{}{})
 
 	// Initialize route selector dependencies with database-backed zone resolution.
 	flagReader := featureflags.NewFlagReader(db, readDB, rdb)
-	defer func() {
-		// Penutupan bukan alasan menghentikan proses, tetapi galatnya
-		// dicatat: penutupan yang gagal menandakan resource bocor.
-		if closeErr := flagReader.Close(); closeErr != nil {
-			log.Printf("close flagReader: %v", closeErr)
-		}
-	}()
+	defer closer.Log("flagreader", flagReader)
 	marketCode := strings.TrimSpace(os.Getenv("MARKET_CODE"))
 	if marketCode == "" {
 		marketCode = routing.DefaultMarketCode

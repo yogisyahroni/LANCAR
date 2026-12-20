@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/LANCAR/datalake-worker/internal/closer"
 	"log"
 	"sync"
 	"time"
@@ -44,9 +45,7 @@ func NewGPSConsumer(rabbitURL string) (*GPSConsumer, error) {
 
 	ch, err := conn.Channel()
 	if err != nil {
-		if closeErr := conn.Close(); closeErr != nil {
-			log.Printf("gps consumer: close connection after channel failure: %v", closeErr)
-		}
+		closer.Log("conn", conn)
 		return nil, fmt.Errorf("failed to open a channel: %w", err)
 	}
 
@@ -59,12 +58,8 @@ func NewGPSConsumer(rabbitURL string) (*GPSConsumer, error) {
 		nil,   // arguments
 	)
 	if err != nil {
-		if closeErr := ch.Close(); closeErr != nil {
-			log.Printf("gps consumer: close channel after queue declare failure: %v", closeErr)
-		}
-		if closeErr := conn.Close(); closeErr != nil {
-			log.Printf("gps consumer: close connection after queue declare failure: %v", closeErr)
-		}
+		closer.Log("ch", ch)
+		closer.Log("conn", conn)
 		return nil, fmt.Errorf("failed to declare a queue: %w", err)
 	}
 
@@ -185,13 +180,9 @@ func (c *GPSConsumer) flushBuffer() {
 
 func (c *GPSConsumer) Close() {
 	if c.ch != nil {
-		if err := c.ch.Close(); err != nil {
-			log.Printf("gps consumer: close channel: %v", err)
-		}
+		closer.Log("gps channel", c.ch)
 	}
 	if c.conn != nil {
-		if err := c.conn.Close(); err != nil {
-			log.Printf("gps consumer: close connection: %v", err)
-		}
+		closer.Log("gps connection", c.conn)
 	}
 }
