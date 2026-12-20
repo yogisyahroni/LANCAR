@@ -30,21 +30,30 @@ seed + env lengkap pada 2026-12-20:
 
 | Test | Berkas | Keputusan | Bukti |
 |---|---|---|---|
-| `TestMerchantAdsIntegration` | `merchant_ads_integration_test.go` | **AKTIF di CI** | PASS lokal dengan seed |
-| `TestMerchantBankAccountLifecycleIntegration` | `merchant_finance_statement_integration_test.go` | aktif menyusul | PASS lokal dengan seed |
-| `TestMerchantFinanceDiscrepancyQueueIntegration` | sama | aktif menyusul | PASS lokal dengan seed |
-| `TestMerchantFinanceStatementAppendOnlyIntegration` | sama | aktif menyusul | PASS lokal dengan seed |
-| `TestMerchantFinanceMarketCurrencyBoundaryIntegration` | sama | aktif menyusul | PASS lokal dengan seed |
-| `TestMerchantBranchScopedReportsIntegration` | sama | aktif menyusul | PASS lokal setelah order fixture diberi `merchant_id` |
-| `TestMerchantFinanceStatementIntegration` | sama | **tetap skip sementara** | gagal pada jumlah entri statement (9 vs 8 yang diharapkan); butuh investigasi trigger, dicatat sebagai temuan terbuka |
+| `TestMerchantAdsIntegration` | `merchant_ads_integration_test.go` | **AKTIF di CI** | PASS lokal + hijau CI `50640364822` |
+| `TestMerchantFinanceStatementIntegration` | `merchant_finance_statement_integration_test.go` | **AKTIF di CI** | selisih 9 vs 8 terbukti entri `tax` informasional (`affects_balance=false`); asersi kini per tipe + saldo |
+| `TestMerchantBankAccountLifecycleIntegration` | sama | **AKTIF di CI** | PASS lokal + hijau CI `50640364822` |
+| `TestMerchantFinanceDiscrepancyQueueIntegration` | sama | **AKTIF di CI** | PASS lokal + hijau CI `50640364822` |
+| `TestMerchantFinanceStatementAppendOnlyIntegration` | sama | **AKTIF di CI** | PASS lokal + hijau CI `50640364822` |
+| `TestMerchantFinanceMarketCurrencyBoundaryIntegration` | sama | **AKTIF di CI** | PASS lokal + hijau CI `50640364822` |
+| `TestMerchantBranchScopedReportsIntegration` | sama | **AKTIF di CI** | PASS lokal + hijau CI `50640364822` |
+| `TestMerchantQualityScoreIntegration` | `merchant_quality_integration_test.go` | **AKTIF di CI** | asersi tautologis diganti agregat berbobot; test membuat menu item sendiri |
 | `TestMerchantEnforcementIntegration` | `merchant_enforcement_integration_test.go` | tetap skip sementara | fixture membuat order `preparing` tanpa `order_legs`, ditolak trigger `enforce_order_leg_lifecycle` |
 | `TestMerchantLifecycleReleaseGateIntegration` | `merchant_lifecycle_release_gate_integration_test.go` | tetap skip sementara | aktivasi merchant butuh rantai `merchant_legal_profiles` + `merchant_market_verification_requirements`; tanpa itu `verification_status` dipaksa `pending` oleh trigger `guard_merchant_onboarding_state` |
-| `TestMerchantQualityScoreIntegration` | `merchant_quality_integration_test.go` | tetap skip sementara | skor hanya berasal dari rating bintang; fixture butuh komponen kualitas lain |
 
-Catatan penting: **keenam test "aktif menyusul" berbagi variabel DSN yang sama** dengan
-`TestMerchantFinanceStatementIntegration` (`TEMBUS_MERCHANT_FINANCE_TEST_DATABASE_URL`).
-Selama test itu masih gagal, variabel tersebut tidak boleh diisi di CI — kalau diisi, ia
-GAGAL, bukan lulus. Itulah alasan hanya ADS yang diaktifkan pada putaran ini.
+Sisa skip merchant-service karena itu **2** (enforcement + lifecycle), dan `maxSkips`
+diturunkan 9 → 2 dari run `50640364822`. Dua yang tersisa menunggu butir berikutnya:
+rantai fixture legal-profile/verification (lifecycle) dan `order_legs` untuk order
+`preparing` (enforcement).
+
+`TestMerchantQualityScoreIntegration` dulu dinyatakan "tetap skip karena skor hanya
+berasal dari rating bintang". Itu **kesimpulan yang salah dari asersi yang salah**:
+fixture memang belum punya bukti (`total_orders: 0`, `rating_count: 0`) sehingga semua
+komponen 100, dan asersi lama (`score == customer_review`) adalah tautologi yang selalu
+gagal tanpa membedakan "skor hanya rating" dari "agregat berbobot". Skor sebenarnya
+dihitung sebagai jumlah berbobot enam komponen oleh `merchant_quality_calculate`;
+asersi kini memeriksa `score == Σ(komponen × bobot)` dan tiga mutasi pada fungsi DB
+terbukti membunuhnya.
 
 ### order-service
 
