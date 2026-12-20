@@ -491,7 +491,10 @@ jobs:
             -v ON_ERROR_STOP=1 -f ci/seed_merchant_fixtures.sql
       - name: Run tests with race detector
         working-directory: ./backend/order-service
-        run: go test -race -timeout 20m ./...
+        # -v so the log records one PASS/SKIP line per test: without it, a
+        # green job cannot be distinguished from one where the DB suites
+        # skipped themselves because a DSN was missing.
+        run: go test -race -v -timeout 20m ./...
         env:
           # Satu variabel ini yang mengubah tes ber-DB dari SKIP menjadi jalan.
           TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL: "postgres://${{ env.CI_POSTGRES_USER }}:${{ env.CI_POSTGRES_PASSWORD }}@localhost:5432/${{ env.CI_POSTGRES_DB }}?sslmode=disable"
@@ -535,7 +538,10 @@ jobs:
             "host=localhost port=5432 user=${{ env.CI_POSTGRES_USER }} password=${{ env.CI_POSTGRES_PASSWORD }} dbname=${{ env.CI_POSTGRES_DB }} sslmode=disable" up
       - name: Run tests with race detector
         working-directory: ./backend/payment-service
-        run: go test -race -timeout 20m ./...
+        # -v so the log records one PASS/SKIP line per test: without it, a
+        # green job cannot be distinguished from one where the DB suites
+        # skipped themselves because a DSN was missing.
+        run: go test -race -v -timeout 20m ./...
         env:
           # The DB-backed payment repository tests read
           # TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL. This job used to set
@@ -583,7 +589,10 @@ jobs:
             -v ON_ERROR_STOP=1 -f ci/seed_merchant_fixtures.sql
       - name: Run tests with race detector
         working-directory: ./backend/merchant-service
-        run: go test -race -timeout 20m ./...
+        # -v so the log records one PASS/SKIP line per test: without it, a
+        # green job cannot be distinguished from one where the DB suites
+        # skipped themselves because a DSN was missing.
+        run: go test -race -v -timeout 20m ./...
         env:
           # Merchant-service had no race job at all before this, so its entire
           # finance/quality/enforcement suite ran only without -race.
