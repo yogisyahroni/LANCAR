@@ -181,6 +181,31 @@ Ini cacat yang **sama** dengan yang sudah dicatat pada `postgres_ledger_reposito
 saya terapkan sekarang: **pola test mutasi harus memuat seluruh test paket yang relevan**,
 dan diperiksa setiap kali test baru ditambahkan.
 
+## 2026-12-20 — `merchant-service/internal/repository/postgres_report_repository.go`
+
+Pembangun filter dan konversi NULL untuk laporan uang merchant. Salah di sini tidak
+membuat apa pun crash — laporannya hanya menyebut bisnis yang salah: filter cabang yang
+gagal berlaku menampilkan pendapatan satu outlet sebagai pendapatan semua outlet, dan
+jendela periode yang melebar membuat laporan harian mengutip pendapatan sebulan.
+
+| # | Mutasi | Perilaku yang dijaga | Hasil |
+|---|---|---|---|
+| 1 | Semua periode jadi seminggu | `weekly` tujuh hari, lainnya hari ini | **TERBUNUH** |
+| 2 | Filter cabang keluar walau branch kosong | Tanpa cabang berarti semua outlet | **TERBUNUH** |
+| 3 | Scope args tidak menambah branch | Jumlah argumen harus cocok dengan `$2` | **TERBUNUH** |
+| 4 | Abaikan alias pada filter periode | Alias tabel dari pemanggil dipakai | **TERBUNUH** |
+| 5 | NULL diperlakukan sebagai nol | Nilai hilang tampil sebagai fallback, bukan 0 | **TERBUNUH** |
+
+Hasil: **5 terbunuh, 0 hidup.**
+
+### Ekspektasi test yang salah, bukan bug kode
+
+Test pertama saya menuntut `nullStringValue` mempertahankan string kosong. Implementasinya
+memakai `value.Valid && strings.TrimSpace(value.String) != ""`, dan itu **disengaja**:
+kolom status dibaca sebagai `COALESCE(ms.status, rf.status, wr.status, '')`, sehingga `''`
+justru berarti "semua sumber NULL". Test dikoreksi untuk mengunci perilaku itu beserta
+alasannya; kode produksi tidak diubah.
+
 ## Target berikutnya
 
 Grup jalur uang yang masih terendah setelah ronde ini (angka run CI `50613358788`):
