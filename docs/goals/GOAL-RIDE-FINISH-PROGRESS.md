@@ -519,3 +519,75 @@ keduanya hijau di CI, jadi kegagalannya berasal dari residu database lokal.
 `TestMerchantFinanceStatementIntegration` yang gagal (9 entri vs 8 diharapkan); sampai itu
 dipahami, hanya test ADS yang boleh diaktifkan. `merchant/enforcement` dan
 `payment/refund` masih grup terendah.
+
+## Ronde 5 — 2026-12-20/21: empat sisa ditutup, skip merchant jadi nol
+
+### 1. Statement finance: hipotesis terbukti, bukan bug
+
+Dump entri membuktikan entri kesembilan adalah `tax` / `debit` / 3500 /
+**`affects_balance=false`** / `order_tax_snapshot` / "Order tax snapshot (informational)".
+Trigger settlement menambahkannya saat `orders.ppn_idr > 0` (fixture: 3500, ada di seed CI),
+dan net balance 17500 memang sudah mengecualikannya. **Bukan bug uang.** Test diubah:
+jumlah per tipe (peta ketat) + asersi bahwa entri pajak tidak mengubah saldo. Mutasi pada
+fungsi DB `materialize_merchant_settlement_statement` membuktikannya (3 terbunuh).
+
+Temuan sampingan: `TestMerchantQualityScoreIntegration` juga tidak memeriksa apa pun —
+asersinya `score == customer_review` adalah tautologi yang selalu gagal di fixture tanpa
+bukti. Diganti invarian `score == Σ(komponen × bobot)` dengan bobot dibaca dari DB, dan
+mutasi pada `merchant_quality_calculate` (3 terbunuh). Test itu juga kini membuat menu
+item sendiri karena merchant fixture tidak punya item katalog.
+
+### 2. Rantai aktivasi merchant + BUG produksi
+
+Seed ditambah `merchant_legal_profiles`, `merchant_market_verification_requirements`
+(market `ID`, bukan `ID-JK` yang tidak cocok dengan `merchants.market_code`), dan
+`merchant_documents`, lalu transisi lewat `transition_merchant_onboarding`
+(`SUBMITTED → VERIFYING → ACTIVE`). Branch fixture dikodekan `MAIN` karena test lifecycle
+mensyaratkannya. Seed idempoten: `merchant_documents` tidak punya kunci unik, jadi
+`ON CONFLICT` tidak mendedup — diganti `NOT EXISTS` (terbukti: run kedua `INSERT 0 0`).
+
+Mengaktifkan test itu memunculkan **bug produksi**: setiap transisi order merchant gagal
+dengan `42P08 inconsistent types deduced for parameter $1`, karena `$1` dipakai sebagai
+nilai kolom sekaligus pembanding teks. Artinya merchant tidak bisa menerima pesanan sama
+sekali — dan itu tidak terlihat karena satu-satunya test yang menyentuhnya di-skip.
+Diperbaiki dengan cast eksplisit, dicatat di `BUG-MERCHANT-TRANSITION-001.md`, dengan
+empat test regresi (accept, cancel + alasan tersimpan, replay idempoten, target tidak sah).
+Mutasi yang sah (mencabut cast) mengembalikan `42P08`; dua kandidat lain dinyatakan
+**tidak sah** dan tidak dihitung karena tidak menciptakan ambiguitas.
+
+### 3. Coverage jalur uang
+
+| Grup | Sebelum | Sesudah | Mutasi |
+|---|---:|---:|---:|
+| payment / refund | 14.02 | **64.49** | 4 |
+| merchant / enforcement | 38.46 | **79.49** | — |
+
+Tahap payment/refund menguji bagian `Ingest` yang belum pernah berjalan sama sekali
+(replay `duplicate: true` tanpa entri ledger kedua, regresi status dicatat sebagai
+exception dan berbalas 409, refund tanpa referensi 400, commit gagal 503) dengan
+`sqlmock` — bukan DSN payment, karena mengisi DSN itu memerahkan dua suite lain.
+
+Tahap enforcement mengubah urutan fixture: order dibuat dengan status terminal dulu,
+`order_legs` leg 1, baru status hidup. Simulasi "order selesai" juga harus pindah status
+ke `completed` sebelum leg dihapus, karena trigger menolak menghapus leg saat order aktif.
+Satu asersi global (`COUNT` order cocok = 1) diganti pemeriksaan order uji itu sendiri:
+hitungan global membaca 5 karena sisa order dari run sebelumnya, dan itu tidak ada
+hubungannya dengan aturan yang diuji.
+
+### Hasil akhir skip
+
+Merchant-service **10 → 0**. `maxSkips` 10 → 9 → 2 → 1 → 0 (setiap penurunan dari run CI
+hijau). Total skip repo 26 → 16.
+
+### Catatan cacat alat (lagi)
+
+1. Skrip mutasi kembali memutasi **asersi test**, bukan kode yang menghasilkan keadaan,
+   dan melaporkan HIDUP palsu — sudah diralat dan mutasinya dijadikan komentar penjelas.
+2. `set -euo pipefail` membuat langkah CI berhenti **sebelum** blok pelaporannya berjalan,
+   sehingga gate merah tanpa satu pun nama test. Sudah diperbaiki: status ditangkap dan
+   compile error/panic ikut disurface.
+3. Asersi test yang mematok teks galat membuat test lulus lokal dan gagal di DB bersih.
+   Diganti pemeriksaan properti. Reproduksinya dilakukan dengan DB probe dari
+   migrasi+seed, bukan menebak dari log CI.
+4. Heredoc `python - <<EOF` gagal di PowerShell (beberapa kali). Solusi yang dipakai:
+   tulis skrip ke berkas.
