@@ -74,7 +74,11 @@ func (r *PostgresNotificationRepo) MarkAsRead(ctx context.Context, notificationI
 	// owner so a forged notification ID cannot mark another user's delivery read.
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE communication_deliveries d
-		SET status='read', read_at=COALESCE(read_at, NOW()), updated_at=NOW()
+		-- read_at ada di KEDUA tabel (communication_deliveries dan
+		-- notifications), sehingga tanpa kualifikasi Postgres menolaknya dengan
+		-- 42702 "column reference read_at is ambiguous". Perbaikan ini
+		-- mengkualifikasikannya ke tabel yang memang diperbarui.
+		SET status='read', read_at=COALESCE(d.read_at, NOW()), updated_at=NOW()
 		FROM notifications n
 		WHERE d.notification_id=n.id
 		  AND n.id=$1 AND n.user_id=$2

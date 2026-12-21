@@ -102,7 +102,11 @@ func (r *serviceReportRepo) CreateTambalBanReport(ctx context.Context, report *d
 func (r *serviceReportRepo) GetTambalBanReportByOrderID(ctx context.Context, orderID string) (*domain.TambalBanReport, error) {
 	query := `
 		SELECT t.id, t.order_id, t.courier_id, t.tire_condition_before, t.tire_photo_before_url,
-		       service_duration_minutes, requested_hole_count, completed_hole_count,
+		       -- service_duration_minutes ada di KEDUA tabel yang di-join (orders
+		       -- dan tambal_ban_reports), jadi tanpa kualifikasi Postgres menolaknya
+		       -- dengan 42702 "column reference is ambiguous". Nilai yang dimaksud
+		       -- adalah durasi pengerjaan tambal ban, yaitu milik laporan (t).
+		       t.service_duration_minutes, requested_hole_count, completed_hole_count,
 		       price_per_hole_idr, service_total_idr, materials_used, notes,
 		       tire_condition_after, tire_photo_after_url, completed_at, t.created_at,
 		       COALESCE(dsp.metadata->>'customer_note', '')

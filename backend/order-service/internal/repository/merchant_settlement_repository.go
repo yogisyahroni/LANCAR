@@ -300,10 +300,13 @@ func (r *merchantSettlementRepository) GetMerchantBankInfo(ctx context.Context, 
 }
 
 func (r *merchantSettlementRepository) GetOrderByAWB(ctx context.Context, awbNumber string) (*domain.Order, error) {
+	// Kolom AWB pada orders bernama awb_number, bukan awb. Query lama gagal
+	// 42703 sehingga pencarian order lewat nomor AWB selalu error, bukan
+	// mengembalikan "tidak ditemukan".
 	row := r.db.QueryRowContext(ctx, `
-		SELECT id, customer_id, status, awb, created_at, updated_at
+		SELECT id, customer_id, status, awb_number, created_at, updated_at
 		FROM orders
-		WHERE awb = $1
+		WHERE awb_number = $1
 		LIMIT 1`, awbNumber)
 
 	o := &domain.Order{}

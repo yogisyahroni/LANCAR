@@ -29,21 +29,21 @@ yang sudah dimigrasi penuh. Kode galat yang dianggap bug:
 
 | Ukuran | Nilai |
 |---|---:|
-| Literal SQL diekstrak | 1.956 |
-| Di-PREPARE | 1.711 |
-| Dikecualikan (tertulis) | 245 |
-| Masih gagal (baseline) | 20 |
-| Entri baseline unik | 16 |
+| Literal SQL diekstrak | 1.929 |
+| Di-PREPARE | 1.702 |
+| Dikecualikan (tertulis) | 227 |
+| Masih gagal (baseline) | 7 |
+| Entri baseline unik | 7 |
 
 ## Pengecualian — tertulis, bukan diabaikan
 
 | Alasan | Jumlah |
 |---|---:|
-| Fragmen konkatenasi (literal menempel pada operator `+`) | 105 |
-| Matcher sqlmock (regex untuk mock, bukan query) | 52 |
+| Fragmen konkatenasi (literal menempel pada operator `+`) | 103 |
 | DDL/transaction (tidak dapat di-PREPARE) | 43 |
-| Parameter bernama sqlx (`:name`) | 35 |
-| Fragmen literal (daftar kolom terpotong tanpa FROM) | 30 |
+| Matcher sqlmock (regex untuk mock, bukan query) | 36 |
+| Parameter bernama sqlx (`:name`) | 36 |
+| Fragmen literal (daftar kolom terpotong tanpa FROM) | 6 |
 | Fragmen literal (berakhir dengan koma) | 2 |
 | Multi-statement literal | 1 |
 
@@ -161,7 +161,7 @@ run yang sama. Identitas kini menormalkan `p<N>` menjadi `pN`.
 
 ## Ratchet terhadap sisa kegagalan
 
-Masih ada 31 kegagalan yang diketahui, dan itu tidak disembunyikan. Gate memakai
+Masih ada 7 kegagalan yang diketahui, dan itu tidak disembunyikan. Gate memakai
 baseline tertulis `ci/prepare-all-baseline.json`:
 
 - kegagalan yang **sudah diketahui** → dicatat, gate lulus, pesannya
@@ -174,21 +174,41 @@ baseline tertulis `ci/prepare-all-baseline.json`:
 Identitas kegagalan sengaja **tidak** memuat nomor baris: menyunting berkas akan
 menggeser semua baris dan membuat baseline palsu.
 
-## Sisa 31 kegagalan (pekerjaan berikutnya, bukan disembunyikan)
+## Ronde 2: lima bug nyata ditutup, baseline 20 → 7
 
-Kelompoknya jelas dan semuanya menunjuk skema yang belum punya yang dirujuk kode:
+| Bug | Berkas | Galat | Akar masalah | Perbaikan |
+|---|---|---|---|---|
+| 1 | `merchant-service/.../postgres_merchant_order_repository.go` | 42703 | `o.merchant_promo_discount_idr` tidak ada di `orders` (kolom itu milik `merchant_settlements`, migrasi `20260808000002`) | subquery `SUM(merchant_promo_discount_idr)` dari `merchant_settlements` |
+| 2 | `order-service/.../aggregator_finance_repo.go` | 42601 `INSERT has more target columns than expressions` | 18 kolom, 17 ekspresi (`$15` lalu dua `NOW()`) | ditambah `$16` untuk `provider_claim_reference` |
+| 3 | `order-service/.../merchant_settlement_repository.go` | 42703 `column "awb" does not exist` | kolomnya `awb_number` | `SELECT`/`WHERE` memakai `awb_number` |
+| 4 | `order-service/.../notification_repo.go` | 42702 `read_at` ambigu | `read_at` ada di dua tabel yang di-join | dikualifikasikan `d.read_at` |
+| 5 | `order-service/.../service_report_repository.go` | 42702 `service_duration_minutes` ambigu | kolom ada di `orders` dan `tambal_ban_reports` | dikualifikasikan `t.service_duration_minutes` |
 
-- **Tabel tidak ada:** `courier_local_security_logs`, `user_notification_preferences`,
-  `couriers`, `user_devices`.
-- **Kolom tidak ada:** `users.name`, `orders.courier_id` (3 tempat, padahal
-  `order_legs.courier_id` ada), `orders.dropoff_lng`/`dropoff_lat`,
-  `orders.merchant_promo_discount_idr`, `merchant_documents.created_at`
-  (tabelnya memakai `uploaded_at`), `courier_profiles.last_active_at`.
-- **Galat mekanis:** `RETURNING` sebelum `ON CONFLICT` tidak sah di Postgres
-  (`customer_otp_deliveries`), `INSERT` dengan jumlah kolom ≠ ekspresi
-  (`logistics_exception_claims`), kolom ambigu (`read_at`, `service_duration_minutes`),
-  `GROUP BY` kurang lengkap (`food_favorites`), dan `date + unknown`
-  (`insurance_repo`).
+Rincian reproduksi dan perbaikannya: `docs/bug-sweep/BUG-SQL-PREPARE-002.md`.
+
+**Dua cacat gate yang ikut diperbaiki** (keduanya positif palsu, bukan bug SQL):
+
+- `looksLikeSql` menganggap prefiks sqlmock (`UPDATE x SET balance` tanpa `=`, `INSERT INTO t`
+tanpa `VALUES`/`SELECT`) sebagai SQL utuh → 42601 palsu. Kini `UPDATE` butuh assignment dan
+`INSERT` butuh sumber data.
+- Titik koma penutup yang menempel pada literal berakhir dengan komentar `--` tertelan komentar,
+sehingga psql menggabungkan pernyataan berikutnya dan melaporkan `syntax error at or near pN`.
+Titik koma kini ditulis di baris baru.
+
+Efeknya pada angka: 1.929 literal diekstrak, 1.702 di-PREPARE, 227 dikecualikan tertulis,
+7 masih gagal (7 identitas unik).
+
+## Sisa 7 kegagalan (pekerjaan berikutnya, bukan disembunyikan)
+
+| Kode | Lokasi | Sisa masalah |
+|---|---|---|
+| 42P01 | `auth-service/internal/repository/postgres_repository.go` | tabel `courier_local_security_logs` belum ada di migrasi |
+| 42P01 | `order-service/internal/repository/notification_repo.go` | tabel `user_notification_preferences` belum ada di migrasi |
+| 42803 | `order-service/internal/repository/food_favorite_repository.go` | `cfm.created_at` tidak masuk `GROUP BY` |
+| 42725 | `order-service/internal/repository/insurance_repo.go` | `operator is not unique: date + unknown` (butuh cast tipe interval/int) |
+| 22P02 | `order-service/internal/repository/merchant_settlement_repository.go` | literal json tidak valid saat di-PREPARE |
+| 42601 | `order-service/internal/repository/tracking_repo.go` | galat sintaks di sekitar `;` |
+| 42703 | `payment-service/internal/handler/refund_ingest_test.go` | kolom `intent_id` tidak ada pada query test |
 
 Setiap perbaikan menghapus entrinya dari baseline. Tidak ada yang ditandai
 selesai tanpa migrasi dan test.

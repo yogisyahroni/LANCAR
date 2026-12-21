@@ -62,9 +62,13 @@ export function looksLikeSql(sql) {
 
   switch (keyword) {
     case "UPDATE":
-      return /\bSET\b/.test(body);
+      // Perlu assignment, bukan sekadar kata SET: prefiks yang dipakai sebagai
+      // pola sqlmock ("UPDATE customer_wallets SET balance") tidak lengkap dan
+      // akan muncul sebagai 42601 palsu di gate.
+      return /\bSET\s+[A-Za-z_][A-Za-z0-9_]*\s*=/.test(sql);
     case "INSERT":
-      return /\bINTO\b/.test(body);
+      // INSERT butuh sumber data; "INSERT INTO tabel" saja adalah prefiks.
+      return /\bINTO\b/.test(body) && /\b(VALUES|SELECT|DEFAULT\s+VALUES)\b/.test(body);
     case "DELETE":
       return /\bFROM\b/.test(body);
     case "MERGE":
@@ -229,7 +233,12 @@ export function runPrepare(dsn, literals, { chunkSize = 40 } = {}) {
       // jadi penanda dan error berada di satu aliran dan urutannya benar.
       lines.push(`\\warn @@PREPARE ${idx}`);
       // Nama unik per literal supaya PREPARE ulang tidak menabrak nama lama.
-      lines.push(`PREPARE p${idx} AS ${lit.sql.replace(/;\s*$/, "")};`);
+      //
+      // Newline sebelum titik koma WAJIB: bila literal diakhiri komentar `--`,
+      // titik koma penutup ikut tertelan komentar dan psql menggabungkan
+      // pernyataan berikutnya, menghasilkan
+      // "syntax error at or near p<N>" yang bukan bug SQL sama sekali.
+      lines.push(`PREPARE p${idx} AS ${lit.sql.replace(/;\s*$/, "")}\n;`);
     });
     const script = lines.join("\n") + "\n";
     // VERBOSITY verbose menyertakan SQLSTATE di setiap ERROR; tanpa itu gate

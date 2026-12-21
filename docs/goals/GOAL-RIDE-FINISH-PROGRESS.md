@@ -688,3 +688,17 @@ pengerasan defensif. Audit diperbaiki agar tidak mengklaim lebih dari bukti.
 Cacat alat yang terulang: gate membaca stdout saja (psql menulis ERROR ke stderr, exit 0) sehingga
 melaporkan "semua lolos" tanpa melihat apa pun; penanda di aliran berbeda dari galat; dan deteksi
 konkatenasi dengan menebak isi. Semuanya diperbaiki dan dikunci test.
+
+## Ronde PREPARE-semua 2 (2026-12-21, lanjutan setelah sesi terputus)
+
+Lima query yang gagal PREPARE nyata ditutup di akar masalah: promo order merchant
+(`orders.merchant_promo_discount_idr` → subquery `merchant_settlements`), `INSERT` klaim biaya
+logistik 18 kolom vs 17 ekspresi, `orders.awb` → `awb_number`, `read_at` ambigu, dan
+`service_duration_minutes` ambigu. Dua positif palsu gate ikut diperbaiki (`looksLikeSql` pada
+prefiks sqlmock, titik koma yang tertelan komentar `--`). Baseline turun 20 → 7 kegagalan
+(16 → 7 identitas unik); rincian: `docs/bug-sweep/PREPARE-ALL.md` dan
+`docs/bug-sweep/BUG-SQL-PREPARE-002.md`. Sisa 7 tetap tercatat di baseline, tidak disembunyikan.
+
+Catatan alat: DB dev lokal tidak bisa dipakai gate penuh — riwayat `goose_db_version` bolong 29
+migrasi sehingga `goose up` menolak, dan goose v3.30.2 lokal gagal pada migrasi partisi
+`tembus_ensure_partitions`. Verifikasi gate penuh karenanya lewat CI pada DB bermigrasi penuh.

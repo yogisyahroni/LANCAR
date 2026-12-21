@@ -256,7 +256,11 @@ func (r *aggregatorFinanceRepository) CreateClaim(ctx context.Context, claim *do
 			id, order_id, awb_number, exception_type, provider_name, claim_amount_idr,
 			item_value_idr, insurance_coverage_idr, provider_payout_idr, customer_compensation_idr, merchant_compensation_idr,
 			provider_claim_reference, fee_borne_by, evidence_urls, status, notes, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NOW(), NOW())
+		-- 18 kolom menuntut 18 ekspresi. Versi sebelumnya berhenti di $15 lalu
+		-- menyisipkan dua NOW() saja, sehingga Postgres menolak dengan
+		-- "INSERT has more target columns than expressions" - klaim biaya
+		-- logistik tidak pernah bisa dibuat.
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NOW(), NOW())
 		ON CONFLICT (order_id, exception_type) DO NOTHING
 	`
 	_, err := r.db.ExecContext(ctx, query,

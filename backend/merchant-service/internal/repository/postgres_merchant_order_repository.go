@@ -284,7 +284,11 @@ func (r *postgresMerchantOrderRepository) GetOrderDetail(ctx context.Context, me
 	if err := r.readDB.QueryRowContext(ctx, `
 		SELECT COALESCE((SELECT SUM(subtotal) FROM food_order_items WHERE order_id = o.id), 0),
 		       COALESCE(o.distance_fee_idr, 0), COALESCE(o.platform_fee_idr, 0),
-		       COALESCE(o.merchant_promo_discount_idr, 0),
+		       -- merchant_promo_discount_idr ada di merchant_settlements, BUKAN
+		       -- di orders (migrasi 20260808000002 menambahkannya ke settlement).
+		       -- Query lama gagal 42703 sehingga rincian order merchant selalu
+		       -- error, bukan sekadar menampilkan promo 0.
+		       COALESCE((SELECT SUM(merchant_promo_discount_idr) FROM merchant_settlements WHERE order_id = o.id), 0),
 		       COALESCE((SELECT SUM(amount_idr) FROM refunds WHERE order_id = o.id AND status NOT IN ('failed', 'cancelled')), 0),
 		       COALESCE((SELECT SUM(net_payout_idr) FROM merchant_settlements WHERE order_id = o.id), 0)
 		FROM orders o WHERE o.id = $1 AND o.merchant_id = $2`, orderID, merchantID).Scan(
