@@ -702,3 +702,27 @@ prefiks sqlmock, titik koma yang tertelan komentar `--`). Baseline turun 20 → 
 Catatan alat: DB dev lokal tidak bisa dipakai gate penuh — riwayat `goose_db_version` bolong 29
 migrasi sehingga `goose up` menolak, dan goose v3.30.2 lokal gagal pada migrasi partisi
 `tembus_ensure_partitions`. Verifikasi gate penuh karenanya lewat CI pada DB bermigrasi penuh.
+
+## Ronde 8 — 2026-12-21: sapuan PREPARE tuntas, baseline 31 -> 0
+
+Gerbang PREPARE kini hijau tanpa daftar "galat yang sudah diketahui": 1.940 literal
+diekstrak, 1.711 di-PREPARE, 229 dikecualikan dengan alasan tertulis, 0 gagal.
+Baseline dikosongkan, jadi setiap kegagalan baru langsung memerahkan CI.
+
+Bug terakhir yang ditutup: dua tabel yang dipakai kode tetapi tidak pernah dibuat
+migrasi (`courier_local_security_logs`, `user_notification_preferences`). Migrasi
+`20261221000003` menambahkannya, dan dua test integrasi membuktikannya dua arah:
+PASS dengan migrasi, FAIL 42P01 saat tabel dihapus, lalu PASS lagi setelah
+dipulihkan.
+
+Tiga kelas positif palsu gate ditutup dengan deteksi berbasis konteks pemanggilan
+(matcher sqlmock, argumen `regexp.MustCompile`, fragmen `strings.Builder`), bukan
+dengan menebak isi literal. Satu cacat yang membuat CI merah keliru juga
+diperbaiki: titik koma penutup ditulis di baris baru agar komentar `--` tidak
+menelannya.
+
+Batas gate dicatat jujur: `ON CONFLICT` tanpa unique index lolos PREPARE dan baru
+gagal saat eksekusi. Karena itu setiap perbaikan ikut dibuktikan lewat eksekusi,
+bukan hanya parse.
+
+Butir 2, 3, dan 4 sudah tertutup lebih dulu dengan bukti eksekusi dan CI hijau.

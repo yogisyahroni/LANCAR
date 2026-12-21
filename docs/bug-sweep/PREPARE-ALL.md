@@ -29,11 +29,11 @@ yang sudah dimigrasi penuh. Kode galat yang dianggap bug:
 
 | Ukuran | Nilai |
 |---|---:|
-| Literal SQL diekstrak | 1.929 |
-| Di-PREPARE | 1.702 |
-| Dikecualikan (tertulis) | 227 |
-| Masih gagal (baseline) | 7 |
-| Entri baseline unik | 7 |
+| Literal SQL diekstrak | 1.940 |
+| Di-PREPARE | 1.711 |
+| Dikecualikan (tertulis) | 229 |
+| Masih gagal (baseline) | **0** |
+| Entri baseline unik | **0** |
 
 ## Pengecualian — tertulis, bukan diabaikan
 
@@ -46,6 +46,8 @@ yang sudah dimigrasi penuh. Kode galat yang dianggap bug:
 | Fragmen literal (daftar kolom terpotong tanpa FROM) | 6 |
 | Fragmen literal (berakhir dengan koma) | 2 |
 | Multi-statement literal | 1 |
+| Fragmen `strings.Builder` (dirakit belakangan) | 1 |
+| Regex Go (`regexp.MustCompile`, bukan query) | 1 |
 
 Empat kelas pertama adalah **artefak alat**, bukan SQL yang pernah mencapai
 Postgres: `sqlx.NamedExecContext` menulis ulang `:name` menjadi `$N` sebelum
@@ -100,6 +102,7 @@ format Go.
 | 5 | `merchant-service/.../postgres_merchant_staff_repository.go`, `order-service/.../tracking_repo.go` (2 query), `sos_repo.go`, `food_batch_repository.go` | 42703 `users.name`, `courier_profiles.last_active_at`, `orders.dropoff_lng`; 42P01 `user_devices` | Nama staf kosong, heartbeat & deteksi kurir idle gagal, token FCM SOS tidak terkirim, pencarian batch food gagal |
 | 6 | `auth-service/.../google_auth_repository.go` (`RecordOTPDelivery`) | 42601 `RETURNING` sebelum `ON CONFLICT`, lalu 42703 `updated_at` | Pencatatan setiap pengiriman OTP selalu gagal |
 | 7 | `order-service/.../sos_repo.go` (`SetPriorityMultiplier`), `availability_repository.go`, `internal/worker/tier_evaluator.go` | 42P01 `couriers`; 42703 `orders.courier_id` | Pengali prioritas SOS tidak pernah diterapkan, sisa waktu order aktif gagal dihitung, evaluasi tier kurir gagal |
+| 8 | `auth-service/.../postgres_repository.go` (`LogLocalSecurityEvent`), `order-service/.../notification_repo.go` (`GetPreferences`, `UpdatePreferences`) | 42P01 `courier_local_security_logs`, `user_notification_preferences` | Jejak audit aksi keamanan kurir tidak pernah tercatat; preferensi notifikasi pengguna tidak pernah tersimpan |
 
 Bug #2 diperbaiki lewat migrasi
 `20261221000001_users_store_name_and_default_pickup_address.sql`: kedua kolom
@@ -195,10 +198,20 @@ tanpa `VALUES`/`SELECT`) sebagai SQL utuh → 42601 palsu. Kini `UPDATE` butuh a
 sehingga psql menggabungkan pernyataan berikutnya dan melaporkan `syntax error at or near pN`.
 Titik koma kini ditulis di baris baru.
 
-Efeknya pada angka: 1.929 literal diekstrak, 1.702 di-PREPARE, 227 dikecualikan tertulis,
-7 masih gagal (7 identitas unik).
+Efeknya pada angka: 1.940 literal diekstrak, 1.711 di-PREPARE, 229 dikecualikan
+tertulis, dan **0 masih gagal**.
 
-## Sisa 7 kegagalan (pekerjaan berikutnya, bukan disembunyikan)
+## Sisa kegagalan: tidak ada
+
+Baseline kini **kosong**. Setiap kegagalan baru langsung memerahkan gate tanpa
+perlu diperbarui manual. Dua temuan terakhir — tabel `courier_local_security_logs`
+dan `user_notification_preferences` yang dipakai kode tetapi tidak pernah dibuat
+migrasi — ditutup lewat migrasi `20261221000003`, dengan test regresi yang
+dibuktikan dua arah: PASS dengan migrasi, FAIL `42P01` saat tabelnya dihapus.
+Rincian: `docs/bug-sweep/BUG-MISSING-TABLES-001.md`.
+
+Bagian di bawah ini menyimpan catatan historis temuan saat baseline masih berisi
+7 kegagalan, supaya cara menemukannya tetap terbaca.
 
 | Kode | Lokasi | Sisa masalah |
 |---|---|---|
