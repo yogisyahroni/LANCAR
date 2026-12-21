@@ -209,6 +209,33 @@ func TestRideAudioRepositorySmoke(t *testing.T) {
 	if _, err := repo.PurgeExpiredRideAudio(ctx, time.Now(), 10); err != nil {
 		t.Fatalf("PurgeExpiredRideAudio: %v", err)
 	}
+
+	// AttachRideAudioIncident: rekaman harus sudah ada (dibuat StoreRideAudioUpload
+	// di atas), lalu ditautkan ke satu insiden keselamatan.
+	incidentID := uuid.NewString()
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO safety_incidents (
+			id, reporter_id, market_code, category, severity, state, escalation_state, context
+		) VALUES ($1, $2, 'ID-JK', 'harassment', 'HIGH', 'OPEN', 'NONE', '{}'::jsonb)`,
+		incidentID, f.CourierUserID); err != nil {
+		t.Fatalf("seed safety incident: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(context.Background(), `UPDATE ride_audio_recordings SET incident_id = NULL WHERE order_id = $1`, f.OrderID)
+		_, _ = db.ExecContext(context.Background(), `DELETE FROM safety_incidents WHERE id = $1`, incidentID)
+	})
+	if err := repo.AttachRideAudioIncident(ctx, f.OrderID, incidentID); err != nil {
+		t.Fatalf("AttachRideAudioIncident: %v", err)
+	}
+	var attachedIncident sql.NullString
+	if err := db.QueryRowContext(ctx, `
+		SELECT incident_id::text FROM ride_audio_recordings WHERE order_id = $1`, f.OrderID).
+		Scan(&attachedIncident); err != nil {
+		t.Fatalf("read attached incident: %v", err)
+	}
+	if !attachedIncident.Valid || attachedIncident.String != incidentID {
+		t.Fatalf("incident_id = %v, want %s", attachedIncident, incidentID)
+	}
 }
 
 func TestRideBookedPassengerRepositorySmoke(t *testing.T) {

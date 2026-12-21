@@ -132,6 +132,10 @@ func TestRideVehicleRepositorySmoke(t *testing.T) {
 		Model:       "SmokeModel-" + uuid.NewString()[:8],
 		VehicleType: domain.RideVehicleMotor,
 		Powertrain:  domain.RidePowertrainICE,
+		// Rule RH_MOTOR_NYAMAN menuntut engine_cc >= 150 dan RH_MOTOR_HEMAT
+		// engine_cc <= 149; tanpa engine_cc tidak ada rule yang cocok dan
+		// ClassifyAndStore menolak dengan 'matches no service class rule'.
+		EngineCC: func() *int { v := 150; return &v }(),
 	}
 	added, err := repo.AddCatalogModel(ctx, model, &actor)
 	if err != nil {
@@ -148,5 +152,41 @@ func TestRideVehicleRepositorySmoke(t *testing.T) {
 	// DeclaredAccessibilityForCouriers: daftar kosong pun harus menjalankan SQL.
 	if _, err := repo.DeclaredAccessibilityForCouriers(ctx, []string{}); err != nil {
 		t.Fatalf("DeclaredAccessibilityForCouriers: %v", err)
+	}
+
+	// ClassifyAndStore dan OverrideServiceClass butuh courier_vehicles yang
+	// menunjuk catalog_id - keduanya JOIN ke ride_vehicle_catalog.
+	merchantless := seedRideSmoke(t, ctx, db)
+	vehicleID := uuid.NewString()
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO courier_vehicles (
+			id, courier_profile_id, catalog_id, plate_number, max_weight_kg, is_primary
+		) VALUES ($1, $2, $3, $4, 20, TRUE)`,
+		vehicleID, merchantless.CourierID, added.ID.String(), "SMK"+uuid.NewString()[:7]); err != nil {
+		t.Fatalf("seed courier vehicle: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(context.Background(), `DELETE FROM courier_vehicles WHERE id = $1`, vehicleID)
+	})
+
+	classified, err := repo.ClassifyAndStore(ctx, uuid.MustParse(vehicleID), actor)
+	if err != nil {
+		t.Fatalf("ClassifyAndStore: %v", err)
+	}
+	if classified == nil {
+		t.Fatal("ClassifyAndStore mengembalikan nil untuk kendaraan yang ada")
+	}
+	if classified.ServiceClass == "" {
+		t.Fatal("ClassifyAndStore tidak menetapkan service_class")
+	}
+
+	// Override ke kelas yang memang terdaftar di rule set aktif.
+	overridden, err := repo.OverrideServiceClass(ctx, uuid.MustParse(vehicleID), actor,
+		"RH_MOTOR_NYAMAN", "smoke test override")
+	if err != nil {
+		t.Fatalf("OverrideServiceClass: %v", err)
+	}
+	if overridden == nil || overridden.ServiceClass != "RH_MOTOR_NYAMAN" {
+		t.Fatalf("OverrideServiceClass = %+v, want RH_MOTOR_NYAMAN", overridden)
 	}
 }

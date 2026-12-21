@@ -34,18 +34,26 @@ Enam jalur dieksekusi dan **semuanya PASS** pada database bermigrasi penuh:
 |---|---|---|---|
 | `ride_abuse_appeal_repository.go` | `RecordRideAbuseEscalation`, `GetRideAbuseEscalation`, `CreateRideAbuseAppeal`, `GetRideAbuseAppeal`, `ListPendingRideAbuseAppeals`, `DecideRideAbuseAppeal` | mock saja | **integrasi PASS** |
 | `ride_pricing_repository.go` | `CurrentPolicy`, `PublishPolicy`, `UpsertTariffBand`, `TariffBand`, `ListTariffBands`, `RecentConfigAudit`, `SetPromoBudget`, `PromoBudget` | mock saja | **integrasi PASS** |
-| `ride_vehicle_repository.go` | `CatalogModels`, `CurrentServiceClassRules`, `RideEligibleVehicles`, `AddCatalogModel`, `DeclaredAccessibilityForCouriers`, `SetVerificationStatus` (test terpisah) | mock saja | **integrasi PASS** |
-| `ride_audio_repository.go` | `OpenRideAudioSession`, `SaveRideAudioConsent`, `ListRideAudioConsents`, `StoreRideAudioUpload`, `GetRideAudioRecording`, `LoadRideAudioCiphertext`, `WriteRideAudioAudit`, `PurgeExpiredRideAudio` | tidak ada | **integrasi PASS** |
+| `ride_vehicle_repository.go` | `CatalogModels`, `CurrentServiceClassRules`, `RideEligibleVehicles`, `AddCatalogModel`, `DeclaredAccessibilityForCouriers`, `ClassifyAndStore`, `OverrideServiceClass`, `SetVerificationStatus` (test terpisah) | mock saja | **integrasi PASS** |
+| `ride_audio_repository.go` | `OpenRideAudioSession`, `SaveRideAudioConsent`, `ListRideAudioConsents`, `StoreRideAudioUpload`, `GetRideAudioRecording`, `LoadRideAudioCiphertext`, `AttachRideAudioIncident`, `WriteRideAudioAudit`, `PurgeExpiredRideAudio` | tidak ada | **integrasi PASS** |
 | `ride_booked_passenger_repository.go` | `SaveRideBookedPassenger`, `GetRideBookedPassenger`, `MarkRideBookedPassengerNotified`, `PurgeRideBookedPassengerPhone`, `PurgeExpiredRideBookedPassengerPhones` | mock saja | **integrasi PASS** |
 | `ride_lost_item_repository.go` | `CreateRideLostItemCase` | mock saja | **integrasi PASS** |
 
-Metode yang **belum** tercakup smoke ini, disebut apa adanya:
-`ride_lost_item_repository.go` hanya punya satu metode publik (`CreateRideLostItemCase`), jadi
-tercakup penuh. `ride_vehicle_repository.go` `ClassifyAndStore` dan `OverrideServiceClass`
-dieksekusi oleh test lain di paket (`ride_vehicle_repository_test.go`) yang memakai sqlmock,
-dan belum masuk smoke ini. `ride_waiting_contract_sweep_repository.go` berisi fungsi
-paket berbasis `*sql.Tx` yang sudah punya integration test ber-DB
+Semua metode publik pada tujuh berkas `ride_*` kini tercakup, kecuali satu:
+`ride_lost_item_repository.go` punya satu metode publik (`CreateRideLostItemCase`) dan tercakup
+penuh. `ride_waiting_contract_sweep_repository.go` berisi **fungsi paket** berbasis `*sql.Tx`
+(bukan metode repository) yang sudah punya integration test ber-DB
 (`ride_waiting_contract_sweep_integration_test.go`).
+
+`AttachRideAudioIncident` dan dua metode vehicle (`ClassifyAndStore`,
+`OverrideServiceClass`) awalnya belum tercakup smoke ini. Ketiganya ditambahkan setelah
+run CI pertama hijau — bukan karena ada bug, tetapi karena objektifnya "setiap metode
+publik", dan menutupnya dengan setengah cakupan akan membuat dokumen ini salah.
+
+`ClassifyAndStore` menuntut katalog yang cocok dengan rule aktif: `RH_MOTOR_NYAMAN`
+mensyaratkan `engine_cc >= 150`, `RH_MOTOR_HEMAT` `<= 149`. Tanpa `engine_cc` pada
+katalog, tidak ada rule yang cocok dan repository menolak dengan
+"matches no service class rule" — fixture yang kurang, bukan bug.
 
 ## Cleanup fixture: dibuktikan, bukan diasumsikan
 
@@ -87,6 +95,7 @@ kekurangan fixture saya sendiri**, dan dicatat supaya tidak terbaca sebagai bug:
 | `ride vehicle_type "motor" is not supported` | konstanta bernilai `"MOTOR"`/`"CAR"` |
 | `zone_code must be 1-8 characters` | `smoke-zone` terlalu panjang |
 | `requires source_ref unless it is a fixture` | jalur sahnya `IsFixture: true`, bukan memalsukan verifikasi |
+| `matches no service class rule` | katalog butuh `engine_cc` agar cocok dengan rule aktif |
 
 Kolom terakhir sengaja memakai `IsFixture: true` yang memang disediakan domain.
 Memalsukan `source_ref`/`verified_by` hanya agar test lulus akan menulis klaim
