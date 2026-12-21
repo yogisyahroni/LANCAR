@@ -1,6 +1,6 @@
 # BUG-USERS-STORE-NAME-001 — kolom yang dipakai kode tapi tidak pernah dibuat migrasi
 
-**Status:** FIXED (migrasi + verifikasi) — tetapi **tanpa test regresi** (lihat "Sisa pekerjaan")
+**Status:** FIXED (migrasi + test regresi, dibuktikan dua arah)
 **Ditemukan:** 2026-12-21, oleh gerbang PREPARE (`scripts/ci/prepare-all-guard.mjs`)
 **Tingkat:** Kritis — login, registrasi, dan pembacaan payment link tidak pernah bisa berjalan
 **Berkas:** `backend/auth-service/internal/repository/postgres_repository.go`,
@@ -64,16 +64,38 @@ Tiga sebab, dan ketiganya berlapis:
 3. Tidak ada yang mem-PREPARE pernyataan tersebut, jadi galat tipe/skema tidak
    pernah muncul sampai ada pengguna sungguhan.
 
-## Sisa pekerjaan — disebut apa adanya
+## Test regresi
 
-**Tidak ada test regresi untuk bug ini.** Yang membuktikan perbaikan hanyalah
-gerbang PREPARE: sebelum migrasi keempat pernyataan gagal `42703`, sesudahnya
-lolos. Itu bukti parse, bukan bukti eksekusi.
+`backend/auth-service/internal/repository/postgres_users_store_name_test.go`
 
-Test integrasi yang layak (registrasi lewat `Create` lalu `GetByPhoneNumber`,
-dan `GetByID` payment link) belum ditulis karena kebutuhan fixture-nya lebih besar
-dari yang tersisa di ronde ini. Sampai test itu ada, status perbaikan ini
-**PARTIAL**, bukan COMPLETE.
+Menjalankan tiga pernyataan yang menyebut kolom itu ke Postgres sungguhan:
+`Create` (INSERT), `GetByPhoneNumber` (SELECT), `GetByID` (SELECT), lalu menulis
+dan membaca `default_pickup_address`. Nilai `store_name` dituntut terputar balik
+utuh, bukan sekadar "tidak error".
+
+Bukti dua arah, karena test yang lulus saja tidak membuktikan apa pun:
+
+| Skema | Hasil |
+|---|---|
+| Dengan migrasi `20261221000001` | **PASS** |
+| Kolom dihapus (`ALTER TABLE users DROP COLUMN`) | **FAIL** — `42703 column "store_name" of relation "users" does not exist` |
+
+## Temuan sampingan: skema bisa menyimpang dari riwayat goose
+
+Saat mengembalikan kolom untuk uji dua arah, `goose up` melaporkan
+`no migrations to run. current version: 20261221000001` — padahal kolomnya baru
+saja dihapus manual, jadi skema tidak lagi cocok dengan versi yang tercatat.
+Artinya pada database yang pernah disentuh manual, `goose up` **tidak** akan
+memperbaiki skema. Itu bukan bug kode, tetapi jebakan operasional yang perlu
+diketahui: pemulihan harus lewat migrasi eksplisit, bukan mengandalkan goose
+melihat versi.
+
+## Sisa pekerjaan
+
+Test regresi menutup jalur auth (`Create`, `GetByPhoneNumber`, `GetByID`).
+Jalur `Update` dan pembacaan payment link di order-service **belum** punya test
+integrasi sendiri; keduanya menyebut kolom yang sama dan diperbaiki oleh migrasi
+yang sama, tetapi itu belum dieksekusi oleh test.
 
 ## Dampak lintas lapisan
 

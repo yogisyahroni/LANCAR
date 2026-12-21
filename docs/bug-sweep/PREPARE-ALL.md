@@ -100,6 +100,10 @@ Bug #2 diperbaiki lewat migrasi
 `20261221000001_users_store_name_and_default_pickup_address.sql`: kedua kolom
 dipakai kode tetapi tidak pernah dibuat migrasi mana pun.
 
+Test regresinya (`backend/auth-service/internal/repository/postgres_users_store_name_test.go`)
+dibuktikan dua arah: **PASS** dengan migrasi, dan **FAIL** `42703` ketika kolomnya
+dihapus. Rincian: `docs/bug-sweep/BUG-USERS-STORE-NAME-001.md`.
+
 Setelah perbaikan, **42P08 hilang sepenuhnya** dari laporan dan 42703 turun
 30 → 24. Gate merespons perbaikan, bukan sekadar melaporkan angka statis.
 
