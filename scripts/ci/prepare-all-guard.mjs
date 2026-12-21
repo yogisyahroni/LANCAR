@@ -401,7 +401,14 @@ function identityOf(literal, code, message) {
   // yang sama menjadi identitas yang sama - kegagalan baru bisa menyamar
   // sebagai entri baseline lama dan lolos tanpa terdeteksi. Hanya angka yang
   // dinormalisasi, karena posisi parameter bergeser saat query disunting.
-  const normalized = message.replace(/\b\d+\b/g, "N").slice(0, 120);
+  // Nama PREPARE yang dibuat gate (`p1517`) memuat nomor urut yang bergeser
+  // setiap kali literal ditambah atau dihapus. Tanpa normalisasi ini, identitas
+  // yang sama terlihat "sudah diperbaiki" di satu sisi dan "baru" di sisi lain
+  // pada run berikutnya - persis yang membuat CI 8bae4677 merah.
+  const normalized = message
+    .replace(/\bp\d+\b/g, "pN")
+    .replace(/\b\d+\b/g, "N")
+    .slice(0, 120);
   return `${literal.file}#${code}#${normalized}`;
 }
 

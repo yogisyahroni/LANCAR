@@ -124,12 +124,21 @@ func seedRideSmoke(t *testing.T, ctx context.Context, db *sql.DB) rideSmokeFixtu
 
 	t.Cleanup(func() {
 		bg := context.Background()
-		// Anak dulu, induk terakhir.
-		_, _ = db.ExecContext(bg, `DELETE FROM ride_lost_item_cases WHERE order_id = $1`, f.OrderID)
+		// Anak dulu, induk terakhir. Urutan ini ditentukan oleh FK yang benar-
+		// benar ada, bukan tebakan: `orders` tertahan oleh refunds,
+		// merchant_statement_entries, disputes, dan order_legs.
+		//
+		// Nama tabel di sini HARUS yang benar-benar ada. Versi pertama memakai
+		// ride_lost_item_cases / ride_audio_uploads / ride_audio_sessions yang
+		// tidak pernah ada di skema; galatnya ditelan `_, _ =` sehingga cleanup
+		// gagal diam-diam di lokal. Gate PREPARE menangkapnya sebagai 42P01 di CI.
+		_, _ = db.ExecContext(bg, `DELETE FROM merchant_statement_entries WHERE order_id = $1`, f.OrderID)
+		_, _ = db.ExecContext(bg, `DELETE FROM refunds WHERE order_id = $1`, f.OrderID)
+		_, _ = db.ExecContext(bg, `DELETE FROM disputes WHERE order_id = $1`, f.OrderID)
 		_, _ = db.ExecContext(bg, `DELETE FROM ride_booked_passengers WHERE order_id = $1`, f.OrderID)
-		_, _ = db.ExecContext(bg, `DELETE FROM ride_audio_uploads WHERE order_id = $1`, f.OrderID)
 		_, _ = db.ExecContext(bg, `DELETE FROM ride_audio_consents WHERE order_id = $1`, f.OrderID)
-		_, _ = db.ExecContext(bg, `DELETE FROM ride_audio_sessions WHERE order_id = $1`, f.OrderID)
+		_, _ = db.ExecContext(bg, `DELETE FROM ride_audio_recordings WHERE order_id = $1`, f.OrderID)
+		_, _ = db.ExecContext(bg, `DELETE FROM order_events WHERE order_id = $1`, f.OrderID)
 		_, _ = db.ExecContext(bg, `DELETE FROM order_legs WHERE order_id = $1`, f.OrderID)
 		_, _ = db.ExecContext(bg, `DELETE FROM orders WHERE id = $1`, f.OrderID)
 		_, _ = db.ExecContext(bg, `DELETE FROM merchants WHERE id = $1`, f.MerchantID)

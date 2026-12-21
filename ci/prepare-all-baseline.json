@@ -1,6 +1,6 @@
 {
   "note": "Kegagalan PREPARE yang sudah diketahui. Daftar ini hanya boleh menyusut; gate gagal bila ada kegagalan baru. Lihat docs/bug-sweep/PREPARE-ALL.md.",
-  "identityFormat": "file#sqlstate#pesan-ternormalisasi (nama kolom dipertahankan, angka dinormalisasi, tanpa nomor baris)",
+  "identityFormat": "file#sqlstate#pesan-ternormalisasi (nama kolom dipertahankan, angka dan nama PREPARE dinormalisasi, tanpa nomor baris)",
   "known": [
     "auth-service/internal/repository/agreement_repo.go#42703#N: column u.name does not exist",
     "auth-service/internal/repository/google_auth_repository.go#42601#N: syntax error at or near \"ON\"",
@@ -27,7 +27,7 @@
     "order-service/internal/repository/tracking_repo.go#42703#N: column \"last_active_at\" does not exist",
     "order-service/internal/repository/tracking_repo.go#42703#N: column \"last_active_at\" of relation \"courier_profiles\" does not exist",
     "order-service/internal/worker/tier_evaluator.go#42703#N: column o.courier_id does not exist",
-    "payment-service/internal/handler/refund_ingest_test.go#42601#N: syntax error at or near \"p1517\"",
+    "payment-service/internal/handler/refund_ingest_test.go#42601#N: syntax error at or near \"pN\"",
     "payment-service/internal/repository/wallet_error_propagation_test.go#42601#N: syntax error at or near \";\""
   ]
 }

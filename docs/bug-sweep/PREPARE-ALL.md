@@ -29,9 +29,9 @@ yang sudah dimigrasi penuh. Kode galat yang dianggap bug:
 
 | Ukuran | Nilai |
 |---|---:|
-| Literal SQL diekstrak | 1.890 |
-| Di-PREPARE | 1.646 |
-| Dikecualikan (tertulis) | 244 |
+| Literal SQL diekstrak | 1.938 |
+| Di-PREPARE | 1.693 |
+| Dikecualikan (tertulis) | 245 |
 | Masih gagal (baseline) | 31 |
 | Entri baseline unik | 27 |
 
@@ -102,6 +102,23 @@ dipakai kode tetapi tidak pernah dibuat migrasi mana pun.
 
 Setelah perbaikan, **42P08 hilang sepenuhnya** dari laporan dan 42703 turun
 30 → 24. Gate merespons perbaikan, bukan sekadar melaporkan angka statis.
+
+### Bug ketiga: gate menangkap kesalahan pada test baru saya sendiri
+
+Run CI pertama dengan gate ini (`8bae4677`) **merah**, dan penyebabnya bukan kode
+produksi melainkan test smoke ride yang baru saya tulis: blok cleanup-nya menyebut
+`ride_lost_item_cases`, `ride_audio_uploads`, dan `ride_audio_sessions` yang **tidak
+pernah ada di skema**. Galatnya ditelan `_, _ =` di lokal sehingga cleanup gagal
+diam-diam dan baris sisa tidak pernah terhapus.
+
+Itu tepat kelas kesalahan yang gate ini ada untuk menangkap, hanya kali ini
+sasarannya test saya sendiri. Nama tabel yang benar: `disputes` (lost item) dan
+`ride_audio_recordings` (audio). Diperbaiki, dan gate kembali hijau secara lokal.
+
+Penyebab merah kedua bukan bug, melainkan identitas baseline yang tidak stabil:
+pesan galat memuat nama PREPARE `p<N>`, dan nomor itu bergeser setiap kali literal
+ditambah. Satu entri tampak "sudah diperbaiki" dan entri lain tampak "baru" pada
+run yang sama. Identitas kini menormalkan `p<N>` menjadi `pN`.
 
 ## Ratchet terhadap sisa kegagalan
 

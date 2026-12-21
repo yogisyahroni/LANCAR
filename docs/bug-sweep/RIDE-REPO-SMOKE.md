@@ -47,6 +47,31 @@ dan belum masuk smoke ini. `ride_waiting_contract_sweep_repository.go` berisi fu
 paket berbasis `*sql.Tx` yang sudah punya integration test ber-DB
 (`ride_waiting_contract_sweep_integration_test.go`).
 
+## Cleanup fixture: dibuktikan, bukan diasumsikan
+
+Versi pertama cleanup ini menyebut tiga tabel yang **tidak pernah ada**
+(`ride_lost_item_cases`, `ride_audio_uploads`, `ride_audio_sessions`) dan menelan
+galatnya dengan `_, _ =`. Akibatnya baris fixture tidak pernah terhapus, dan hal itu
+tidak terlihat di lokal. Yang menemukannya justru gate PREPARE, sebagai `42P01` di CI
+(run `8bae4677`).
+
+Setelah nama tabel diperbaiki (`disputes`, `ride_audio_recordings`) dan rantai FK
+dilengkapi (`merchant_statement_entries`, `refunds`, `order_events`), cleanup diuji
+pada **database bersih** yang baru dimigrasi penuh + seed:
+
+| Tabel | Sisa baris setelah run |
+|---|---:|
+| `orders` (`rsm-%`) | 0 |
+| `users` (`Ride Smoke%`) | 0 |
+| `merchants` | 0 |
+| `disputes` | 0 |
+| `ride_audio_recordings` | 0 |
+| `ride_booked_passengers` | 0 |
+| `order_legs` | 0 |
+| `ride_tariff_bands` (`SMK01`) | 0 |
+
+Keenam smoke PASS pada database itu, dan tidak satu pun baris fixture tertinggal.
+
 ## Tidak ada bug repository yang ditemukan — dan itu bukan alasan untuk puas
 
 Keenam smoke lulus setelah fixture diperbaiki. Kegagalan yang muncul **semuanya
