@@ -20,6 +20,7 @@ Semuanya ditemukan gerbang PREPARE dan hilang dari laporan setelah diperbaiki
 | 3 | `order-service/.../tracking_repo.go` (`GetIdleCouriers`) | 42703 `last_active_at` | Kurir idle tidak pernah terdeteksi |
 | 4 | `order-service/.../sos_repo.go` (`GetFCMTokensByUserIDs`) | 42P01 `user_devices`, 42703 `device_token`, `last_active_at` | Token FCM untuk SOS tidak pernah terkirim |
 | 5 | `order-service/.../food_batch_repository.go` | 42703 `orders.dropoff_lng`/`dropoff_lat` | Pencarian batch food selalu gagal |
+| 6 | `auth-service/.../google_auth_repository.go` (`RecordOTPDelivery`) | 42601 `RETURNING` sebelum `ON CONFLICT`, lalu 42703 `updated_at` | Pencatatan setiap pengiriman OTP selalu gagal |
 
 ## Akar masalah per kasus
 
@@ -61,6 +62,32 @@ yang sudah tidak valid.
 `dropoff_location` (geometry). Query lama gagal `42703`, sehingga pencarian batch
 food selalu gagal — bukan mengembalikan nol kandidat, melainkan error.
 
+### 6. Tiga cacat pada satu pernyataan OTP
+
+`RecordOTPDelivery` menumpuk **tiga** cacat sekaligus, dan masing-masing cukup
+untuk menggagalkan pencatatan pengiriman OTP:
+
+1. `RETURNING id, created_at` ditaruh **sebelum** `ON CONFLICT`. Postgres
+   mensyaratkan `RETURNING` sebagai klausa terakhir, jadi ini galat sintaks
+   (`42601`). Ditemukan gate PREPARE.
+2. `DO UPDATE SET ... updated_at = NOW()` — `customer_otp_deliveries` **tidak
+   punya** kolom `updated_at` (`42703`). Ini **tidak** tertangkap gate, karena
+   PREPARE hanya mem-parsing; baru muncul saat pernyataannya dieksekusi.
+3. Karena kedua hal di atas, tidak ada satu pun pengiriman OTP yang tercatat.
+
+Karena itu perbaikan #1 saja tidak cukup: sesudah `RETURNING` dipindah, probe
+eksekusi masih gagal pada `updated_at`. Keduanya diperbaiki, dan `DO UPDATE`
+kini hanya menulis ulang kolom yang memang ada (`status`, `error_code`,
+`sent_at`, `delivered_at`, `failed_at`).
+
+Unique index parsial yang menopang `ON CONFLICT (provider, provider_message_id)
+WHERE provider_message_id IS NOT NULL` **sudah ada**
+(`uidx_customer_otp_deliveries_provider_msgid`), jadi tidak perlu migrasi baru —
+berbeda dari kasus `merchant_documents` di `BUG-MERCHANT-DOCUMENT-UPSERT-001.md`.
+
+Bukti eksekusi: dua insert dengan `provider_message_id` sama menghasilkan
+**1 baris** dengan status terbaru (`failed`), bukan dua baris.
+
 ## Verifikasi
 
 - Gate PREPARE: kelima galat hilang dari laporan; baseline diperbarui
@@ -89,3 +116,5 @@ Karena itu status dokumen ini **PARTIAL**, bukan FIXED. Test yang layak:
 - `PostgresSosRepo.GetFCMTokensByUserIDs` — mengembalikan token valid dan
   mengabaikan yang `invalid_at` terisi.
 - `food_batch` — mengembalikan kandidat dengan jarak yang masuk akal.
+- `RecordOTPDelivery` — pengiriman tercatat, dan kiriman ulang memperbarui baris
+  yang sama alih-alih menggandakannya.

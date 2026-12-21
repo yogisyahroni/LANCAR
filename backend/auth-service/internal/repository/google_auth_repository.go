@@ -302,14 +302,29 @@ func (r *postgresRepo) MarkOTPChallengeUsed(ctx context.Context, id string) erro
 }
 
 func (r *postgresRepo) RecordOTPDelivery(ctx context.Context, delivery *domain.CustomerOTPDelivery) error {
+	// Tiga cacat pada satu pernyataan, semuanya membuat pencatatan pengiriman OTP
+	// selalu gagal:
+	//
+	//   1. RETURNING ditaruh sebelum ON CONFLICT, padahal ia harus klausa
+	//      terakhir -> "syntax error at or near ON". Ditemukan gerbang PREPARE.
+	//   2. DO UPDATE menyetel updated_at, kolom yang tidak ada di
+	//      customer_otp_deliveries -> 42703 saat eksekusi. Gerbang PREPARE tidak
+	//      melihatnya karena hanya mem-PREPARE; ini ditemukan saat membuktikan
+	//      query benar-benar berjalan.
+	//   3. Kolom yang tersedia hanya created_at; status dan waktu kirim yang
+	//      berubah cukup ditulis ulang lewat SET di bawah.
 	query := `
 		INSERT INTO customer_otp_deliveries
 		    (challenge_id, provider, channel, provider_message_id, status, error_code,
 		     sent_at, delivered_at, failed_at, created_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
-		RETURNING id, created_at
 		ON CONFLICT (provider, provider_message_id) WHERE provider_message_id IS NOT NULL
-		DO UPDATE SET status = EXCLUDED.status, updated_at = NOW()`
+		DO UPDATE SET status = EXCLUDED.status,
+		              error_code = EXCLUDED.error_code,
+		              sent_at = EXCLUDED.sent_at,
+		              delivered_at = EXCLUDED.delivered_at,
+		              failed_at = EXCLUDED.failed_at
+		RETURNING id, created_at`
 
 	return r.db.QueryRowContext(ctx, query,
 		delivery.ChallengeID, string(delivery.Provider), string(delivery.Channel),

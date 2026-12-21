@@ -2,7 +2,6 @@
   "note": "Kegagalan PREPARE yang sudah diketahui. Daftar ini hanya boleh menyusut; gate gagal bila ada kegagalan baru. Lihat docs/bug-sweep/PREPARE-ALL.md.",
   "identityFormat": "file#sqlstate#pesan-ternormalisasi (nama kolom dipertahankan, angka dan nama PREPARE dinormalisasi, tanpa nomor baris)",
   "known": [
-    "auth-service/internal/repository/google_auth_repository.go#42601#N: syntax error at or near \"ON\"",
     "auth-service/internal/repository/postgres_repository.go#42P01#42P01: relation \"courier_local_security_logs\" does not exist",
     "merchant-service/internal/repository/postgres_merchant_order_repository.go#42703#N: column o.merchant_promo_discount_idr does not exist",
     "order-service/internal/middleware/idempotency_test.go#42601#N: syntax error at or near \";\"",

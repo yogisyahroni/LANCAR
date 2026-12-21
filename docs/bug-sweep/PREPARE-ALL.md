@@ -32,8 +32,8 @@ yang sudah dimigrasi penuh. Kode galat yang dianggap bug:
 | Literal SQL diekstrak | 1.956 |
 | Di-PREPARE | 1.711 |
 | Dikecualikan (tertulis) | 245 |
-| Masih gagal (baseline) | 24 |
-| Entri baseline unik | 20 |
+| Masih gagal (baseline) | 23 |
+| Entri baseline unik | 19 |
 
 ## Pengecualian — tertulis, bukan diabaikan
 
@@ -98,6 +98,7 @@ format Go.
 | 3 | `merchant-service/.../postgres_merchant_repository.go` (`UpdateBankAccount`) | 42703 `created_at`/`updated_at` pada `merchant_documents`, lalu `ON CONFLICT` tanpa unique index | Unggah foto buku tabungan merchant selalu gagal |
 | 4 | `auth-service/.../agreement_repo.go` (2 query) | 42703 `u.name` | Pembacaan perjanjian pengguna selalu gagal |
 | 5 | `merchant-service/.../postgres_merchant_staff_repository.go`, `order-service/.../tracking_repo.go` (2 query), `sos_repo.go`, `food_batch_repository.go` | 42703 `users.name`, `courier_profiles.last_active_at`, `orders.dropoff_lng`; 42P01 `user_devices` | Nama staf kosong, heartbeat & deteksi kurir idle gagal, token FCM SOS tidak terkirim, pencarian batch food gagal |
+| 6 | `auth-service/.../google_auth_repository.go` (`RecordOTPDelivery`) | 42601 `RETURNING` sebelum `ON CONFLICT`, lalu 42703 `updated_at` | Pencatatan setiap pengiriman OTP selalu gagal |
 
 Bug #2 diperbaiki lewat migrasi
 `20261221000001_users_store_name_and_default_pickup_address.sql`: kedua kolom
@@ -125,6 +126,12 @@ Yang paling perlu dicatat: pada `postgres_merchant_staff_repository`, galatnya
 **ditelan `continue`**, sehingga daftar staf tetap tampil dengan nama kosong tanpa
 jejak apa pun. Statusnya PARTIAL — perbaikannya terverifikasi lewat gate dan suite
 yang tidak regresi, tetapi kelima query itu belum punya test integrasi sendiri.
+
+Bug #6 adalah contoh paling jelas bahwa PREPARE saja tidak cukup: ia
+menangkap cacat pertama (`RETURNING` sebelum `ON CONFLICT`), tetapi cacat kedua
+(`DO UPDATE ... updated_at`, kolom yang tidak ada) baru muncul ketika
+pernyataannya benar-benar **dieksekusi**. Karena itu setiap perbaikan di ronde ini
+ikut dibuktikan lewat eksekusi, bukan hanya parse.
 
 Setelah keempat perbaikan, angka gate turun menjadi **29 kegagalan (25 identitas
 unik)** dari 31, dan baseline diperbarui mengikutinya.
