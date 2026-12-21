@@ -27,7 +27,7 @@ Seluruh backend hanya punya tiga tempat yang membandingkan `market_code` antar t
 |---|---|---|---|
 | 1 | `order-service/internal/repository/merchant_settlement_repository.go:268-274` | `lower(c.market_code) = lower(m.market_code)` + fallback `c.metadata->'legacy_zone_market_codes' @> to_jsonb(ARRAY[upper(m.market_code)])` | **Aman** — sudah menormalkan kedua sisi, termasuk alias historis |
 | 2 | `merchant-service/internal/repository/merchant_quality_repository.go:85-86` (`QualityScore`) | `p.market_code = m.market_code` | **Risiko — diperbaiki** |
-| 3 | `merchant-service/internal/repository/postgres_report_repository.go:488` | `contract.market_code = COALESCE(NULLIF(m.market_code, ''), $2::text)` | **Aman dalam praktik** — kedua sisi berasal dari konvensi merchant; dicatat sebagai sisa risiko bila kontrak komisi diisi dari konfigurasi market |
+| 3 | `merchant-service/internal/repository/postgres_report_repository.go:488` | `LOWER(contract.market_code) = LOWER(COALESCE(NULLIF(m.market_code, ''), $2::text))` | **Diperkeras (defensif)** — bug-nya tidak dapat direproduksi, lihat catatan di bawah |
 
 ### Bukti risiko nomor 2
 
@@ -111,11 +111,17 @@ penulisan ganda (dual-write) selama masa transisi.
 
 ## Sisa risiko
 
-- `postgres_report_repository.go:488` membandingkan `contract.market_code` dengan
-  `merchants.market_code`. Saat ini kedua sisi berkonvensi sama, tetapi bila
-  kontrak komisi diisi dari konfigurasi market (huruf kecil), perbandingan itu
-  akan gagal cocok dengan gejala yang sama. Belum diperbaiki karena belum ada
-  jalur yang mengisinya begitu; dicatat sebagai risiko, bukan klaim aman.
+- `postgres_report_repository.go:488` kini memakai `LOWER()` di kedua sisi. Perlu
+  dicatat jujur bahwa **bug-nya tidak dapat direproduksi** pada skema sekarang:
+  trigger `trg_validate_merchant_commission_contract` menjalankan
+  `NEW.market_code := UPPER(...)` saat kontrak ditulis, dan
+  `merchants.market_code` NOT NULL dengan default `'ID-JK'`. Jadi tidak ada jalur
+  di mana kedua sisi bertemu dengan konvensi berbeda di data tersimpan.
+  Perubahan ini murni **pengerasan defensif**: join tidak boleh bergantung pada
+  trigger di tabel lain yang terus meng-upper nilai. Testnya
+  (`commission_market_normalisation_test.go`) membuktikan kontrak market spesifik
+  terpilih alih-alih tarif standar, dan **tidak** membuktikan proteksi terhadap
+  bug yang tidak ada — mencabut `LOWER()` tidak membuat test itu gagal.
 - Audit ini menyisir perbandingan `kolom = kolom` dan lookup market pada query
   pembaca. Perbandingan di kode Go terhadap string literal (mis.
   `if market == "ID"`) tidak tercakup.

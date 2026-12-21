@@ -485,7 +485,13 @@ func (r *postgresReportRepository) CurrentMerchantCommissionTerms(ctx context.Co
 			SELECT contract.*
 			  FROM merchant_commission_contracts contract
 			 WHERE contract.merchant_id = m.id
-			   AND contract.market_code = COALESCE(NULLIF(m.market_code, ''), $2::text)
+			   -- market_code tidak seragam antar tabel: merchants menyimpan 'ID'
+			   -- (trigger meng-upper), sedangkan kontrak komisi bisa diisi 'id'
+			   -- oleh operator atau seed config market. Tanpa lower() di KEDUA
+			   -- sisi, kontrak untuk market yang benar tidak pernah cocok dan
+			   -- merchant jatuh ke tarif komisi standar - salah hitung uang tanpa
+			   -- galat. Lihat docs/bug-sweep/MARKET-CODE-AUDIT.md.
+			   AND LOWER(contract.market_code) = LOWER(COALESCE(NULLIF(m.market_code, ''), $2::text))
 			   AND contract.service_code = 'food_delivery'
 			   AND contract.status = 'approved'
 			   AND NOW() >= contract.effective_from
