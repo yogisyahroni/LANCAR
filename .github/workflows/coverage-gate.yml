@@ -98,6 +98,23 @@ jobs:
           psql "host=localhost port=5432 user=tembus_ci password=tembus_ci_ephemeral_db_auth dbname=tembus_ci sslmode=disable" \
             -v ON_ERROR_STOP=1 -f ci/seed_merchant_fixtures.sql
 
+      - name: PREPARE every static SQL literal
+        shell: bash
+        env:
+          # Gate ini mengekstrak SETIAP literal SQL statis di backend/**/*.go
+          # dan meminta Postgres mem-parsing-nya. Yang ditangkap bukan hanya
+          # 42P08 seperti guard pola, tetapi juga 42703 (kolom tidak ada),
+          # 42P01 (tabel tidak ada), 42804 (tipe tidak cocok), 42P18, dan
+          # galat sintaks. Lihat docs/bug-sweep/PREPARE-ALL.md.
+          PREPARE_ALL_DSN: "postgres://tembus_ci:tembus_ci_ephemeral_db_auth@localhost:5432/tembus_ci?sslmode=disable"
+          # Ratchet: kegagalan yang SUDAH diketahui tercatat di baseline. Gate
+          # gagal pada kegagalan BARU, dan baseline hanya boleh menyusut.
+          PREPARE_ALL_BASELINE: "ci/prepare-all-baseline.json"
+        run: |
+          set -euo pipefail
+          node --test scripts/ci/prepare-all-guard.test.mjs
+          node scripts/ci/prepare-all-guard.mjs backend
+
       - name: Measure Go statement coverage
         shell: bash
         env:

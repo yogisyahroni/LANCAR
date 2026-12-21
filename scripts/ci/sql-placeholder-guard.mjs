@@ -41,11 +41,56 @@ export function sqlLiterals(source) {
       i += 1;
       continue;
     }
+    // Komentar baris: lewati sampai akhir baris. Ini penting karena komentar
+    // dokumentasi Go sering memuat backtick (mis. `merchant`), dan tanpa
+    // penanganan ini backtick di komentar dibaca sebagai pembuka literal SQL.
+    // Akibatnya parser bergeser dan sisa berkas dilaporkan sebagai "sintaks
+    // tidak valid" - 163 dari 202 temuan pertama gate adalah artefak ini.
+    if (ch === "/" && source[i + 1] === "/") {
+      const end = source.indexOf("\n", i);
+      i = end === -1 ? source.length : end;
+      continue;
+    }
+    // Komentar blok: lewati seluruhnya, hitung baris supaya nomor baris benar.
+    if (ch === "/" && source[i + 1] === "*") {
+      const end = source.indexOf("*/", i + 2);
+      const stop = end === -1 ? source.length : end + 2;
+      line += (source.slice(i, stop).match(/\n/g) || []).length;
+      i = stop;
+      continue;
+    }
+    // Literal rune Go ('a', '\n'): berisi tepat satu karakter atau escape.
+    // Tanpa ini, kutip tunggal di dalam rune dianggap awal string SQL.
+    if (ch === "'") {
+      let j = i + 1;
+      while (j < source.length) {
+        if (source[j] === "\\") {
+          j += 2;
+          continue;
+        }
+        if (source[j] === "'") break;
+        if (source[j] === "\n") break; // rune tidak boleh multi-baris: bukan rune
+        j += 1;
+      }
+      if (j < source.length && source[j] === "'") {
+        i = j + 1;
+        continue;
+      }
+      i += 1;
+      continue;
+    }
     if (ch === "`") {
       const end = source.indexOf("`", i + 1);
       if (end === -1) break;
       const lit = source.slice(i + 1, end);
-      out.push({ line, text: lit });
+      // `concatenated` menandai literal yang menempel pada operator + (baik
+      // sebelum maupun sesudahnya). Fragmen seperti itu memang bukan SQL utuh
+      // dan tidak dapat di-PREPARE; gate perlu tahu itu dari POSISI literal di
+      // sumber, bukan menebak dari isinya. Versi yang menebak dari isi
+      // ("berakhir dengan $1") diam-diam mengecualikan query yang sah dan
+      // melewatkan bug 42P08 yang seharusnya tertangkap.
+      const concatenated = isConcatenated(source, i, end + 1);
+      out.push({ line, text: lit, concatenated, sqlmockMatcher: isSqlmockMatcher(source, i) });
       line += (lit.match(/\n/g) || []).length;
       i = end + 1;
       continue;
@@ -63,13 +108,45 @@ export function sqlLiterals(source) {
         buf.push(source[j]);
         j += 1;
       }
-      out.push({ line, text: buf.join("") });
+      out.push({
+        line,
+        text: buf.join(""),
+        concatenated: isConcatenated(source, i, j + 1),
+        sqlmockMatcher: isSqlmockMatcher(source, i),
+      });
       i = j + 1;
       continue;
     }
     i += 1;
   }
   return out;
+}
+
+/**
+ * Apakah literal yang menempati source[start..endExclusive] dirangkai dengan
+ * operator + ? Spasi dan baris baru dilewati, jadi `"a" +\n "b"` ikut terdeteksi.
+ */
+function isConcatenated(source, start, endExclusive) {
+  let before = start - 1;
+  while (before >= 0 && /\s/.test(source[before])) before -= 1;
+  if (before >= 0 && source[before] === "+") return true;
+  let after = endExclusive;
+  while (after < source.length && /\s/.test(source[after])) after += 1;
+  return after < source.length && source[after] === "+";
+}
+
+/**
+ * Apakah literal ini argumen matcher sqlmock (ExpectQuery / ExpectExec /
+ * ExpectPrepare)?
+ *
+ * String itu adalah POLA REGEX untuk mencocokkan query, bukan query yang
+ * dikirim ke database: sqlmock tidak pernah menyentuh Postgres. Mengirimnya ke
+ * PREPARE hanya menguji kesalahan gate sendiri, dan itulah sumber kegagalan
+ * `syntax error at or near ";"` yang berulang di berkas _test.go.
+ */
+function isSqlmockMatcher(source, start) {
+  const window = source.slice(Math.max(0, start - 160), start);
+  return /(ExpectQuery|ExpectExec|ExpectPrepare|ExpectQueryRow)\s*\(\s*$/.test(window);
 }
 
 /**

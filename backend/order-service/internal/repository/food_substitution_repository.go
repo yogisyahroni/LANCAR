@@ -173,10 +173,18 @@ func (r *foodRepo) ResolveFoodSubstitutionAndApply(ctx context.Context, proposal
 	}
 
 	if decision == "approved" {
+		// $3::bigint wajib. Parameter ini dipakai sebagai nilai kolom bigint
+		// (item_price) sekaligus di dalam perkalian `$3 * quantity`, tempat
+		// Postgres menyimpulkan integer. Dua kesimpulan itu tidak bisa
+		// disatukan, jadi seluruh pernyataan ditolak dengan
+		// "42P08 inconsistent types deduced for parameter $3 ... integer versus
+		// bigint" sebelum dieksekusi - substitusi yang disetujui tidak pernah
+		// menerapkan harga pengganti. Ditemukan oleh gerbang PREPARE
+		// (docs/bug-sweep/PREPARE-ALL.md).
 		result, err := tx.ExecContext(ctx, `
 			UPDATE food_order_items
-			   SET item_price = $3,
-			       subtotal = $3 * quantity
+			   SET item_price = $3::bigint,
+			       subtotal = $3::bigint * quantity
 			 WHERE order_id = $1 AND menu_item_id = $2`, orderID, originalItemID, replacementPrice)
 		if err != nil {
 			return fmt.Errorf("apply replacement price: %w", err)
@@ -207,9 +215,11 @@ func (r *foodRepo) ResolveFoodSubstitutionAndApply(ctx context.Context, proposal
 // UpdateFoodOrderItemPrice — update harga item food_order_items + subtotal
 // (dipanggil ketika substitution approved). Harga baru = harga replacement.
 func (r *foodRepo) UpdateFoodOrderItemPrice(ctx context.Context, orderID, menuItemID string, newPrice int64) error {
+	// Lihat catatan pada ApproveSubstitution: tanpa cast, $3 disimpulkan bigint
+	// dari kolom dan integer dari perkalian, dan Postgres menolak (42P08).
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE food_order_items
-		SET item_price = $3, subtotal = $3 * quantity
+		SET item_price = $3::bigint, subtotal = $3::bigint * quantity
 		WHERE order_id = $1 AND menu_item_id = $2`,
 		orderID, menuItemID, newPrice,
 	)

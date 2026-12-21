@@ -1,0 +1,138 @@
+# PREPARE semua literal SQL
+
+**Tanggal:** 2026-12-21
+**Gate:** `scripts/ci/prepare-all-guard.mjs` + `scripts/ci/prepare-all-guard.test.mjs`
+**Dijalankan di CI sebagai:** langkah `PREPARE every static SQL literal`, setelah migrasi database.
+
+## Mengapa gate ini ada
+
+Gate sebelumnya (`sql-placeholder-guard.mjs`) hanya mencari satu pola: satu
+placeholder yang dipakai sebagai nilai kolom **dan** pembanding teks. Pola itu
+menemukan lima query yang gagal 42P08 — tetapi secara prinsip tidak akan pernah
+menemukan query yang menyebut kolom atau tabel yang tidak ada, tipe yang tidak
+cocok pada cast, atau parameter yang tipenya tak dapat disimpulkan.
+
+Gate ini lebih luas: **setiap** literal SQL statis di `backend/**/*.go`
+diekstrak, lalu Postgres diminta mem-parsing-nya lewat `PREPARE` pada database
+yang sudah dimigrasi penuh. Kode galat yang dianggap bug:
+
+| Kode | Arti |
+|---|---|
+| `42P08` | tipe parameter tidak konsisten |
+| `42P18` | tipe parameter tidak dapat disimpulkan |
+| `42804` | tipe kolom vs ekspresi tidak cocok |
+| `42703` | kolom tidak ada |
+| `42P01` | tabel tidak ada |
+| `42601` | galat sintaks (termasuk `42702` ambigu, `42803` GROUP BY, `42725` operator) |
+
+## Angka
+
+| Ukuran | Nilai |
+|---|---:|
+| Literal SQL diekstrak | 1.890 |
+| Di-PREPARE | 1.646 |
+| Dikecualikan (tertulis) | 244 |
+| Masih gagal (baseline) | 31 |
+| Entri baseline unik | 27 |
+
+## Pengecualian — tertulis, bukan diabaikan
+
+| Alasan | Jumlah |
+|---|---:|
+| Fragmen konkatenasi (literal menempel pada operator `+`) | 105 |
+| Matcher sqlmock (regex untuk mock, bukan query) | 52 |
+| DDL/transaction (tidak dapat di-PREPARE) | 43 |
+| Parameter bernama sqlx (`:name`) | 35 |
+| Fragmen literal (daftar kolom terpotong tanpa FROM) | 30 |
+| Fragmen literal (berakhir dengan koma) | 2 |
+| Multi-statement literal | 1 |
+
+Empat kelas pertama adalah **artefak alat**, bukan SQL yang pernah mencapai
+Postgres: `sqlx.NamedExecContext` menulis ulang `:name` menjadi `$N` sebelum
+pernyataan dikirim; `sqlmock.ExpectExec` mencocokkan regex dan tidak menyentuh
+database; DDL memang tidak diterima `PREPARE`; dan fragmen konkatenasi baru
+lengkap setelah disambung kode.
+
+## Bukti gate benar-benar menyala
+
+Gate yang tidak pernah menyala tidak membuktikan apa pun. Empat kegagalan
+sengaja disuntikkan dan semuanya tertangkap dengan kode yang benar:
+
+| Kasus suntikan | Kode | Tertangkap |
+|---|---|---|
+| `SET status = $1` + `CASE WHEN $1 = 'x'` | 42P08 | ya |
+| `SELECT no_such_column_xyz` | 42703 | ya |
+| `SELECT ... FROM no_such_table_xyz` | 42P01 | ya |
+| `SELECT FROM WHERE (` | 42601 | ya |
+
+Test permanen (`prepare-all-guard.test.mjs`, 9 kasus) mengunci dua arah: SQL sah
+harus lolos, dan setiap kelas artefak harus dikecualikan **dengan alasan**.
+
+### Tiga cacat gate yang ditemukan oleh test-nya sendiri
+
+1. **Membaca stdout saja.** `psql` menulis `ERROR` ke stderr dan tetap keluar 0
+   dengan `ON_ERROR_STOP=0`, sehingga `execFileSync` tidak pernah throw dan gate
+   "lulus" karena tidak melihat apa pun. Diganti `spawnSync` yang membaca
+   keduanya.
+2. **Penanda di aliran yang salah.** `\echo` menulis ke stdout sementara error ke
+   stderr; setelah digabung, semua galat menumpuk di akhir dan tampak milik
+   literal terakhir. Diganti `\warn` (stderr) dan `VERBOSITY=verbose` agar
+   SQLSTATE terbaca.
+3. **Mengecualikan berdasarkan tebakan isi.** Aturan "berakhir dengan `$1` dan
+   tanpa titik koma = fragmen konkatenasi" diam-diam melewatkan 42P08 yang justru
+   harus ditangkap. Diganti penanda `concatenated` dari **posisi** literal di
+   sumber.
+
+Ditambah satu kelas positif palsu besar: pesan galat Go seperti
+`"insert POS order delivery: %w"` diawali kata kunci SQL dan ikut dianggap query
+(**159 dari 202 temuan pertama**). Sekarang literal wajib punya bukti struktural
+(`UPDATE`+`SET`, `INSERT`+`INTO`, `DELETE`+`FROM`) dan ditolak bila memuat verb
+format Go.
+
+## Bug nyata yang sudah diperbaiki
+
+| # | Berkas | Galat | Akibat bagi pengguna |
+|---|---|---|---|
+| 1 | `order-service/.../food_substitution_repository.go` (2 query) | 42P08 `integer versus bigint` | Substitusi yang disetujui tidak pernah menerapkan harga pengganti |
+| 2 | `auth-service/.../postgres_repository.go` (4 query) + `order-service/.../payment_link_repository.go` | 42703 `users.store_name`, `default_pickup_address` | Login, registrasi, dan pembacaan payment link selalu gagal pada database yang dibangun dari migrasi |
+
+Bug #2 diperbaiki lewat migrasi
+`20261221000001_users_store_name_and_default_pickup_address.sql`: kedua kolom
+dipakai kode tetapi tidak pernah dibuat migrasi mana pun.
+
+Setelah perbaikan, **42P08 hilang sepenuhnya** dari laporan dan 42703 turun
+30 → 24. Gate merespons perbaikan, bukan sekadar melaporkan angka statis.
+
+## Ratchet terhadap sisa kegagalan
+
+Masih ada 31 kegagalan yang diketahui, dan itu tidak disembunyikan. Gate memakai
+baseline tertulis `ci/prepare-all-baseline.json`:
+
+- kegagalan yang **sudah diketahui** → dicatat, gate lulus, pesannya
+  `OK (ratchet): tidak ada kegagalan BARU`;
+- kegagalan **baru** → gate gagal dan menyebutkan lokasinya;
+- baseline **hanya boleh menyusut**: entri yang sudah tidak gagal dilaporkan
+  agar dihapus, dan gate merah bila ada kegagalan baru menyamar sebagai entri lama
+  (identitas memuat nama kolom, bukan hanya nomor baris).
+
+Identitas kegagalan sengaja **tidak** memuat nomor baris: menyunting berkas akan
+menggeser semua baris dan membuat baseline palsu.
+
+## Sisa 31 kegagalan (pekerjaan berikutnya, bukan disembunyikan)
+
+Kelompoknya jelas dan semuanya menunjuk skema yang belum punya yang dirujuk kode:
+
+- **Tabel tidak ada:** `courier_local_security_logs`, `user_notification_preferences`,
+  `couriers`, `user_devices`.
+- **Kolom tidak ada:** `users.name`, `orders.courier_id` (3 tempat, padahal
+  `order_legs.courier_id` ada), `orders.dropoff_lng`/`dropoff_lat`,
+  `orders.merchant_promo_discount_idr`, `merchant_documents.created_at`
+  (tabelnya memakai `uploaded_at`), `courier_profiles.last_active_at`.
+- **Galat mekanis:** `RETURNING` sebelum `ON CONFLICT` tidak sah di Postgres
+  (`customer_otp_deliveries`), `INSERT` dengan jumlah kolom ≠ ekspresi
+  (`logistics_exception_claims`), kolom ambigu (`read_at`, `service_duration_minutes`),
+  `GROUP BY` kurang lengkap (`food_favorites`), dan `date + unknown`
+  (`insurance_repo`).
+
+Setiap perbaikan menghapus entrinya dari baseline. Tidak ada yang ditandai
+selesai tanpa migrasi dan test.
