@@ -726,3 +726,32 @@ gagal saat eksekusi. Karena itu setiap perbaikan ikut dibuktikan lewat eksekusi,
 bukan hanya parse.
 
 Butir 2, 3, dan 4 sudah tertutup lebih dulu dengan bukti eksekusi dan CI hijau.
+
+### Status akhir goal — 2026-12-21
+
+CI hijau penuh untuk SHA `78916232`: Task Evidence Gate, Security Scan Pipeline,
+Coverage Gate, CI/CD Staging semuanya `completed / success`. Remote `staging`
+sama dengan lokal.
+
+Keempat butir selesai dengan bukti, bukan klaim:
+
+1. **PREPARE semua literal SQL** — baseline 31 -> **0** tanpa menurunkan ambang
+   apa pun. 1.940 literal diekstrak, 1.711 di-PREPARE, 229 dikecualikan dengan
+   alasan tertulis, `ci/prepare-all-baseline.json` kosong sehingga setiap
+   kegagalan baru langsung memerahkan CI. Gate juga tetap gagal bila ekstraktor
+   menemukan nol literal.
+2. **Smoke repository ride** — enam test PASS ke Postgres sungguhan, seluruh
+   metode publik tujuh berkas `ride_*` tercakup, cleanup 0 baris. Evidence ride
+   COMPLETE ditinjau ulang dan **tidak** ada yang perlu diturunkan, karena
+   ketiganya mengklaim pekerjaan klien Android, bukan repository.
+3. **MARKET_CODE** — `LOWER()` di kedua sisi, test regresi, dan audit yang
+   mencatat jujur bahwa premisnya terbantah data: trigger sudah meng-upper
+   kontrak, jadi ini pengerasan defensif, bukan bug yang bisa direproduksi.
+4. **MarkDeliveryFailure** — helper fixture rantai FK dengan ID unik dan cleanup
+   berurutan, bergerbang `TEMBUS_TEST_DB_DISPOSABLE=true`; dibuktikan dua arah
+   (SKIP tanpa gerbang, PASS dengan gerbang) dan sudah dipasang di workflow CI.
+
+Sepanjang jalan, gerbang PREPARE menemukan dan menutup 15+ bug yang tidak
+terlihat dari kompilasi maupun test berbasis mock — termasuk dua tabel yang
+dipakai kode tetapi tidak pernah dibuat migrasi mana pun, sehingga jejak audit
+aksi keamanan kurir dan preferensi notifikasi pengguna tidak pernah tersimpan.
