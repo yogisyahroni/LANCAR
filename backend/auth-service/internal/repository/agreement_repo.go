@@ -111,7 +111,7 @@ func (r *PostgresAgreementRepository) GetByID(ctx context.Context, id string) (*
 		SELECT a.id, a.user_id, a.user_type, a.agreement_type, a.agreed_at, a.agreed_ip,
 		       a.user_agent, a.pdf_path, a.html_content, a.metadata, a.created_at, a.updated_at,
 		       a.agreement_version, a.revision_summary, a.covered_provisions,
-		       COALESCE(u.full_name, u.name, '') as user_name,
+		       COALESCE(NULLIF(u.full_name, ''), '') as user_name,
 		       COALESCE(u.email, '') as user_email,
 		       COALESCE(u.phone_number, '') as user_phone
 		FROM agreements a
@@ -189,7 +189,7 @@ func (r *PostgresAgreementRepository) List(ctx context.Context, limit, offset in
 	query := fmt.Sprintf(`
 		SELECT a.id, a.user_id, a.user_type, a.agreement_type, a.agreed_at, a.agreed_ip,
 		       a.user_agent, a.pdf_path, a.html_content, a.metadata, a.created_at, a.updated_at,
-		       COALESCE(u.full_name, u.name, '') as user_name,
+		       COALESCE(NULLIF(u.full_name, ''), '') as user_name,
 		       COALESCE(u.email, '') as user_email,
 		       COALESCE(u.phone_number, '') as user_phone
 		FROM agreements a

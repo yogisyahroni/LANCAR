@@ -516,11 +516,21 @@ func (r *postgresMerchantRepository) UpdateBankAccount(ctx context.Context, merc
 	}
 	// Foto buku tabungan baru (opsional) — upsert ke merchant_documents.
 	if req.RekeningBankURL != "" {
+		// Dua cacat di pernyataan ini, keduanya membuat upload foto buku
+		// tabungan selalu gagal:
+		//
+		//   1. `created_at` tidak ada di merchant_documents (kolomnya
+		//      `uploaded_at`) -> 42703 sebelum eksekusi. Ditemukan gate PREPARE.
+		//   2. `ON CONFLICT (merchant_id, doc_type)` tidak punya unique index
+		//      yang menopangnya -> "there is no unique or exclusion constraint
+		//      matching the ON CONFLICT specification" saat EKSEKUSI. Gate
+		//      PREPARE tidak bisa melihat yang ini karena parse-nya sah; karena
+		//      itu index-nya ditambahkan lewat migrasi 20261221000002.
 		if _, err := r.db.ExecContext(ctx, `
-			INSERT INTO merchant_documents (merchant_id, doc_type, file_url, created_at)
+			INSERT INTO merchant_documents (merchant_id, doc_type, file_url, uploaded_at)
 			VALUES ($1, 'rekening_bank', $2, NOW())
 			ON CONFLICT (merchant_id, doc_type)
-			DO UPDATE SET file_url = EXCLUDED.file_url, updated_at = NOW()`,
+			DO UPDATE SET file_url = EXCLUDED.file_url, uploaded_at = NOW()`,
 			merchantID, req.RekeningBankURL); err != nil {
 			return err
 		}

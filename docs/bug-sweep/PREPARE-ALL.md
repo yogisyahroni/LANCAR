@@ -29,11 +29,11 @@ yang sudah dimigrasi penuh. Kode galat yang dianggap bug:
 
 | Ukuran | Nilai |
 |---|---:|
-| Literal SQL diekstrak | 1.938 |
-| Di-PREPARE | 1.693 |
+| Literal SQL diekstrak | 1.958 |
+| Di-PREPARE | 1.713 |
 | Dikecualikan (tertulis) | 245 |
-| Masih gagal (baseline) | 31 |
-| Entri baseline unik | 27 |
+| Masih gagal (baseline) | 29 |
+| Entri baseline unik | 25 |
 
 ## Pengecualian — tertulis, bukan diabaikan
 
@@ -95,6 +95,8 @@ format Go.
 |---|---|---|---|
 | 1 | `order-service/.../food_substitution_repository.go` (2 query) | 42P08 `integer versus bigint` | Substitusi yang disetujui tidak pernah menerapkan harga pengganti |
 | 2 | `auth-service/.../postgres_repository.go` (4 query) + `order-service/.../payment_link_repository.go` | 42703 `users.store_name`, `default_pickup_address` | Login, registrasi, dan pembacaan payment link selalu gagal pada database yang dibangun dari migrasi |
+| 3 | `merchant-service/.../postgres_merchant_repository.go` (`UpdateBankAccount`) | 42703 `created_at`/`updated_at` pada `merchant_documents`, lalu `ON CONFLICT` tanpa unique index | Unggah foto buku tabungan merchant selalu gagal |
+| 4 | `auth-service/.../agreement_repo.go` (2 query) | 42703 `u.name` | Pembacaan perjanjian pengguna selalu gagal |
 
 Bug #2 diperbaiki lewat migrasi
 `20261221000001_users_store_name_and_default_pickup_address.sql`: kedua kolom
@@ -106,6 +108,19 @@ dihapus. Rincian: `docs/bug-sweep/BUG-USERS-STORE-NAME-001.md`.
 
 Setelah perbaikan, **42P08 hilang sepenuhnya** dari laporan dan 42703 turun
 30 → 24. Gate merespons perbaikan, bukan sekadar melaporkan angka statis.
+
+Bug #3 adalah contoh batas gate ini, dan penting dicatat: cacat pertamanya
+(nama kolom) tertangkap PREPARE, tetapi cacat keduanya — `ON CONFLICT
+(merchant_id, doc_type)` tanpa unique index — **lolos PREPARE** karena parse-nya
+sah dan baru ditolak saat eksekusi. Diperbaiki dengan migrasi
+`20261221000002`, dan test regresinya memanggil jalur nyata dua kali untuk
+membuktikan baris diperbarui, bukan digandakan. Rincian:
+`docs/bug-sweep/BUG-MERCHANT-DOCUMENT-UPSERT-001.md`.
+
+Bug #4 hanya `u.name`: `users` tidak punya kolom `name`, hanya `full_name`.
+
+Setelah keempat perbaikan, angka gate turun menjadi **29 kegagalan (25 identitas
+unik)** dari 31, dan baseline diperbarui mengikutinya.
 
 ### Bug ketiga: gate menangkap kesalahan pada test baru saya sendiri
 
