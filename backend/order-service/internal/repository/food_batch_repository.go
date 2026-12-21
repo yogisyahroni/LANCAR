@@ -49,8 +49,12 @@ func (r *foodRepo) FindBatchCandidate(ctx context.Context, orderID string, maxRa
 	err := r.readDB.QueryRowContext(ctx, `
 		SELECT o2.id::text,
 		       ST_Distance(
-		           ST_SetSRID(ST_MakePoint(o1.dropoff_lng, o1.dropoff_lat), 4326)::geography,
-		           ST_SetSRID(ST_MakePoint(o2.dropoff_lng, o2.dropoff_lat), 4326)::geography
+		           -- 'orders' tidak punya kolom dropoff_lng/dropoff_lat; koordinat
+		           -- dropoff disimpan sebagai geometry pada dropoff_location.
+		           -- Query lama gagal 42703 sehingga pencarian batch food selalu
+		           -- gagal, bukan sekadar mengembalikan nol kandidat.
+		           o1.dropoff_location::geography,
+		           o2.dropoff_location::geography
 		       ) AS distance_m
 		FROM orders o1
 		JOIN orders o2 ON o2.merchant_id = o1.merchant_id

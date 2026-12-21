@@ -29,11 +29,11 @@ yang sudah dimigrasi penuh. Kode galat yang dianggap bug:
 
 | Ukuran | Nilai |
 |---|---:|
-| Literal SQL diekstrak | 1.958 |
-| Di-PREPARE | 1.713 |
+| Literal SQL diekstrak | 1.956 |
+| Di-PREPARE | 1.711 |
 | Dikecualikan (tertulis) | 245 |
-| Masih gagal (baseline) | 29 |
-| Entri baseline unik | 25 |
+| Masih gagal (baseline) | 24 |
+| Entri baseline unik | 20 |
 
 ## Pengecualian — tertulis, bukan diabaikan
 
@@ -97,6 +97,7 @@ format Go.
 | 2 | `auth-service/.../postgres_repository.go` (4 query) + `order-service/.../payment_link_repository.go` | 42703 `users.store_name`, `default_pickup_address` | Login, registrasi, dan pembacaan payment link selalu gagal pada database yang dibangun dari migrasi |
 | 3 | `merchant-service/.../postgres_merchant_repository.go` (`UpdateBankAccount`) | 42703 `created_at`/`updated_at` pada `merchant_documents`, lalu `ON CONFLICT` tanpa unique index | Unggah foto buku tabungan merchant selalu gagal |
 | 4 | `auth-service/.../agreement_repo.go` (2 query) | 42703 `u.name` | Pembacaan perjanjian pengguna selalu gagal |
+| 5 | `merchant-service/.../postgres_merchant_staff_repository.go`, `order-service/.../tracking_repo.go` (2 query), `sos_repo.go`, `food_batch_repository.go` | 42703 `users.name`, `courier_profiles.last_active_at`, `orders.dropoff_lng`; 42P01 `user_devices` | Nama staf kosong, heartbeat & deteksi kurir idle gagal, token FCM SOS tidak terkirim, pencarian batch food gagal |
 
 Bug #2 diperbaiki lewat migrasi
 `20261221000001_users_store_name_and_default_pickup_address.sql`: kedua kolom
@@ -118,6 +119,12 @@ membuktikan baris diperbarui, bukan digandakan. Rincian:
 `docs/bug-sweep/BUG-MERCHANT-DOCUMENT-UPSERT-001.md`.
 
 Bug #4 hanya `u.name`: `users` tidak punya kolom `name`, hanya `full_name`.
+
+Bug #5 adalah satu kelas cacat yang sama di lima query (`docs/bug-sweep/BUG-SCHEMA-DRIFT-001.md`).
+Yang paling perlu dicatat: pada `postgres_merchant_staff_repository`, galatnya
+**ditelan `continue`**, sehingga daftar staf tetap tampil dengan nama kosong tanpa
+jejak apa pun. Statusnya PARTIAL — perbaikannya terverifikasi lewat gate dan suite
+yang tidak regresi, tetapi kelima query itu belum punya test integrasi sendiri.
 
 Setelah keempat perbaikan, angka gate turun menjadi **29 kegagalan (25 identitas
 unik)** dari 31, dan baseline diperbarui mengikutinya.

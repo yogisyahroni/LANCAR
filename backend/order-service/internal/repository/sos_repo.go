@@ -232,10 +232,15 @@ func (r *PostgresSosRepo) GetFCMTokensByUserIDs(ctx context.Context, userIDs []u
 	}
 
 	query := `
-		SELECT user_id, device_token
-		FROM user_devices
+		-- Tabel yang benar adalah user_device_tokens (bukan user_devices), kolom
+		-- token (bukan device_token), dan penanda keaktifan last_seen_at (bukan
+		-- last_active_at). Query lama gagal 42P01 sehingga token FCM untuk
+		-- notifikasi SOS tidak pernah terkirim.
+		SELECT user_id, token
+		FROM user_device_tokens
 		WHERE user_id = ANY($1)
-		  AND last_active_at > NOW() - INTERVAL '30 days'
+		  AND invalid_at IS NULL
+		  AND last_seen_at > NOW() - INTERVAL '30 days'
 	`
 	type row struct {
 		UserID      uuid.UUID `db:"user_id"`

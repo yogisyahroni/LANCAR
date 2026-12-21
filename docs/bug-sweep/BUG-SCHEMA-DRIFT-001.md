@@ -1,0 +1,91 @@
+# BUG-SCHEMA-DRIFT-001 — query menyebut kolom/tabel yang tidak ada di skema
+
+**Status:** PARTIAL — diperbaiki dan terverifikasi lewat gate, **tetapi belum punya
+test regresi per query**
+**Ditemukan:** 2026-12-21, oleh gerbang PREPARE (`scripts/ci/prepare-all-guard.mjs`)
+**Tingkat:** Tinggi — beberapa jalur operasional tidak pernah bisa berjalan
+**Berkas:** lihat tabel di bawah
+
+## Ringkasan
+
+Empat perbaikan dalam satu kelas cacat yang sama: query menyebut kolom atau tabel
+yang **tidak pernah ada** di skema, sehingga Postgres menolaknya sebelum eksekusi.
+Semuanya ditemukan gerbang PREPARE dan hilang dari laporan setelah diperbaiki
+(baseline 29 → 24 kegagalan).
+
+| # | Berkas | Galat | Akibat bagi pengguna |
+|---|---|---|---|
+| 1 | `merchant-service/.../postgres_merchant_staff_repository.go` | 42703 `users.name` | Nama staf selalu kosong |
+| 2 | `order-service/.../tracking_repo.go` (heartbeat) | 42703 `courier_profiles.last_active_at` | Heartbeat kurir gagal |
+| 3 | `order-service/.../tracking_repo.go` (`GetIdleCouriers`) | 42703 `last_active_at` | Kurir idle tidak pernah terdeteksi |
+| 4 | `order-service/.../sos_repo.go` (`GetFCMTokensByUserIDs`) | 42P01 `user_devices`, 42703 `device_token`, `last_active_at` | Token FCM untuk SOS tidak pernah terkirim |
+| 5 | `order-service/.../food_batch_repository.go` | 42703 `orders.dropoff_lng`/`dropoff_lat` | Pencarian batch food selalu gagal |
+
+## Akar masalah per kasus
+
+### 1. Nama staf: `users.name`
+
+Tabel `users` tidak punya kolom `name`; kolomnya `full_name`. Query lama gagal
+`42703`, dan galatnya **ditelan `continue`**:
+
+```go
+if err != nil {
+    continue // best-effort; jangan gagal list karena nama kosong
+}
+```
+
+Jadi daftar staf tetap tampil, tetapi dengan nama kosong untuk semua orang. Tidak
+ada galat yang terlihat pengguna, tidak ada log yang menonjol.
+
+### 2 & 3. `last_active_at` yang tidak pernah ada
+
+`courier_profiles` menyimpan `last_location_at` dan `is_online`, bukan
+`last_active_at`. Pada heartbeat, `last_active_at = NOW()` bahkan menumpang pada
+assignment `last_location_at = NOW()` tepat di baris sebelumnya. Mengganti nama
+kolom begitu saja akan menghasilkan *multiple assignments to same column*; karena
+itu assignment duplikatnya dihapus dan pembandingnya (`GetIdleCouriers`) memakai
+`last_location_at`.
+
+### 4. Tabel device token yang salah nama
+
+Tabel yang benar adalah `user_device_tokens`, dengan kolom `token` dan
+`last_seen_at`, bukan `user_devices`/`device_token`/`last_active_at`. Query lama
+gagal `42P01`, sehingga notifikasi SOS tidak pernah punya tujuan.
+
+Perbaikan ini juga menambahkan `invalid_at IS NULL`, karena tabel menyimpan token
+yang sudah tidak valid.
+
+### 5. Koordinat dropoff yang disimpan sebagai geometry
+
+`orders` tidak punya `dropoff_lng`/`dropoff_lat`; koordinatnya ada di
+`dropoff_location` (geometry). Query lama gagal `42703`, sehingga pencarian batch
+food selalu gagal — bukan mengembalikan nol kandidat, melainkan error.
+
+## Verifikasi
+
+- Gate PREPARE: kelima galat hilang dari laporan; baseline diperbarui
+  29 → 24 kegagalan (20 identitas unik).
+- `make test` (semua DSN terisi): **PASS**.
+- `make lint`: 0 error.
+- `go test ./internal/repository/ ./internal/worker/` untuk order-service dan
+  `./internal/repository/` untuk merchant-service: PASS.
+
+Bukti ini adalah bukti **parse + suite tidak regresi**. Itu bukan bukti bahwa
+kelima jalur benar-benar berjalan pada data sungguhan.
+
+## Sisa pekerjaan — disebut apa adanya
+
+**Tidak ada test regresi khusus untuk kelima query ini.** Yang membuktikan
+perbaikan hanyalah gerbang PREPARE (sebelum: galat; sesudah: lolos) dan suite
+yang tidak regresi. Itu lebih lemah daripada test integrasi yang mengeksekusi
+jalur nyatanya, seperti yang ada untuk `merchant_documents`
+(`BUG-MERCHANT-DOCUMENT-UPSERT-001.md`).
+
+Karena itu status dokumen ini **PARTIAL**, bukan FIXED. Test yang layak:
+
+- `postgres_merchant_staff_repository` — daftar staf dengan nama terisi.
+- `PostgresTrackingRepo` — heartbeat menulis `last_location_at`, `GetIdleCouriers`
+  mengembalikan kurir yang memang idle.
+- `PostgresSosRepo.GetFCMTokensByUserIDs` — mengembalikan token valid dan
+  mengabaikan yang `invalid_at` terisi.
+- `food_batch` — mengembalikan kandidat dengan jarak yang masuk akal.

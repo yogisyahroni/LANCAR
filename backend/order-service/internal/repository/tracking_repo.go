@@ -351,7 +351,6 @@ func (r *PostgresTrackingRepo) UpdateCourierLocation(ctx context.Context, courie
 			        LIMIT 1
 			    ),
 			    last_location_at = NOW(),
-			    last_active_at = NOW(),
 			    updated_at = NOW()
 			WHERE user_id = $1
 			RETURNING id
@@ -498,7 +497,11 @@ func (r *PostgresTrackingRepo) GetIdleCouriers(ctx context.Context, thresholdMin
 		WHERE is_online = TRUE
 		  AND onboarding_status = 'ACTIVE'
 		  AND courier_profile_documents_eligible(id)
-		  AND last_active_at < NOW() - INTERVAL '1 minute' * $1
+		  -- 'courier_profiles' tidak punya 'last_active_at'; sinyal keaktifan
+		  -- yang benar-benar disimpan adalah 'last_location_at' (diperbarui
+		  -- heartbeat GPS di atas). Query lama selalu gagal 42703 sehingga
+		  -- GetIdleCouriers tidak pernah mengembalikan apa pun.
+		  AND last_location_at < NOW() - INTERVAL '1 minute' * $1
 	`
 	var ids []uuid.UUID
 	err := r.db.SelectContext(ctx, &ids, query, thresholdMinutes)

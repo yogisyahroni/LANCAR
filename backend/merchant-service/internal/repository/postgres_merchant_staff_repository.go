@@ -253,7 +253,11 @@ func (r *postgresMerchantStaffRepository) enrichNames(ctx context.Context, staff
 		}
 		var name, email sql.NullString
 		err := r.readDB.QueryRowContext(ctx, `
-			SELECT name, email FROM users WHERE id = $1`, *s.UserID).Scan(&name, &email)
+			-- 'users' tidak punya kolom 'name'; kolom nama pengguna adalah
+			-- 'full_name'. Query lama selalu gagal 42703 sebelum eksekusi, dan
+			-- galatnya ditelan 'continue' di bawah sehingga nama staf selalu
+			-- kosong tanpa jejak.
+			SELECT full_name, email FROM users WHERE id = $1`, *s.UserID).Scan(&name, &email)
 		if err != nil {
 			continue // best-effort; jangan gagal list karena nama kosong
 		}
