@@ -46,15 +46,19 @@ func (w *TierEvaluatorWorker) runEvaluation(ctx context.Context) {
 
 	query := `
 		WITH courier_stats AS (
-			SELECT 
-				o.courier_id,
+			-- Kurir pada order tercatat di order_legs.courier_id (FK ke users),
+			-- bukan di orders.courier_id yang tidak ada. orders memang punya
+			-- courier_rating, jadi rating diambil dari sana.
+			SELECT
+				ol.courier_id,
 				COUNT(*) as total_orders,
 				SUM(CASE WHEN o.status = 'cancelled' THEN 1 ELSE 0 END)::float / GREATEST(COUNT(*), 1) * 100 as cancel_rate,
 				AVG(COALESCE(o.courier_rating, 5.0)) as avg_rating
 			FROM orders o
+			JOIN order_legs ol ON ol.order_id = o.id AND ol.leg_number = 1
 			WHERE o.created_at >= NOW() - INTERVAL '30 days'
-			  AND o.courier_id IS NOT NULL
-			GROUP BY o.courier_id
+			  AND ol.courier_id IS NOT NULL
+			GROUP BY ol.courier_id
 		)
 		UPDATE courier_profiles cp
 		SET 

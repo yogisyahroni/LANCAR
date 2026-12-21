@@ -75,11 +75,13 @@ func (r *PostgresSosRepo) GetStaleIncidents(ctx context.Context, olderThan time.
 }
 
 func (r *PostgresSosRepo) SetPriorityMultiplier(ctx context.Context, courierID uuid.UUID, duration time.Duration) error {
-	// The new column we added is priority_multiplier_until in courier_profiles (or couriers)
-	// We check the migration: ALTER TABLE couriers ADD COLUMN priority_multiplier_until TIMESTAMPTZ;
+	// Kolom priority_multiplier_until ada di courier_profiles, bukan di tabel
+	// `couriers` yang tidak pernah dibuat migrasi mana pun. Query lama gagal
+	// 42P01, sehingga pengali prioritas untuk kurir yang menangani SOS tidak
+	// pernah diterapkan.
 	query := `
-		UPDATE couriers 
-		SET priority_multiplier_until = NOW() + $2::interval 
+		UPDATE courier_profiles
+		SET priority_multiplier_until = NOW() + $2::interval
 		WHERE id = $1
 	`
 	_, err := r.db.ExecContext(ctx, query, courierID, duration.String())

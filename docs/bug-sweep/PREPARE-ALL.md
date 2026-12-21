@@ -32,8 +32,8 @@ yang sudah dimigrasi penuh. Kode galat yang dianggap bug:
 | Literal SQL diekstrak | 1.956 |
 | Di-PREPARE | 1.711 |
 | Dikecualikan (tertulis) | 245 |
-| Masih gagal (baseline) | 23 |
-| Entri baseline unik | 19 |
+| Masih gagal (baseline) | 20 |
+| Entri baseline unik | 16 |
 
 ## Pengecualian — tertulis, bukan diabaikan
 
@@ -99,6 +99,7 @@ format Go.
 | 4 | `auth-service/.../agreement_repo.go` (2 query) | 42703 `u.name` | Pembacaan perjanjian pengguna selalu gagal |
 | 5 | `merchant-service/.../postgres_merchant_staff_repository.go`, `order-service/.../tracking_repo.go` (2 query), `sos_repo.go`, `food_batch_repository.go` | 42703 `users.name`, `courier_profiles.last_active_at`, `orders.dropoff_lng`; 42P01 `user_devices` | Nama staf kosong, heartbeat & deteksi kurir idle gagal, token FCM SOS tidak terkirim, pencarian batch food gagal |
 | 6 | `auth-service/.../google_auth_repository.go` (`RecordOTPDelivery`) | 42601 `RETURNING` sebelum `ON CONFLICT`, lalu 42703 `updated_at` | Pencatatan setiap pengiriman OTP selalu gagal |
+| 7 | `order-service/.../sos_repo.go` (`SetPriorityMultiplier`), `availability_repository.go`, `internal/worker/tier_evaluator.go` | 42P01 `couriers`; 42703 `orders.courier_id` | Pengali prioritas SOS tidak pernah diterapkan, sisa waktu order aktif gagal dihitung, evaluasi tier kurir gagal |
 
 Bug #2 diperbaiki lewat migrasi
 `20261221000001_users_store_name_and_default_pickup_address.sql`: kedua kolom
@@ -133,8 +134,13 @@ menangkap cacat pertama (`RETURNING` sebelum `ON CONFLICT`), tetapi cacat kedua
 pernyataannya benar-benar **dieksekusi**. Karena itu setiap perbaikan di ronde ini
 ikut dibuktikan lewat eksekusi, bukan hanya parse.
 
-Setelah keempat perbaikan, angka gate turun menjadi **29 kegagalan (25 identitas
-unik)** dari 31, dan baseline diperbarui mengikutinya.
+Bug #7 menutup tiga query yang memakai `orders.courier_id` atau tabel `couriers`
+yang tidak ada; sumber yang benar adalah `courier_profiles` dan
+`order_legs.courier_id`.
+
+**Hasil akhir ronde: 31 → 20 kegagalan (16 identitas unik).** Sisa 20 itu masih
+nyata dan belum diperbaiki; daftarnya ada di bagian "Sisa" di bawah. Tidak ada
+yang ditandai selesai sebelum benar-benar beres.
 
 ### Bug ketiga: gate menangkap kesalahan pada test baru saya sendiri
 

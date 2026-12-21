@@ -21,6 +21,7 @@ Semuanya ditemukan gerbang PREPARE dan hilang dari laporan setelah diperbaiki
 | 4 | `order-service/.../sos_repo.go` (`GetFCMTokensByUserIDs`) | 42P01 `user_devices`, 42703 `device_token`, `last_active_at` | Token FCM untuk SOS tidak pernah terkirim |
 | 5 | `order-service/.../food_batch_repository.go` | 42703 `orders.dropoff_lng`/`dropoff_lat` | Pencarian batch food selalu gagal |
 | 6 | `auth-service/.../google_auth_repository.go` (`RecordOTPDelivery`) | 42601 `RETURNING` sebelum `ON CONFLICT`, lalu 42703 `updated_at` | Pencatatan setiap pengiriman OTP selalu gagal |
+| 7 | `order-service/.../sos_repo.go` (`SetPriorityMultiplier`), `availability_repository.go`, `internal/worker/tier_evaluator.go` | 42P01 `couriers`; 42703 `orders.courier_id` | Pengali prioritas SOS tidak pernah diterapkan, sisa waktu order aktif gagal dihitung, evaluasi tier kurir gagal |
 
 ## Akar masalah per kasus
 
@@ -87,6 +88,20 @@ berbeda dari kasus `merchant_documents` di `BUG-MERCHANT-DOCUMENT-UPSERT-001.md`
 
 Bukti eksekusi: dua insert dengan `provider_message_id` sama menghasilkan
 **1 baris** dengan status terbaru (`failed`), bukan dua baris.
+
+### 7. `couriers` dan `orders.courier_id` yang tidak ada
+
+`priority_multiplier_until` ada di `courier_profiles`, bukan di tabel `couriers`
+yang tidak pernah dibuat migrasi mana pun (42P01). Dua query lain memakai
+`orders.courier_id`, padahal `orders` **tidak** punya kolom itu: kurir pada order
+tercatat di `order_legs.courier_id`, yang ber-FK ke `users`.
+
+Perbaikannya memakai `order_legs` sebagai sumber kurir. Pada `tier_evaluator`,
+`orders.courier_rating` memang ada sehingga rating tetap diambil dari `orders`,
+sementara identitas kurir dan `GROUP BY` diambil dari `order_legs`.
+
+Setelah ketujuh perbaikan, angka gate menjadi **20 kegagalan (16 identitas
+unik)**, dengan 42703 tinggal 2 dan 42P01 tinggal 2 — dari 31 saat ronde dimulai.
 
 ## Verifikasi
 

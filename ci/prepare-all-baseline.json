@@ -6,7 +6,6 @@
     "merchant-service/internal/repository/postgres_merchant_order_repository.go#42703#N: column o.merchant_promo_discount_idr does not exist",
     "order-service/internal/middleware/idempotency_test.go#42601#N: syntax error at or near \";\"",
     "order-service/internal/repository/aggregator_finance_repo.go#42601#N: INSERT has more target columns than expressions",
-    "order-service/internal/repository/availability_repository.go#42703#N: column o.courier_id does not exist",
     "order-service/internal/repository/food_favorite_repository.go#unknown#N: column \"cfm.created_at\" must appear in the GROUP BY clause or be used in an aggregate function",
     "order-service/internal/repository/insurance_repo.go#unknown#N: operator is not unique: date + unknown",
     "order-service/internal/repository/merchant_settlement_repository.go#42703#N: column \"awb\" does not exist",
@@ -16,9 +15,7 @@
     "order-service/internal/repository/ride_abuse_appeal_repository_test.go#42601#N: syntax error at or near \";\"",
     "order-service/internal/repository/ride_lost_item_repository_test.go#42601#N: syntax error at or near \";\"",
     "order-service/internal/repository/service_report_repository.go#unknown#N: column reference \"service_duration_minutes\" is ambiguous",
-    "order-service/internal/repository/sos_repo.go#42P01#42P01: relation \"couriers\" does not exist",
     "order-service/internal/repository/tracking_repo.go#42601#N: syntax error at or near \";\"",
-    "order-service/internal/worker/tier_evaluator.go#42703#N: column o.courier_id does not exist",
     "payment-service/internal/handler/refund_ingest_test.go#42601#N: syntax error at or near \"pN\"",
     "payment-service/internal/repository/wallet_error_propagation_test.go#42601#N: syntax error at or near \";\""
   ]

@@ -429,7 +429,11 @@ func (r *availabilityRepo) GetActiveOrderRemainingMinutes(ctx context.Context, c
 	query := `
 		SELECT o.id, o.created_at, o.status
 		FROM orders o
-		WHERE o.courier_id = $1
+		-- orders tidak punya courier_id; kurir pada order tercatat di
+		-- order_legs.courier_id. Query lama gagal 42703 sehingga sisa waktu
+		-- order aktif tidak pernah bisa dihitung.
+		JOIN order_legs ol ON ol.order_id = o.id AND ol.leg_number = 1
+		WHERE ol.courier_id = $1
 		  AND o.status IN ('assigned', 'picked_up', 'in_transit', 'navigating', 'arriving', 'arrived')
 		ORDER BY o.updated_at DESC
 		LIMIT 1`
