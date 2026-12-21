@@ -42,7 +42,11 @@ func (r *foodRepo) ListFavoriteMerchants(ctx context.Context, customerID string)
 		LEFT JOIN merchant_ratings r ON r.merchant_id = m.id
 		WHERE cfm.customer_id = $3
 		GROUP BY m.id
-		ORDER BY cfm.created_at DESC`,
+		-- cfm.created_at berasal dari tabel lain, jadi tidak boleh muncul polos
+		-- di ORDER BY saat query memakai GROUP BY m.id (42803: "column
+		-- cfm.created_at must appear in the GROUP BY clause"). MAX() mengambil
+		-- waktu favorit terakhir, yang memang urutan yang diinginkan.
+		ORDER BY MAX(cfm.created_at) DESC`,
 		0, 0, customerID, // lat/lng = 0,0 for favorites (no distance sort needed)
 	)
 	if err != nil {

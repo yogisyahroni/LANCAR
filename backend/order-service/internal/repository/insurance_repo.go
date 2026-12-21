@@ -112,7 +112,11 @@ func (r *insuranceRepository) GetExpiringCourierInsurances(ctx context.Context, 
 	var insurances []domain.CourierInsurance
 	query := `
 		SELECT * FROM courier_insurance 
-		WHERE status = 'active' AND valid_until = CURRENT_DATE + $1
+		-- $1 harus di-cast: Postgres tidak dapat menyimpulkan tipe parameter pada
+		-- ekspresi date + $1 sehingga menolaknya dengan 42725 "operator is not
+		-- unique". Query lama selalu gagal, jadi daftar asuransi yang akan
+		-- kedaluwarsa tidak pernah bisa dibaca.
+		WHERE status = 'active' AND valid_until = CURRENT_DATE + $1::integer
 	`
 
 	err := r.db.SelectContext(ctx, &insurances, query, daysBefore)

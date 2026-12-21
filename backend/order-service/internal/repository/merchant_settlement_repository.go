@@ -330,7 +330,11 @@ func (r *merchantSettlementRepository) GetFoodOrderForSettlement(ctx context.Con
 		       COALESCE(o.merchant_id::text, ''),
 		       COALESCE(o.platform_fee_idr, 0),
 		       COALESCE(SUM(f.subtotal), 0),
-		       COALESCE(o.pricing_snapshot, ''),
+		       -- pricing_snapshot bertipe jsonb; '' BUKAN JSON yang sah, sehingga
+		       -- COALESCE(..., '') membuat Postgres menolak seluruh query dengan
+		       -- 22P02 "invalid input syntax for type json" - settlement order food
+		       -- tidak pernah bisa dibaca. Default yang benar adalah objek kosong.
+		       COALESCE(o.pricing_snapshot, '{}'::jsonb),
 		       COALESCE((o.settlement_snapshot->'merchant_commercial_terms'->>'commission_idr')::BIGINT, 0),
 		       COALESCE(o.settlement_snapshot->'merchant_commercial_terms', '{}'::jsonb),
 		       (o.settlement_snapshot ? 'merchant_commercial_terms')
