@@ -1,13 +1,5 @@
 {
-  "note": "Kegagalan PREPARE yang sudah diketahui. Daftar ini hanya boleh menyusut; gate gagal bila ada kegagalan baru. Lihat docs/bug-sweep/PREPARE-ALL.md.",
+  "note": "Kegagalan PREPARE yang sudah diketahui. Daftar ini hanya boleh menyusut; gate gagal bila ada kegagalan baru. Kini KOSONG: seluruh literal SQL statis lolos PREPARE. Lihat docs/bug-sweep/PREPARE-ALL.md.",
   "identityFormat": "file#sqlstate#pesan-ternormalisasi (nama kolom dipertahankan, angka dan nama PREPARE dinormalisasi, tanpa nomor baris)",
-  "known": [
-    "auth-service/internal/repository/postgres_repository.go#42P01#42P01: relation \"courier_local_security_logs\" does not exist",
-    "order-service/internal/repository/food_favorite_repository.go#unknown#N: column \"cfm.created_at\" must appear in the GROUP BY clause or be used in an aggregate function",
-    "order-service/internal/repository/insurance_repo.go#unknown#N: operator is not unique: date + unknown",
-    "order-service/internal/repository/merchant_settlement_repository.go#unknown#22P02: invalid input syntax for type json",
-    "order-service/internal/repository/notification_repo.go#42P01#42P01: relation \"user_notification_preferences\" does not exist",
-    "order-service/internal/repository/tracking_repo.go#42601#N: syntax error at or near \";\"",
-    "payment-service/internal/handler/refund_ingest_test.go#42703#N: column \"intent_id\" does not exist"
-  ]
+  "known": []
 }

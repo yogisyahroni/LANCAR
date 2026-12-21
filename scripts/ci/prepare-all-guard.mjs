@@ -183,6 +183,11 @@ export function collectSqlLiterals(root) {
           // ExpectExec/ExpectQuery di _test.go ikut di-PREPARE dan menghasilkan
           // kegagalan sintaks yang bukan bug.
           sqlmockMatcher: lit.sqlmockMatcher,
+          // Dua kelas artefak yang sama sifatnya: literal yang bukan SQL utuh.
+          // Tanpa diteruskan di sini, penyaring di classify tidak pernah aktif -
+          // persis bug yang dulu terjadi pada `concatenated`.
+          regexLiteral: lit.regexLiteral,
+          builderFragment: lit.builderFragment,
         });
       }
     }
@@ -200,6 +205,16 @@ export function classify(literal) {
   // dari sini, bukan dari kode produksi.
   if (literal.sqlmockMatcher) {
     return { kind: "excluded", reason: "matcher sqlmock (regex untuk mock, bukan query)" };
+  }
+  // Literal argumen regexp.MustCompile: teksnya kebetulan diawali SELECT, tetapi
+  // tidak pernah dikirim ke Postgres. Dikenali dari konteks pemanggilan.
+  if (literal.regexLiteral) {
+    return { kind: "excluded", reason: "regex Go (regexp.MustCompile, bukan query)" };
+  }
+  // Potongan yang dirakit strings.Builder: bukan pernyataan utuh, jadi PREPARE
+  // menolaknya dengan galat sintaks yang bukan bug.
+  if (literal.builderFragment) {
+    return { kind: "excluded", reason: "fragmen strings.Builder (dirakit belakangan)" };
   }
   const artifact = artifactReason(literal.sql);
   if (artifact) return { kind: "excluded", reason: artifact };

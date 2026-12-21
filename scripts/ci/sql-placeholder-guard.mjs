@@ -90,7 +90,14 @@ export function sqlLiterals(source) {
       // ("berakhir dengan $1") diam-diam mengecualikan query yang sah dan
       // melewatkan bug 42P08 yang seharusnya tertangkap.
       const concatenated = isConcatenated(source, i, end + 1);
-      out.push({ line, text: lit, concatenated, sqlmockMatcher: isSqlmockMatcher(source, i) });
+      out.push({
+        line,
+        text: lit,
+        concatenated,
+        sqlmockMatcher: isSqlmockMatcher(source, i),
+        regexLiteral: isRegexLiteral(source, i),
+        builderFragment: isBuilderFragment(source, i),
+      });
       line += (lit.match(/\n/g) || []).length;
       i = end + 1;
       continue;
@@ -113,6 +120,8 @@ export function sqlLiterals(source) {
         text: buf.join(""),
         concatenated: isConcatenated(source, i, j + 1),
         sqlmockMatcher: isSqlmockMatcher(source, i),
+        regexLiteral: isRegexLiteral(source, i),
+        builderFragment: isBuilderFragment(source, i),
       });
       i = j + 1;
       continue;
@@ -147,6 +156,37 @@ function isConcatenated(source, start, endExclusive) {
 function isSqlmockMatcher(source, start) {
   const window = source.slice(Math.max(0, start - 160), start);
   return /(ExpectQuery|ExpectExec|ExpectPrepare|ExpectQueryRow)\s*\(\s*$/.test(window);
+}
+
+/**
+ * Apakah literal ini argumen regex, bukan SQL?
+ *
+ * `regexp.MustCompile(`SELECT intent_id, status ... FROM payment_refunds`)`
+ * berisi teks yang KEBETULAN diawali SELECT, jadi ekstraktor SQL memungutnya
+ * dan gate melaporkannya sebagai galat sintaks. Itu bukan bug kode: string
+ * tersebut tidak pernah mencapai Postgres.
+ *
+ * Deteksi memakai konteks pemanggilan, bukan menebak isi literal — sama seperti
+ * isSqlmockMatcher. Menebak dari isi ("mengandung \\s+" atau "ada FROM") akan
+ * ikut mengecualikan SQL asli.
+ */
+function isRegexLiteral(source, start) {
+  const window = source.slice(Math.max(0, start - 160), start);
+  return /(regexp\s*\.\s*(MustCompile|Compile)|MustCompile|CompileFromTemplate)\s*\(\s*$/.test(window);
+}
+
+/**
+ * Apakah literal ini potongan yang dirakit `strings.Builder`?
+ *
+ * Contoh nyata: buildGPSLogBatchQuery menulis `INSERT INTO ... ) VALUES ` lalu
+ * menyambung barisnya lewat sb.WriteString(fmt.Sprintf(...)). Literal pertama
+ * bukan pernyataan utuh, jadi PREPARE menolaknya dengan galat sintaks yang
+ * bukan bug. Fragmen seperti ini tidak terlihat dari posisi operator `+`,
+ * karena penyambungannya lewat method WriteString.
+ */
+function isBuilderFragment(source, start) {
+  const window = source.slice(Math.max(0, start - 160), start);
+  return /(WriteString|WriteRune|WriteByte|Fprintf|Fprint)\s*\(\s*$/.test(window);
 }
 
 /**
