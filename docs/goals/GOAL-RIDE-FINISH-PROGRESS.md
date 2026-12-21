@@ -654,3 +654,37 @@ run `50669630399` hijau dengan keempat job race sukses.
 - `uuid.MustParse` atas env yang bisa kosong akan panic, bukan skip — diganti fallback query.
 - Cleanup test yang menelan galat FK meninggalkan data lintas run dan membuat run berikutnya
   gagal karena alasan yang salah.
+
+## Ronde 7 — 2026-12-21: PREPARE seluruh literal SQL, smoke ride, dua sisa
+
+Gate sapuan naik kelas: dari satu pola placeholder menjadi **PREPARE setiap literal SQL statis**
+di seluruh backend (1.890 literal diekstrak, 1.646 diuji, 244 dikecualikan dengan alasan tertulis).
+Gate ini dipasang di CI dengan ratchet baseline 27 entri, dan gagal bila ekstraktor menemukan nol
+literal.
+
+Dua bug nyata ditemukan dan diperbaiki:
+- `food_substitution_repository.go` — 42P08 `integer versus bigint`; substitusi yang disetujui
+  tidak pernah menerapkan harga pengganti. Mutasi "cabut cast" terbunuh.
+- `users.store_name` + `default_pickup_address` dipakai 5 query tetapi **tidak pernah dibuat
+  migrasi**; login/registrasi/payment link selalu gagal pada DB hasil migrasi. Diperbaiki lewat
+  migrasi baru.
+
+Sisa 31 kegagalan dicatat di baseline, tidak disembunyikan: empat tabel hilang, enam kolom hilang,
+dan galat mekanis (RETURNING sebelum ON CONFLICT, jumlah kolom ≠ ekspresi, kolom ambigu, GROUP BY).
+
+Smoke repository ride: enam jalur (abuse, pricing, vehicle, audio, booked passenger, lost item)
+dijalankan ke Postgres sungguhan, semuanya PASS. Sembilan kegagalan yang muncul semuanya
+kekurangan fixture saya sendiri, bukan bug repository — dicatat satu per satu. Evidence ride
+COMPLETE ditinjau: tidak ada yang diturunkan, karena ketiganya mengklaim pekerjaan klien Android,
+bukan bukti repository Go.
+
+`MarkDeliveryFailure` kini punya fixture berantai bergerbang `TEMBUS_TEST_DB_DISPOSABLE=true`,
+terbukti dua arah (SKIP tanpa gerbang, PASS dengan gerbang) dan nol baris tersisa setelah cleanup.
+
+Koreksi penting: `market_code` di `CurrentMerchantCommissionTerms` **bukan** bug reproducible —
+trigger meng-upper kontrak dan merchant NOT NULL berdefault, jadi `LOWER()` di sana adalah
+pengerasan defensif. Audit diperbaiki agar tidak mengklaim lebih dari bukti.
+
+Cacat alat yang terulang: gate membaca stdout saja (psql menulis ERROR ke stderr, exit 0) sehingga
+melaporkan "semua lolos" tanpa melihat apa pun; penanda di aliran berbeda dari galat; dan deteksi
+konkatenasi dengan menebak isi. Semuanya diperbaiki dan dikunci test.
