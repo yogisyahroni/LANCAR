@@ -221,6 +221,19 @@ jobs:
               )
             fi
 
+            # Test MarkDeliveryFailure menulis ke event_outbox - antrean event
+            # bersama. Itu hanya boleh terjadi pada database sekali-pakai, jadi
+            # test-nya bergerbang TEMBUS_TEST_DB_DISPOSABLE=true dan TIDAK
+            # berjalan di DSN bersama mana pun. Container Postgres di job ini
+            # memang sekali-pakai (dibuang setelah job), jadi gerbang ini sah di
+            # sini dan tidak di mesin developer.
+            if [ "$name" = "developer-platform-service" ]; then
+              merchant_env=(
+                "TEMBUS_DEVELOPER_TEST_DATABASE_URL=$MERCHANT_FIXTURE_DSN"
+                "TEMBUS_TEST_DB_DISPOSABLE=true"
+              )
+            fi
+
             # `set -euo pipefail` used to abort the whole step the moment a
             # suite failed, so the failure-surfacing block below never ran and
             # the gate went red without naming a single test (observed
