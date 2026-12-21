@@ -57,6 +57,11 @@ func seedRefundRow(t *testing.T, db *sql.DB, amountIDR int) (uuid.UUID, uuid.UUI
 		SELECT o.customer_id, o.id
 		  FROM orders o
 		  JOIN users u ON u.id = o.customer_id
+		 WHERE NOT EXISTS (
+		       SELECT 1 FROM refunds r
+		        WHERE r.order_id = o.id
+		          AND r.status IN ('pending', 'processed'))
+		 ORDER BY o.created_at DESC
 		 LIMIT 1`).Scan(&userID, &orderID)
 	switch {
 	case err == sql.ErrNoRows:
@@ -78,7 +83,32 @@ func seedRefundRow(t *testing.T, db *sql.DB, amountIDR int) (uuid.UUID, uuid.UUI
 		t.Fatalf("seed refund: %v", err)
 	}
 	t.Cleanup(func() {
-		_, _ = db.Exec(`DELETE FROM refunds WHERE id = $1::uuid`, refundID)
+		// Urutan FK menentukan: merchant_statement_entries.refund_id memakai
+		// ON DELETE RESTRICT, jadi refund tidak bisa dihapus selama entri
+		// statement-nya masih ada. Trigger imutabilitas statement juga menolak
+		// DELETE, sehingga dimatikan sementara untuk pembersihan ini.
+		//
+		// Sebelumnya blok ini menelan galatnya (`_, _ =`), dan akibatnya baris
+		// refund 'processed' tertinggal. Run berikutnya lalu gagal 23505 pada
+		// idx_refunds_single_active_per_order - kegagalan yang tampak seperti bug
+		// query padahal cacat pembersihan test ini sendiri. Karena itu setiap
+		// langkah kini dilaporkan.
+		bg := context.Background()
+		if _, err := db.Exec(
+			`ALTER TABLE merchant_statement_entries DISABLE TRIGGER trg_prevent_merchant_statement_mutation`); err != nil {
+			t.Errorf("cleanup refund: matikan trigger statement: %v", err)
+		}
+		if _, err := db.Exec(
+			`DELETE FROM merchant_statement_entries WHERE refund_id = $1::uuid`, refundID); err != nil {
+			t.Errorf("cleanup refund: hapus entri statement: %v", err)
+		}
+		if _, err := db.Exec(
+			`ALTER TABLE merchant_statement_entries ENABLE TRIGGER trg_prevent_merchant_statement_mutation`); err != nil {
+			t.Errorf("cleanup refund: nyalakan kembali trigger statement: %v", err)
+		}
+		if _, err := db.ExecContext(bg, `DELETE FROM refunds WHERE id = $1::uuid`, refundID); err != nil {
+			t.Errorf("cleanup refund: hapus refund: %v", err)
+		}
 	})
 	return refundID, uuid.MustParse(orderID)
 }
