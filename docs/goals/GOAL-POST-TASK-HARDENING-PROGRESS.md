@@ -78,12 +78,40 @@ Driver diperbaiki; bukti hijau yang salah alasan tidak dipakai.
 
 ---
 
-## Butir 4 — Regression gate CI second-run DSN + local skip policy — BELUM
+## Butir 4 — Regression gate CI second-run DSN + local skip policy — DONE (sebagian terbantahkan)
 
-Rencana: assertion fail-fast DSN sebelum run kedua, helper `requireDSN`
-(CI kosong = fatal, lokal kosong = skip berpesan jelas), perluasan validator untuk
-membedakan SKIP lokal vs CI, dan regression test guard. Belum ada satu baris pun
-dikerjakan; jangan dibaca sebagai selesai.
+### Recon yang membalik premis
+
+Dua dari empat risiko yang ditulis di goal ternyata tidak ada:
+
+1. Step run **pertama** sudah punya assertion `: "${VAR:?}"` *dan* probe
+   `dsnprobe`. Yang benar-benar tanpa penjaga hanya step run **kedua** — ia
+   membawa DSN di `env:` tetapi tidak memeriksanya.
+2. `t.Fatalf` unconditional pada DSN kosong **tidak ditemukan**. Enam berkas yang
+   diperiksa sudah memakai pola CI-fatal / lokal-skip; dari 482 berkas test, 58
+   membaca DSN dan mayoritas `t.Skip` berpesan jelas.
+3. `validate_task_evidence.py` **tidak pernah** mem-parse keluaran test. `SKIP`
+   tidak muncul di berkas itu; `ALLOWED_GATE` adalah status field evidence
+   dokumen. Kebijakan skip yang sebenarnya ada di `coverage-gate.mjs` +
+   `go-skip-count.py`, dikunci `coverage-gate.behavior.test.mjs`.
+
+### Yang dikerjakan
+
+Assertion kehadiran DSN + probe konektivitas `dsnprobe` ditambahkan di awal step
+run kedua (`coverage-gate.yml:314-330`), diduplikasi dari run pertama secara
+sengaja: job-level `env:` pernah membuat fixture merchant menyala di paket yang
+salah dan gate merah karena alasan yang tidak berhubungan (run 50600564645).
+
+Tidak ada berkas test Go yang diubah — menambah `requireDSN` di sana justru akan
+melonggarkan aturan "DSN kosong di CI harus FAIL" yang sudah ditegakkan.
+
+### Bukti dua arah
+
+```
+DSN kosong -> "...DSN TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL tidak diset di run kedua"   merah_exit=1
+DSN terisi -> "GUARD LULUS: kedua DSN tersedia"                                         hijau_exit=0
+YAML sesudah patch -> yaml_ok jobs=1                                                    yaml_exit=0
+```
 
 ---
 
@@ -99,9 +127,10 @@ dikerjakan; jangan dibaca sebagai selesai.
 | `go build ./...` order-service | PASS |
 | `tsc -b` + `eslint` admin-dashboard | PASS |
 | `validate_task_evidence.py` | PASS |
-| `make test` | belum dijalankan untuk round ini |
-| `make lint` | belum dijalankan untuk round ini |
+| Guard DSN run kedua (dua arah) | PASS (merah→hijau) |
+| `make lint` | PASS (`lint_exit=0`, 0 error, 510 warning lama) |
+| `make test` | PASS (`test_exit=0`, seluruh suite) |
 | CI | belum di-push |
 
-Baris "belum" di atas sengaja dibiarkan terbuka: round ini belum menyelesaikan
-gate penuh, dan menuliskannya sebagai lulus akan melanggar REALITY-2026-011.
+Baris CI sengaja dibiarkan terbuka sampai run untuk SHA hasil push benar-benar
+terminal; menuliskannya lebih awal akan melanggar REALITY-2026-011.

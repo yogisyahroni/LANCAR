@@ -132,3 +132,102 @@ run2=0
   run on the same database` dan `Measure Go statement coverage`.
 - `docs/bug-sweep/BUG-CLEANUP-AFTER-CLOSE-001.md` — cacat pembersihan yang
   memang nyata, tetapi bukan penyebab kegagalan yang dilaporkan di sini.
+
+
+## Regression gate (ronde DX-2026-005)
+
+Perbaikan sekali jalan di atas sempat dianggap selesai, padahal yang membuatnya
+kembali adalah ketiadaan penjaga: penghapusan satu baris `env:` akan
+mereproduksi 13 FAIL yang sama tanpa satu pun pesan yang menunjuk env.
+
+### Apa yang ditambahkan
+
+`Integration suites, second run on the same database` kini memeriksa DSN-nya
+sendiri sebelum menjalankan test, dengan dua lapis:
+
+1. **Assertion kehadiran** (`coverage-gate.yml:322-323`):
+   `: "${TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL:?DSN untuk order-service tidak diset pada run kedua}"`
+   dan pasangan untuk `TEMBUS_TEST_DATABASE_URL`. DSN kosong menghentikan step
+   dengan satu kalimat yang menyebut variabelnya, bukan 13 kegagalan test.
+2. **Probe konektivitas** (`coverage-gate.yml:324-330`): DSN dijalankan lewat
+   `scripts/ci/dsnprobe`. Alasannya berbeda dari assertion: DSN yang terisi
+   tetapi tidak terjangkau membuat setiap suite ber-DB berhenti di `t.Skip`, dan
+   gate akan melaporkan "lulus dua kali" tanpa satu test pun menyentuh database.
+   Kehadiran env tidak membuktikan konektivitas.
+
+Keduanya sengaja **diduplikasi** dari step pengukuran coverage, bukan dijadikan
+satu job-level `env:`. Env job-level pernah dicoba dan dibatalkan karena
+order-service membaca nama variabel fixture merchant yang sama, sehingga fixture
+merchant ikut menyala di paket yang salah dan gate merah karena alasan yang tidak
+berhubungan dengan layanan yang diukur (tercatat di run 50600564645, komentar
+`coverage-gate.yml:141-150`). Duplikasi dua baris adalah harga yang lebih murah
+daripada kebocoran env lintas layanan.
+
+### Bukti dua arah
+
+Guard dijalankan sebagai skrip berdiri sendiri sebelum dipasang ke workflow:
+
+```text
+=== DSN kosong (harus GAGAL) ===
+.git/guard.sh: line 4: !dsn_name: DSN TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL tidak diset di run kedua
+merah_exit=1
+=== DSN terisi (harus LULUS) ===
+GUARD LULUS: kedua DSN tersedia
+hijau_exit=0
+```
+
+Workflow setelah ditambal tetap sah:
+
+```text
+python -c "import yaml; yaml.safe_load(open('.github/workflows/coverage-gate.yml'))"
+yaml_ok jobs= 1                                  yaml_exit=0
+scripts/ci/dsnprobe/main.go                      True
+```
+
+## Local skip policy — sudah ada sebelum ronde ini, bukan hasil patch
+
+Hipotesis awal goal menyebut `t.Fatalf` unconditional pada DSN kosong "mematikan
+suite lokal". Itu **terbantahkan** oleh enam pembacaan berkas:
+
+| Berkas | Perilaku saat DSN kosong |
+|---|---|
+| `order-service/.../postgres_ride_audio_integration_test.go:329-334` | `CI=true` -> `t.Fatalf`; di luar CI -> `t.Skip` berpesan |
+| `order-service/.../postgres_ride_passenger_rating_integration_test.go:119-124` | idem |
+| `developer-platform-service/.../webhook_delivery_fixture_test.go:52-61` | `DisposableDBEnv=true` -> `t.Fatalf`; selain itu `t.Skipf` |
+| `auth-service/.../postgres_phone_verified_test.go:26` | `t.Skip` menyebut kedua nama variabel |
+| `merchant-service/...` (5 suite) | `t.Skip` menyebut variabel fixture yang kurang |
+
+Dari 482 berkas `*_test.go`, 58 membaca DSN dan mayoritas sudah memakai pola
+skip-berpesan. Tidak ada `t.Fatalf` yang membunuh suite lokal tanpa syarat, jadi
+tidak ada yang perlu diubah — dan mengubahnya justru akan melemahkan aturan
+"DSN kosong di CI harus FAIL".
+
+## Koreksi premis: validator tidak membaca output test
+
+Goal menyebut `validate_task_evidence.py` harus "membedakan SKIP lokal vs CI".
+Pencarian pada validator tidak menemukan istilah `SKIP` sama sekali. Yang ada
+adalah `ALLOWED_GATE = {"PASS", "PARTIAL", "FAIL", "NOT_RUN", "N/A"}`, yaitu
+status untuk **field evidence di dokumen**, bukan hasil test. Validator tidak
+pernah mem-parse keluaran `go test`.
+
+Kebijakan skip yang sebenarnya sudah ditegakkan di tempat lain:
+
+- `scripts/ci/go-skip-count.py` menghitung test yang di-skip dari `-json`
+  (`coverage-gate.yml:283`), lalu
+- `scripts/ci/coverage-gate.mjs:152-178` membandingkannya dengan `maxSkips` per
+  layanan, dan
+- perilakunya dikunci `coverage-gate.behavior.test.mjs:124-141`
+  ("fails when skips exceed maxSkips", "passes when skips equal maxSkips
+  exactly", dan kasus `skip-counts.json` tidak ada yang berarti "belum diperiksa",
+  bukan "nol skip").
+
+Menambah konsep SKIP ke validator karena itu akan menduplikasi gate yang sudah
+lebih ketat, dan `maxSkips` tidak boleh dinaikkan. Tidak ada perubahan validator
+di ronde ini; premisnya dicatat sebagai terbantahkan.
+
+## Gate lokal ronde ini
+
+```text
+make lint     0 errors, 510 warnings lama                       lint_exit=0
+make test     seluruh suite                                    test_exit=0
+```

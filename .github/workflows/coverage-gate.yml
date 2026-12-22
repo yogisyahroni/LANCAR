@@ -309,6 +309,26 @@ jobs:
         run: |
           set -uo pipefail
 
+          # Assertion yang sama seperti step pengukuran coverage, dan sengaja
+          # DIULANG di sini alih-alih mengandalkan env: di atas. Env step ini
+          # benar hari ini; tanpa pemeriksaan, penghapusan satu baris di atas
+          # akan kembali menghasilkan 13 FAIL yang terlihat seperti sisa data
+          # (BUG-CI-SECOND-RUN-DSN-001). Assertion membuat kegagalan itu muncul
+          # sebagai satu pesan env yang hilang, bukan sebagai "run kedua merah".
+          #
+          # Probe konektivitas juga diulang: DSN yang terisi tetapi tidak
+          # terjangkau membuat setiap suite ber-DB berhenti di skip, dan gate
+          # melaporkan "lulus dua kali" tanpa satu pun test benar-benar jalan.
+          : "${TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL:?DSN untuk order-service tidak diset pada run kedua}"
+          : "${TEMBUS_TEST_DATABASE_URL:?DSN umum tidak diset pada run kedua}"
+          for dsn_name in TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL TEMBUS_TEST_DATABASE_URL; do
+            dsn="${!dsn_name}"
+            if ! ( cd scripts/ci/dsnprobe && go run . "$dsn" "$dsn_name" ); then
+              echo "::error::$dsn_name pada run kedua terisi tetapi database tidak terjangkau; suite ber-DB akan di-skip diam-diam"
+              exit 1
+            fi
+          done
+
           db_backed=(
             backend/order-service
             backend/auth-service
