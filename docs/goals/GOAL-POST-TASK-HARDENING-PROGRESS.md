@@ -162,6 +162,13 @@ YAML sesudah patch -> yaml_ok jobs=1                                            
 | `make lint` | PASS (`lint_exit=0`, 0 error, 510 warning lama) |
 | `make test` | PASS (`test_exit=0`, seluruh suite) |
 | CI untuk `6b788d59` | PASS (`Coverage Gate`, `Security Scan Pipeline`, `Task Evidence Gate`, `CI/CD Staging` semuanya success) |
+| Guard batch_date settlement (merah→hijau + mutation test) | PASS |
+| CI untuk `86943bec` | PASS (keempat workflow success) |
+| CI untuk `963418ca` | PASS (keempat workflow success; `CI/CD Staging` run `51088830756`, 39 job 0 gagal) |
 
 CI dibaca hanya setelah `git rev-parse HEAD` dan `git rev-parse origin/staging`
 dipastikan sama, sehingga run yang dinilai memang milik commit yang dimaksud.
+
+Catatan proses: listing run sempat menampilkan `CI/CD Staging` sebagai
+`in_progress` padahal run sudah selesai; status akhir diambil dari run id
+langsung ditambah hitungan job gagal, bukan dari listing.
