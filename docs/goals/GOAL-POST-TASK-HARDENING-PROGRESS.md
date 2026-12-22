@@ -226,6 +226,19 @@ CI `ba3849c1`: Coverage Gate `51146596134` success dengan log guard terbaca
 CI/CD Staging `51146596260` success 36/3/0, Task Evidence Gate dan Security Scan
 juga success.
 
+### Gate lokal penuh
+
+Dijalankan setelah semua perubahan masuk `staging`, jadi yang diukur adalah
+keadaan yang benar-benar dikirim:
+
+```
+make test    suite penuh, seluruh layanan            test_exit=0
+make lint    510 problems (0 errors, 510 warnings)   lint_exit=0
+validator    TASK EVIDENCE GATE PASSED               validator_exit=0
+```
+
+Seluruh 510 warning lint sudah ada sebelum ronde ini; tidak ada error baru.
+
 ---
 
 ## Butir 2 — Triase `defer rows.Close()` — DONE (real bug)
