@@ -1,0 +1,335 @@
+# BUG-TIMEZONE-PARTITION-MULTIZONE-001 — partisi UTC + zona bisnis IANA
+
+**Status:** DONE (partisi & jadwal menu), PARTIAL (audit sisa `jakartaLoc` dicatat sebagai utang)
+**Tanggal:** 2026-12-22
+**Area:** `database/migrations`, `backend/order-service`, `backend/admin-service`, `admin-dashboard`
+
+---
+
+## 1. Kebijakan yang ditegakkan
+
+```
+Partition = UTC.  Business logic = IANA timezone entitas.  Display = lokal berlabel.
+```
+
+Alasan pemisahan ini, bukan sekadar "kurang Asia/Jakarta":
+
+- Indonesia punya tiga zona (WIB `Asia/Jakarta`, WITA `Asia/Makassar`, WIT `Asia/Jayapura`).
+- TEMBUS akan multi-negara; tidak ada satu zona lokal yang benar untuk seluruh tabel event.
+- Anchor `Asia/Jakarta` hanya menukar satu bug (bergantung session) dengan bug lain
+  (Makassar bergeser 1 jam, Jayapura 2 jam), dan langsung salah untuk tenant Singapura/London.
+- UTC tidak punya DST, tidak bergantung `SET TIME ZONE`, dan konsisten di lokal, CI, staging, produksi.
+
+Kalender bisnis (jam buka merchant, jadwal menu, settlement harian, analytics per hari,
+jadwal order) diturunkan dari `merchants.operating_timezone` (IANA) lewat `AT TIME ZONE`,
+bukan dari nama partisi. Partisi adalah detail penyimpanan, bukan kalender bisnis.
+
+### Revisi kebijakan
+
+Rencana awal (anchor global `Asia/Jakarta`) **dibatalkan**. Alasannya bukan ketidaknyamanan
+implementasi, tapi karena anchor itu sendiri salah untuk tiga zona Indonesia dan salah total
+untuk pasar lain. Tidak ada bagian dari kebijakan lama yang dipertahankan.
+
+---
+
+## 2. Reconnaissance
+
+Perintah yang dijalankan:
+
+```bash
+rg -n "tembus_ensure_partitions" database backend .github Makefile
+rg -n "jakartaLoc|Asia/Jakarta|Asia/Makassar|Asia/Jayapura" backend -g "*.go"
+rg -n "AT TIME ZONE 'Asia/Jakarta'" backend/order-service
+rg -n "operating_timezone" database/migrations
+rg -n "jakartaLoc|inJakarta|foodMerchantTimezone|OperatingTimezone|operating_timezone" backend/order-service
+```
+
+Temuan lokasi:
+
+| Hal | Lokasi |
+|---|---|
+| Definisi fungsi (versi lama) | `database/migrations/20261125000001_partition_audit_and_proof_tables.sql:462` |
+| Pemanggil migrasi | `20261125000001:599`, `scripts/db-maintenance.sh:77` |
+| Pemanggil Go | **tidak ada** |
+| Fungsi kedua berpola sama | `database/migrations/20260708000003_auto_partition_function.sql:12` |
+| Parent terpartisi | `courier_locations`, `courier_gps_logs`, `audit_logs`, `courier_proof_attempts` |
+| Pola nama (lama) | `<parent>_YYYY_MM` dari `date_trunc('month', NOW())` sesi |
+| Kolom zona bisnis | `merchants.operating_timezone` (migrasi `20260908000014`, default `Asia/Jakarta`) |
+| Resolver zona (sudah ada) | `backend/order-service/internal/service/order_service_geo.go:26` `foodMerchantTimezone()` |
+| Pelanggaran SQL | `backend/order-service/internal/repository/food_menu_repository.go:43,46,47,49,50,294,295,296` |
+| Pelanggaran display | `admin-dashboard/src/components/ActiveOrdersTable.tsx:36` (lama) |
+| Sisa `jakartaLoc` | `reservation_service.go:414` (format pesan), `food_order_process_service.go:84` (fallback) |
+
+Kesimpulan recon: masalahnya **bukan** ketiadaan kolom zona — `operating_timezone` dan
+resolver per-merchant sudah ada dan sudah dipakai di jalur quote/order/validasi/reservasi.
+Yang tersisa adalah dua tempat yang melewati resolver itu: SQL jadwal menu dan satu format
+pesan reservasi, ditambah display dashboard yang menebak dari zona perangkat.
+
+---
+
+## 3. Bukti sebelum patch (MERAH)
+
+### 3a. Partisi bergantung session — repro dua sesi
+
+Instant fisik yang sama `2027-03-31 17:30:00+00` (= `2027-04-01 00:30:00+07`):
+
+```
+sesi UTC          -> month_start 2027-03-01 -> partisi *_2027_03
+sesi Asia/Jakarta -> month_start 2027-04-01 -> partisi *_2027_04
+```
+
+Skema uji sebelum patch:
+
+```
+sesi UTC          : SUDAH ADA / nama 2027_03
+sesi Asia/Jakarta : MERAH: partition "tzrepro_parent_2027_04" would overlap
+                    partition "tzrepro_parent_2027_03"
+```
+
+Migrasi database bersih pada sesi Jakarta gagal (bukan bug teoretis):
+
+```
+ERROR 20261125000001_partition_audit_and_proof_tables.sql:
+  "SELECT * FROM tembus_ensure_partitions(12);":
+  ERROR: partition "courier_gps_logs_2027_04" would overlap partition
+         "courier_gps_logs_2027_03" (SQLSTATE 42P17)
+```
+
+### 3b. SQL jadwal menu memaku zona global
+
+```
+$ go test ./internal/repository/ -run TestMenuScheduleSQLMemakaiZonaMerchant
+    food_menu_timezone_policy_test.go:34: SQL jadwal menu masih memaku zona global:
+      AT TIME ZONE 'Asia/Jakarta' menilai jam buka merchant WITA/WIT dengan jam WIB
+    food_menu_timezone_policy_test.go:41: SQL jadwal menu tidak memakai
+      timezone(COALESCE(NULLIF(<zona merchant>, ''), ...))
+    food_menu_timezone_policy_test.go:45: SQL jadwal menu tidak menyebut operating_timezone
+--- FAIL: TestMenuScheduleSQLMemakaiZonaMerchant
+merah_exit=1
+```
+
+### 3c. Display memakai zona perangkat tanpa label
+
+`formatScheduledTime` lama:
+
+```ts
+return format(new Date(iso), 'HH:mm')   // zona peramban admin, tanpa label
+```
+
+Order 18:00 WITA tampil 17:00 bagi admin berzona WIB dan 11:00 bagi admin di London,
+tanpa penanda apa pun bahwa angkanya zona siapa.
+
+---
+
+## 4. Patch
+
+### 4a. Migrasi partisi UTC
+
+`database/migrations/20261222000001_partition_ensure_utc_anchor.sql`:
+
+- `DROP FUNCTION tembus_ensure_partitions(INT)` lalu `CREATE OR REPLACE FUNCTION
+  tembus_ensure_partitions(p_months_ahead INT DEFAULT 6, p_now TIMESTAMPTZ DEFAULT NOW())`.
+- Anchor eksplisit: `utc_m := date_trunc('month', p_now AT TIME ZONE 'UTC')`;
+  bound `utc_m AT TIME ZONE 'UTC'` dan `(utc_m + INTERVAL '1 month') AT TIME ZONE 'UTC'`.
+- Nama: `<parent>_YYYY_MM` dari `to_char(utc_m, 'YYYY_MM')`.
+- `EXCEPTION WHEN duplicate_table` → `SUDAH ADA`; `invalid_object_definition | check_violation`
+  → `DILEWATI: <SQLERRM>` supaya database lama dengan partisi ber-anchor lain tidak memblokir migrasi.
+- `+goose Down`: DROP fungsi 2-parameter, lalu kembalikan definisi 1-parameter lama apa adanya.
+  **Tidak ada DROP/DELETE data partisi.**
+
+`p_now` ada **hanya** untuk testability; pemanggil produksi memakai default `NOW()`.
+
+### 4b. Pemanggilan awal dibuat toleran
+
+`20261125000001:599` membungkus `PERFORM * FROM tembus_ensure_partitions(12);` dalam blok
+`DO ... EXCEPTION WHEN OTHERS THEN RAISE NOTICE ...`. Headroom 12 bulan diisi ulang oleh
+migrasi UTC di atas, jadi tidak ada cakupan yang hilang; hanya kegagalan yang tidak lagi
+membatalkan seluruh rantai migrasi.
+
+### 4c. SQL jadwal menu memakai zona merchant
+
+`food_menu_repository.go` (dua situs, delapan perbandingan) diganti:
+
+```sql
+timezone(COALESCE(NULLIF((SELECT operating_timezone FROM merchants
+                          WHERE merchants.id = merchant_menu_items.merchant_id), ''),
+                  'Asia/Jakarta'), NOW())
+```
+
+Fallback `Asia/Jakarta` dipertahankan **hanya** untuk baris lama yang zonanya kosong, diberi
+komentar eksplisit sebagai jalur fallback, bukan kebenaran global. Subquery (bukan JOIN)
+dipilih agar tidak mengubah kardinalitas hasil.
+
+### 4d. Display layer
+
+- `backend/admin-service/src/controllers/orders.controller.ts`: tambah kolom
+  `(SELECT m.operating_timezone FROM merchants m WHERE m.id = o.merchant_id) AS operating_timezone`.
+  `withCanonicalOrderContract` memakai spread `...row`, jadi kolom lolos ke respons.
+- `admin-dashboard/src/components/ActiveOrdersTable.tsx`: `formatScheduledTime(iso, timezone)`
+  memformat jam di zona entitas dengan `Intl.DateTimeFormat({ timeZone })` dan menambahkan label
+  `WIB`/`WITA`/`WIT`; bila zona entitas kosong atau tidak dikenal, hasilnya ditandai `(lokal)`
+  alih-alih diam-diam tampil seolah jam merchant.
+
+---
+
+## 5. Bukti sesudah patch (HIJAU)
+
+### 5a. Migrasi database bersih, dua sesi
+
+```
+sesi UTC,          DB tembus_utc_a: goose: successfully migrated to version 20261222000001   utc_exit=0
+sesi Asia/Jakarta, DB tembus_utc_b: goose: successfully migrated to version 20261222000001   jkt_exit=0
+```
+
+Sebelum patch, skenario Jakarta gagal; sesudah patch, kedua sesi menghasilkan versi migrasi
+yang sama.
+
+### 5b. Regresi partisi (WIB / WITA / WIT)
+
+```
+=== tembus_utc_a ===
+NOTICE: HIJAU: partisi courier_gps_logs_2031_03 ber-anchor UTC
+  (FOR VALUES FROM ('2031-03-01 00:00:00+00') TO ('2031-04-01 00:00:00+00'))
+  dan identik lintas session WIB/WITA/WIT
+exit=0
+=== tembus_utc_b ===
+NOTICE: HIJAU: partisi courier_gps_logs_2031_03 ber-anchor UTC
+  (FOR VALUES FROM ('2031-03-01 00:00:00+00') TO ('2031-04-01 00:00:00+00'))
+  dan identik lintas session WIB/WITA/WIT
+exit=0
+```
+
+Skrip memeriksa: fungsi ber-`p_now`, nama identik pada session `UTC`/`Asia/Jakarta`/`Asia/Jayapura`,
+nama mengikuti bulan UTC, bound fisik `00:00 UTC`, boundary WITA/WIT mendarat di bulan UTC sama,
+dan tanggal bisnis lokal WIB/WITA/WIT ketiganya `2031-04-01` (sengaja berbeda dari bulan partisi —
+itu justru pemisahan yang ditegakkan).
+
+### 5c. Mutation test (dua arah)
+
+Mutasi 1 — fungsi dikembalikan ke 1-parameter tanpa `p_now`:
+
+```
+ERROR: MERAH: tembus_ensure_partitions masih 1-parameter tanpa p_now;
+        tidak bisa diuji lintas session
+mutasi_exit=3
+```
+
+Mutasi 2 — `p_now` **dipertahankan**, hanya `AT TIME ZONE 'UTC'` dicabut:
+
+```
+ERROR: MERAH: nama partisi berbeda antar session
+  (UTC=courier_gps_logs_2031_03, Jakarta=courier_gps_logs_2031_04,
+   Jayapura=courier_gps_logs_2031_04)
+mutasi2_exit=3
+```
+
+Mutasi 2 inilah yang membuktikan penjaga benar-benar menegakkan kebijakan, bukan hanya
+memeriksa bentuk tanda tangan fungsi.
+
+### 5d. SQL jadwal menu
+
+```
+$ go test ./internal/repository/ -run TestMenuScheduleSQLMemakaiZonaMerchant
+--- PASS: TestMenuScheduleSQLMemakaiZonaMerchant
+ok  tembus/order-service/internal/repository    0.179s
+hijau_exit=0
+
+$ go build ./...
+build_exit=0
+```
+
+Bukti ekspresi pada Postgres nyata (data merchant sungguhan, satu diubah ke WITA dalam transaksi):
+
+```
+                  id                  | operating_timezone |  jam_bisnis   | jam_wib_lama
+--------------------------------------+--------------------+---------------+--------------
+ 40c418c3-04a5-4a69-8364-391a363da3a0 | Asia/Jakarta       | 17:12:06.5412 | 17:12:06.5412
+ b8000000-0000-4000-8000-00000000b801 | Asia/Makassar      | 18:12:06.5412 | 17:12:06.5412
+```
+
+Merchant WIB tetap sama dengan cara lama (tidak ada regresi untuk mayoritas merchant);
+merchant WITA kini dinilai 1 jam lebih maju, sesuai zonanya.
+
+### 5e. Display layer
+
+```
+$ npx tsc -b
+tsc_exit=0
+
+$ npx eslint src/components/ActiveOrdersTable.tsx
+✖ 36 problems (0 errors, 36 warnings)    # seluruhnya warning `no-explicit-any` yang sudah ada
+eslint_exit=0
+```
+
+**Tidak dijalankan:** verifikasi visual di browser (halaman order terjadwal di
+admin-dashboard). Bukti yang ada bersifat tipe + lint, bukan tangkapan layar. Dicatat sebagai
+`NOT_RUN` agar tidak terbaca sebagai sudah dilihat.
+
+---
+
+## 6. Rollback plan
+
+1. `goose -dir database/migrations postgres "$DSN" down` → migrasi `20261222000001`
+   mengembalikan definisi 1-parameter lama dan menghapus fungsi 2-parameter. **Tidak ada data
+   yang disentuh** oleh Down.
+2. Bila rollback perlu segera tanpa goose: `DROP FUNCTION tembus_ensure_partitions(INT, TIMESTAMPTZ);`
+   lalu jalankan ulang definisi lama dari `20261125000001`. Partisi yang sudah dibuat tetap ada
+   dan tetap valid — ia hanya tidak akan diperbarui sampai fungsi baru dipasang kembali.
+3. Partisi lama yang bound-nya bergeser (dibuat dari sesi non-UTC) **tidak** diubah oleh migrasi
+   ini. Bulan yang bertabrakan dilaporkan sebagai `DILEWATI: <SQLERRM>` dan tetap tercakup
+   partisi lama. Bila suatu saat perlu dirapikan, urutannya
+   `DETACH PARTITION` → rename → `ATTACH PARTITION` pada salinan DB staging lebih dulu,
+   dan itu pekerjaan terpisah dengan dry-run sendiri — belum dilakukan.
+4. Rollback frontend bersifat murni kode: `git revert` pada commit display layer.
+
+---
+
+## 7. Sisa pekerjaan (utang tercatat, bukan diselesaikan diam-diam)
+
+| Sisa | Dampak | Status |
+|---|---|---|
+| `reservation_service.go:414` memformat pesan reservasi dengan `jakartaLoc` | merchant WITA/WIT melihat jam pesan reservasi bergeser 1–2 jam | tercatat, belum diperbaiki |
+| `food_order_process_service.go:84` jatuh ke `jakartaLoc` | hanya saat `operating_timezone` kosong (fallback terlabel) | tercatat |
+| `food_merchant_repository.go:35,38,41` masih memakai fallback literal `'Asia/Jakarta'` | benar untuk baris berzona; salah hanya untuk baris kosong | tercatat |
+| Partisi lama ber-anchor +00 dari `20261001000002` | tercakup, tidak tabrakan | tidak diubah (sesuai larangan) |
+| `BroadcastComposer.tsx:794` memaku label "WIB" | jadwal broadcast ditampilkan seolah selalu WIB | tercatat, belum diperbaiki |
+| Settlement/analytics daily per zona merchant | belum diaudit | belum diperiksa |
+| Verifikasi visual browser | belum | `NOT_RUN` |
+
+Sisa-sisa ini **tidak** menghalangi staging lock untuk bagian partisi (production blocker
+sesungguhnya sudah tertutup), tetapi harus dibaca sebagai pekerjaan terbuka, bukan selesai.
+
+---
+
+## 8. Gate
+
+| Gate | Hasil |
+|---|---|
+| Migrasi DB bersih sesi UTC | PASS (`utc_exit=0`) |
+| Migrasi DB bersih sesi Asia/Jakarta | PASS (`jkt_exit=0`) |
+| Regresi partisi dua sesi | PASS (`exit=0` keduanya) |
+| Mutation test | PASS (MERAH pada dua mutasi berbeda) |
+| Test penjaga SQL jadwal menu | PASS (merah→hijau) |
+| `go build ./...` order-service | PASS |
+| `tsc -b` admin-dashboard | PASS |
+| `eslint` berkas yang diubah | PASS (0 error) |
+| `make test` | lihat `docs/task-evidence/DX-2026-005.md` |
+| `make lint` | lihat `docs/task-evidence/DX-2026-005.md` |
+| `validate_task_evidence.py` | lihat `docs/task-evidence/DX-2026-005.md` |
+| CI | lihat `docs/task-evidence/DX-2026-005.md` |
+
+---
+
+## 9. Gate CI yang ditambahkan
+
+`.github/workflows/coverage-gate.yml`, tepat setelah langkah migrasi:
+
+```yaml
+- name: Partition timezone regression (Asia/Jakarta vs UTC)
+  run: |
+    set -euo pipefail
+    psql "$DSN" -v ON_ERROR_STOP=1 -q -f scripts/ci/check-partition-timezone.sql
+```
+
+Skrip berjalan di dalam transaksi `BEGIN ... ROLLBACK`, jadi tidak meninggalkan partisi uji
+di database yang diperiksa.

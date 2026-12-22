@@ -1,0 +1,107 @@
+# GOAL-POST-TASK-HARDENING — progress
+
+**Branch:** `staging`
+**Mulai:** 2026-12-22
+**Status:** PARTIAL (butir 1, 2, 3 selesai; butir 4 belum)
+
+## Aturan yang dipegang sepanjang goal
+
+- Commit per butir, **push per round** (satu push = satu run CI). Keputusan owner
+  2026-12-17 di AGENTS.md §5. Penyimpangan dari kadens "push per butir" dicatat di
+  sini sebagai keputusan owner, bukan kelalaian.
+- Tidak menurunkan floor coverage, tidak menaikkan `maxSkips`, tidak menambah sqlx
+  named query, tidak menyentuh data produksi.
+- Setiap perbaikan didahului recon berbasis kode dan dibuktikan dengan test yang
+  **gagal dulu**, bukan patch yang langsung hijau.
+
+---
+
+## Butir 1 — Timezone safety: partisi UTC + zona bisnis IANA — DONE
+
+**Kebijakan:** `Partition = UTC. Business logic = IANA timezone entitas. Display = lokal berlabel.`
+
+### Recon
+- Fungsi lama: `database/migrations/20261125000001_partition_audit_and_proof_tables.sql:462`.
+- Pemanggil: migrasi `:599`, `scripts/db-maintenance.sh:77`; **tidak ada** pemanggil Go.
+- Parent terpartisi: `courier_locations`, `courier_gps_logs`, `audit_logs`, `courier_proof_attempts`.
+- 59 titik `Asia/Jakarta` di backend; sebagian besar sudah benar lewat
+  `foodMerchantTimezone(merchant.OperatingTimezone)`.
+- Pelanggaran nyata: 8 perbandingan `NOW() AT TIME ZONE 'Asia/Jakarta'` di
+  `food_menu_repository.go`, dan display `ActiveOrdersTable.tsx` yang memakai zona perangkat.
+
+### Keputusan penting: rencana anchor Jakarta DIBATALKAN
+Usulan awal meng-anchor ke `Asia/Jakarta`. Itu ditolak karena Indonesia punya tiga
+zona (WIB/WITA/WIT) dan produk akan multi-negara — satu zona lokal selalu salah
+untuk sebagian tabel. Partisi dipindah ke UTC; kalender bisnis tetap per-entitas.
+Tidak ada bagian dari rencana lama yang dipertahankan.
+
+### Bukti dua arah
+- DB bersih, sesi UTC: `utc_exit=0`; sesi `Asia/Jakarta`: `jkt_exit=0`.
+- Gate regresi: HIJAU `exit=0` di kedua DB, bound identik
+  `2031-03-01 00:00:00+00` s/d `2031-04-01 00:00:00+00`.
+- Mutation test: MERAH `exit 3` untuk mutasi tanda tangan, dan MERAH `exit 3` untuk
+  mutasi anchor dengan gejala aslinya
+  (`UTC=2031_03`, `Jakarta=2031_04`, `Jayapura=2031_04`).
+- SQL jadwal menu: test penjaga `merah_exit=1` → `hijau_exit=0`; ekspresi diuji pada
+  Postgres nyata (Jakarta tetap `17:12`, Makassar menjadi `18:12`).
+- Frontend: `tsc_exit=0`, `eslint_exit=0`.
+
+### Terbuka (jujur, bukan selesai)
+`reservation_service.go:414`, fallback `food_order_process_service.go:84`,
+label WIB di `BroadcastComposer.tsx:794`, audit settlement/analytics, dan
+verifikasi visual browser (`NOT_RUN`).
+
+---
+
+## Butir 2 — Triase `defer rows.Close()` — DONE (real bug)
+
+**Koreksi lokasi:** berkas ada di `backend/auth-service`, bukan order-service.
+
+**Klasifikasi:** `rows.Err()` tidak dibaca = **real bug**. `errcheck` pada
+`defer rows.Close()` = true positive tetapi bukan bug perilaku (diselesaikan dengan
+pengabaian eksplisit). CI memakai `golangci-lint@latest` tanpa pin = **drift nyata**,
+dicatat terpisah.
+
+**Bukti:** tanpa patch 3/3 FAIL (`merah_exit=1`), dengan patch 3/3 PASS
+(`hijau_exit=0`), dan tiga temuan `errcheck` di berkas itu hilang.
+
+Catatan proses: versi pertama driver palsu selalu menggagalkan `Next()` sehingga
+`List()` berhenti di `COUNT(*)` dan test-nya lolos tanpa membuktikan apa pun.
+Driver diperbaiki; bukti hijau yang salah alasan tidak dipakai.
+
+---
+
+## Butir 3 — Sinkronisasi `DX-2026-003.md` — DONE
+
+148 pemanggilan / 38 berkas, tabel bentuk pemanggilan diselaraskan
+(28 + 120 + 0 = 148), catatan penurunan 153/39 → 148/38 ditambahkan. Validator PASSED.
+
+---
+
+## Butir 4 — Regression gate CI second-run DSN + local skip policy — BELUM
+
+Rencana: assertion fail-fast DSN sebelum run kedua, helper `requireDSN`
+(CI kosong = fatal, lokal kosong = skip berpesan jelas), perluasan validator untuk
+membedakan SKIP lokal vs CI, dan regression test guard. Belum ada satu baris pun
+dikerjakan; jangan dibaca sebagai selesai.
+
+---
+
+## Gate
+
+| Gate | Hasil |
+|---|---|
+| Migrasi DB bersih (UTC / Jakarta) | PASS (`exit=0` keduanya) |
+| Gate regresi partisi | PASS (HIJAU di dua sesi) |
+| Mutation test | PASS (MERAH pada dua mutasi) |
+| Test penjaga SQL jadwal menu | PASS (merah→hijau) |
+| Test regresi `rows.Err()` | PASS (merah→hijau) |
+| `go build ./...` order-service | PASS |
+| `tsc -b` + `eslint` admin-dashboard | PASS |
+| `validate_task_evidence.py` | PASS |
+| `make test` | belum dijalankan untuk round ini |
+| `make lint` | belum dijalankan untuk round ini |
+| CI | belum di-push |
+
+Baris "belum" di atas sengaja dibiarkan terbuka: round ini belum menyelesaikan
+gate penuh, dan menuliskannya sebagai lulus akan melanggar REALITY-2026-011.
