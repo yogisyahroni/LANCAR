@@ -231,3 +231,49 @@ di ronde ini; premisnya dicatat sebagai terbantahkan.
 make lint     0 errors, 510 warnings lama                       lint_exit=0
 make test     seluruh suite                                    test_exit=0
 ```
+
+## Regression gate ronde 61
+
+Perbaikan DSN di atas sudah benar, tetapi kebenarannya bergantung pada dua hal
+yang bisa hilang tanpa suara: baris env di step kedua, dan assertion
+`: "${VAR:?}"` di step yang sama. Yang kedua justru yang paling mudah hilang,
+karena menghapusnya tidak mengubah perilaku apa pun hari itu juga — dan gejala
+yang kembali bukan "env hilang", melainkan 13 FAIL yang terlihat seperti sisa
+data.
+
+Guard baru: `scripts/ci/dsn-second-run-guard.mjs` dan test-nya, dipanggil dari
+step PREPARE di `coverage-gate.yml` (pola sama dengan ratchet pembersihan
+fixture). Guard membaca teks workflow sebagai data — repo belum punya parser
+YAML, dan menambah dependensi hanya untuk ini tidak sepadan.
+
+Yang dituntut guard, untuk **kedua** step test:
+
+1. `TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL` dan `TEMBUS_TEST_DATABASE_URL`
+   benar-benar diset;
+2. assertion `: "${VAR:?...}"` ada untuk keduanya;
+3. step yang diperiksa masih ada (pergantian nama step tidak boleh membuat
+   guard lolos karena "tidak ditemukan" dianggap wajar).
+
+Guard juga mengunci policy skip lokal: berkas helper yang memakai `t.Fatalf`
+soal DSN wajib punya gerbang `os.Getenv("CI")` **dan** jalur `t.Skip`, sehingga
+suite lokal tetap bisa dijalankan tanpa database.
+
+### Bukti guard menggigit
+
+Mutasi dilakukan pada `.github/workflows/coverage-gate.yml` yang sebenarnya,
+bukan pada string di dalam test:
+
+```text
+$ node --test scripts/ci/dsn-second-run-guard.test.mjs
+# pass 9 / fail 0                                       guard_test_exit=0
+
+hapus baris 312 (DSN run kedua):
+not ok 1 - workflow nyata lolos: kedua step membawa DSN dan assertion
+# pass 8 / fail 1                                       mutasi_exit=1
+
+setelah dipulihkan:
+# pass 9 / fail 0                                       pulih_exit=0
+```
+
+Diff akhir workflow hanya berisi sisipan guard (4 baris), dengan kedua DSN utuh
+di baris 144 dan 312.
