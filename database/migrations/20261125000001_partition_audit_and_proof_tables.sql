@@ -596,7 +596,25 @@ Default p_dry_run = TRUE; the cron path in scripts/db-maintenance.sh passes
 DRY_RUN through.';
 
 -- Make sure every partitioned parent has 12 months of headroom right now.
-SELECT * FROM tembus_ensure_partitions(12);
+--
+-- Pemanggilan ini TIDAK boleh menggagalkan migrasi. Fungsi versi ini masih
+-- menurunkan nama/bound partisi dari `date_trunc('month', NOW())` sesi, jadi
+-- pada sesi Asia/Jakarta ia mencoba membuat partisi bulan berikutnya dengan
+-- bound yang bergeser 7 jam dan bertabrakan dengan partisi ber-anchor +00 dari
+-- migrasi 20261001000002 (SQLSTATE 42P17). Dulu galat itu membatalkan seluruh
+-- migrasi, sehingga database baru tidak bisa dibangun dari sesi Jakarta.
+--
+-- Headroom tetap diisi oleh migrasi 20261222000001, yang mengganti fungsi ini
+-- dengan versi ber-anchor Asia/Jakarta dan memanggilnya kembali di akhir.
+-- +goose StatementBegin
+DO $$
+BEGIN
+    PERFORM * FROM tembus_ensure_partitions(12);
+EXCEPTION WHEN OTHERS THEN
+    RAISE NOTICE 'ensure_partitions(12) dilewati pada migrasi ini: % (diisi ulang oleh 20261222000001)', SQLERRM;
+END
+$$;
+-- +goose StatementEnd
 
 
 -- +goose Down

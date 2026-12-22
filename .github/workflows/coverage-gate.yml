@@ -83,6 +83,17 @@ jobs:
           "$(go env GOPATH)/bin/goose" -dir database/migrations postgres \
             "host=localhost port=5432 user=tembus_ci password=tembus_ci_ephemeral_db_auth dbname=tembus_ci sslmode=disable" up
 
+      # Partisi bulanan harus ber-anchor Asia/Jakarta, tidak mengikuti TimeZone
+      # sesi. Bug 42P17 "would overlap" hanya muncul bila sesi pembuat partisi
+      # berbeda zona dengan partisi yang sudah ada, jadi keadaan itu diuji
+      # langsung di sini alih-alih menunggu kejadian produksi.
+      # Lihat docs/bug-sweep/BUG-PARTITION-TZ-JAKARTA-001.md.
+      - name: Partition timezone regression (Asia/Jakarta vs UTC)
+        run: |
+          set -euo pipefail
+          psql "host=localhost port=5432 user=tembus_ci password=tembus_ci_ephemeral_db_auth dbname=tembus_ci sslmode=disable" \
+            -v ON_ERROR_STOP=1 -q -f scripts/ci/check-partition-timezone.sql
+
       - name: Seed money-path fixtures
         run: |
           set -euo pipefail
