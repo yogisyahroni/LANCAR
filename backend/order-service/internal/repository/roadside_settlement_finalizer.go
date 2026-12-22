@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"tembus/order-service/internal/domain"
@@ -187,11 +188,20 @@ func (r *roadsideSettlementSourceRepo) FinalizeRoadsideSettlement(ctx context.Co
 		if err != nil {
 			return nil, err
 		}
+		// batch_date is a business calendar value, so it comes from the courier's
+		// market timezone. CURRENT_DATE followed the PostgreSQL session TimeZone
+		// and put the same payout into different daily batches depending on who
+		// ran the process (BUG-SETTLEMENT-BATCH-DATE-TZ-001).
+		courierTimezone, err := loadCourierMarketTimezone(ctx, tx, source.AssignedCourierID)
+		if err != nil {
+			return nil, err
+		}
+		batchDate := settlementBatchDate(time.Now(), courierTimezone)
 		payoutID := uuid.NewString()
 		err = tx.QueryRowContext(ctx, `INSERT INTO payout_records
    (id,courier_id,order_id,order_leg_id,type,gross_idr,penalty_idr,idle_compensation_idr,net_idr,pph21_idr,disbursement_status,batch_date)
-   VALUES($1,$2,$3,$4,'leg_fee',$5,0,0,$5,$6,'pending',CURRENT_DATE) RETURNING id::text`,
-			payoutID, source.AssignedCourierID, orderID, legID, net, withholding).Scan(&payoutID)
+   VALUES($1,$2,$3,$4,'leg_fee',$5,0,0,$5,$6,'pending',$7) RETURNING id::text`,
+			payoutID, source.AssignedCourierID, orderID, legID, net, withholding, batchDate).Scan(&payoutID)
 		if err != nil {
 			return nil, fmt.Errorf("reserve roadside payout: %w", err)
 		}
