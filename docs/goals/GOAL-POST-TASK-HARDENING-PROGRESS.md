@@ -47,8 +47,9 @@ Tidak ada bagian dari rencana lama yang dipertahankan.
 - Frontend: `tsc_exit=0`, `eslint_exit=0`.
 
 ### Terbuka (jujur, bukan selesai)
-Analytics daily di `merchant-service`, jalur WITA/WIT settlement yang baru
-terbukti lewat unit test, dan verifikasi visual browser (`NOT_RUN`).
+Filter hari ads di `merchant-service`, bukti numerik end-to-end laporan,
+jalur WITA/WIT settlement yang baru terbukti lewat unit test, dan verifikasi
+visual browser (`NOT_RUN`).
 
 Sudah tertutup sesudah section ini pertama ditulis: `reservation_service.go:414`
 (ronde 30), fallback `food_order_process_service.go:84` (terbantahkan: nilai awal
@@ -81,6 +82,36 @@ make lint         lint_exit=0 (510 warning lama, 0 error)
 Dua kegagalan di tengah dicatat apa adanya: satu dari tabel harapan tes yang
 salah hitung (bukan bug kode), satu bug nyata (`time.LoadLocation("")` diam-diam
 memberi UTC sehingga fallback tak pernah jalan).
+
+### Tambahan: analytics daily laporan merchant memakai zona entitas
+
+DoD "analytics daily memakai local date yang benar" ditutup di round 39-41.
+Detail: `docs/bug-sweep/BUG-MERCHANT-REPORT-TZ-001.md`.
+
+**Recon menemukan dua cacat:** `date_trunc('day', NOW())` (mengikuti session
+timezone) **dan** hardcode `AT TIME ZONE 'Asia/Jakarta'` untuk jam tersibuk -
+pelanggaran langsung aturan "jangan hardcode Asia/Jakarta sebagai global truth".
+
+**Terbukti di Postgres:** instant `2027-03-31 20:00:00+00` memberi
+`2027-03-31 00:00+00` di sesi UTC, `2027-04-01 00:00+09` di Jayapura, dan
+`2027-04-01 00:00+08` di Makassar; hari lokal Makassar yang benar adalah
+rentang UTC `16:00` sampai `16:00`.
+
+```
+go build ./... / go vet / go test ./... (merchant-service)   exit 0 semua (8 paket ok)
+make lint                                                    lint_exit=0 (510 warning lama)
+literal 'Asia/Jakarta' di postgres_report_repository.go      0
+date_trunc('day', NOW()) polos di berkas itu                 0
+mutation test (filter dikembalikan ke bentuk lama)           MERAH pada asersi, hijau setelah dipulihkan
+```
+
+Mutation test gagal **sebagai bukti** dua kali sebelumnya (build rusak akibat
+format string cacat, lalu galat parser PowerShell). Keduanya dicatat sebagai
+kesalahan proses, bukan hasil.
+
+Terbuka: bukti numerik end-to-end pada DB berisi, filter hari ads
+(`postgres_merchant_ads_repository.go:247-249`), dan preview UI laporan
+(`NOT_RUN`).
 
 ---
 
