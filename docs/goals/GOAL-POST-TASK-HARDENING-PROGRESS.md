@@ -47,9 +47,40 @@ Tidak ada bagian dari rencana lama yang dipertahankan.
 - Frontend: `tsc_exit=0`, `eslint_exit=0`.
 
 ### Terbuka (jujur, bukan selesai)
-`reservation_service.go:414`, fallback `food_order_process_service.go:84`,
-label WIB di `BroadcastComposer.tsx:794`, audit settlement/analytics, dan
-verifikasi visual browser (`NOT_RUN`).
+Analytics daily di `merchant-service`, jalur WITA/WIT settlement yang baru
+terbukti lewat unit test, dan verifikasi visual browser (`NOT_RUN`).
+
+Sudah tertutup sesudah section ini pertama ditulis: `reservation_service.go:414`
+(ronde 30), fallback `food_order_process_service.go:84` (terbantahkan: nilai awal
+yang langsung ditimpa), label WIB di `BroadcastComposer.tsx:794` (ronde 31),
+dan settlement daily (section di bawah).
+
+### Tambahan: settlement daily memakai zona market kurir
+
+DoD "settlement daily memakai local date yang benar" ditutup di ronde 33-35.
+Detail: `docs/bug-sweep/BUG-SETTLEMENT-BATCH-DATE-TZ-001.md`.
+
+**Recon membatalkan asumsi saya sendiri.** Sumber zona bukan
+`merchants.operating_timezone` - order roadside tidak punya merchant. Rantainya
+`payout_records.courier_id` (`users.id`) -> `courier_profiles.user_id` ->
+`market_code` -> `courier_market_configs.timezone`. `market_code` tidak konsisten
+hurufnya antar tabel, jadi JOIN memakai `LOWER()` di kedua sisi; diverifikasi di
+DB lokal: 56 baris cocok.
+
+**Hipotesis terbukti di Postgres, bukan diasumsikan:** instant
+`2027-03-31 20:00:00+00` memberi `2027-03-31` di sesi UTC dan `2027-04-01` di
+sesi `Asia/Jayapura`.
+
+```
+guard test        merah (undefined: settlementBatchDate) -> hijau (11 sub-test WIB/WITA/WIT/UTC/DST)
+mutation test     CURRENT_DATE dikembalikan -> merah dengan pesan sebabnya -> dipulihkan hijau
+go test ./...     order-service all_test_exit=0 (15 paket)
+make lint         lint_exit=0 (510 warning lama, 0 error)
+```
+
+Dua kegagalan di tengah dicatat apa adanya: satu dari tabel harapan tes yang
+salah hitung (bukan bug kode), satu bug nyata (`time.LoadLocation("")` diam-diam
+memberi UTC sehingga fallback tak pernah jalan).
 
 ---
 

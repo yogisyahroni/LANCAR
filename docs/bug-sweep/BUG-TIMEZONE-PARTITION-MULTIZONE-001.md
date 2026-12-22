@@ -441,3 +441,73 @@ Menulis test penjaga di paket ini berarti menambah dependensi uji baru, yang di
 luar cakupan empat butir goal. Utangnya dicatat: **test runner unit untuk
 `admin-dashboard` belum ada**, dan sampai itu ditambahkan, perubahan UI di paket
 ini hanya bisa dibuktikan lewat `tsc` + `eslint` + `vite build`.
+
+## Tambahan ronde ini: settlement daily memakai zona market kurir
+
+Ini menutup DoD "settlement daily memakai local date yang benar" untuk jalur
+payout roadside. Detail lengkap ada di
+`BUG-SETTLEMENT-BATCH-DATE-TZ-001.md`; ringkasannya di bawah.
+
+### Recon
+
+Audit lama berhenti pada `CURRENT_DATE` di
+`roadside_settlement_finalizer.go:193`. Setelah dibaca, ternyata itu satu-satunya
+penulis `payout_records.batch_date`:
+
+| Bukti | Isi |
+|---|---|
+| `00008_missing_tables.sql:131` | `batch_date DATE` - nilai tanggal tanpa zona |
+| `roadside_settlement_finalizer.go:193` | `... 'pending', CURRENT_DATE` |
+| `payout_repo.go:35,41` | kolom dibaca/ditulis terpisah, tanpa perhitungan tanggal |
+| `roadside_settlement_source*` | `RoadsideSettlementSource` tidak membawa zona apa pun |
+| `courier_profiles.market_code` -> `courier_market_configs.timezone` | satu-satunya rantai zona IANA yang tersedia untuk order roadside (tidak ada merchant) |
+
+Diukur di PostgreSQL 16: instant `2027-03-31 20:00:00+00` menghasilkan
+`2027-03-31` pada sesi UTC dan `2027-04-01` pada sesi `Asia/Jayapura`. Jadi
+hipotesis "batch harian bergantung session timezone" **terbukti**, bukan
+diasumsikan.
+
+### Patch
+
+`settlement_batch_date.go` (baru) memuat `settlementBatchDate` +
+`resolveBatchDateLocation` + `loadCourierMarketTimezone`. Finalizer mengirim
+tanggal itu sebagai parameter `$7`; `CURRENT_DATE` hilang dari SQL. JOIN memakai
+`LOWER()` di kedua sisi `market_code` karena kolom itu tidak konsisten hurufnya
+antar tabel (`MARKET-CODE-AUDIT.md`) - tanpa normalisasi, query mencocokkan nol
+baris dan bug tersembunyi di balik fallback. Diverifikasi pada database lokal:
+56 baris `courier_profiles` cocok.
+
+Kolom tetap `DATE`, tanpa migrasi, tanpa perubahan skema.
+
+### Bukti
+
+```text
+go test ./internal/repository/ -run 'RoadsidePayoutBatchDate|SettlementBatchDate'
+    --- PASS: TestRoadsidePayoutBatchDateDoesNotUseSessionDate
+    --- PASS: TestSettlementBatchDateFollowsEntityZone (11 sub-test: WIB/WITA/WIT/UTC/DST)
+    --- PASS: TestSettlementBatchDateFallsBackWhenZoneMissing
+    ok  	tembus/order-service/internal/repository	0.165s
+
+mutation test (CURRENT_DATE dikembalikan sementara)
+    --- FAIL: ... batch_date payout tidak boleh memakai CURRENT_DATE   mutasi_exit=1
+    setelah dipulihkan: ok 0.178s
+
+go test ./... (order-service)   all_test_exit=0   (15 paket)
+make lint                       lint_exit=0       510 warnings / 0 errors (baseline)
+```
+
+### Batas bukti yang tidak disamarkan
+
+- Jalur WITA/WIT baru terbukti lewat unit test. Katalog `courier_market_configs`
+  saat ini hanya berisi `id | Asia/Jakarta`, jadi belum ada kurir bermarket
+  WITA/WIT untuk diuji end-to-end.
+- Sisa `CURRENT_DATE` di backend lain **bukan** agregasi analytics:
+  `halal_expiry_date` dan `valid_until` adalah pembanding tanggal kedaluwarsa,
+  dan keduanya belum ditriase di bawah goal ini.
+- Agregasi harian yang benar-benar memakai session timezone ditemukan di
+  `merchant-service` (`postgres_report_repository.go:37,231-232`,
+  `postgres_merchant_ads_repository.go:247-249`) dan `ads-service`
+  (`postgres_repository.go:456` - yang ini sudah memakai `AT TIME ZONE $2`,
+  jadi lebih benar). Keduanya **belum diperbaiki**; dicatat sebagai temuan
+  terbuka untuk putaran terpisah, karena menyentuh laporan merchant dan scope-nya
+  lebih luas dari satu titik.
