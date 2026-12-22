@@ -32,13 +32,41 @@ import { FocusTrap } from './a11y/FocusTrap'
 import { OrderStatusBadge } from './OrderStatusBadge'
 import { StatusBadge } from './StatusBadge'
 
-// FB-123: scheduled_at (ISO UTC) → jam lokal "HH:mm".
-const formatScheduledTime = (iso?: string | null) => {
+// FB-123 + BUG-TIMEZONE-PARTITION-MULTIZONE-001: scheduled_at dikirim sebagai
+// instant absolut (UTC ISO). Jam yang ditampilkan harus jam BISNIS di zona
+// merchant, bukan jam perangkat admin: order 18:00 WITA tetap 18:00 bagi semua
+// admin, bukan 17:00 bagi yang browsernya WIB dan 11:00 bagi yang di London.
+// Label zona wajib ikut supaya angka itu tidak ambigu.
+const LABEL_ZONA: Record<string, string> = {
+  'Asia/Jakarta': 'WIB',
+  'Asia/Makassar': 'WITA',
+  'Asia/Jayapura': 'WIT',
+}
+
+const labelZona = (timezone?: string | null) =>
+  (timezone && LABEL_ZONA[timezone]) || timezone || ''
+
+const formatScheduledTime = (iso?: string | null, timezone?: string | null) => {
   if (!iso) return ''
+  const tanggal = new Date(iso)
+  if (Number.isNaN(tanggal.getTime())) return ''
+
+  // Tanpa zona entitas kita TIDAK menebak dari perangkat: tandai eksplisit
+  // sebagai waktu lokal peramban agar pembaca tidak menyangka itu jam merchant.
+  if (!timezone) return `${format(tanggal, 'HH:mm')} (lokal)`
+
   try {
-    return format(new Date(iso), 'HH:mm')
+    const jam = new Intl.DateTimeFormat('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: timezone,
+    }).format(tanggal)
+    const label = labelZona(timezone)
+    return label ? `${jam} ${label}` : `${jam} (${timezone})`
   } catch {
-    return ''
+    // Zona tidak dikenal: jangan tampilkan jam yang menyamar sebagai zona lain.
+    return `${format(tanggal, 'HH:mm')} (lokal)`
   }
 }
 
@@ -1051,7 +1079,7 @@ export default function ActiveOrdersTable() {
                         <StatusBadge
                           status="scheduled"
                           labelPrefix="Order schedule"
-                          label={`Terjadwal ${formatScheduledTime(order.scheduled_at)}`}
+                          label={`Terjadwal ${formatScheduledTime(order.scheduled_at, order.operating_timezone)}`}
                           className="ml-1 border-info bg-info/10"
                         />
                       )}

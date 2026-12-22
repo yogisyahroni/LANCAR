@@ -263,6 +263,11 @@ export const getAllOrders = async (req: Request, res: Response) => {
         -- di dashboard benar-benar tampil (sebelumnya tidak di-SELECT →
         -- badge mati permanen).
         to_char(o.scheduled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as scheduled_at,
+        -- BUG-TIMEZONE-PARTITION-MULTIZONE-001: zona bisnis milik merchant ikut
+        -- dikirim supaya dashboard bisa menampilkan "18:12 WITA" dari entitas,
+        -- bukan menebak dari zona perangkat admin. Tanpa ini jam terjadwal
+        -- tampil berbeda untuk setiap orang yang membuka dashboard.
+        (SELECT m.operating_timezone FROM merchants m WHERE m.id = o.merchant_id) AS operating_timezone,
         COALESCE((SELECT p.status FROM payments p WHERE p.order_id = o.id ORDER BY p.updated_at DESC LIMIT 1), 'unrecorded') AS payment_status,
         u.full_name as customer_name,
         u.phone_number as customer_phone,
