@@ -19,6 +19,9 @@ COPY auth-service/go.mod auth-service/go.sum ./
 # backend-root build context the service `replace` directives point at.
 COPY pkg/logger /app/pkg/logger
 COPY pkg/sentry /app/pkg/sentry
+# pkg/testdb is required by the test fixtures and recorded in go.mod, so the
+# replace target must exist before `go mod download` resolves the module graph.
+COPY pkg/testdb /app/pkg/testdb
 RUN go mod download
 
 # Copy source

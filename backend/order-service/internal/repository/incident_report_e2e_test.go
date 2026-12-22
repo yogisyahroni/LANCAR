@@ -53,7 +53,11 @@ func TestIncidentReportCreatesDeathBenefitEndToEnd(t *testing.T) {
 		reporterID, "+62813"+uuid.NewString()[:8]); err != nil {
 		t.Fatalf("seed user: %v", err)
 	}
-	t.Cleanup(func() { _, _ = db.Exec(`DELETE FROM users WHERE id = $1`, reporterID) })
+	t.Cleanup(func() {
+		if _, err := db.Exec(`DELETE FROM users WHERE id = $1`, reporterID); err != nil {
+			t.Errorf("cleanup pelapor: %v", err)
+		}
+	})
 
 	// Penerima manfaat juga harus pengguna nyata: kolom beneficiary_user_id punya
 	// foreign key ke users, dan santunan untuk orang yang tidak ada tidak boleh
@@ -65,7 +69,11 @@ func TestIncidentReportCreatesDeathBenefitEndToEnd(t *testing.T) {
 		beneficiaryID, "+62815"+uuid.NewString()[:8]); err != nil {
 		t.Fatalf("seed beneficiary: %v", err)
 	}
-	t.Cleanup(func() { _, _ = db.Exec(`DELETE FROM users WHERE id = $1`, beneficiaryID) })
+	t.Cleanup(func() {
+		if _, err := db.Exec(`DELETE FROM users WHERE id = $1`, beneficiaryID); err != nil {
+			t.Errorf("cleanup penerima manfaat: %v", err)
+		}
+	})
 
 	incidentRepo := repository.NewSafetyIncidentRepository(db)
 	benefitRepo := repository.NewIncidentBenefitRepository(db)
@@ -88,8 +96,16 @@ func TestIncidentReportCreatesDeathBenefitEndToEnd(t *testing.T) {
 		t.Fatal("insiden tidak terbentuk")
 	}
 	t.Cleanup(func() {
-		_, _ = db.Exec(`DELETE FROM incident_benefit_payouts WHERE incident_id = $1`, result.Incident.ID)
-		_, _ = db.Exec(`DELETE FROM safety_incidents WHERE id = $1`, result.Incident.ID)
+		// Urutan FK: payout menunjuk insiden. Anak dulu, induk belakangan, dan
+		// setiap galat dilaporkan - insiden yang tertinggal membuat run kedua
+		// menabrak constraint yang sama.
+		if _, err := db.Exec(`DELETE FROM incident_benefit_payouts WHERE incident_id = $1`, result.Incident.ID); err != nil {
+			t.Errorf("cleanup incident_benefit_payouts: %v", err)
+			return
+		}
+		if _, err := db.Exec(`DELETE FROM safety_incidents WHERE id = $1`, result.Incident.ID); err != nil {
+			t.Errorf("cleanup safety_incidents: %v", err)
+		}
 	})
 	if result.Benefit == nil {
 		t.Fatalf("santunan kematian tidak dibuat; alasan: %q", result.BenefitReason)
@@ -142,7 +158,11 @@ func TestIncidentReportWithoutConfiguredBenefitStoresIncidentOnly(t *testing.T) 
 		reporterID, "+62814"+uuid.NewString()[:8]); err != nil {
 		t.Fatalf("seed user: %v", err)
 	}
-	t.Cleanup(func() { _, _ = db.Exec(`DELETE FROM users WHERE id = $1`, reporterID) })
+	t.Cleanup(func() {
+		if _, err := db.Exec(`DELETE FROM users WHERE id = $1`, reporterID); err != nil {
+			t.Errorf("cleanup pelapor: %v", err)
+		}
+	})
 
 	incidentRepo := repository.NewSafetyIncidentRepository(db)
 	benefitRepo := repository.NewIncidentBenefitRepository(db)
@@ -164,7 +184,11 @@ func TestIncidentReportWithoutConfiguredBenefitStoresIncidentOnly(t *testing.T) 
 	if result.Incident == nil {
 		t.Fatal("insiden harus tetap tercatat")
 	}
-	t.Cleanup(func() { _, _ = db.Exec(`DELETE FROM safety_incidents WHERE id = $1`, result.Incident.ID) })
+	t.Cleanup(func() {
+		if _, err := db.Exec(`DELETE FROM safety_incidents WHERE id = $1`, result.Incident.ID); err != nil {
+			t.Errorf("cleanup safety_incidents: %v", err)
+		}
+	})
 
 	if result.Benefit != nil {
 		t.Fatal("santunan tidak boleh dibuat saat besaran belum diatur")

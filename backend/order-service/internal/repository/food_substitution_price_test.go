@@ -104,10 +104,26 @@ func insertFoodOrderItem(t *testing.T, ctx context.Context, db *sql.DB) (orderID
 	}
 
 	t.Cleanup(func() {
-		_, _ = db.ExecContext(context.Background(), `DELETE FROM food_order_items WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(context.Background(), `DELETE FROM merchant_menu_items WHERE id = $1`, itemID)
-		_, _ = db.ExecContext(context.Background(), `DELETE FROM order_legs WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(context.Background(), `DELETE FROM orders WHERE id = $1`, orderID)
+		// Urutan FK: item pesanan menunjuk menu item dan order; leg menunjuk
+		// order. Anak dulu, induk belakangan. Setiap galat dilaporkan supaya
+		// sisa data tidak lolos diam-diam ke run berikutnya.
+		bg := context.Background()
+		steps := []struct {
+			label string
+			query string
+			arg   interface{}
+		}{
+			{"food_order_items", `DELETE FROM food_order_items WHERE order_id = $1`, orderID},
+			{"order_legs", `DELETE FROM order_legs WHERE order_id = $1`, orderID},
+			{"orders", `DELETE FROM orders WHERE id = $1`, orderID},
+			{"merchant_menu_items", `DELETE FROM merchant_menu_items WHERE id = $1`, itemID},
+		}
+		for _, s := range steps {
+			if _, err := db.ExecContext(bg, s.query, s.arg); err != nil {
+				t.Errorf("cleanup %s: %v", s.label, err)
+				return
+			}
+		}
 	})
 	return orderID, itemID
 }

@@ -63,8 +63,18 @@ func seedNotificationPrefsUser(t *testing.T, ctx context.Context, db *sql.DB) uu
 	}
 	t.Cleanup(func() {
 		bg := context.Background()
-		_, _ = db.ExecContext(bg, `DELETE FROM user_notification_preferences WHERE user_id = $1`, userID)
-		_, _ = db.ExecContext(bg, `DELETE FROM users WHERE id = $1`, userID)
+		// Urutan FK: preferensi lebih dulu, baru users. Membalik urutan ini
+		// akan ditolak user_notification_preferences_user_id_fkey, dan galat
+		// itu tidak boleh ditelan: pembersihan yang gagal diam-diam membuat
+		// run kedua menabrak baris sisa run pertama.
+		if _, err := db.ExecContext(bg,
+			`DELETE FROM user_notification_preferences WHERE user_id = $1`, userID); err != nil {
+			t.Errorf("cleanup preferensi notifikasi: %v", err)
+			return
+		}
+		if _, err := db.ExecContext(bg, `DELETE FROM users WHERE id = $1`, userID); err != nil {
+			t.Errorf("cleanup user preferensi notifikasi: %v", err)
+		}
 	})
 	return userID
 }

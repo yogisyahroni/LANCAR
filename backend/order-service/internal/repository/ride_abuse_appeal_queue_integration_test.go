@@ -112,11 +112,22 @@ func TestListPendingRideAbuseAppealsFiltersAndOrders(t *testing.T) {
 	}
 
 	t.Cleanup(func() {
+		// Urutan FK: appeal menunjuk escalation, escalation menunjuk subject
+		// (users). Menghapus dengan urutan terbalik ditolak FK, dan galat itu
+		// tidak boleh ditelan: pembersihan yang gagal diam-diam meninggalkan
+		// baris yang membuat run kedua menabrak constraint yang sama.
 		for _, a := range appeals {
-			_, _ = db.Exec(`DELETE FROM ride_abuse_appeals WHERE id = $1::uuid`, a.id)
+			if _, err := db.Exec(`DELETE FROM ride_abuse_appeals WHERE id = $1::uuid`, a.id); err != nil {
+				t.Errorf("cleanup ride_abuse_appeals: %v", err)
+			}
 		}
-		_, _ = db.Exec(`DELETE FROM ride_abuse_escalations WHERE subject_id = $1::uuid`, subjectID)
-		_, _ = db.Exec(`DELETE FROM users WHERE id = $1::uuid`, subjectID)
+		if _, err := db.Exec(`DELETE FROM ride_abuse_escalations WHERE subject_id = $1::uuid`, subjectID); err != nil {
+			t.Errorf("cleanup ride_abuse_escalations: %v", err)
+			return
+		}
+		if _, err := db.Exec(`DELETE FROM users WHERE id = $1::uuid`, subjectID); err != nil {
+			t.Errorf("cleanup users: %v", err)
+		}
 	})
 
 	repo := NewRideAbuseAppealRepository(db)

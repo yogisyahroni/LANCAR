@@ -36,13 +36,13 @@ func TestRidePricingRepositorySmoke(t *testing.T) {
 	}
 
 	policy := domain.RidePricingPolicy{
-		TariffIncludesAppFee:     true,
-		CommissionFloorRateBPS:   250,
-		CommissionFloorAmountIDR: 1000,
-		MaxSubsidyPerOrderIDR:    5000,
-		PickupThresholdM:         500,
-		ChainMaxDropoffToPickupM: 2000,
-		ChainMaxRemainingMinutes: 15,
+		TariffIncludesAppFee:       true,
+		CommissionFloorRateBPS:     250,
+		CommissionFloorAmountIDR:   1000,
+		MaxSubsidyPerOrderIDR:      5000,
+		PickupThresholdM:           500,
+		ChainMaxDropoffToPickupM:   2000,
+		ChainMaxRemainingMinutes:   15,
 		ChainReservationTTLSeconds: 120,
 	}
 	if before != nil {
@@ -83,8 +83,10 @@ func TestRidePricingRepositorySmoke(t *testing.T) {
 		t.Fatal("UpsertTariffBand mengembalikan nil")
 	}
 	t.Cleanup(func() {
-		_, _ = db.ExecContext(context.Background(),
-			`DELETE FROM ride_tariff_bands WHERE zone_code = 'SMK01'`)
+		if _, err := db.ExecContext(context.Background(),
+			`DELETE FROM ride_tariff_bands WHERE zone_code = 'SMK01'`); err != nil {
+			t.Errorf("cleanup ride_tariff_bands: %v", err)
+		}
 	})
 
 	if _, err := repo.TariffBand(ctx, domain.RideVehicleMotor, "SMK01", time.Now().UTC()); err != nil {
@@ -145,8 +147,10 @@ func TestRideVehicleRepositorySmoke(t *testing.T) {
 		t.Fatalf("AddCatalogModel mengembalikan model tanpa id: %+v", added)
 	}
 	t.Cleanup(func() {
-		_, _ = db.ExecContext(context.Background(),
-			`DELETE FROM ride_vehicle_catalog WHERE id = $1`, added.ID.String())
+		if _, err := db.ExecContext(context.Background(),
+			`DELETE FROM ride_vehicle_catalog WHERE id = $1`, added.ID.String()); err != nil {
+			t.Errorf("cleanup ride_vehicle_catalog: %v", err)
+		}
 	})
 
 	// DeclaredAccessibilityForCouriers: daftar kosong pun harus menjalankan SQL.
@@ -166,7 +170,10 @@ func TestRideVehicleRepositorySmoke(t *testing.T) {
 		t.Fatalf("seed courier vehicle: %v", err)
 	}
 	t.Cleanup(func() {
-		_, _ = db.ExecContext(context.Background(), `DELETE FROM courier_vehicles WHERE id = $1`, vehicleID)
+		if _, err := db.ExecContext(context.Background(),
+			`DELETE FROM courier_vehicles WHERE id = $1`, vehicleID); err != nil {
+			t.Errorf("cleanup courier_vehicles: %v", err)
+		}
 	})
 
 	classified, err := repo.ClassifyAndStore(ctx, uuid.MustParse(vehicleID), actor)

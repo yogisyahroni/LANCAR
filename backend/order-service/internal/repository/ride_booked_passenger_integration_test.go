@@ -90,9 +90,17 @@ func seedRideOrderForPassenger(t *testing.T, db *sql.DB) (orderID string) {
 	}
 
 	t.Cleanup(func() {
-		_, _ = db.ExecContext(ctx, `DELETE FROM ride_booked_passengers WHERE order_id = $1`, orderID)
+		// Urutan FK: penumpang (anak) dulu, lalu order, terakhir users.
+		// Galatnya dilaporkan, bukan ditelan - pembersihan yang gagal adalah
+		// penyebab run kedua merah.
+		if _, err := db.ExecContext(ctx, `DELETE FROM ride_booked_passengers WHERE order_id = $1`, orderID); err != nil {
+			t.Errorf("cleanup ride_booked_passengers: %v", err)
+			return
+		}
 		deleteFixtureOrderCascade(t, db, orderID)
-		_, _ = db.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, customerID)
+		if _, err := db.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, customerID); err != nil {
+			t.Errorf("cleanup users: %v", err)
+		}
 	})
 	return orderID
 }
