@@ -408,10 +408,17 @@ func (s *orderServiceImpl) CreateDineInOrder(ctx context.Context, customerID, re
 	publishOrderEventBus(ctx, s.eventBus, "order.updates", event)
 
 	if s.notificationSvc != nil {
+		// Jam kedatangan diformat di zona merchant, bukan zona global Jakarta.
+		// Slot 23:30 di Makassar adalah 22:30 WIB; memakai Jakarta membuat
+		// pelanggan WITA/WIT menerima jam yang bukan jam yang ia pilih.
+		notificationLocation := jakartaLoc
+		if merchant != nil {
+			notificationLocation = foodMerchantTimezone(merchant.OperatingTimezone)
+		}
 		_ = s.notificationSvc.Send(ctx, domain.NotificationRequest{
 			UserID:  customerID,
 			Title:   "Reservasi dikonfirmasi",
-			Message: fmt.Sprintf("Meja %s untuk %d tamu pada %s", table.TableCode, reservation.PartySize, reservation.SlotStart.In(jakartaLoc).Format("02 Jan 15:04")),
+			Message: fmt.Sprintf("Meja %s untuk %d tamu pada %s", table.TableCode, reservation.PartySize, reservation.SlotStart.In(notificationLocation).Format("02 Jan 15:04")),
 		})
 	}
 	return order, nil

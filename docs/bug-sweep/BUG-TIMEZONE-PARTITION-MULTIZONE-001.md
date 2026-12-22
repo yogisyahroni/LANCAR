@@ -333,3 +333,58 @@ sesungguhnya sudah tertutup), tetapi harus dibaca sebagai pekerjaan terbuka, buk
 
 Skrip berjalan di dalam transaksi `BEGIN ... ROLLBACK`, jadi tidak meninggalkan partisi uji
 di database yang diperiksa.
+
+
+## Tambahan ronde ini: notifikasi reservasi dine-in
+
+Recon di awal goal mencatat `reservation_service.go:414` sebagai "sisa utang".
+Sesudah diperiksa, itu bukan utang kosmetik melainkan cacat yang bisa dilihat
+pelanggan.
+
+### Recon
+
+| Titik | Temuan |
+|---|---|
+| `reservation_service.go:414` | `reservation.SlotStart.In(jakartaLoc)` - zona global, **cacat nyata** |
+| `food_order_process_service.go:84` | `jakartaLoc` hanya nilai awal, langsung ditimpa `foodMerchantTimezone(merchant.OperatingTimezone)` di baris 86 - **bukan cacat** |
+| `food_menu_repository.go` | sudah memakai `COALESCE(NULLIF(operating_timezone,''),'Asia/Jakarta')` sejak ronde sebelumnya - **bukan cacat** |
+
+`reservation_service.go:414` ada di `CreateDineInOrder`. Merchant sudah diambil di
+baris 344 dan `foodMerchantTimezone` sudah ada di `order_service_geo.go:26`, jadi
+zonanya tersedia tanpa query tambahan.
+
+### Test penjaga (gagal dulu)
+
+`TestCreateDineInOrderNotificationUsesMerchantTimezone` memakai `recNotif`
+(stub baru yang merekam pesan, karena `stubNotification` bawaan membuangnya) dan
+merchant `Asia/Makassar` dengan slot `2027-04-01 23:30 WITA`:
+
+```text
+--- FAIL: TestCreateDineInOrderNotificationUsesMerchantTimezone
+    reservation_service_test.go:580: notifikasi harus memakai jam zona merchant
+    (WITA = 23:30), dapat "Meja T-table-1 untuk 2 tamu pada 01 Apr 22:30"
+merah_exit=1
+```
+
+Jam 22:30 itu WIB. Pelanggan Makassar menerima jam satu jam lebih awal daripada
+slot yang ia pilih sendiri - dan tidak ada test yang menangkapnya sebelumnya
+karena jalur notifikasi selalu berjalan dengan `notificationSvc` nil di test lama.
+
+### Patch
+
+`reservation_service.go` memakai `foodMerchantTimezone(merchant.OperatingTimezone)`
+dengan `jakartaLoc` hanya sebagai fallback bila merchant nil, disertai komentar
+alasannya. Bentuk pesan tidak berubah, jadi tidak ada perubahan kontrak.
+
+### Sesudah patch
+
+```text
+go build ./...                              build_exit=0
+go vet ./internal/service/                  vet_exit=0
+go test ./internal/service/  -count=1       ok  svc_test_exit=0
+go test ./... -count=1 (order-service)      ok  all_test_exit=0  (15 paket)
+```
+
+Kebijakan tiga lapis kini berlaku tanpa pengecualian global yang tidak
+terdokumentasi: partisi UTC, business logic memakai IANA zona entitas, display
+memakai zona entitas + label.

@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -512,5 +513,70 @@ func TestCreateDineInOrderPersistsCanonicalOrder(t *testing.T) {
 	}
 	if repo.attachedWith != "res-1|"+order.ID {
 		t.Errorf("reservasi harus di-link ke order, dapat %q", repo.attachedWith)
+	}
+}
+
+// recNotif merekam pesan yang dikirim ke pelanggan. stubNotification bawaan
+// mengembalikan nil tanpa menyimpan apa pun, sehingga selama ini kebenaran jam
+// di notifikasi reservasi tidak pernah diperiksa satu test pun.
+type recNotif struct {
+	stubNotification
+	messages []string
+}
+
+func (r *recNotif) Send(_ context.Context, req domain.NotificationRequest) error {
+	r.messages = append(r.messages, req.Message)
+	return nil
+}
+
+// TestCreateDineInOrderNotificationUsesMerchantTimezone mengunci kebijakan
+// "business logic memakai IANA timezone entitas, bukan Jakarta global".
+//
+// Slot 2027-04-01 23:30 WITA adalah 2027-04-01 22:30 WIB dan 15:30 UTC. Kalau
+// notifikasi diformat dengan zona global Jakarta, pelanggan Makassar menerima
+// jam yang meleset satu jam untuk jam kedatangan yang ia pilih sendiri.
+func TestCreateDineInOrderNotificationUsesMerchantTimezone(t *testing.T) {
+	wita, err := time.LoadLocation("Asia/Makassar")
+	if err != nil {
+		t.Fatalf("load Asia/Makassar: %v", err)
+	}
+	repo := newFakeReservationRepo()
+	repo.tables["table-1"] = diningTable("table-1", "m-1", "b-1", 4, true)
+	slot := time.Date(2027, 4, 1, 23, 30, 0, 0, wita)
+	repo.reservations["res-1"] = activeReservation("res-1", "cust-1", "m-1", "table-1", slot)
+
+	foodRepo := &clFoodRepo{merchant: &domain.FoodMerchantInfo{
+		ID: "m-1", Name: "Dine Test", Address: "Jl Dine", Lat: -6.2, Lng: 106.8,
+		OperatingTimezone: "Asia/Makassar",
+	}}
+	notifier := &recNotif{}
+	svc := service.NewOrderService(
+		&clOrderRepo{}, &stubEventRepo{}, &clRedisRepo{MockRedisRepo: &MockRedisRepo{}},
+		&MockPricingRepo{Config: &domain.PricingConfig{}}, &stubRelay{}, &stubEventBus{},
+		&stubQueue{}, &stubFlags{}, notifier, &MockConfigRepo{Configs: nil},
+		&stubLedger{}, &stubTax{},
+	)
+	svc.SetFoodRepository(foodRepo)
+	configurable, ok := svc.(interface {
+		SetReservationRepository(domain.ReservationRepository)
+	})
+	if !ok {
+		t.Fatal("order service does not expose SetReservationRepository")
+	}
+	configurable.SetReservationRepository(repo)
+	reservationSvc, ok := svc.(domain.ReservationService)
+	if !ok {
+		t.Fatal("order service does not implement domain.ReservationService")
+	}
+
+	if _, err := reservationSvc.CreateDineInOrder(context.Background(), "cust-1", "res-1"); err != nil {
+		t.Fatalf("order dine-in harus dibuat, dapat %v", err)
+	}
+	if len(notifier.messages) != 1 {
+		t.Fatalf("harus ada satu notifikasi, dapat %d: %v", len(notifier.messages), notifier.messages)
+	}
+	got := notifier.messages[0]
+	if !strings.Contains(got, "01 Apr 23:30") {
+		t.Fatalf("notifikasi harus memakai jam zona merchant (WITA = 23:30), dapat %q", got)
 	}
 }
