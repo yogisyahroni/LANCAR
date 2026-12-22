@@ -32,7 +32,9 @@ func (r *PostgresAgreementRepository) GetAdminUserIDs(ctx context.Context) ([]st
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	// Close dilepas ke satu jalur defer; galatnya sudah tidak bisa ditindak
+	// lanjut di sini, sedangkan galat ITERASI dibaca lewat rows.Err() di bawah.
+	defer func() { _ = rows.Close() }()
 
 	var ids []string
 	for rows.Next() {
@@ -41,6 +43,12 @@ func (r *PostgresAgreementRepository) GetAdminUserIDs(ctx context.Context) ([]st
 			return nil, err
 		}
 		ids = append(ids, id)
+	}
+	// rows.Next() berhenti tanpa galat juga ketika koneksi putus atau statement
+	// timeout. Tanpa pemeriksaan ini daftar parsial dilaporkan sebagai sukses
+	// (BUG-DEFER-ROWS-AGREEMENT-001).
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return ids, nil
 }
@@ -142,7 +150,7 @@ func (r *PostgresAgreementRepository) GetByUserID(ctx context.Context, userID st
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var agreements []*domain.Agreement
 	for rows.Next() {
@@ -156,6 +164,11 @@ func (r *PostgresAgreementRepository) GetByUserID(ctx context.Context, userID st
 			return nil, err
 		}
 		agreements = append(agreements, a)
+	}
+	// Galat iterasi hanya terlihat lewat rows.Err(); tanpa ini deretan
+	// agreement yang terpotong di tengah dilaporkan sebagai hasil lengkap.
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return agreements, nil
 }
@@ -203,7 +216,7 @@ func (r *PostgresAgreementRepository) List(ctx context.Context, limit, offset in
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var agreements []*domain.Agreement
 	for rows.Next() {
@@ -217,6 +230,11 @@ func (r *PostgresAgreementRepository) List(ctx context.Context, limit, offset in
 			return nil, 0, err
 		}
 		agreements = append(agreements, a)
+	}
+	// Sama seperti GetByUserID: hitungan total sudah terlanjur dibaca, jadi
+	// hasil halaman yang terpotong tidak boleh dikembalikan sebagai sukses.
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
 	}
 	return agreements, total, nil
 }
