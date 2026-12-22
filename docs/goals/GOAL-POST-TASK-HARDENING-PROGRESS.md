@@ -151,9 +151,26 @@ npx tsc -b    exit 0      npx vite build   exit 0 (2032 modules)
 npx eslint    exit 0 (1 warning lama)     literal WIB/WITA/WIT: hanya di tabel
 ```
 
+Guard label zona sudah ada dan terbukti menggigit:
+`merchant-web/scripts/timezone-label.test.mjs` terdaftar di skrip `test`
+(`node --test`, Node 22 - tanpa dependensi baru).
+
+```
+test label zona           6 pass, fail 0          tz_test_exit=0
+mutasi "WIB" hardcode     not ok 6 (asersi)       mutasi_exit=1
+setelah dipulihkan        6 pass, fail 0          pulih_exit=0
+npm test merchant-web     16 pass, fail 0         npm_test_exit=0
+```
+
+CI untuk `c8701538`: `CI/CD Staging` run `51118014296` sempat `failure` karena
+job `Notification` mati dalam 3 detik (`curl` ke Telegram, `exit code 35`) -
+bukan kegagalan test; setelah re-run menjadi `success` (attempt 2, 34 success /
+3 skipped / 0 failure), dan ketiga workflow lain juga success.
+
 Yang masih terbuka: pemisahan WIB vs WITA vs WIT pada data nyata (belum ada
-merchant non-Jakarta di dataset), render browser sungguhan, dan unit test untuk
-`timezone-label.ts`.
+merchant non-Jakarta di dataset), render browser sungguhan, dan fakta bahwa
+matrix CI `merchant-web` hanya menjalankan `npm run build` - jadi `npm test`
+perlu ditambahkan ke workflow agar guard ini benar-benar dieksekusi CI.
 
 ---
 

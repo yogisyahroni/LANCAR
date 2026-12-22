@@ -231,6 +231,40 @@ literal WIB/WITA/WIT di merchant-web/src: hanya tersisa di tabel pemetaan
                                         timezone-label.ts
 ```
 
+### Guard label zona (unit test + mutation)
+
+Typecheck saja tidak menjaga label: label yang ditebak ulang tidak mengubah tipe
+apa pun. Karena itu ditambahkan `merchant-web/scripts/timezone-label.test.mjs`
+dan didaftarkan di skrip `test` (runner `node --test`, tanpa dependensi baru;
+Node 22 sudah dipakai CI maupun `merchant-web/Dockerfile`).
+
+Cakupannya: pemetaan IANA ke WIB/WITA/WIT, zona tak dikenal dikembalikan apa
+adanya (bukan ditebak "WIB"), zona kosong, jam entitas pada instant yang sama
+(`2027-03-31T17:30:00Z` -> 00:30 WIB / 01:30 WITA / 02:30 WIT), dan pemindaian
+seluruh `src/**/*.ts(x)` yang menolak label zona hardcode di luar tabel pemetaan.
+
+```text
+node --experimental-strip-types --test scripts/timezone-label.test.mjs
+  # tests 6  # pass 6  # fail 0                    tz_test_exit=0
+
+mutasi: kembalikan "WIB" hardcode di Reports.tsx
+  not ok 6 - no component hardcodes an Indonesian zone label
+      label zona hardcode di komponen
+  # fail 1                                         mutasi_exit=1
+
+setelah dipulihkan
+  # pass 6  # fail 0                               pulih_exit=0
+
+npm test (merchant-web, seluruh suite)
+  # tests 16  # pass 16  # fail 0                  npm_test_exit=0
+```
+
+Catatan cakupan yang tetap terbuka: `make test` di akar repo tidak menyentuh
+`merchant-web`, dan matrix CI-nya saat ini hanya menjalankan `npm run build`.
+Test ini jadi berjalan lewat `npm test` di `merchant-web`, bukan lewat gate CI
+akar - kalau ingin dijamin dieksekusi CI, langkah `npm test` perlu ditambahkan ke
+workflow.
+
 ## Batas bukti yang tidak disamarkan
 
 - Bukti untuk permukaan ads diambil lewat mutation test pada guard, bukan dengan
