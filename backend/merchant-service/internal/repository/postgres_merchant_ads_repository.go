@@ -244,9 +244,20 @@ func (r *postgresMerchantAdsRepository) SetActive(ctx context.Context, adID, mer
 }
 
 func (r *postgresMerchantAdsRepository) Performance(ctx context.Context, merchantID, period string) (*domain.MerchantMarketingPerformance, error) {
-	filter := "e.created_at >= date_trunc('day', NOW())"
-	orderFilter := "o.created_at >= date_trunc('day', NOW())"
-	statementFilter := "mse.occurred_at >= date_trunc('day', NOW())"
+	// The daily window follows the merchant's calendar, not the PostgreSQL
+	// session TimeZone (BUG-MERCHANT-REPORT-TZ-001): with date_trunc('day',
+	// NOW()) an ads report "today" starts at a different hour for WITA/WIT
+	// merchants and changes with whoever ran the query. All three queries bind
+	// the merchant id as $1, so the zone resolves from that same parameter.
+	timezone := merchantReportTimezoneExpr("$1")
+	dailyWindow := func(column string) string {
+		return fmt.Sprintf(
+			`%s >= (date_trunc('day', NOW() AT TIME ZONE %s) AT TIME ZONE %s)`,
+			column, timezone, timezone)
+	}
+	filter := dailyWindow("e.created_at")
+	orderFilter := dailyWindow("o.created_at")
+	statementFilter := dailyWindow("mse.occurred_at")
 	if period == "weekly" {
 		filter = "e.created_at >= NOW() - INTERVAL '7 days'"
 		orderFilter = "o.created_at >= NOW() - INTERVAL '7 days'"

@@ -68,6 +68,40 @@ func TestReportQueriesDoNotHardcodeJakarta(t *testing.T) {
 	}
 }
 
+// TestAdsPerformanceDailyWindowUsesMerchantZone menutup permukaan kedua dengan
+// cacat yang sama: performance iklan juga menghitung "hari ini".
+//
+// Laporan ads dan GMV dibaca merchant di layar yang sama, jadi keduanya harus
+// memotong hari dengan kalender yang sama. Kalau hanya laporan GMV yang
+// diperbaiki, seorang merchant WITA melihat angka iklan dan angka penjualan
+// dari periode yang berbeda tanpa ada yang error.
+func TestAdsPerformanceDailyWindowUsesMerchantZone(t *testing.T) {
+	raw, err := os.ReadFile("postgres_merchant_ads_repository.go")
+	if err != nil {
+		t.Fatalf("baca repository ads: %v", err)
+	}
+	var code strings.Builder
+	for _, line := range strings.Split(string(raw), "\n") {
+		if trimmed := strings.TrimSpace(line); strings.HasPrefix(trimmed, "//") {
+			continue
+		}
+		code.WriteString(line)
+		code.WriteString("\n")
+	}
+	source := code.String()
+
+	if strings.Contains(source, "date_trunc('day', NOW())") {
+		t.Fatalf("jendela harian ads tidak boleh memakai date_trunc('day', NOW()) " +
+			"(mengikuti session timezone); pakai operating_timezone merchant")
+	}
+	if !strings.Contains(source, "merchantReportTimezoneExpr") {
+		t.Fatalf("jendela harian ads harus memakai merchantReportTimezoneExpr")
+	}
+	if strings.Contains(source, "'Asia/Jakarta'") {
+		t.Fatalf("laporan ads tidak boleh hardcode 'Asia/Jakarta'")
+	}
+}
+
 func TestMerchantTimezoneFallbackIsDocumented(t *testing.T) {
 	// Empty or blank operating_timezone must fall back to a named market zone,
 	// never to the server session zone. merchants.operating_timezone itself is
