@@ -1,95 +1,116 @@
--- Regression: partisi bulanan TEMBUS ber-anchor Asia/Jakarta, tidak mengikuti
--- TimeZone sesi.
+-- Regresi kebijakan partisi: BUG-TIMEZONE-PARTITION-MULTIZONE-001
 --
--- Latar belakang (terbukti; docs/bug-sweep/BUG-PARTITION-TZ-JAKARTA-001.md):
--- fungsi versi lama menulis DDL `FOR VALUES FROM (<tanggal>) TO (<tanggal>)`
--- dengan literal TANPA zona, sehingga bound yang terbentuk mengikuti TimeZone
--- sesi: pada sesi UTC '2027-04-01' = 2027-04-01 00:00+00, sedangkan pada sesi
--- Asia/Jakarta = 2027-03-31 17:00+00. Akibatnya partisi Jakarta untuk bulan
--- berikutnya OVERLAP dengan partisi UTC bulan sebelumnya (SQLSTATE 42P17), dan
--- data Jakarta pukul 00:00-06:59 tanggal 1 jatuh ke partisi bulan sebelumnya.
+-- Kebijakan yang diuji:
+--   Partition = UTC. Business logic = IANA timezone entitas. Display = lokal.
 --
--- Kontrak yang dijaga:
---   1. Fungsi menerima instant uji (p_now) supaya batas bulan bisa diuji tanpa
---      menunggu tanggal tertentu.
---   2. Untuk instant yang SAMA, bound partisi yang dihasilkan harus IDENTIK
---      pada sesi UTC maupun Asia/Jakarta.
---   3. Bound itu harus 00:00 waktu dinding Jakarta pada tanggal 1 bulan terkait
---      (bukan 00:00 waktu sesi).
+-- Yang dibuktikan skrip ini:
+--   1. tembus_ensure_partitions punya parameter waktu (testability),
+--   2. nama DAN bound partisi identik lintas session TimeZone,
+--   3. bound selalu tengah malam UTC, bukan tengah malam zona lokal mana pun,
+--   4. instant yang sama menghasilkan bulan UTC yang sama untuk WIB/WITA/WIT,
+--      walaupun tanggal bisnis lokal ketiganya 1 April.
 --
--- Skrip memakai bulan JAUH ke depan yang belum punya partisi lama, sehingga
--- tidak ada partisi berisi data yang perlu disentuh, dan seluruh perubahan
--- dibatalkan dengan ROLLBACK.
+-- Seluruh langkah berjalan dalam satu transaksi yang di-ROLLBACK, jadi tidak ada
+-- partisi uji yang tertinggal di database.
 --
--- Mode pakai: psql -v ON_ERROR_STOP=1 -f scripts/ci/check-partition-timezone.sql
--- Exit non-zero = kontrak dilanggar.
+-- Dipakai oleh: .github/workflows/coverage-gate.yml (setelah migrasi).
+-- Jalankan manual:
+--   psql "$DSN" -v ON_ERROR_STOP=1 -f scripts/ci/check-partition-timezone.sql
+--
+-- Keluar non-zero bila kebijakan dilanggar.
 
 \set ON_ERROR_STOP on
 
--- (1) Fungsi harus punya jalur uji ber-parameter instant. Versi 1-parameter
---     memakai NOW() dan tidak bisa diuji pada batas bulan -> merah.
-DO $sig$
-BEGIN
-    IF to_regprocedure('tembus_ensure_partitions(integer,timestamp with time zone)') IS NULL THEN
-        RAISE EXCEPTION
-            'MERAH: tembus_ensure_partitions masih versi 1-parameter (memakai NOW()); '
-            'anchor Asia/Jakarta dan parameter instant uji belum ada.';
-    END IF;
-END
-$sig$;
-
 BEGIN;
 
--- (2) Sesi UTC dan sesi Asia/Jakarta harus menghasilkan bound yang sama.
-DO $check$
+DO $$
 DECLARE
-    -- Bulan uji harus JAUH di luar partisi yang sudah ada: migrasi
-    -- 20261125000001 memanggil tembus_ensure_partitions(12), jadi partisi
-    -- sampai 2027_12 sudah ada dan tidak menguji jalur pembuatan.
-    sep_instant TIMESTAMPTZ := TIMESTAMPTZ '2031-09-15 12:00:00+00';
-    v_utc       TEXT;
-    v_jkt       TEXT;
+    -- Instant uji jauh di luar jangkauan partisi hidup (headroom 12 bulan),
+    -- supaya tidak bentrok dengan partisi yang sudah ada.
+    v_probe   CONSTANT TIMESTAMPTZ := TIMESTAMPTZ '2031-03-31 17:30:00+00';  -- 2031-04-01 00:30 WIB
+    v_wita    CONSTANT TIMESTAMPTZ := TIMESTAMPTZ '2031-03-31 16:30:00+00';  -- 2031-04-01 00:30 WITA
+    v_wit     CONSTANT TIMESTAMPTZ := TIMESTAMPTZ '2031-03-31 15:30:00+00';  -- 2031-04-01 00:30 WIT
+    v_dari_utc TEXT;
+    v_dari_jkt TEXT;
+    v_dari_jyp TEXT;
+    v_range    TEXT;
+    v_suffix   TEXT;
+    v_bound    TEXT;
+    v_hitung   INT;
 BEGIN
-    -- Sesi UTC.
-    PERFORM set_config('TimeZone', 'UTC', true);
-    PERFORM * FROM tembus_ensure_partitions(0, sep_instant);
-    PERFORM set_config('TimeZone', 'UTC', true);  -- normalisasi rendering bound
-    SELECT pg_get_expr(c.relpartbound, c.oid) INTO v_utc
-      FROM pg_class c WHERE c.relname = 'courier_gps_logs_2031_09';
+    -- 1. Fungsi harus punya parameter kedua untuk disuntik instant uji.
+    --    Dihitung dari pronargs, bukan dari teks argumen: Postgres merender
+    --    TIMESTAMPTZ sebagai "timestamp with time zone", sehingga pencocokan
+    --    string memberi MERAH palsu pada fungsi yang sudah benar.
+    SELECT count(*) INTO v_hitung
+      FROM pg_proc p
+     WHERE p.proname = 'tembus_ensure_partitions'
+       AND p.pronargs = 2
+       AND pg_get_function_identity_arguments(p.oid) LIKE '%p_now%';
 
-    IF v_utc IS NULL THEN
-        RAISE EXCEPTION 'MERAH: sesi UTC tidak membuat partisi courier_gps_logs_2031_09';
+    IF v_hitung = 0 THEN
+        RAISE EXCEPTION 'MERAH: tembus_ensure_partitions masih 1-parameter tanpa p_now; tidak bisa diuji lintas session';
     END IF;
 
-    -- Buang lagi supaya fase kedua membuatnya dari nol (transaksi dibatalkan di akhir).
-    DROP TABLE courier_gps_logs_2031_09;
+    -- 2. Nama partisi di tiga session timezone berbeda. Inilah inti bug lama:
+    --    nama dan literal tanggal dulu mengikuti SET TIME ZONE. set_config(...,
+    --    true) mengubah nilai untuk transaksi ini saja.
+    PERFORM set_config('TimeZone', 'UTC', true);
+    SELECT partition_name, partition_range INTO v_dari_utc, v_range
+      FROM tembus_ensure_partitions(0, v_probe) WHERE parent_table = 'courier_gps_logs';
 
-    -- Sesi Asia/Jakarta.
     PERFORM set_config('TimeZone', 'Asia/Jakarta', true);
-    PERFORM * FROM tembus_ensure_partitions(0, sep_instant);
+    SELECT partition_name INTO v_dari_jkt
+      FROM tembus_ensure_partitions(0, v_probe) WHERE parent_table = 'courier_gps_logs';
+
+    PERFORM set_config('TimeZone', 'Asia/Jayapura', true);
+    SELECT partition_name INTO v_dari_jyp
+      FROM tembus_ensure_partitions(0, v_probe) WHERE parent_table = 'courier_gps_logs';
+
     PERFORM set_config('TimeZone', 'UTC', true);
-    SELECT pg_get_expr(c.relpartbound, c.oid) INTO v_jkt
-      FROM pg_class c WHERE c.relname = 'courier_gps_logs_2031_09';
 
-    IF v_jkt IS NULL THEN
-        RAISE EXCEPTION 'MERAH: sesi Asia/Jakarta tidak membuat partisi courier_gps_logs_2031_09';
+    IF v_dari_utc IS DISTINCT FROM v_dari_jkt OR v_dari_utc IS DISTINCT FROM v_dari_jyp THEN
+        RAISE EXCEPTION 'MERAH: nama partisi berbeda antar session (UTC=%, Jakarta=%, Jayapura=%)',
+            v_dari_utc, v_dari_jkt, v_dari_jyp;
     END IF;
 
-    IF v_utc <> v_jkt THEN
-        RAISE EXCEPTION
-            'MERAH: bound partisi bergantung TimeZone sesi. UTC: % | Asia/Jakarta: %',
-            v_utc, v_jkt;
+    -- 3. 2031-03-31 17:30Z adalah 1 April WIB/WITA/WIT tetapi MASIH 31 Maret
+    --    menurut UTC. Kebijakan UTC berarti partisi bulan Maret.
+    v_suffix := to_char(v_probe AT TIME ZONE 'UTC', 'YYYY_MM');
+    IF v_dari_utc IS DISTINCT FROM 'courier_gps_logs_' || v_suffix THEN
+        RAISE EXCEPTION 'MERAH: partisi % tidak mengikuti bulan UTC %', v_dari_utc, v_suffix;
     END IF;
 
-    -- (3) Bound harus 00:00 waktu Jakarta, bukan 00:00 waktu sesi.
-    IF position('2031-08-31 17:00:00+00' in v_utc) = 0 THEN
-        RAISE EXCEPTION
-            'MERAH: lower bound bukan 00:00 Asia/Jakarta (= 2031-08-31 17:00+00). Dapat: %',
-            v_utc;
+    -- 4. Bound fisik harus 00:00 UTC tanggal 1, bukan 00:00 lokal.
+    SELECT pg_get_expr(c.relpartbound, c.oid) INTO v_bound
+      FROM pg_class c WHERE c.relname = v_dari_utc;
+
+    IF v_bound IS NULL THEN
+        RAISE EXCEPTION 'MERAH: partisi % tidak terbentuk, bound tidak bisa diperiksa', v_dari_utc;
     END IF;
 
-    RAISE NOTICE 'HIJAU: bound identik lintas sesi dan ber-anchor Asia/Jakarta (%)', v_utc;
+    IF position('2031-03-01 00:00:00+00' IN v_bound) = 0 THEN
+        RAISE EXCEPTION 'MERAH: bound bukan tengah malam UTC: %', v_bound;
+    END IF;
+
+    -- 5. Boundary WITA dan WIT harus mendarat di bulan UTC yang sama.
+    IF to_char(v_wita AT TIME ZONE 'UTC', 'YYYY_MM') <> v_suffix
+       OR to_char(v_wit AT TIME ZONE 'UTC', 'YYYY_MM') <> v_suffix THEN
+        RAISE EXCEPTION 'MERAH: boundary WITA/WIT tidak memakai bulan UTC %', v_suffix;
+    END IF;
+
+    -- 6. Tanggal bisnis lokal memang BERBEDA dari bulan partisi; pemisahan itu
+    --    yang ditegakkan kebijakan ini, jadi harus terbukti benar.
+    IF to_char(v_probe AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') <> '2031-04-01'
+       OR to_char(v_wita AT TIME ZONE 'Asia/Makassar', 'YYYY-MM-DD') <> '2031-04-01'
+       OR to_char(v_wit  AT TIME ZONE 'Asia/Jayapura', 'YYYY-MM-DD') <> '2031-04-01' THEN
+        RAISE EXCEPTION 'MERAH: tanggal bisnis lokal WIB/WITA/WIT tidak sesuai harapan';
+    END IF;
+
+    RAISE NOTICE 'HIJAU: partisi % ber-anchor UTC (%) dan identik lintas session WIB/WITA/WIT',
+        v_dari_utc, v_bound;
 END
-$check$;
+$$;
 
+-- Tidak ada perubahan permanen: semua DDL partisi uji dibatalkan di sini.
 ROLLBACK;

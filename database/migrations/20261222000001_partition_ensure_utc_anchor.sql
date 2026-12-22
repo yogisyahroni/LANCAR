@@ -1,6 +1,6 @@
 -- +goose Up
 -- ============================================================
--- BUG-PARTITION-TZ-JAKARTA-001 — partisi bulanan harus ber-anchor Asia/Jakarta
+-- BUG-TIMEZONE-PARTITION-MULTIZONE-001 — partisi bulanan ber-anchor UTC
 -- ============================================================
 -- Versi lama memakai date_trunc('month', NOW())::DATE sebagai NAMA sekaligus
 -- BOUND partisi, dan menulis DDL dengan literal tanggal TANPA zona. Bound yang
@@ -13,13 +13,28 @@
 --   1. Menjalankan migrasi pada sesi Asia/Jakarta gagal:
 --      partition "courier_gps_logs_2027_04" would overlap partition
 --      "courier_gps_logs_2027_03" (SQLSTATE 42P17).
---   2. Data GPS Jakarta pukul 00:00-06:59 tanggal 1 masuk partisi bulan
---      sebelumnya.
+--   2. Data GPS pukul 00:00-06:59 tanggal 1 (WIB) masuk partisi bulan
+--      sebelumnya, karena instant yang sama jatuh di bulan UTC yang berbeda.
 --
--- Perbaikan: nama dan bound diturunkan dari bulan DINDING Jakarta, tidak
--- bergantung `SET TIME ZONE`. Parameter `p_now` ditambahkan HANYA untuk
--- testability (skrip regresi memanggilnya dengan instant di batas bulan);
--- pemanggil produksi tetap memakai default NOW().
+-- KEBIJAKAN YANG DITEGAKKAN DI SINI (menggantikan anchor global Jakarta):
+--
+--   Partition = UTC.  Business logic = IANA timezone entitas.  Display = lokal.
+--
+-- Partisi TIDAK boleh memakai zona lokal mana pun. TEMBUS beroperasi di tiga
+-- zona Indonesia (WIB/WITA/WIT) dan akan multi-negara, jadi tidak ada satu zona
+-- lokal yang benar untuk seluruh tabel event. Sebuah anchor `Asia/Jakarta`
+-- hanya menukar satu bug (session-dependent) dengan bug lain (Makassar/Jayapura
+-- bergeser 1-2 jam), dan menjadi salah total begitu ada tenant Singapura atau
+-- London. UTC tidak punya DST, tidak bergantung `SET TIME ZONE`, dan konsisten
+-- di lokal, CI, staging, production.
+--
+-- Tanggal bisnis (jam buka merchant, settlement harian, analytics per hari,
+-- jadwal order) dihitung di layer bisnis dari `operating_timezone` milik
+-- merchant lewat `AT TIME ZONE <iana-name>`, bukan dari nama partisi. Partisi
+-- adalah detail penyimpanan, bukan kalender bisnis.
+--
+-- Parameter `p_now` ditambahkan HANYA untuk testability (skrip regresi memanggil
+-- instant di batas bulan); pemanggil produksi tetap memakai default NOW().
 
 -- Versi 1-parameter diganti, bukan ditumpuk: membiarkan keduanya membuat
 -- pemanggil `tembus_ensure_partitions(12)` tetap memilih versi lama yang buggy.
@@ -39,7 +54,7 @@ RETURNS TABLE (
 DECLARE
     parent   TEXT;
     i        INT;
-    local_m  TIMESTAMP;      -- awal bulan menurut jam dinding Jakarta
+    utc_m    TIMESTAMP;      -- awal bulan menurut kalender UTC
     start_ts TIMESTAMPTZ;
     end_ts   TIMESTAMPTZ;
     part     TEXT;
@@ -47,6 +62,11 @@ BEGIN
     IF p_months_ahead < 0 THEN
         RAISE EXCEPTION 'months_ahead must be >= 0';
     END IF;
+
+    -- Anchor eksplisit: kalender UTC. `AT TIME ZONE 'UTC'` mengubah ke
+    -- timestamp tanpa zona menurut UTC, sehingga hasilnya identik apa pun
+    -- TimeZone sesinya. Tanpa ini nama partisi ikut jam dinding sesi.
+    utc_m := date_trunc('month', p_now AT TIME ZONE 'UTC');
 
     FOREACH parent IN ARRAY ARRAY[
         'courier_locations',
@@ -59,17 +79,18 @@ BEGIN
         );
 
         FOR i IN 0..p_months_ahead LOOP
-            -- Anchor eksplisit: bulan lokal Jakarta, bukan TimeZone sesi.
-            local_m  := date_trunc('month', p_now AT TIME ZONE 'Asia/Jakarta')
+            -- Bulan ke-i, tetap di kalender UTC.
+            utc_m    := date_trunc('month', p_now AT TIME ZONE 'UTC')
                         + (i || ' months')::INTERVAL;
-            start_ts := local_m AT TIME ZONE 'Asia/Jakarta';
-            end_ts   := (local_m + INTERVAL '1 month') AT TIME ZONE 'Asia/Jakarta';
-            part     := parent || '_' || to_char(local_m, 'YYYY_MM');
+            -- Bound TIMESTAMPTZ: tengah malam UTC pada tanggal 1.
+            start_ts := utc_m AT TIME ZONE 'UTC';
+            end_ts   := (utc_m + INTERVAL '1 month') AT TIME ZONE 'UTC';
+            part     := parent || '_' || to_char(utc_m, 'YYYY_MM');
 
             parent_table    := parent;
             partition_name  := part;
-            partition_range := to_char(local_m, 'YYYY-MM-DD') || ' s/d '
-                               || to_char(local_m + INTERVAL '1 month', 'YYYY-MM-DD');
+            partition_range := to_char(utc_m, 'YYYY-MM-DD') || ' s/d '
+                               || to_char(utc_m + INTERVAL '1 month', 'YYYY-MM-DD') || ' UTC';
 
             IF EXISTS (SELECT 1 FROM pg_class WHERE relname = part AND relkind IN ('r', 'p')) THEN
                 status := 'SUDAH ADA';
@@ -85,8 +106,9 @@ BEGIN
                     -- 42P07 = nama partisi sudah ada (balapan dua pemanggil).
                     WHEN duplicate_table THEN
                         status := 'SUDAH ADA';
-                    -- 42P17 = bentrok dengan partisi lama ber-anchor UTC,
-                    -- 23514 = baris di partisi DEFAULT menghalangi.
+                    -- 42P17 = bentrok dengan partisi lama yang bound-nya bergeser
+                    -- karena dibuat dari sesi non-UTC, 23514 = baris di partisi
+                    -- DEFAULT menghalangi pemasangan partisi baru.
                     WHEN invalid_object_definition OR check_violation THEN
                         -- Jangan gagalkan migrasi database yang sudah punya
                         -- partisi lama: catat, lanjutkan. Bulan itu tetap
@@ -106,13 +128,14 @@ $$ LANGUAGE plpgsql;
 
 -- +goose StatementBegin
 COMMENT ON FUNCTION tembus_ensure_partitions(INT, TIMESTAMPTZ) IS
-'Create missing monthly partitions for every partitioned parent. Names and bounds are anchored to the Asia/Jakarta wall clock and do not follow the session TimeZone (BUG-PARTITION-TZ-JAKARTA-001). p_now exists for tests only - production callers use the NOW() default.';
+'Create missing monthly partitions for every partitioned parent. Names and bounds are anchored to the UTC calendar and never follow the session TimeZone or any local zone (BUG-TIMEZONE-PARTITION-MULTIZONE-001). Business calendars (operating hours, settlement, analytics) are derived from each merchant''s IANA operating_timezone at query time, not from partition names. p_now exists for tests only - production callers use the NOW() default.';
 -- +goose StatementEnd
 
--- Isi ulang headroom 12 bulan dengan fungsi yang sudah ber-anchor. Pemanggilan
--- setara di migrasi 20261125000001 dibuat toleran terhadap galat justru karena
--- pada sesi Asia/Jakarta ia bertabrakan dengan partisi ber-anchor +00; di sini
--- anchor-nya sudah eksplisit, jadi panggilan ini tidak boleh dilewati.
+-- Isi ulang headroom 12 bulan dengan fungsi yang sudah ber-anchor UTC.
+-- Pemanggilan setara di migrasi 20261125000001 dibuat toleran terhadap galat
+-- justru karena pada sesi Asia/Jakarta ia bertabrakan dengan partisi ber-anchor
+-- +00; di sini anchor-nya sudah eksplisit UTC, jadi panggilan ini tidak boleh
+-- dilewati.
 -- +goose StatementBegin
 DO $$
 DECLARE
