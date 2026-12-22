@@ -113,6 +113,24 @@ Terbuka: bukti numerik end-to-end pada DB berisi, filter hari ads
 (`postgres_merchant_ads_repository.go:247-249`), dan preview UI laporan
 (`NOT_RUN`).
 
+### Tambahan: jendela harian performance ads ikut zona entitas
+
+Permukaan kedua ditutup di round 43. Tiga filter harian di `Performance`
+(`e.created_at`, `o.created_at`, `mse.occurred_at`) memakai
+`date_trunc('day', NOW())`, jadi angka iklan dan angka penjualan bisa berasal
+dari periode berbeda di halaman yang sama untuk merchant WITA/WIT.
+
+```
+patch terpasang / mutasi / dipulihkan   hijau / MERAH pada asersi / hijau
+go build + go vet + go test ./...       exit 0 semua (8 paket ok)
+make lint                               lint_exit=0 (510 warning lama)
+literal 'Asia/Jakarta' di kedua berkas laporan   0
+date_trunc('day', NOW()) polos di keduanya       0
+```
+
+Yang masih terbuka: bukti numerik end-to-end pada DB berisi, dan preview UI
+laporan merchant (`NOT_RUN`).
+
 ---
 
 ## Butir 2 — Triase `defer rows.Close()` — DONE (real bug)

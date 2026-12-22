@@ -122,14 +122,40 @@ Revert commit. Tidak ada migrasi, tidak ada data yang dihapus, tidak ada skema
 yang berubah. Laporan akan kembali ke perilaku lama (session timezone) tanpa
 kehilangan data apa pun.
 
+## Tambahan: jendela harian performance ads (permukaan kedua)
+
+`Performance` di `postgres_merchant_ads_repository.go` memotong hari dengan
+`date_trunc('day', NOW())` di tiga filter sekaligus (`e.created_at`,
+`o.created_at`, `mse.occurred_at`). Ini cacat yang sama di layar yang berbeda:
+laporan GMV dan laporan iklan dibaca merchant di halaman yang sama, jadi kalau
+hanya salah satunya yang diperbaiki, seorang merchant WITA melihat angka iklan
+dan angka penjualan dari periode berbeda tanpa ada yang error.
+
+Patch: satu pembantu `dailyWindow(column)` yang memakai
+`merchantReportTimezoneExpr("$1")` (ketiga query sudah mem-bind merchant id
+sebagai `$1`, jadi tidak ada parameter baru dan tidak ada perubahan urutan
+argumen). Cabang `weekly` sengaja tidak disentuh karena memakai
+`NOW() - INTERVAL '7 days'` yang tidak bergantung zona.
+
+Guard `TestAdsPerformanceDailyWindowUsesMerchantZone` dan mutation test:
+
+```text
+patch terpasang                         ok   ... 0.999s        terpasang_exit=0
+mutasi: kembali ke date_trunc('day')    --- FAIL: TestAdsPerformanceDailyWindowUsesMerchantZone
+    jendela harian ads tidak boleh memakai date_trunc('day', NOW())
+    (mengikuti session timezone); pakai operating_timezone merchant
+                                        mutasi_exit=1
+setelah dipulihkan                      ok   ... 0.886s        pulih_exit=0
+literal 'Asia/Jakarta' / date_trunc('day', NOW()) polos di kedua berkas: 0 / 0
+```
+
 ## Batas bukti yang tidak disamarkan
 
 - Guard membuktikan **bentuk query**, bukan angka laporan pada DB berisi. Bukti
   numerik end-to-end (merchant Jakarta vs Makassar pada instant sama) belum
   dijalankan.
-- `postgres_merchant_ads_repository.go:247-249` masih memakai
-  `date_trunc('day', NOW())` untuk filter ads. Pola cacatnya sama tetapi
-  permukaannya berbeda (spend ads, bukan GMV laporan), jadi tidak ikut dipatch
-  di commit ini dan dicatat sebagai temuan terbuka.
 - Preview UI laporan merchant (`merchant-web`) belum dijalankan; validasi
   frontend untuk perubahan ini `NOT_RUN`.
+- Bukti untuk permukaan ads diambil lewat mutation test pada guard, bukan dengan
+  menjalankan query ads terhadap data berisi; klaimnya terbatas pada bentuk
+  query dan perilaku zona, bukan pada angka spend nyata.
