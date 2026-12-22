@@ -205,6 +205,27 @@ Job `Merchant Web Unit Test` ditambahkan (node 22, `npm ci`, `npm test`).
 Baseline lokal 16 pass / 0 fail; YAML divalidasi parser (28 job, job baru
 terbaca); validator PASSED. Tidak ada kode aplikasi yang berubah.
 
+### Butir 2, 3, 4 goal ditutup dengan bukti, bukan patch
+
+Diperiksa ulang terhadap kode hari ini, bukan terhadap catatan lama:
+
+- **Butir 2** `agreement_repo.go` (auth-service, bukan order-service) sudah
+  memakai tiga `defer func() { _ = rows.Close() }()` dan tiga `rows.Err()`;
+  test regresi `agreement_repo_rows_err_test.go` hijau 3/3.
+- **Butir 3** angka `DX-2026-003` diukur ulang lewat `countSwallowed()`:
+  `total_pemanggilan=148`, `jumlah_berkas=38` - sama dengan yang tertulis.
+- **Butir 4** assertion DSN di kedua step dan policy skip lokal sudah ada,
+  tetapi tidak ada yang menjaganya. Guard baru
+  `scripts/ci/dsn-second-run-guard.mjs` memeriksa keduanya untuk kedua step dan
+  disambungkan ke step PREPARE. Mutasi pada workflow asli (hapus baris 312)
+  membuat `9 pass` menjadi `8 pass / 1 fail`; setelah dipulihkan kembali
+  `9 pass / 0 fail`.
+
+CI `ba3849c1`: Coverage Gate `51146596134` success dengan log guard terbaca
+(`node --test .../dsn-second-run-guard.test.mjs`, `# pass 9`, `# fail 0`),
+CI/CD Staging `51146596260` success 36/3/0, Task Evidence Gate dan Security Scan
+juga success.
+
 ---
 
 ## Butir 2 — Triase `defer rows.Close()` — DONE (real bug)
