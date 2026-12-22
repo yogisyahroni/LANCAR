@@ -130,6 +130,10 @@ jobs:
           # adalah pembersihan baru yang menyembunyikan galatnya sendiri.
           node --test scripts/ci/cleanup-ratchet.test.mjs
           node scripts/ci/cleanup-ratchet.mjs
+          # Guard DSN run kedua (BUG-CI-SECOND-RUN-DSN-001). Assertion di kedua
+          # step test sudah ada, tetapi tanpa guard ini satu baris yang hilang
+          # akan kembali menghasilkan 13 FAIL yang terlihat seperti sisa data.
+          node --test scripts/ci/dsn-second-run-guard.test.mjs
 
       - name: Measure Go statement coverage
         shell: bash
