@@ -153,6 +153,31 @@ jobs:
           NEXT_PUBLIC_SOCKET_URL: ${{ env.STAGING_FRONTEND_SOCKET_URL }}
           SERVER_API_URL: ${{ env.STAGING_SERVER_API_URL }}
 
+  # Merchant web had no unit-test job at all: the image build only runs
+  # `npm ci` + `npm run build`, and the `npm run test` steps at the `frontend`
+  # and `admin-service` jobs belong to other packages. So the guards in
+  # merchant-web/scripts/*.test.mjs (build config, theme tokens, timezone label)
+  # were green locally and never executed in CI. This job runs them.
+  merchant-web:
+    name: Merchant Web Unit Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: merchant-web/package-lock.json
+      - name: Install dependencies
+        working-directory: ./merchant-web
+        run: npm ci
+      - name: Run unit and guard tests
+        working-directory: ./merchant-web
+        run: npm test
+
   admin-dashboard-a11y:
     name: Admin Dashboard Accessibility
     runs-on: ubuntu-latest
