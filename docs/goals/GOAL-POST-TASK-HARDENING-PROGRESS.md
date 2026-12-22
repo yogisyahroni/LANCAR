@@ -130,7 +130,7 @@ YAML sesudah patch -> yaml_ok jobs=1                                            
 | Guard DSN run kedua (dua arah) | PASS (merah→hijau) |
 | `make lint` | PASS (`lint_exit=0`, 0 error, 510 warning lama) |
 | `make test` | PASS (`test_exit=0`, seluruh suite) |
-| CI | belum di-push |
+| CI untuk `6b788d59` | PASS (`Coverage Gate`, `Security Scan Pipeline`, `Task Evidence Gate`, `CI/CD Staging` semuanya success) |
 
-Baris CI sengaja dibiarkan terbuka sampai run untuk SHA hasil push benar-benar
-terminal; menuliskannya lebih awal akan melanggar REALITY-2026-011.
+CI dibaca hanya setelah `git rev-parse HEAD` dan `git rev-parse origin/staging`
+dipastikan sama, sehingga run yang dinilai memang milik commit yang dimaksud.
