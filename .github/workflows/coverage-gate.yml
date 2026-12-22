@@ -287,6 +287,14 @@ jobs:
         shell: bash
         env:
           MERCHANT_FIXTURE_DSN: "postgres://tembus_ci:tembus_ci_ephemeral_db_auth@localhost:5432/tembus_ci?sslmode=disable"
+          # DSN umum WAJIB ada di sini, bukan hanya di step pengukuran coverage.
+          # Env tidak diwarisi antar-step: tanpanya setiap test ber-DB berhenti di
+          # "TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL tidak diset", dan gate
+          # melaporkan 13 FAIL yang terlihat seperti sisa data padahal murni env
+          # yang hilang - terbukti dengan menjalankan CI=true tanpa DSN, yang
+          # menghasilkan daftar 13 test yang sama persis.
+          TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL: postgres://tembus_ci:tembus_ci_ephemeral_db_auth@localhost:5432/tembus_ci?sslmode=disable
+          TEMBUS_TEST_DATABASE_URL: postgres://tembus_ci:tembus_ci_ephemeral_db_auth@localhost:5432/tembus_ci?sslmode=disable
         run: |
           set -uo pipefail
 
