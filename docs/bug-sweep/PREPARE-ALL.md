@@ -29,9 +29,9 @@ yang sudah dimigrasi penuh. Kode galat yang dianggap bug:
 
 | Ukuran | Nilai |
 |---|---:|
-| Literal SQL diekstrak | 1.940 |
-| Di-PREPARE | 1.711 |
-| Dikecualikan (tertulis) | 229 |
+| Literal SQL diekstrak | 1.943 |
+| Di-PREPARE | 1.748 |
+| Dikecualikan (tertulis) | 195 |
 | Masih gagal (baseline) | **0** |
 | Entri baseline unik | **0** |
 
@@ -40,20 +40,27 @@ yang sudah dimigrasi penuh. Kode galat yang dianggap bug:
 | Alasan | Jumlah |
 |---|---:|
 | Fragmen konkatenasi (literal menempel pada operator `+`) | 103 |
-| DDL/transaction (tidak dapat di-PREPARE) | 43 |
+| DDL/transaction (tidak dapat di-PREPARE) | 45 |
 | Matcher sqlmock (regex untuk mock, bukan query) | 36 |
-| Parameter bernama sqlx (`:name`) | 36 |
 | Fragmen literal (daftar kolom terpotong tanpa FROM) | 6 |
 | Fragmen literal (berakhir dengan koma) | 2 |
 | Multi-statement literal | 1 |
 | Fragmen `strings.Builder` (dirakit belakangan) | 1 |
 | Regex Go (`regexp.MustCompile`, bukan query) | 1 |
 
-Empat kelas pertama adalah **artefak alat**, bukan SQL yang pernah mencapai
-Postgres: `sqlx.NamedExecContext` menulis ulang `:name` menjadi `$N` sebelum
-pernyataan dikirim; `sqlmock.ExpectExec` mencocokkan regex dan tidak menyentuh
-database; DDL memang tidak diterima `PREPARE`; dan fragmen konkatenasi baru
-lengkap setelah disambung kode.
+Tiga kelas pertama adalah **artefak alat**, bukan SQL yang pernah mencapai
+Postgres: `sqlmock.ExpectExec` mencocokkan regex dan tidak menyentuh database;
+DDL memang tidak diterima `PREPARE`; dan fragmen konkatenasi baru lengkap setelah
+disambung kode.
+
+Parameter bernama sqlx **tidak lagi ada di tabel ini**, dan itu perbaikan, bukan
+penghapusan temuan. Sebelumnya 36 literal ber-`:name` dilewati gate dengan alasan
+"sqlx menulis ulang sendiri" - padahal justru karena itu gate bisa menirunya.
+Sekarang gate menerjemahkan `:name` menjadi `$n` (satu nomor per nama, `::` cast
+serta string/komentar/dollar-quote dilewati) dan ikut mem-PREPARE hasilnya:
+**36 dari 36** literal sqlx kini terperiksa, termasuk
+`UpdatePreferences` (`notification_repo.go:140`). Hasilnya nol galat baru -
+celahnya memang celah verifikasi, bukan bug query yang tersembunyi.
 
 ## Bukti gate benar-benar menyala
 
@@ -67,7 +74,7 @@ sengaja disuntikkan dan semuanya tertangkap dengan kode yang benar:
 | `SELECT ... FROM no_such_table_xyz` | 42P01 | ya |
 | `SELECT FROM WHERE (` | 42601 | ya |
 
-Test permanen (`prepare-all-guard.test.mjs`, 9 kasus) mengunci dua arah: SQL sah
+Test permanen (`prepare-all-guard.test.mjs`, 12 kasus) mengunci dua arah: SQL sah
 harus lolos, dan setiap kelas artefak harus dikecualikan **dengan alasan**.
 
 ### Tiga cacat gate yang ditemukan oleh test-nya sendiri
@@ -198,7 +205,7 @@ tanpa `VALUES`/`SELECT`) sebagai SQL utuh → 42601 palsu. Kini `UPDATE` butuh a
 sehingga psql menggabungkan pernyataan berikutnya dan melaporkan `syntax error at or near pN`.
 Titik koma kini ditulis di baris baru.
 
-Efeknya pada angka: 1.940 literal diekstrak, 1.711 di-PREPARE, 229 dikecualikan
+Efeknya pada angka: 1.943 literal diekstrak, 1.748 di-PREPARE, 195 dikecualikan
 tertulis, dan **0 masih gagal**.
 
 ## Sisa kegagalan: tidak ada

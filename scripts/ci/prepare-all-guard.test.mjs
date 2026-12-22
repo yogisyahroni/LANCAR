@@ -7,6 +7,7 @@ import {
   dynamicReason,
   isMultiStatement,
   looksLikeSql,
+  rewriteNamedParams,
 } from "./prepare-all-guard.mjs";
 
 // Gate ini mem-PREPARE setiap literal SQL statis ke Postgres. Karena itu ia
@@ -67,8 +68,47 @@ test("mengecualikan konkatenasi berdasarkan POSISI literal, bukan isinya", () =>
   assert.match(dynamicReason(concatenated.sql, concatenated), /konkatenasi/);
 });
 
-test("mengecualikan parameter bernama sqlx dan fragmen literal", () => {
-  assert.match(artifactReason("INSERT INTO t (id) VALUES (:id)"), /sqlx/);
+test("menerjemahkan parameter bernama sqlx menjadi $n, bukan dikecualikan", () => {
+  // Sebelumnya literal sqlx DILEWATI gate hanya karena berisi `:name`, sehingga
+  // UpdatePreferences dan sejenisnya tidak pernah diperiksa sama sekali. Driver
+  // sqlx sendiri menulis ulang `:name` menjadi `$N` sebelum pernyataan mencapai
+  // Postgres, jadi gate harus menirunya - bukan menyerah.
+  const out = rewriteNamedParams(
+    "INSERT INTO t (user_id, email_enabled) VALUES (:user_id, :email_enabled)",
+  );
+  assert.equal(out, "INSERT INTO t (user_id, email_enabled) VALUES ($1, $2)");
+  assert.equal(artifactReason(out), null, "SQL hasil terjemahan harus siap di-PREPARE");
+});
+
+test("terjemahan sqlx: nama berulang memakai nomor yang sama", () => {
+  // sqlx mengikat satu parameter per NAMA, bukan per kemunculan. Kalau gate
+  // memberi nomor baru untuk setiap kemunculan, PREPARE menuntut parameter yang
+  // tidak pernah dikirim runtime dan hasilnya berbeda dari produksi.
+  const out = rewriteNamedParams(
+    "UPDATE t SET a = :v, updated_at = NOW() WHERE b = :v AND c = :w",
+  );
+  assert.equal(out, "UPDATE t SET a = $1, updated_at = NOW() WHERE b = $1 AND c = $2");
+});
+
+test("terjemahan sqlx tidak merusak cast, string, dan komentar", () => {
+  // `::` adalah cast Postgres; tanpa penjagaan ini `id::text` menjadi `id:$1text`.
+  assert.equal(
+    rewriteNamedParams("SELECT id::text FROM orders WHERE id = :id"),
+    "SELECT id::text FROM orders WHERE id = $1",
+  );
+  // Titik dua di dalam string bukan parameter.
+  assert.equal(
+    rewriteNamedParams("SELECT ':bukan' AS label FROM t WHERE id = :id"),
+    "SELECT ':bukan' AS label FROM t WHERE id = $1",
+  );
+  // Titik dua di dalam komentar bukan parameter.
+  assert.equal(
+    rewriteNamedParams("SELECT id FROM t -- catatan: bukan param\nWHERE id = :id"),
+    "SELECT id FROM t -- catatan: bukan param\nWHERE id = $1",
+  );
+});
+
+test("mengecualikan fragmen literal", () => {
   assert.match(artifactReason("SELECT item.id, item.merchant_id,"), /berakhir dengan koma/);
   assert.match(artifactReason("SELECT item.id, item.merchant_id"), /daftar kolom terpotong/);
   // Query sah tanpa FROM tidak boleh dianggap fragmen.

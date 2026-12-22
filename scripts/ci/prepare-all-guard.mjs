@@ -108,22 +108,13 @@ export function dynamicReason(sql, literal) {
  * Dua kelas ini terbukti dari dump gate: keduanya dilaporkan sebagai "galat
  * sintaks" padahal kodenya benar, dan keduanya bukan bug.
  *
- *  1. Parameter bernama gaya sqlx (`:id`, `:created_at`). Driver
- *     jmoiron/sqlx menulis ulang menjadi $N sebelum pernyataan mencapai
- *     Postgres (NamedExecContext / NamedQueryContext), jadi `:id` tidak pernah
- *     dikirim apa adanya. Gate yang mengirimnya mentah hanya menguji kesalahan
- *     dirinya sendiri.
- *  2. Fragmen literal: potongan yang memang dirangkai belakangan (berakhir
+ *  1. Fragmen literal: potongan yang memang dirangkai belakangan (berakhir
  *     dengan koma, atau tidak punya klausa penutup). Ini berbeda dari
  *     konkatenasi `+`: fragmen bisa muncul sebagai literal utuh yang disambung
  *     lewat strings.Builder atau variabel, yang tidak terlihat dari posisi
  *     literal.
  */
 export function artifactReason(sql) {
-  // `::` adalah cast Postgres, bukan parameter bernama.
-  const withoutCasts = sql.replace(/::[A-Za-z_][A-Za-z0-9_ ]*/g, "");
-  if (/:[A-Za-z_][A-Za-z0-9_]*/.test(withoutCasts)) return "parameter bernama sqlx (:name)";
-
   const trimmed = sql.trim().replace(/\s+/g, " ");
   if (/,$/.test(trimmed)) return "fragmen literal (berakhir dengan koma)";
   // SELECT tanpa FROM hanya dianggap fragmen bila isinya memang daftar kolom
@@ -138,6 +129,126 @@ export function artifactReason(sql) {
     return "fragmen literal (daftar kolom terpotong tanpa FROM)";
   }
   return null;
+}
+
+/**
+ * Terjemahkan parameter bernama sqlx (`:name`) menjadi posisional (`$n`).
+ *
+ * Kenapa gate perlu melakukan ini sendiri: driver jmoiron/sqlx menulis ulang
+ * `:name` menjadi `$N` sebelum pernyataan mencapai Postgres (lewat
+ * NamedExecContext / NamedQueryContext). Sebelumnya gate mengecualikan literal
+ * seperti ini dengan alasan "sqlx menulis ulang sendiri" - padahal justru
+ * karena itu gate bisa menirunya, dan mengecualikannya berarti query produksi
+ * seperti UpdatePreferences tidak pernah diperiksa sama sekali.
+ *
+ * Aturan penomoran mengikuti sqlx: satu NOMOR PER NAMA, bukan per kemunculan.
+ * `:v` yang muncul dua kali menjadi `$1` di kedua tempat, karena runtime hanya
+ * mengirim satu nilai untuk satu nama. Penomoran per kemunculan akan meminta
+ * parameter yang tidak pernah dikirim produksi.
+ *
+ * Titik dua yang BUKAN parameter dilewati, dan ini bukan detail sepele - tanpa
+ * penjagaan ini gate merusak SQL yang sah lalu melaporkan galatnya sebagai bug:
+ *
+ *   - `::` cast Postgres (`id::text` tidak boleh menjadi `id:$1text`).
+ *   - isi string berkutip tunggal.
+ *   - identifier berkutip ganda ("weird:name").
+ *   - komentar baris (`--`) dan blok.
+ *   - badan dollar-quote ($$...$$, $tag$...$tag$) yang lazim di blok DO.
+ */
+export function rewriteNamedParams(sql) {
+  const numbers = new Map();
+  let out = "";
+  let i = 0;
+  const n = sql.length;
+
+  const isIdentStart = (c) => /[A-Za-z_]/.test(c);
+  const isIdentPart = (c) => /[A-Za-z0-9_]/.test(c);
+
+  while (i < n) {
+    const ch = sql[i];
+    const next = sql[i + 1];
+
+    // Komentar baris: salin apa adanya sampai akhir baris.
+    if (ch === "-" && next === "-") {
+      const end = sql.indexOf("\n", i);
+      const stop = end === -1 ? n : end;
+      out += sql.slice(i, stop);
+      i = stop;
+      continue;
+    }
+    // Komentar blok.
+    if (ch === "/" && next === "*") {
+      const end = sql.indexOf("*/", i + 2);
+      const stop = end === -1 ? n : end + 2;
+      out += sql.slice(i, stop);
+      i = stop;
+      continue;
+    }
+    // String berkutip tunggal, termasuk escape '' di dalamnya.
+    if (ch === "'") {
+      let j = i + 1;
+      while (j < n) {
+        if (sql[j] === "'" && sql[j + 1] === "'") {
+          j += 2;
+          continue;
+        }
+        if (sql[j] === "'") break;
+        j += 1;
+      }
+      const stop = Math.min(j + 1, n);
+      out += sql.slice(i, stop);
+      i = stop;
+      continue;
+    }
+    // Identifier berkutip ganda.
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < n) {
+        if (sql[j] === '"' && sql[j + 1] === '"') {
+          j += 2;
+          continue;
+        }
+        if (sql[j] === '"') break;
+        j += 1;
+      }
+      const stop = Math.min(j + 1, n);
+      out += sql.slice(i, stop);
+      i = stop;
+      continue;
+    }
+    // Dollar-quote: $tag$ ... $tag$ (tag boleh kosong).
+    if (ch === "$") {
+      const m = /^\$[A-Za-z0-9_]*\$/.exec(sql.slice(i));
+      if (m) {
+        const tag = m[0];
+        const end = sql.indexOf(tag, i + tag.length);
+        const stop = end === -1 ? n : end + tag.length;
+        out += sql.slice(i, stop);
+        i = stop;
+        continue;
+      }
+    }
+    // Cast Postgres `::type` - salin kedua titik dua beserta namanya.
+    if (ch === ":" && next === ":") {
+      out += "::";
+      i += 2;
+      continue;
+    }
+    // Parameter bernama.
+    if (ch === ":" && isIdentStart(next ?? "")) {
+      let j = i + 1;
+      while (j < n && isIdentPart(sql[j])) j += 1;
+      const name = sql.slice(i + 1, j);
+      if (!numbers.has(name)) numbers.set(name, numbers.size + 1);
+      out += `$${numbers.get(name)}`;
+      i = j;
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+
+  return out;
 }
 
 /** Literal yang memuat lebih dari satu pernyataan. */
@@ -220,7 +331,11 @@ export function classify(literal) {
   if (artifact) return { kind: "excluded", reason: artifact };
   if (isMultiStatement(literal.sql)) return { kind: "excluded", reason: "multi-statement literal" };
   if (NON_PREPARABLE.test(literal.sql)) return { kind: "excluded", reason: "DDL/transaction (not preparable)" };
-  return { kind: "prepare" };
+  // Query ber-parameter sqlx (`:name`) TIDAK dikecualikan lagi, melainkan
+  // diterjemahkan lebih dulu. Sebelumnya literal seperti ini dilewati seluruhnya,
+  // sehingga UpdatePreferences dan sejenisnya tidak pernah diperiksa gate mana
+  // pun - celah verifikasi yang menutupi galat kolom/tabel.
+  return { kind: "prepare", sql: rewriteNamedParams(literal.sql) };
 }
 
 /**
@@ -316,7 +431,11 @@ function main() {
   const excluded = [];
   for (const lit of literals) {
     const verdict = classify(lit);
-    if (verdict.kind === "prepare") toPrepare.push(lit);
+    // `verdict.sql` adalah bentuk yang benar-benar dikirim driver: parameter
+    // sqlx sudah menjadi $n. Yang di-PREPARE harus bentuk itu, bukan literal
+    // mentah - kalau tidak, terjemahannya sia-sia dan PREPARE menolak SQL sah.
+    // Lokasi asli (file/line) tetap dibawa supaya temuan bisa ditunjuk.
+    if (verdict.kind === "prepare") toPrepare.push({ ...lit, sql: verdict.sql ?? lit.sql });
     else excluded.push({ ...lit, reason: verdict.reason });
   }
 
