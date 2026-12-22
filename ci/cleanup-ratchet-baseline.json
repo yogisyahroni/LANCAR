@@ -1,10 +1,9 @@
 {
-  "total": 153,
+  "total": 148,
   "files": {
     "backend/auth-service/internal/repository/postgres_courier_status_test.go": 2,
     "backend/auth-service/internal/repository/postgres_phone_verified_test.go": 1,
     "backend/auth-service/internal/repository/postgres_users_store_name_test.go": 1,
-    "backend/developer-platform-service/internal/webhook_delivery_fixture_test.go": 5,
     "backend/integration-gateway/internal/repository/postgres_pos_repository_integration_test.go": 1,
     "backend/merchant-service/internal/repository/commission_market_normalisation_test.go": 3,
     "backend/merchant-service/internal/repository/market_code_normalisation_test.go": 7,
