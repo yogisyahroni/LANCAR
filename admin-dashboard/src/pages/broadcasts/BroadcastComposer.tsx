@@ -29,6 +29,45 @@ import {
 const TITLE_MAX = 60
 const BODY_MAX = 500
 
+// Input jadwal memakai <input type="datetime-local">, dan nilainya diubah ke
+// instant lewat new Date(...).toISOString() - artinya jam dinding itu ditafsirkan
+// dalam zona PERAMBAN admin, bukan WIB. Melabelinya "WIB" membuat admin di
+// Makassar/Jayapura/London mengira instant yang terbentuk berbeda dari yang
+// sebenarnya. Tabel broadcasts tidak punya kolom zona, jadi label yang jujur
+// adalah nama zona peramban yang dipakai saat menyusun jadwal.
+const browserZoneName = (() => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'lokal'
+  } catch {
+    return 'lokal'
+  }
+})()
+
+const browserZoneShortLabel = (() => {
+  try {
+    const part = new Intl.DateTimeFormat('id-ID', { timeZoneName: 'short' })
+      .formatToParts(new Date())
+      .find((p) => p.type === 'timeZoneName')
+    return part?.value || browserZoneName
+  } catch {
+    return browserZoneName
+  }
+})()
+
+// Instant yang dikirim dihitung dari jam dinding peramban, jadi ringkasan dan
+// konfirmasi harus menyebut zona yang sama - kalau tidak, admin hanya melihat
+// "01/04/2027, 23.30" tanpa tahu 23.30 di zona mana.
+const formatScheduleWallClock = (localValue: string) => {
+  const parsed = new Date(localValue)
+  if (Number.isNaN(parsed.getTime())) return ''
+  const jam = new Intl.DateTimeFormat('id-ID', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: browserZoneName,
+  }).format(parsed)
+  return `${jam} ${browserZoneShortLabel}`
+}
+
 const CATEGORIES = [
   { value: 'system', label: 'Sistem' },
   { value: 'promo', label: 'Promo' },
@@ -791,7 +830,10 @@ export default function BroadcastComposer({ initial, onBack }: ComposerProps) {
                     />
                   </div>
                   <span className="pb-3 text-xs font-black uppercase tracking-wide text-foreground-muted flex items-center gap-1">
-                    <CalendarClock size={12} aria-hidden="true" /> WIB
+                    <CalendarClock size={12} aria-hidden="true" /> {browserZoneShortLabel}
+                    <span className="font-medium normal-case tracking-normal text-foreground-muted/70">
+                      ({browserZoneName})
+                    </span>
                   </span>
                 </div>
               )}
@@ -812,7 +854,7 @@ export default function BroadcastComposer({ initial, onBack }: ComposerProps) {
                   scheduleMode === 'now'
                     ? 'Segera'
                     : scheduledAtLocal
-                      ? new Date(scheduledAtLocal).toLocaleString('id-ID')
+                      ? formatScheduleWallClock(scheduledAtLocal)
                       : 'Belum dipilih',
                 ],
               ].map(([term, value]) => (
@@ -946,7 +988,7 @@ export default function BroadcastComposer({ initial, onBack }: ComposerProps) {
                     Kirim ke ±{(confirmCount ?? 0).toLocaleString('id-ID')} penerima via{' '}
                     <span className="font-black text-foreground-muted">{channelsLabel}</span>
                     {confirmAction === 'schedule' && scheduledAtLocal && (
-                      <> pada {new Date(scheduledAtLocal).toLocaleString('id-ID')}</>
+                <> pada {formatScheduleWallClock(scheduledAtLocal)}</>
                     )}
                     ?
                   </p>

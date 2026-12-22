@@ -388,3 +388,56 @@ go test ./... -count=1 (order-service)      ok  all_test_exit=0  (15 paket)
 Kebijakan tiga lapis kini berlaku tanpa pengecualian global yang tidak
 terdokumentasi: partisi UTC, business logic memakai IANA zona entitas, display
 memakai zona entitas + label.
+
+
+## Tambahan ronde ini: label zona pada penjadwal broadcast
+
+### Recon
+
+Titik yang sempat dicatat sebagai utang ternyata bukan di
+`admin-dashboard/src/components/BroadcastComposer.tsx` (berkas itu tidak ada),
+melainkan `admin-dashboard/src/pages/broadcasts/BroadcastComposer.tsx:794`.
+
+Semantik yang ditemukan:
+
+| Bukti | Isi |
+|---|---|
+| `BroadcastComposer.tsx:264` | `new Date(scheduledAtLocal).toISOString()` - jam dinding input ditafsirkan di zona PERAMBAN |
+| `BroadcastComposer.tsx:815, 991` | `new Date(...).toLocaleString('id-ID')` - tampil tanpa nama zona |
+| `broadcast.service.ts:172-179` | backend hanya memvalidasi instant masa depan; tidak menafsirkan jam dinding |
+| `20260825000001_create_broadcasts.sql:26` | `scheduled_at TIMESTAMPTZ`; tabel `broadcasts` TIDAK punya kolom zona |
+| migrasi & admin-service | pencarian `timezone`/`time_zone` pada broadcast: tidak ada hasil |
+
+Kesimpulan: label "WIB" itu salah, karena instant yang benar-benar terbentuk
+mengikuti zona peramban admin. Tidak ada zona entitas yang bisa dipakai sebagai
+ganti, jadi memperbaiki labelnya menjadi jujur adalah satu-satunya patch yang
+tidak mengubah perilaku penjadwalan.
+
+### Patch
+
+`BroadcastComposer.tsx` menambah `browserZoneName` (IANA dari
+`Intl.DateTimeFormat().resolvedOptions().timeZone`), `browserZoneShortLabel`,
+dan `formatScheduleWallClock` yang menyertakan nama zona. Label input jadwal,
+ringkasan, dan dialog konfirmasi memakai ketiganya. Semantik payload
+(`new Date(...).toISOString()`) TIDAK diubah, dan backend tidak disentuh.
+
+### Bukti - dan batasnya
+
+```text
+npx tsc -b                                    tsc_exit=0
+npx eslint src/pages/broadcasts/BroadcastComposer.tsx
+   0 errors, 1 warning lama (baris 600, bukan dari perubahan ini)   eslint_exit=0
+npx vite build                                build_exit=0
+make lint (repo)                              0 errors, 510 warnings lama   lint_exit=0
+make test (repo)                              test_exit=0
+validate_task_evidence.py                     TASK EVIDENCE GATE PASSED
+```
+
+**Bukti merah-dulu untuk perubahan ini `NOT_RUN`, dan itu bukan kelalaian yang
+disamarkan.** `admin-dashboard` tidak punya test runner unit: nol berkas
+`*.test.ts(x)` di `src`, tanpa `vitest`/`jest` di devDependencies, dan
+`package.json` hanya punya `dev`, `build`, `lint`, dan dua skrip Playwright.
+Menulis test penjaga di paket ini berarti menambah dependensi uji baru, yang di
+luar cakupan empat butir goal. Utangnya dicatat: **test runner unit untuk
+`admin-dashboard` belum ada**, dan sampai itu ditambahkan, perubahan UI di paket
+ini hanya bisa dibuktikan lewat `tsc` + `eslint` + `vite build`.
