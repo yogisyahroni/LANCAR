@@ -19,8 +19,17 @@ import (
 
 func TestPeriodFilterDefaultsToToday(t *testing.T) {
 	got := periodFilter("daily")
-	if !strings.Contains(got, "date_trunc('day', NOW())") {
-		t.Errorf("daily filter must start at today, got %q", got)
+	// "Today" must be the merchant's calendar day. The earlier shape,
+	// date_trunc('day', NOW()), followed the PostgreSQL session TimeZone, so a
+	// WITA/WIT merchant's day could start mid-shift and change with the caller.
+	if !strings.Contains(got, "date_trunc('day', NOW() AT TIME ZONE") {
+		t.Errorf("daily filter must anchor today to the merchant zone, got %q", got)
+	}
+	if !strings.Contains(got, "operating_timezone") {
+		t.Errorf("daily filter must resolve the merchant timezone, got %q", got)
+	}
+	if !strings.Contains(got, "AT TIME ZONE") {
+		t.Errorf("daily filter must convert local midnight back to an instant, got %q", got)
 	}
 	if strings.Contains(got, "7 days") {
 		t.Errorf("daily filter must not widen to a week, got %q", got)
@@ -42,8 +51,8 @@ func TestPeriodFilterTreatsUnknownPeriodAsDaily(t *testing.T) {
 	// window is the safe default.
 	for _, period := range []string{"", "monthly", "YEARLY", "  "} {
 		got := periodFilter(period)
-		if !strings.Contains(got, "date_trunc('day', NOW())") {
-			t.Errorf("period %q must fall back to today, got %q", period, got)
+		if !strings.Contains(got, "date_trunc('day', NOW() AT TIME ZONE") {
+			t.Errorf("period %q must fall back to the merchant's today, got %q", period, got)
 		}
 	}
 }

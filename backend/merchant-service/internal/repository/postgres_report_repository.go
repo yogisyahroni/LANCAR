@@ -34,7 +34,13 @@ func periodFilterFor(alias, period string) string {
 	if period == "weekly" {
 		return fmt.Sprintf(`%s.created_at >= (NOW() - INTERVAL '7 days')`, alias)
 	}
-	return fmt.Sprintf(`%s.created_at >= date_trunc('day', NOW())`, alias)
+	// "Today" is the merchant's calendar day, not the PostgreSQL session day
+	// (BUG-MERCHANT-REPORT-TZ-001). Local midnight is converted back to an
+	// absolute instant before it is compared with a timestamptz column.
+	timezone := merchantReportTimezoneExpr(alias + ".merchant_id")
+	return fmt.Sprintf(
+		`%s.created_at >= (date_trunc('day', NOW() AT TIME ZONE %s) AT TIME ZONE %s)`,
+		alias, timezone, timezone)
 }
 
 func reportBranchFilter(alias, branchID string) string {
@@ -150,16 +156,20 @@ func (r *postgresReportRepository) salesReport(ctx context.Context, merchantID, 
 	}
 
 	var peakHour sql.NullInt64
+	// Jam tersibuk is a business hour, so it belongs to the merchant's zone.
+	// A hardcoded Asia/Jakarta shifts it by one or two hours for WITA/WIT
+	// merchants (BUG-MERCHANT-REPORT-TZ-001).
+	reportTimezone := merchantReportTimezoneExpr("$1")
 	if err := r.readDB.QueryRowContext(ctx, fmt.Sprintf(`
-		SELECT EXTRACT(HOUR FROM (o.created_at AT TIME ZONE 'Asia/Jakarta'))::int
+		SELECT EXTRACT(HOUR FROM (o.created_at AT TIME ZONE %s))::int
 		FROM orders o
 		WHERE o.merchant_id = $1
 		  AND o.service_sub_type = 'food_delivery'
 		  AND o.status = 'delivered'
 		  AND %s%s
-		GROUP BY EXTRACT(HOUR FROM (o.created_at AT TIME ZONE 'Asia/Jakarta'))
-		ORDER BY COUNT(*) DESC, EXTRACT(HOUR FROM (o.created_at AT TIME ZONE 'Asia/Jakarta')) ASC
-		LIMIT 1`, filter, branchFilter), reportScopeArgs(merchantID, branchID)...).Scan(&peakHour); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		GROUP BY EXTRACT(HOUR FROM (o.created_at AT TIME ZONE %s))
+		ORDER BY COUNT(*) DESC, EXTRACT(HOUR FROM (o.created_at AT TIME ZONE %s)) ASC
+		LIMIT 1`, reportTimezone, filter, branchFilter, reportTimezone, reportTimezone), reportScopeArgs(merchantID, branchID)...).Scan(&peakHour); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("sales report peak hour: %w", err)
 	}
 	if peakHour.Valid {
@@ -228,10 +238,11 @@ func (r *postgresReportRepository) salesReport(ctx context.Context, merchantID, 
 	breakdownRows, err := r.readDB.QueryContext(ctx, fmt.Sprintf(`
 		WITH days AS (
 			SELECT generate_series(
-				date_trunc('day', NOW()) - (%s - 1) * INTERVAL '1 day',
-				date_trunc('day', NOW()),
+				date_trunc('day', NOW() AT TIME ZONE %s) - (%s - 1) * INTERVAL '1 day',
+				date_trunc('day', NOW() AT TIME ZONE %s),
 				INTERVAL '1 day'
-			)::date AS day
+			)::date AS day,
+			%s AS tz
 		)
 		SELECT TO_CHAR(days.day, 'YYYY-MM-DD'),
 		       COALESCE(SUM(o.total_price_idr), 0)
@@ -239,11 +250,12 @@ func (r *postgresReportRepository) salesReport(ctx context.Context, merchantID, 
 		LEFT JOIN orders o ON o.merchant_id = $1
 		  AND o.service_sub_type = 'food_delivery'
 		  AND o.status = 'delivered'
-		  AND o.created_at >= days.day
-		  AND o.created_at < days.day + INTERVAL '1 day'
+		  AND o.created_at >= (days.day::timestamp AT TIME ZONE days.tz)
+		  AND o.created_at < ((days.day + 1)::timestamp AT TIME ZONE days.tz)
 		  %s
-		GROUP BY days.day
-		ORDER BY days.day`, breakdownDaysParam, reportBranchFilter("o", branchID)), breakdownArgs...)
+		GROUP BY days.day, days.tz
+		ORDER BY days.day`, reportTimezone, breakdownDaysParam, reportTimezone, reportTimezone,
+		reportBranchFilter("o", branchID)), breakdownArgs...)
 	if err != nil {
 		return nil, fmt.Errorf("sales report daily breakdown: %w", err)
 	}
