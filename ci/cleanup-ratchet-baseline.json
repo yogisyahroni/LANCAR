@@ -1,5 +1,5 @@
 {
-  "total": 205,
+  "total": 196,
   "files": {
     "backend/auth-service/internal/repository/postgres_courier_status_test.go": 2,
     "backend/auth-service/internal/repository/postgres_phone_verified_test.go": 1,
@@ -12,14 +12,12 @@
     "backend/merchant-service/internal/repository/merchant_bank_account_document_test.go": 3,
     "backend/merchant-service/internal/repository/merchant_enforcement_integration_test.go": 6,
     "backend/merchant-service/internal/repository/merchant_finance_statement_integration_test.go": 14,
-    "backend/merchant-service/internal/repository/merchant_lifecycle_release_gate_integration_test.go": 9,
+    "backend/merchant-service/internal/repository/merchant_lifecycle_release_gate_integration_test.go": 6,
     "backend/merchant-service/internal/repository/merchant_quality_integration_test.go": 7,
-    "backend/merchant-service/internal/repository/postgres_merchant_order_transition_test.go": 3,
     "backend/order-service/internal/experiment/repository_integration_test.go": 2,
     "backend/order-service/internal/featureflags/ride_kill_switch_drill_integration_test.go": 2,
     "backend/order-service/internal/middleware/idempotency_integration_test.go": 1,
     "backend/order-service/internal/repository/booker_verification_repository_integration_test.go": 3,
-    "backend/order-service/internal/repository/delivery_batch_repository_integration_test.go": 3,
     "backend/order-service/internal/repository/econ012_gate_integration_test.go": 16,
     "backend/order-service/internal/repository/food_membership_repository_integration_test.go": 5,
     "backend/order-service/internal/repository/food_substitution_price_test.go": 4,
