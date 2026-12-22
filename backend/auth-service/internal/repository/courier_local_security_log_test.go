@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
@@ -212,7 +213,7 @@ func insertSecurityLogTestOrder(t *testing.T, db *sql.DB, customerID string) str
 	if err != nil {
 		t.Fatalf("mulai transaksi order fixture: %v", err)
 	}
-	defer tx.Rollback()
+	defer rollbackUnlessCommitted(t, ctx, tx)
 
 	var orderID string
 	if err := tx.QueryRowContext(ctx, `
@@ -250,7 +251,7 @@ func insertSecurityLogTestOrder(t *testing.T, db *sql.DB, customerID string) str
 			t.Errorf("cleanup order fixture: mulai transaksi: %v", err)
 			return
 		}
-		defer tx.Rollback()
+		defer rollbackUnlessCommitted(t, bg, tx)
 		if _, err := tx.ExecContext(bg,
 			`UPDATE orders SET status = 'cancelled' WHERE id = $1`, orderID); err != nil {
 			t.Errorf("cleanup order fixture: set status terminal: %v", err)
@@ -270,4 +271,19 @@ func insertSecurityLogTestOrder(t *testing.T, db *sql.DB, customerID string) str
 		}
 	})
 	return orderID
+}
+
+// rollbackUnlessCommitted melepas transaksi fixture secara aman. Galatnya
+// DIPERIKSA, bukan dibuang: pemanggilan bare `defer tx.Rollback()` ditolak
+// errcheck, dan membuangnya berarti kegagalan melepas transaksi tidak pernah
+// terlihat.
+//
+// sql.ErrTxDone diabaikan dengan sengaja. Setelah tx.Commit() berhasil,
+// Rollback mengembalikan ErrTxDone - itu keadaan normal pada deferred rollback,
+// bukan kegagalan.
+func rollbackUnlessCommitted(t *testing.T, ctx context.Context, tx *sql.Tx) {
+	t.Helper()
+	if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+		t.Errorf("rollback transaksi fixture: %v", err)
+	}
 }
