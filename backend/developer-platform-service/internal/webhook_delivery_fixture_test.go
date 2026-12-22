@@ -130,11 +130,27 @@ func seedWebhookDelivery(t *testing.T, ctx context.Context, db *sql.DB) webhookF
 	// Cleanup urutan FK terbalik: anak lebih dulu, induk terakhir.
 	t.Cleanup(func() {
 		bg := context.Background()
-		_, _ = db.ExecContext(bg, `DELETE FROM developer_webhook_deliveries WHERE id = $1`, f.DeliveryID)
-		_, _ = db.ExecContext(bg, `DELETE FROM developer_webhook_subscriptions WHERE id = $1`, f.SubscriptionID)
-		_, _ = db.ExecContext(bg, `DELETE FROM developer_api_clients WHERE id = $1`, f.APIClientID)
-		_, _ = db.ExecContext(bg, `DELETE FROM event_outbox WHERE id = $1`, f.EventID)
-		_, _ = db.ExecContext(bg, `DELETE FROM users WHERE id = $1`, f.UserID)
+		// Setiap galat DILAPORKAN, bukan dibuang. Pembersihan yang gagal
+		// diam-diam meninggalkan baris yang membuat run KEDUA pada database
+		// yang sama menabrak constraint yang sama - dan gate dua-run hanya
+		// akan melaporkannya sebagai "sisa data" tanpa sebab yang jelas.
+		steps := []struct {
+			label string
+			query string
+			arg   interface{}
+		}{
+			{"developer_webhook_deliveries", `DELETE FROM developer_webhook_deliveries WHERE id = $1`, f.DeliveryID},
+			{"developer_webhook_subscriptions", `DELETE FROM developer_webhook_subscriptions WHERE id = $1`, f.SubscriptionID},
+			{"developer_api_clients", `DELETE FROM developer_api_clients WHERE id = $1`, f.APIClientID},
+			{"event_outbox", `DELETE FROM event_outbox WHERE id = $1`, f.EventID},
+			{"users", `DELETE FROM users WHERE id = $1`, f.UserID},
+		}
+		for _, s := range steps {
+			if _, err := db.ExecContext(bg, s.query, s.arg); err != nil {
+				t.Errorf("cleanup %s: %v", s.label, err)
+				return
+			}
+		}
 	})
 
 	return f
