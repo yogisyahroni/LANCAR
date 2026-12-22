@@ -37,7 +37,12 @@ func TestIncidentReportCreatesDeathBenefitEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	defer db.Close()
+	// Jangan `defer db.Close()`: defer berjalan SEBELUM t.Cleanup, sehingga
+	// setiap pembersihan baris mengenai database yang sudah tertutup
+	// ("sql: database is closed") dan - karena galatnya ditelan - sisa barisnya
+	// baru terlihat sebagai run kedua yang merah. t.Cleanup berjalan LIFO:
+	// pendaftaran paling awal = eksekusi paling akhir.
+	t.Cleanup(func() { _ = db.Close() })
 	ctx := context.Background()
 
 	// Pengguna nyata: users_role_check membatasi peran, jadi seed memakai peran sah.
@@ -122,7 +127,12 @@ func TestIncidentReportWithoutConfiguredBenefitStoresIncidentOnly(t *testing.T) 
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	defer db.Close()
+	// Jangan `defer db.Close()`: defer berjalan SEBELUM t.Cleanup, sehingga
+	// setiap pembersihan baris mengenai database yang sudah tertutup
+	// ("sql: database is closed") dan - karena galatnya ditelan - sisa barisnya
+	// baru terlihat sebagai run kedua yang merah. t.Cleanup berjalan LIFO:
+	// pendaftaran paling awal = eksekusi paling akhir.
+	t.Cleanup(func() { _ = db.Close() })
 	ctx := context.Background()
 
 	reporterID := uuid.New()

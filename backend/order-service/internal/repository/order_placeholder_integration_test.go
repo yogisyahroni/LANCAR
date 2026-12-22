@@ -120,9 +120,42 @@ func insertTransitionOrder(t *testing.T, ctx context.Context, db *sql.DB) (strin
 		t.Fatalf("read state_version: %v", err)
 	}
 	t.Cleanup(func() {
-		_, _ = db.ExecContext(context.Background(), `DELETE FROM order_events WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(context.Background(), `DELETE FROM order_legs WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(context.Background(), `DELETE FROM orders WHERE id = $1`, orderID)
+		// Pembersihan ini dulu menelan galatnya, dan galatnya SELALU terjadi:
+		// order masih berstatus aktif (searching/picked_up), sehingga
+		// enforce_order_leg_lifecycle menolak menghapus leg 1 dan DELETE orders
+		// gagal order_legs_order_id_fkey. Akibatnya order "swp-…" tertinggal
+		// aktif pada merchant fixture BERSAMA, dan itu membuat
+		// TestMerchantEnforcementIntegration di merchant-service merah pada
+		// `make test` (refresh_merchant_enforcement_actions melihat order aktif
+		// sehingga aksi paksa tetap pending_safe_completion) - padahal test itu
+		// lulus bila merchant-service dijalankan sendiri.
+		//
+		// Urutan yang benar: status terminal dulu, lalu anak-anaknya, lalu
+		// order, dalam satu transaksi (trigger-nya DEFERRABLE).
+		bg := context.Background()
+		tx, err := db.BeginTx(bg, nil)
+		if err != nil {
+			t.Errorf("cleanup order placeholder: mulai transaksi: %v", err)
+			return
+		}
+		defer tx.Rollback()
+		if _, err := tx.ExecContext(bg, `UPDATE orders SET status = 'cancelled' WHERE id = $1`, orderID); err != nil {
+			t.Errorf("cleanup order placeholder: set status terminal: %v", err)
+			return
+		}
+		for _, q := range []string{
+			`DELETE FROM order_events WHERE order_id = $1`,
+			`DELETE FROM order_legs WHERE order_id = $1`,
+			`DELETE FROM orders WHERE id = $1`,
+		} {
+			if _, err := tx.ExecContext(bg, q, orderID); err != nil {
+				t.Errorf("cleanup order placeholder (%s): %v", q, err)
+				return
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			t.Errorf("cleanup order placeholder: commit: %v", err)
+		}
 	})
 	return orderID, currentVersion
 }

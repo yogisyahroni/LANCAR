@@ -11,6 +11,7 @@ import (
 	_ "github.com/lib/pq"
 
 	"tembus/order-service/internal/domain"
+	"tembus/pkg/testdb"
 )
 
 // PARITY-2026-003: jalur persistensi dibuktikan langsung ke schema nyata,
@@ -25,7 +26,14 @@ func TestDeliveryBatchRepositoryLifecycleAgainstLiveSchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	// PENTING: jangan pakai `defer db.Close()`. defer berjalan saat fungsi test
+	// selesai, yaitu SEBELUM t.Cleanup - jadi setiap pembersihan baris mengenai
+	// database yang sudah tertutup ("sql: database is closed") dan, karena
+	// galatnya dulu ditelan, kegagalannya tidak pernah terlihat. Akibatnya
+	// fixture meninggalkan baris yang membuat run kedua merah pada
+	// delivery_batch_orders_order_id_key. t.Cleanup berjalan LIFO, jadi
+	// pendaftaran paling awal = eksekusi paling akhir.
+	t.Cleanup(func() { _ = db.Close() })
 	ctx := context.Background()
 	if err := db.PingContext(ctx); err != nil {
 		t.Fatal(err)
@@ -74,9 +82,17 @@ func TestDeliveryBatchRepositoryLifecycleAgainstLiveSchema(t *testing.T) {
 
 	first := insert(-6.180, 106.820, 12000)
 	second := insert(-6.182, 106.822, 15000)
+	// Pembersihan ini dulu membuang nilai galatnya, sehingga sisa baris
+	// delivery_batch_orders baru terlihat pada run berikutnya sebagai duplicate
+	// key pada delivery_batch_orders_order_id_key. Sekarang setiap kegagalan
+	// dilaporkan pada run yang menyebabkannya.
 	defer func() {
 		for _, id := range orderIDs {
-			_, _ = db.Exec(`DELETE FROM delivery_batch_orders WHERE order_id = $1::uuid`, id)
+			testdb.Cleanup(t, db, testdb.Step{
+				Desc:  "hapus delivery_batch_orders (order)",
+				Query: `DELETE FROM delivery_batch_orders WHERE order_id = $1::uuid`,
+				Args:  []any{id},
+			})
 			deleteFixtureOrderCascade(t, db, id)
 		}
 	}()
@@ -220,6 +236,9 @@ func TestDeliveryBatchRepositoryLifecycleAgainstLiveSchema(t *testing.T) {
 		t.Fatalf("empty batch must be cancelled, got %q", status)
 	}
 
-	_, _ = db.Exec(`DELETE FROM delivery_batch_orders WHERE batch_id = $1::uuid`, batchID)
-	_, _ = db.Exec(`DELETE FROM delivery_batches WHERE id = $1::uuid`, batchID)
+	// urutan FK: anggota batch dulu, lalu batch-nya.
+	testdb.Cleanup(t, db,
+		testdb.Step{Desc: "hapus delivery_batch_orders (batch)", Query: `DELETE FROM delivery_batch_orders WHERE batch_id = $1::uuid`, Args: []any{batchID}},
+		testdb.Step{Desc: "hapus delivery_batches", Query: `DELETE FROM delivery_batches WHERE id = $1::uuid`, Args: []any{batchID}},
+	)
 }

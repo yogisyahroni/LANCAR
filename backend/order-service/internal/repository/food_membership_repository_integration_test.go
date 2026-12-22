@@ -20,7 +20,11 @@ func TestFoodMembershipPaymentLifecycleAgainstStagingSchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	// Jangan `defer db.Close()`: defer berjalan sebelum t.Cleanup, sehingga
+	// pembersihan baris mengenai database yang sudah tertutup dan (karena
+	// galatnya ditelan) sisanya tertinggal sampai run berikutnya. t.Cleanup
+	// berjalan LIFO: daftar paling awal = eksekusi paling akhir.
+	t.Cleanup(func() { _ = db.Close() })
 	if err := db.PingContext(context.Background()); err != nil {
 		t.Fatal(err)
 	}

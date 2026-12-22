@@ -4,5 +4,6 @@ use (
 	.
 	../pkg/logger
 	../pkg/sentry
+	../pkg/testdb
 )
 

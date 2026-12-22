@@ -85,9 +85,32 @@ func TestMerchantLifecycleReleaseGateIntegration(t *testing.T) {
 			_, _ = db.ExecContext(ctx, `DELETE FROM merchant_staff WHERE id = $1`, staffID)
 		}
 		if orderID != "" {
-			_, _ = db.ExecContext(ctx, `DELETE FROM order_events WHERE order_id = $1`, orderID)
-			_, _ = db.ExecContext(ctx, `DELETE FROM food_order_items WHERE id = $1`, orderItemID)
-			_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = $1`, orderID)
+			// Sama seperti fixture transisi: order uji tertinggal aktif karena
+			// leg-nya tidak pernah dihapus, dan galatnya dulu ditelan. Run
+			// berikutnya lalu merah karena refresh_merchant_enforcement_actions()
+			// melihat order aktif. Status terminal dulu, lalu anak-anaknya,
+			// dalam satu transaksi (trigger-nya DEFERRABLE).
+			tx, err := db.BeginTx(ctx, nil)
+			if err != nil {
+				t.Errorf("cleanup lifecycle order: mulai transaksi: %v", err)
+			} else {
+				if _, err := tx.ExecContext(ctx, `UPDATE orders SET status = 'cancelled' WHERE id = $1`, orderID); err != nil {
+					t.Errorf("cleanup lifecycle order: set status terminal: %v", err)
+				}
+				for _, q := range []string{
+					`DELETE FROM order_events WHERE order_id = $1`,
+					`DELETE FROM food_order_items WHERE order_id = $1`,
+					`DELETE FROM order_legs WHERE order_id = $1`,
+					`DELETE FROM orders WHERE id = $1`,
+				} {
+					if _, err := tx.ExecContext(ctx, q, orderID); err != nil {
+						t.Errorf("cleanup lifecycle order (%s): %v", q, err)
+					}
+				}
+				if err := tx.Commit(); err != nil {
+					t.Errorf("cleanup lifecycle order: commit: %v", err)
+				}
+			}
 		}
 		_, _ = db.ExecContext(ctx, `DELETE FROM merchant_menu_items WHERE id = $1`, itemID)
 		_, _ = db.ExecContext(ctx, `DELETE FROM merchant_catalog_events WHERE entity_id = $1`, itemID)

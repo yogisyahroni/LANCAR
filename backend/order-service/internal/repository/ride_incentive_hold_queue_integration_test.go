@@ -3,6 +3,7 @@ package repository_test
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,7 +31,9 @@ func TestListPendingIncentiveHoldsFiltersAndOrders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("koneksi database: %v", err)
 	}
-	defer func() { _ = db.Close() }()
+	// t.Cleanup berjalan LIFO, jadi pendaftaran paling awal = eksekusi paling
+	// akhir. Dengan `defer`, db tertutup SEBELUM pembersihan baris berjalan.
+	t.Cleanup(func() { _ = db.Close() })
 
 	repo := repository.NewPostgresRideDispatchRepo(db, db)
 	ctx := context.Background()
@@ -48,15 +51,48 @@ func TestListPendingIncentiveHoldsFiltersAndOrders(t *testing.T) {
 	insertSnapshot(t, db, orderA, driverA, 1500, now.Add(-2*time.Hour))
 	insertSnapshot(t, db, orderB, driverB, 2500, now.Add(-30*time.Minute))
 	insertSnapshot(t, db, orderZero, driverZero, 0, now.Add(-3*time.Hour))
-	defer func() {
-		_, _ = db.ExecContext(ctx, `DELETE FROM driver_offer_snapshots WHERE order_id = ANY($1)`,
-			pq.Array([]uuid.UUID{orderA, orderB, orderZero}))
-		_, _ = db.ExecContext(ctx, `DELETE FROM orders WHERE id = ANY($1)`,
-			pq.Array([]uuid.UUID{orderA, orderB, orderZero}))
-		_, _ = db.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, customerID)
-	}()
+	// Urutan FK: snapshot menunjuk order, order menunjuk user. Galat dilaporkan,
+	// tidak ditelan - sisa baris di sini menumpuk dan membuat run berikutnya
+	// gagal karena jendela LIMIT antrean terisi data lama.
+	t.Cleanup(func() {
+		bg := context.Background()
+		// driver_offer_snapshots dijaga trg_driver_offer_snapshots_immutable:
+		// tabelnya append-only karena ia jejak audit penawaran yang menjadi dasar
+		// pembayaran. Penghapusan snapshot uji karena itu DITOLAK (P0001), dan
+		// selama snapshot-nya ada, DELETE orders/users ikut ditahan FK. Ini bukan
+		// cacat fixture yang bisa dibersihkan - mengikuti preseden
+		// fixture_cleanup_test.go:32, keadaan itu dicatat, bukan digagalkan.
+		// Galat LAIN tetap dilaporkan agar cacat baru tidak ikut tersembunyi.
+		appendOnly := false
+		if _, err := db.ExecContext(bg, `DELETE FROM driver_offer_snapshots WHERE order_id = ANY($1)`,
+			pq.Array([]uuid.UUID{orderA, orderB, orderZero})); err != nil {
+			if strings.Contains(err.Error(), "append-only") {
+				appendOnly = true
+				t.Logf("cleanup snapshot dilewati: append-only guard memegang jejak audit penawaran (%v)", err)
+			} else {
+				t.Errorf("cleanup driver_offer_snapshots: %v", err)
+			}
+		}
+		if appendOnly {
+			// Snapshot tetap ada, jadi induknya tidak bisa dihapus. Biarkan, dan
+			// catat: baris ini sengaja bertahan sebagai jejak audit.
+			return
+		}
+		if _, err := db.ExecContext(bg, `DELETE FROM orders WHERE id = ANY($1)`,
+			pq.Array([]uuid.UUID{orderA, orderB, orderZero})); err != nil {
+			t.Errorf("cleanup orders: %v", err)
+		}
+		if _, err := db.ExecContext(bg, `DELETE FROM users WHERE id = $1`, customerID); err != nil {
+			t.Errorf("cleanup users: %v", err)
+		}
+	})
 
-	holds, err := repo.ListPendingIncentiveHolds(ctx, 50)
+	// Jendela sengaja memakai batas MAKSIMUM repositori, bukan default 50.
+	// Antrean membaca seluruh tabel, dan database uji bisa berisi ratusan snapshot
+	// dari test lain; dengan jendela 50, dua tahanan milik test ini bisa jatuh di
+	// luar jendela dan asersinya gagal hanya karena data lain - bukan karena
+	// filter atau pengurutannya salah.
+	holds, err := repo.ListPendingIncentiveHolds(ctx, repository.MaxRideIncentiveHoldQueueLimit)
 	if err != nil {
 		t.Fatalf("ListPendingIncentiveHolds: %v", err)
 	}

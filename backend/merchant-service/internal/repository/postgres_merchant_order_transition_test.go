@@ -70,9 +70,40 @@ func insertPendingFoodOrder(t *testing.T, ctx context.Context, db *sql.DB, merch
 		t.Fatalf("move order to pending_merchant: %v", err)
 	}
 	t.Cleanup(func() {
-		_, _ = db.ExecContext(context.Background(), `DELETE FROM order_events WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(context.Background(), `DELETE FROM order_legs WHERE order_id = $1`, orderID)
-		_, _ = db.ExecContext(context.Background(), `DELETE FROM orders WHERE id = $1`, orderID)
+		// Pembersihan ini dulu menelan galatnya, dan galatnya SELALU terjadi:
+		// order masih berstatus aktif (pending_merchant), sehingga
+		// enforce_order_leg_lifecycle menolak menghapus leg 1 ("the leg is the
+		// state of record the earnings ledger was written from"), lalu DELETE
+		// orders gagal dengan order_legs_order_id_fkey. Akibatnya setiap order
+		// uji tertinggal aktif, dan run berikutnya merah karena
+		// refresh_merchant_enforcement_actions() melihat order aktif.
+		//
+		// Urutan yang benar: status terminal dulu, leg kedua, order terakhir -
+		// dalam satu transaksi, karena trigger-nya DEFERRABLE.
+		bg := context.Background()
+		tx, err := db.BeginTx(bg, nil)
+		if err != nil {
+			t.Errorf("cleanup order fixture: mulai transaksi: %v", err)
+			return
+		}
+		defer tx.Rollback()
+		if _, err := tx.ExecContext(bg, `UPDATE orders SET status = 'cancelled' WHERE id = $1`, orderID); err != nil {
+			t.Errorf("cleanup order fixture: set status terminal: %v", err)
+			return
+		}
+		for _, q := range []string{
+			`DELETE FROM order_events WHERE order_id = $1`,
+			`DELETE FROM order_legs WHERE order_id = $1`,
+			`DELETE FROM orders WHERE id = $1`,
+		} {
+			if _, err := tx.ExecContext(bg, q, orderID); err != nil {
+				t.Errorf("cleanup order fixture (%s): %v", q, err)
+				return
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			t.Errorf("cleanup order fixture: commit: %v", err)
+		}
 	})
 	return orderID
 }
@@ -92,7 +123,12 @@ func TestMerchantOrderTransitionAcceptsPendingOrder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open postgres: %v", err)
 	}
-	defer db.Close()
+	// Jangan `defer db.Close()`: defer berjalan SEBELUM t.Cleanup, sehingga
+	// setiap pembersihan baris mengenai database yang sudah tertutup
+	// ("sql: database is closed") dan - karena galatnya ditelan - sisa barisnya
+	// baru terlihat sebagai run kedua yang merah. t.Cleanup berjalan LIFO:
+	// pendaftaran paling awal = eksekusi paling akhir.
+	t.Cleanup(func() { _ = db.Close() })
 	ctx := context.Background()
 
 	orderID := insertPendingFoodOrder(t, ctx, db, merchantID, ownerID)
@@ -126,7 +162,12 @@ func TestMerchantOrderTransitionCancelStoresReason(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open postgres: %v", err)
 	}
-	defer db.Close()
+	// Jangan `defer db.Close()`: defer berjalan SEBELUM t.Cleanup, sehingga
+	// setiap pembersihan baris mengenai database yang sudah tertutup
+	// ("sql: database is closed") dan - karena galatnya ditelan - sisa barisnya
+	// baru terlihat sebagai run kedua yang merah. t.Cleanup berjalan LIFO:
+	// pendaftaran paling awal = eksekusi paling akhir.
+	t.Cleanup(func() { _ = db.Close() })
 	ctx := context.Background()
 
 	orderID := insertPendingFoodOrder(t, ctx, db, merchantID, ownerID)
@@ -164,7 +205,12 @@ func TestMerchantOrderTransitionReplayIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open postgres: %v", err)
 	}
-	defer db.Close()
+	// Jangan `defer db.Close()`: defer berjalan SEBELUM t.Cleanup, sehingga
+	// setiap pembersihan baris mengenai database yang sudah tertutup
+	// ("sql: database is closed") dan - karena galatnya ditelan - sisa barisnya
+	// baru terlihat sebagai run kedua yang merah. t.Cleanup berjalan LIFO:
+	// pendaftaran paling awal = eksekusi paling akhir.
+	t.Cleanup(func() { _ = db.Close() })
 	ctx := context.Background()
 
 	orderID := insertPendingFoodOrder(t, ctx, db, merchantID, ownerID)
@@ -203,7 +249,12 @@ func TestMerchantOrderTransitionRejectsInvalidTarget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open postgres: %v", err)
 	}
-	defer db.Close()
+	// Jangan `defer db.Close()`: defer berjalan SEBELUM t.Cleanup, sehingga
+	// setiap pembersihan baris mengenai database yang sudah tertutup
+	// ("sql: database is closed") dan - karena galatnya ditelan - sisa barisnya
+	// baru terlihat sebagai run kedua yang merah. t.Cleanup berjalan LIFO:
+	// pendaftaran paling awal = eksekusi paling akhir.
+	t.Cleanup(func() { _ = db.Close() })
 	ctx := context.Background()
 
 	orderID := insertPendingFoodOrder(t, ctx, db, merchantID, ownerID)

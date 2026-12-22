@@ -1,15 +1,13 @@
 // Package testdb menyediakan helper fixture untuk test integrasi yang benar-benar
 // menyentuh Postgres.
 //
-// Kenapa paket ini ada: pembersihan fixture yang menulis
-//
-//	_, _ = db.ExecContext(ctx, `DELETE ...`)
-//
-// menelan galatnya. Kalau pembersihan gagal - karena FK RESTRICT, trigger
+// Kenapa paket ini ada: pembersihan fixture yang membuang nilai galat dari
+// Exec/ExecContext (hasilnya ditampung ke blank identifier) tidak pernah
+// melaporkan kegagalannya. Kalau pembersihan gagal - karena FK RESTRICT, trigger
 // imutabilitas, atau urutan yang keliru - test tetap hijau, dan kegagalannya baru
 // muncul sebagai run kedua yang merah di suite yang sama (persis yang terjadi pada
-// fixture refund: https://.../BUG-REFUND-FIXTURE-CLEANUP-001). Sisa baris juga
-// menumpuk dan membuat run berikutnya gagal dengan galat yang membingungkan.
+// fixture refund: docs/bug-sweep/BUG-REFUND-FIXTURE-CLEANUP-001.md). Sisa baris
+// juga menumpuk dan membuat run berikutnya gagal dengan galat yang membingungkan.
 //
 // Helper di sini melaporkan setiap kegagalan lewat t.Errorf, sehingga masalah
 // pembersihan terlihat pada run yang menyebabkannya, bukan pada run berikutnya.

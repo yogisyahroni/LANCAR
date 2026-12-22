@@ -28,7 +28,12 @@ func TestListPendingRideAbuseAppealsFiltersAndOrders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	// Jangan `defer db.Close()`: defer berjalan SEBELUM t.Cleanup, sehingga
+	// setiap pembersihan baris mengenai database yang sudah tertutup
+	// ("sql: database is closed") dan - karena galatnya ditelan - sisa barisnya
+	// baru terlihat sebagai run kedua yang merah. t.Cleanup berjalan LIFO:
+	// pendaftaran paling awal = eksekusi paling akhir.
+	t.Cleanup(func() { _ = db.Close() })
 
 	ctx := context.Background()
 	if err := db.PingContext(ctx); err != nil {
