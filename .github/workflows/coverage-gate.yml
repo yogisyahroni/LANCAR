@@ -114,6 +114,11 @@ jobs:
           set -euo pipefail
           node --test scripts/ci/prepare-all-guard.test.mjs
           node scripts/ci/prepare-all-guard.mjs backend
+          # Ratchet pembersihan fixture: jumlah `_, _ = db.Exec(...)` di
+          # *_test.go tidak boleh bertambah. Yang turun selalu lulus; yang naik
+          # adalah pembersihan baru yang menyembunyikan galatnya sendiri.
+          node --test scripts/ci/cleanup-ratchet.test.mjs
+          node scripts/ci/cleanup-ratchet.mjs
 
       - name: Measure Go statement coverage
         shell: bash
@@ -265,6 +270,96 @@ jobs:
 
           # shellcheck disable=SC2046
           python3 scripts/ci/go-skip-count.py ci/skip-counts.json $(cat /tmp/skip-pairs.txt)
+
+      # Suite integrasi dijalankan ULANG pada database yang sama, tanpa reset.
+      #
+      # Latar belakangnya nyata: fixture refund membersihkan jejaknya sendiri
+      # dengan menelan galat (`_, _ = db.Exec(...)`), sehingga kegagalan
+      # pembersihan tidak terlihat dan suite baru merah pada run KEDUA -
+      # 23505 pada idx_refunds_single_active_per_order
+      # (docs/bug-sweep/BUG-REFUND-FIXTURE-CLEANUP-001.md). Run tunggal tidak
+      # akan pernah menangkap kelas cacat ini, karena cacatnya adalah sisa data.
+      #
+      # Cakupan sengaja dibatasi pada paket yang benar-benar menyentuh Postgres:
+      # hanya paket itu yang bisa meninggalkan baris sisa. Paket murni-logika
+      # diulang tidak menambah bukti apa pun.
+      - name: Integration suites, second run on the same database
+        shell: bash
+        env:
+          MERCHANT_FIXTURE_DSN: "postgres://tembus_ci:tembus_ci_ephemeral_db_auth@localhost:5432/tembus_ci?sslmode=disable"
+        run: |
+          set -uo pipefail
+
+          db_backed=(
+            backend/order-service
+            backend/auth-service
+            backend/merchant-service
+            backend/payment-service
+            backend/developer-platform-service
+          )
+
+          failed=0
+          for dir in "${db_backed[@]}"; do
+            name="$(basename "$dir")"
+            echo "::group::second run $dir"
+
+            run_env=()
+            case "$name" in
+              merchant-service)
+                run_env=(
+                  "TEMBUS_MERCHANT_ADS_TEST_DATABASE_URL=$MERCHANT_FIXTURE_DSN"
+                  "TEMBUS_MERCHANT_ADS_TEST_MERCHANT_ID=00000000-0000-4000-8000-00000000f010"
+                  "TEMBUS_MERCHANT_ADS_TEST_USER_ID=00000000-0000-4000-8000-00000000f001"
+                  "TEMBUS_MERCHANT_FINANCE_TEST_DATABASE_URL=$MERCHANT_FIXTURE_DSN"
+                  "TEMBUS_MERCHANT_FINANCE_TEST_MERCHANT_ID=00000000-0000-4000-8000-00000000f010"
+                  "TEMBUS_MERCHANT_FINANCE_TEST_ORDER_ID=00000000-0000-4000-8000-00000000f030"
+                  "TEMBUS_MERCHANT_FINANCE_TEST_USER_ID=00000000-0000-4000-8000-00000000f001"
+                  "TEMBUS_MERCHANT_LIFECYCLE_TEST_DATABASE_URL=$MERCHANT_FIXTURE_DSN"
+                  "TEMBUS_MERCHANT_LIFECYCLE_TEST_MERCHANT_ID=00000000-0000-4000-8000-00000000f010"
+                  "TEMBUS_MERCHANT_LIFECYCLE_TEST_OWNER_ID=00000000-0000-4000-8000-00000000f001"
+                  "TEMBUS_MERCHANT_ENFORCEMENT_TEST_DATABASE_URL=$MERCHANT_FIXTURE_DSN"
+                  "TEMBUS_MERCHANT_ENFORCEMENT_TEST_MERCHANT_ID=00000000-0000-4000-8000-00000000f010"
+                  "TEMBUS_MERCHANT_ENFORCEMENT_TEST_USER_ID=00000000-0000-4000-8000-00000000f001"
+                )
+                ;;
+              order-service)
+                run_env=(
+                  "TEMBUS_MERCHANT_ENFORCEMENT_TEST_DATABASE_URL=$MERCHANT_FIXTURE_DSN"
+                  "TEMBUS_MERCHANT_ENFORCEMENT_TEST_MERCHANT_ID=00000000-0000-4000-8000-00000000f010"
+                  "TEMBUS_MERCHANT_ENFORCEMENT_TEST_USER_ID=00000000-0000-4000-8000-00000000f001"
+                )
+                ;;
+              developer-platform-service)
+                run_env=(
+                  "TEMBUS_DEVELOPER_TEST_DATABASE_URL=$MERCHANT_FIXTURE_DSN"
+                  "TEMBUS_TEST_DB_DISPOSABLE=true"
+                )
+                ;;
+            esac
+
+            # Tanpa -coverprofile: angka coverage sudah diukur run pertama, dan
+            # menulis ulang coverage.out akan menimpa hasil itu.
+            second_status=0
+            ( cd "$dir" && env "${run_env[@]}" go test -count=1 -timeout 15m -json ./... ) \
+              > "/tmp/go-test-second-${name}.json" || second_status=$?
+            echo "::endgroup::"
+
+            if [ "$second_status" -ne 0 ] || grep -q '"Action":"fail"' "/tmp/go-test-second-${name}.json"; then
+              echo "::error::$dir MERAH pada run kedua - sisa data dari run pertama"
+              grep '"Action":"fail"' "/tmp/go-test-second-${name}.json" \
+                | sed -n 's/.*"Test":"\([^"]*\)".*/  FAIL \1/p' | sort -u | head -20
+              grep '"Action":"output"' "/tmp/go-test-second-${name}.json" \
+                | grep -E 'duplicate key|violates|does not exist|deadlock|undefined|cannot use|panic:' \
+                | sed -n 's/.*"Output":"\(.*\)"}$/  \1/p' | head -10
+              failed=1
+            fi
+          done
+
+          if [ "$failed" -ne 0 ]; then
+            echo "::error::run kedua gagal. Perbaiki pembersihan fixture-nya (testdb.Cleanup di backend/pkg/testdb), bukan mengosongkan database di antara run."
+            exit 1
+          fi
+          echo "OK: semua paket ber-DB lulus dua kali berturut-turut pada database yang sama"
 
       - name: Measure admin-service line coverage
         working-directory: backend/admin-service
