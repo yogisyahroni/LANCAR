@@ -511,3 +511,55 @@ make lint                       lint_exit=0       510 warnings / 0 errors (basel
   jadi lebih benar). Keduanya **belum diperbaiki**; dicatat sebagai temuan
   terbuka untuk putaran terpisah, karena menyentuh laporan merchant dan scope-nya
   lebih luas dari satu titik.
+
+**Koreksi terhadap dua butir di atas** (ditambahkan kemudian, bukan menimpa
+catatan aslinya): agregasi harian `merchant-service` **sudah diperbaiki** di
+putaran 39-43 — `postgres_report_repository.go` dan
+`postgres_merchant_ads_repository.go` kini memakai `operating_timezone` merchant,
+dengan bukti mutation test dan bukti numerik pada DB berisi di
+`BUG-MERCHANT-REPORT-TZ-001.md`. Bacaan "belum diperbaiki" di atas adalah
+keadaan saat catatan itu ditulis.
+
+## Celah bukti scheduled order WITA/WIT (ditutup)
+
+Butir DoD "scheduled order memakai timezone merchant" sebelumnya hanya
+dibuktikan di WIB. Recon putaran ini menjawab dua hal sekaligus:
+
+1. **Jalur produksi sudah benar.** `food_quote_service.go:77` dan
+   `food_order_service.go:89` memanggil
+   `validateScheduledAtForMerchant(..., merchant.OperatingTimezone, ...)`.
+   Versi WIB (`validateScheduledAt`) hanya tersisa dipakai test.
+2. **Dua "utang" yang tercatat ternyata bukan cacat.**
+   `food_order_process_service.go:84` dan `reservation_service.go:414` memakai
+   `jakartaLoc` hanya sebagai nilai awal yang **langsung ditimpa**
+   `foodMerchantTimezone(merchant.OperatingTimezone)` sebelum dipakai.
+
+Yang benar-benar kosong adalah bukti, jadi ditambahkan
+`scheduled_order_timezone_test.go` dengan kasus yang sengaja **berbeda hasil**
+antara WIB dan zona merchant (kasus yang lolos di kedua zona tidak membuktikan
+apa pun):
+
+```text
+dengan kode saat ini
+  --- PASS: TestValidateScheduledAt_MerchantTimezoneWITA_WIT (5 subtest)   hijau_exit=0
+
+mutasi: zona merchant diabaikan, validasi kembali ke WIB
+  --- FAIL: .../wita_02:10_ditolak_karena_lewat_tutup
+      harus ditolak (02:10 WITA > tutup 02:00, sedangkan di WIB masih 01:10),
+      tapi lolos
+  --- FAIL: .../wit_02:10_ditolak_karena_lewat_tutup
+  --- FAIL: .../wita_lintas_tengah_malam_tetap_hari_yang_sama
+  FAIL
+
+setelah dipulihkan: ok 0.199s ; berkas produksi bersih (tidak ada diff)
+
+go build ./...                        build_exit=0
+go vet ./internal/service/            vet_exit=0
+go test ./... (order-service)         all_test_exit=0
+make lint                             lint_exit=0 (510 warning lama, 0 error)
+```
+
+Catatan kejujuran proses: skrip mutasi sempat mencetak `mutasi_exit=0` karena
+`$LASTEXITCODE` di PowerShell tertimpa `Select-String` di pipeline. Bukti
+sahihnya adalah keluaran `--- FAIL` beserta pesan asersinya, bukan angka exit
+yang tercetak itu.
