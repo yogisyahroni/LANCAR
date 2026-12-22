@@ -43,8 +43,18 @@ func TestRideAbuseAppealRepositorySmoke(t *testing.T) {
 		t.Fatal("RecordRideAbuseEscalation mengembalikan id kosong")
 	}
 	t.Cleanup(func() {
-		_, _ = db.ExecContext(context.Background(), `DELETE FROM ride_abuse_appeals WHERE escalation_id = $1`, escalationID)
-		_, _ = db.ExecContext(context.Background(), `DELETE FROM ride_abuse_escalations WHERE id = $1`, escalationID)
+		// Urutan FK: appeal menunjuk escalation. Anak dulu, induk belakangan,
+		// dan galatnya dilaporkan - sisa baris di sini membuat run kedua
+		// menabrak uq_merchant_enforcement_appeals_open yang sama.
+		if _, err := db.ExecContext(context.Background(),
+			`DELETE FROM ride_abuse_appeals WHERE escalation_id = $1`, escalationID); err != nil {
+			t.Errorf("cleanup ride_abuse_appeals: %v", err)
+			return
+		}
+		if _, err := db.ExecContext(context.Background(),
+			`DELETE FROM ride_abuse_escalations WHERE id = $1`, escalationID); err != nil {
+			t.Errorf("cleanup ride_abuse_escalations: %v", err)
+		}
 	})
 
 	// GetRideAbuseEscalation

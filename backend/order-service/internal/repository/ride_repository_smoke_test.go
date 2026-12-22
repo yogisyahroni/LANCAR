@@ -55,7 +55,7 @@ type rideSmokeFixture struct {
 	// ride_audio_recordings.courier_id), sedangkan CourierID adalah id
 	// courier_profiles. Dua hal berbeda; menukarnya menghasilkan pelanggaran FK.
 	CourierUserID string
-	OrderID    string
+	OrderID       string
 }
 
 // seedRideSmoke membuat user (customer + courier profile), merchant, dan satu
@@ -132,19 +132,34 @@ func seedRideSmoke(t *testing.T, ctx context.Context, db *sql.DB) rideSmokeFixtu
 		// ride_lost_item_cases / ride_audio_uploads / ride_audio_sessions yang
 		// tidak pernah ada di skema; galatnya ditelan `_, _ =` sehingga cleanup
 		// gagal diam-diam di lokal. Gate PREPARE menangkapnya sebagai 42P01 di CI.
-		_, _ = db.ExecContext(bg, `DELETE FROM merchant_statement_entries WHERE order_id = $1`, f.OrderID)
-		_, _ = db.ExecContext(bg, `DELETE FROM refunds WHERE order_id = $1`, f.OrderID)
-		_, _ = db.ExecContext(bg, `DELETE FROM disputes WHERE order_id = $1`, f.OrderID)
-		_, _ = db.ExecContext(bg, `DELETE FROM ride_booked_passengers WHERE order_id = $1`, f.OrderID)
-		_, _ = db.ExecContext(bg, `DELETE FROM ride_audio_consents WHERE order_id = $1`, f.OrderID)
-		_, _ = db.ExecContext(bg, `DELETE FROM ride_audio_recordings WHERE order_id = $1`, f.OrderID)
-		_, _ = db.ExecContext(bg, `DELETE FROM order_events WHERE order_id = $1`, f.OrderID)
-		_, _ = db.ExecContext(bg, `DELETE FROM order_legs WHERE order_id = $1`, f.OrderID)
-		_, _ = db.ExecContext(bg, `DELETE FROM orders WHERE id = $1`, f.OrderID)
-		_, _ = db.ExecContext(bg, `DELETE FROM merchants WHERE id = $1`, f.MerchantID)
-		_, _ = db.ExecContext(bg, `DELETE FROM courier_profiles WHERE id = $1`, f.CourierID)
-		_, _ = db.ExecContext(bg, `DELETE FROM users WHERE id IN ($1, $2, $3)`,
-			f.CustomerID, courierUserID, merchantUserID)
+		//
+		// Setiap galat DILAPORKAN, bukan ditelan. Versi sebelumnya memakai
+		// `_, _ =` sehingga nama tabel yang salah tertelan dan baru terlihat
+		// sebagai sisa data pada run kedua gate dua-run.
+		steps := []struct {
+			label string
+			query string
+			args  []interface{}
+		}{
+			{"merchant_statement_entries", `DELETE FROM merchant_statement_entries WHERE order_id = $1`, []interface{}{f.OrderID}},
+			{"refunds", `DELETE FROM refunds WHERE order_id = $1`, []interface{}{f.OrderID}},
+			{"disputes", `DELETE FROM disputes WHERE order_id = $1`, []interface{}{f.OrderID}},
+			{"ride_booked_passengers", `DELETE FROM ride_booked_passengers WHERE order_id = $1`, []interface{}{f.OrderID}},
+			{"ride_audio_consents", `DELETE FROM ride_audio_consents WHERE order_id = $1`, []interface{}{f.OrderID}},
+			{"ride_audio_recordings", `DELETE FROM ride_audio_recordings WHERE order_id = $1`, []interface{}{f.OrderID}},
+			{"order_events", `DELETE FROM order_events WHERE order_id = $1`, []interface{}{f.OrderID}},
+			{"order_legs", `DELETE FROM order_legs WHERE order_id = $1`, []interface{}{f.OrderID}},
+			{"orders", `DELETE FROM orders WHERE id = $1`, []interface{}{f.OrderID}},
+			{"merchants", `DELETE FROM merchants WHERE id = $1`, []interface{}{f.MerchantID}},
+			{"courier_profiles", `DELETE FROM courier_profiles WHERE id = $1`, []interface{}{f.CourierID}},
+			{"users", `DELETE FROM users WHERE id IN ($1, $2, $3)`, []interface{}{f.CustomerID, courierUserID, merchantUserID}},
+		}
+		for _, s := range steps {
+			if _, err := db.ExecContext(bg, s.query, s.args...); err != nil {
+				t.Errorf("cleanup %s: %v", s.label, err)
+				return
+			}
+		}
 	})
 
 	return f
@@ -185,8 +200,8 @@ func TestRideAudioRepositorySmoke(t *testing.T) {
 		// Constraint ride_audio_recordings_sha256_check mensyaratkan hex 64
 		// karakter; nilai pendek ditolak database sebelum repository sempat
 		// menulis apa pun.
-		SHA256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-		SizeBytes: 6,
+		SHA256:          "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+		SizeBytes:       6,
 		DurationSeconds: 30, ContentType: "audio/webm",
 		RecordedAt: time.Now().UTC(),
 	}
@@ -221,8 +236,18 @@ func TestRideAudioRepositorySmoke(t *testing.T) {
 		t.Fatalf("seed safety incident: %v", err)
 	}
 	t.Cleanup(func() {
-		_, _ = db.ExecContext(context.Background(), `UPDATE ride_audio_recordings SET incident_id = NULL WHERE order_id = $1`, f.OrderID)
-		_, _ = db.ExecContext(context.Background(), `DELETE FROM safety_incidents WHERE id = $1`, incidentID)
+		// Urutan FK: rekaman lebih dulu dilepas dari insiden, baru insidennya
+		// dihapus. Galat dilaporkan supaya insiden yang tertinggal tidak lolos
+		// diam-diam ke run berikutnya.
+		if _, err := db.ExecContext(context.Background(),
+			`UPDATE ride_audio_recordings SET incident_id = NULL WHERE order_id = $1`, f.OrderID); err != nil {
+			t.Errorf("cleanup lepas insiden dari rekaman: %v", err)
+			return
+		}
+		if _, err := db.ExecContext(context.Background(),
+			`DELETE FROM safety_incidents WHERE id = $1`, incidentID); err != nil {
+			t.Errorf("cleanup safety_incidents: %v", err)
+		}
 	})
 	if err := repo.AttachRideAudioIncident(ctx, f.OrderID, incidentID); err != nil {
 		t.Fatalf("AttachRideAudioIncident: %v", err)
@@ -247,7 +272,7 @@ func TestRideBookedPassengerRepositorySmoke(t *testing.T) {
 	consentAt := time.Now().UTC()
 	passenger := domain.RideBookedPassenger{
 		OrderID: f.OrderID, BookedByID: f.CustomerID, PassengerID: uuid.NewString(),
-		Relationship: domain.RidePassengerFamily,
+		Relationship:  domain.RidePassengerFamily,
 		PassengerName: "Penumpang Smoke", PassengerPhone: "+62884000001",
 		ConsentGiven: true, ConsentAt: &consentAt,
 	}

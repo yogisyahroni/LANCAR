@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	_ "github.com/lib/pq"
 	"github.com/jmoiron/sqlx"
+	_ "github.com/lib/pq"
 
 	"tembus/order-service/internal/domain"
 )
@@ -237,7 +237,10 @@ func TestSetVerificationStatusExecutesAgainstPostgres(t *testing.T) {
 		t.Fatalf("insert courier vehicle: %v", err)
 	}
 	t.Cleanup(func() {
-		_, _ = db.ExecContext(context.Background(), `DELETE FROM courier_vehicles WHERE id = $1`, vehicleID)
+		if _, err := db.ExecContext(context.Background(),
+			`DELETE FROM courier_vehicles WHERE id = $1`, vehicleID); err != nil {
+			t.Errorf("cleanup courier_vehicles: %v", err)
+		}
 	})
 
 	sqlxDB := sqlx.NewDb(db, "postgres")
