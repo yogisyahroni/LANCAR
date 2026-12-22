@@ -40,14 +40,19 @@ func (r *foodRepo) GetFoodMenuItems(ctx context.Context, menuIDs []string) ([]do
 				SELECT 1 FROM merchant_menu_item_schedules schedule
 				WHERE schedule.menu_item_id = merchant_menu_items.id
 				  AND schedule.is_active = TRUE
-				  AND schedule.weekday = EXTRACT(DOW FROM (NOW() AT TIME ZONE 'Asia/Jakarta'))::smallint
+				  -- Kalender BISNIS: jam buka menu milik merchant, jadi dinilai di
+				  -- zona merchant itu sendiri. Satu zona global (WIB) menggeser
+				  -- merchant WITA 1 jam dan WIT 2 jam. Fallback 'Asia/Jakarta'
+				  -- hanya untuk baris lama yang belum punya zona, bukan kebenaran
+				  -- global -- lihat BUG-TIMEZONE-PARTITION-MULTIZONE-001.
+				  AND schedule.weekday = EXTRACT(DOW FROM timezone(COALESCE(NULLIF((SELECT operating_timezone FROM merchants WHERE merchants.id = merchant_menu_items.merchant_id), ''), 'Asia/Jakarta'), NOW()))::smallint
 				  AND (
 					(schedule.starts_at < schedule.ends_at
-					 AND (NOW() AT TIME ZONE 'Asia/Jakarta')::time >= schedule.starts_at
-					 AND (NOW() AT TIME ZONE 'Asia/Jakarta')::time < schedule.ends_at)
+					 AND timezone(COALESCE(NULLIF((SELECT operating_timezone FROM merchants WHERE merchants.id = merchant_menu_items.merchant_id), ''), 'Asia/Jakarta'), NOW())::time >= schedule.starts_at
+					 AND timezone(COALESCE(NULLIF((SELECT operating_timezone FROM merchants WHERE merchants.id = merchant_menu_items.merchant_id), ''), 'Asia/Jakarta'), NOW())::time < schedule.ends_at)
 					OR (schedule.starts_at > schedule.ends_at
-					 AND ((NOW() AT TIME ZONE 'Asia/Jakarta')::time >= schedule.starts_at
-					      OR (NOW() AT TIME ZONE 'Asia/Jakarta')::time < schedule.ends_at))
+					 AND (timezone(COALESCE(NULLIF((SELECT operating_timezone FROM merchants WHERE merchants.id = merchant_menu_items.merchant_id), ''), 'Asia/Jakarta'), NOW())::time >= schedule.starts_at
+					      OR timezone(COALESCE(NULLIF((SELECT operating_timezone FROM merchants WHERE merchants.id = merchant_menu_items.merchant_id), ''), 'Asia/Jakarta'), NOW())::time < schedule.ends_at))
 				  )
 			)) AS schedule_available,
 			merchant_menu_items.prep_time_minutes,
@@ -291,9 +296,11 @@ func (r *foodRepo) GetFoodMerchantMenu(ctx context.Context, merchantID string) (
 			   ) OR EXISTS (
 				SELECT 1 FROM merchant_menu_item_schedules schedule
 				WHERE schedule.menu_item_id = live.id AND schedule.is_active = TRUE
-				  AND schedule.weekday = EXTRACT(DOW FROM (NOW() AT TIME ZONE 'Asia/Jakarta'))::smallint
-				  AND ((schedule.starts_at < schedule.ends_at AND (NOW() AT TIME ZONE 'Asia/Jakarta')::time >= schedule.starts_at AND (NOW() AT TIME ZONE 'Asia/Jakarta')::time < schedule.ends_at)
-				       OR (schedule.starts_at > schedule.ends_at AND ((NOW() AT TIME ZONE 'Asia/Jakarta')::time >= schedule.starts_at OR (NOW() AT TIME ZONE 'Asia/Jakarta')::time < schedule.ends_at)))
+				  -- Sama seperti query di atas: zona bisnis milik merchant, bukan
+				  -- zona global (BUG-TIMEZONE-PARTITION-MULTIZONE-001).
+				  AND schedule.weekday = EXTRACT(DOW FROM timezone(COALESCE(NULLIF((SELECT operating_timezone FROM merchants WHERE merchants.id = live.merchant_id), ''), 'Asia/Jakarta'), NOW()))::smallint
+				  AND ((schedule.starts_at < schedule.ends_at AND timezone(COALESCE(NULLIF((SELECT operating_timezone FROM merchants WHERE merchants.id = live.merchant_id), ''), 'Asia/Jakarta'), NOW())::time >= schedule.starts_at AND timezone(COALESCE(NULLIF((SELECT operating_timezone FROM merchants WHERE merchants.id = live.merchant_id), ''), 'Asia/Jakarta'), NOW())::time < schedule.ends_at)
+				       OR (schedule.starts_at > schedule.ends_at AND (timezone(COALESCE(NULLIF((SELECT operating_timezone FROM merchants WHERE merchants.id = live.merchant_id), ''), 'Asia/Jakarta'), NOW())::time >= schedule.starts_at OR timezone(COALESCE(NULLIF((SELECT operating_timezone FROM merchants WHERE merchants.id = live.merchant_id), ''), 'Asia/Jakarta'), NOW())::time < schedule.ends_at)))
 			   )) AS schedule_available,
 		       visible.prep_time_minutes, live.stock_quantity, live.daily_sales_limit, live.daily_sales_count,
 		       sales_limit_reset_at,
