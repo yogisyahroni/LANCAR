@@ -193,6 +193,18 @@ CI a6d8773d: CI/CD Staging run 51133330482 success
              Task Evidence Gate, Coverage Gate, Security Scan - success
 ```
 
+### Guard `merchant-web` akhirnya dieksekusi CI
+
+Celah yang tersisa dari putaran sebelumnya sudah ditutup. Recon membuktikan
+`staging.yml` tidak punya job dengan `working-directory: ./merchant-web`:
+`npm run test` di baris 143-145 milik `frontend`, `npm test` di baris 266-268
+milik `backend/admin-service`, dan Dockerfile `merchant-web` hanya `npm ci` +
+`npm run build`. Artinya `scripts/timezone-label.test.mjs` hijau hanya lokal.
+
+Job `Merchant Web Unit Test` ditambahkan (node 22, `npm ci`, `npm test`).
+Baseline lokal 16 pass / 0 fail; YAML divalidasi parser (28 job, job baru
+terbaca); validator PASSED. Tidak ada kode aplikasi yang berubah.
+
 ---
 
 ## Butir 2 — Triase `defer rows.Close()` — DONE (real bug)
