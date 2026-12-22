@@ -351,6 +351,16 @@ jobs:
               grep '"Action":"output"' "/tmp/go-test-second-${name}.json" \
                 | grep -E 'duplicate key|violates|does not exist|deadlock|undefined|cannot use|panic:' \
                 | sed -n 's/.*"Output":"\(.*\)"}$/  \1/p' | head -10
+              # Nama test saja tidak cukup untuk memperbaiki apa pun: kegagalan
+              # yang berupa asersi (mis. "expected 3 rows, got 5") tidak cocok
+              # dengan pola DB di atas, sehingga tiga siklus CI berturut-turut
+              # hanya mencetak daftar FAIL tanpa satu pun pesan. Cetak baris
+              # keluaran test itu sendiri - cukup 40 baris pertama, supaya log
+              # tetap terbaca dan bukan menjadi lautan teks.
+              echo "  --- keluaran test yang gagal (40 baris pertama) ---"
+              grep '"Action":"output"' "/tmp/go-test-second-${name}.json" \
+                | grep -E '_test\.go:[0-9]+:|FAIL\s+Test|panic: ' \
+                | sed -n 's/.*"Output":"\(.*\)"}$/  \1/p' | head -40
               failed=1
             fi
           done
