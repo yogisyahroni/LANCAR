@@ -128,8 +128,21 @@ literal 'Asia/Jakarta' di kedua berkas laporan   0
 date_trunc('day', NOW()) polos di keduanya       0
 ```
 
-Yang masih terbuka: bukti numerik end-to-end pada DB berisi, dan preview UI
-laporan merchant (`NOT_RUN`).
+Bukti numerik pada DB berisi sudah dijalankan (query `SELECT` murni pada 31
+order nyata, memakai ekspresi laporan yang sama):
+
+```
+beda_vs_jakarta=0  beda_vs_makassar=0  beda_vs_jayapura=0  beda_vs_utc=15/31
+```
+
+48% order berpindah hari kalau dipotong UTC, sementara selisih nol untuk
+WITA/WIT dijelaskan oleh dataset (semua merchant `Asia/Jakarta`, order hanya
+tersebar 00:54-10:30 lokal) - dicatat sebagai keterbatasan data, bukan kelulusan.
+Determinisme batas dibuktikan dengan sesi `Asia/Jayapura`: instant sama ->
+WIB/WITA/WIT `2027-04-01`, UTC `2027-03-31`, partisi `2027-03-01`.
+
+Yang masih terbuka: pemisahan WIB vs WITA vs WIT pada data nyata (belum ada
+merchant non-Jakarta di dataset), dan preview UI laporan merchant (`NOT_RUN`).
 
 ---
 

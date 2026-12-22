@@ -149,13 +149,61 @@ setelah dipulihkan                      ok   ... 0.886s        pulih_exit=0
 literal 'Asia/Jakarta' / date_trunc('day', NOW()) polos di kedua berkas: 0 / 0
 ```
 
+## Bukti numerik pada DB berisi
+
+Guard di atas membuktikan **bentuk query**. Supaya klaimnya tidak berhenti di
+sana, bucketing harian dijalankan terhadap order yang benar-benar ada di
+database lokal, memakai ekspresi yang sama dengan laporan. Query-nya `SELECT`
+murni: tidak ada `INSERT`/`UPDATE`/`DELETE`.
+
+```text
+total_order | beda_vs_jakarta | beda_vs_makassar | beda_vs_jayapura | beda_vs_utc
+         31 |               0 |                0 |                0 |          15
+```
+
+**15 dari 31 order (48%) jatuh ke hari kalender berbeda bila dipotong UTC.**
+Itu angka yang mengkuantifikasi cacat aslinya: hampir separuh order salah masuk
+ember harian kalau batas hari mengikuti UTC, bukan zona entitas.
+
+Kenapa Jakarta/Makassar/Jayapura menghasilkan 0 beda di sini - dan kenapa itu
+**bukan** bukti bahwa zona sudah tidak berpengaruh:
+
+```text
+jam lokal order (min .. max) : 00:54:18 .. 10:30:43
+order di jendela 23:00-01:00 : 3
+```
+
+Seluruh 31 order tersebar jauh dari batas tengah malam, dan semua merchant di
+dataset ini memang `Asia/Jakarta` (tidak ada baris WITA/WIT asli). Dataset lokal
+ini karena itu **tidak bisa** membedakan Jakarta dari Makassar/Jayapura; ia
+hanya bisa membedakan zona lokal dari UTC. Mengklaim lebih dari itu akan
+melebih-lebihkan bukti.
+
+Determinisme batas lintas sesi diuji terpisah, dengan sesi sengaja disetel ke
+`Asia/Jayapura` (bukan UTC) supaya kalau ada ketergantungan session, hasilnya
+akan meleset:
+
+```text
+wib        2027-04-01     <- 2027-03-31 17:30:00+00
+wita       2027-04-01
+wit        2027-04-01
+utc        2027-03-31
+partisi_utc 2027-03-01
+```
+
+Instant yang sama menghasilkan hari lokal yang benar di ketiga zona Indonesia,
+hari UTC yang berbeda, dan nama partisi yang tetap bulan UTC - meskipun sesi
+database berada di zona lain. Itu yang membuat partisi tidak lagi bergantung
+session timezone.
+
 ## Batas bukti yang tidak disamarkan
 
-- Guard membuktikan **bentuk query**, bukan angka laporan pada DB berisi. Bukti
-  numerik end-to-end (merchant Jakarta vs Makassar pada instant sama) belum
-  dijalankan.
 - Preview UI laporan merchant (`merchant-web`) belum dijalankan; validasi
   frontend untuk perubahan ini `NOT_RUN`.
 - Bukti untuk permukaan ads diambil lewat mutation test pada guard, bukan dengan
   menjalankan query ads terhadap data berisi; klaimnya terbatas pada bentuk
   query dan perilaku zona, bukan pada angka spend nyata.
+- Dataset lokal hanya berisi merchant `Asia/Jakarta`, jadi bukti numerik di atas
+  membuktikan pemisahan zona lokal vs UTC, **belum** pemisahan WIB vs WITA vs
+  WIT pada data nyata. Jalur WITA/WIT masih bersandar pada unit test dan pada uji
+  batas di atas.
