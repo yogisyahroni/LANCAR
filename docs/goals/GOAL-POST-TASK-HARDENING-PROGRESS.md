@@ -172,6 +172,27 @@ merchant non-Jakarta di dataset), render browser sungguhan, dan fakta bahwa
 matrix CI `merchant-web` hanya menjalankan `npm run build` - jadi `npm test`
 perlu ditambahkan ke workflow agar guard ini benar-benar dieksekusi CI.
 
+### Scheduled order WITA/WIT
+
+Recon membantah dua utang yang lama tercatat: `jakartaLoc` di
+`food_order_process_service.go:84` dan `reservation_service.go:414` hanya nilai
+awal yang langsung ditimpa `foodMerchantTimezone`, dan jalur produksi memang
+memanggil `validateScheduledAtForMerchant`. Yang kosong hanya bukti, jadi
+ditambahkan `scheduled_order_timezone_test.go` dengan kasus yang sengaja berbeda
+hasil antara WIB dan zona merchant.
+
+```
+kode saat ini                     5 subtest PASS
+mutasi: zona merchant diabaikan   3 subtest FAIL pada asersi
+setelah dipulihkan                ok, berkas produksi bersih
+go build / vet / go test ./...    exit 0
+make lint                         0 error (510 warning lama)
+
+CI a6d8773d: CI/CD Staging run 51133330482 success
+             35 success / 3 skipped by design / 0 failure
+             Task Evidence Gate, Coverage Gate, Security Scan - success
+```
+
 ---
 
 ## Butir 2 — Triase `defer rows.Close()` — DONE (real bug)
