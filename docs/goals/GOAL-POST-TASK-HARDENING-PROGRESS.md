@@ -141,8 +141,19 @@ tersebar 00:54-10:30 lokal) - dicatat sebagai keterbatasan data, bukan kelulusan
 Determinisme batas dibuktikan dengan sesi `Asia/Jayapura`: instant sama ->
 WIB/WITA/WIT `2027-04-01`, UTC `2027-03-31`, partisi `2027-03-01`.
 
+Validasi frontend untuk permukaan laporan sudah dijalankan. Recon menemukan satu
+label zona hardcode di `merchant-web` ("Jam tersibuk" selalu mencetak `WIB`);
+kini label diturunkan dari `financial_context.timezone` lewat
+`src/lib/timezone-label.ts`, dan halaman laporan menyebut zona tokonya.
+
+```
+npx tsc -b    exit 0      npx vite build   exit 0 (2032 modules)
+npx eslint    exit 0 (1 warning lama)     literal WIB/WITA/WIT: hanya di tabel
+```
+
 Yang masih terbuka: pemisahan WIB vs WITA vs WIT pada data nyata (belum ada
-merchant non-Jakarta di dataset), dan preview UI laporan merchant (`NOT_RUN`).
+merchant non-Jakarta di dataset), render browser sungguhan, dan unit test untuk
+`timezone-label.ts`.
 
 ---
 

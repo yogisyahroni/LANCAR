@@ -196,10 +196,43 @@ hari UTC yang berbeda, dan nama partisi yang tetap bulan UTC - meskipun sesi
 database berada di zona lain. Itu yang membuat partisi tidak lagi bergantung
 session timezone.
 
+## Validasi frontend: label zona di halaman laporan
+
+Laporan yang sudah dipotong memakai zona entitas tidak ada gunanya kalau layar
+menempelkan label zona yang salah. Recon pada `merchant-web` menemukan tepat satu
+label zona yang di-hardcode:
+
+```text
+reports.tsx : "Jam tersibuk" -> `${hh}:00 WIB`   (sebelum patch)
+```
+
+Semua merchant di dataset memakai `Asia/Jakarta`, jadi cacat ini tidak pernah
+terlihat di lokal tetapi akan langsung salah begitu ada merchant Makassar atau
+Jayapura: jamnya benar, labelnya bohong.
+
+Patch:
+
+- `merchant-web/src/lib/timezone-label.ts` (baru) - `zoneShortLabel()` memetakan
+  IANA ke WIB/WITA/WIT dan mengembalikan nama IANA apa adanya bila belum
+  dipetakan, bukan menebak "WIB". Modul ini tidak pernah membaca zona peramban.
+- `merchant-web/src/pages/Reports.tsx` - zona diambil dari
+  `financial_context.timezone` (`/merchant/context`, milik server), ditampilkan
+  di subjudul laporan, dan diteruskan ke kartu "Jam tersibuk".
+
+Bukti headless (tanpa membuka GUI):
+
+```text
+npx tsc -b                              tsc_exit=0
+npx vite build                          2032 modules, 309.13 kB, build_exit=0
+npx eslint Reports.tsx timezone-label.ts eslint_exit=0 (1 warning lama:
+                                        react-hooks/set-state-in-effect pada
+                                        effect laporan yang sudah ada)
+literal WIB/WITA/WIT di merchant-web/src: hanya tersisa di tabel pemetaan
+                                        timezone-label.ts
+```
+
 ## Batas bukti yang tidak disamarkan
 
-- Preview UI laporan merchant (`merchant-web`) belum dijalankan; validasi
-  frontend untuk perubahan ini `NOT_RUN`.
 - Bukti untuk permukaan ads diambil lewat mutation test pada guard, bukan dengan
   menjalankan query ads terhadap data berisi; klaimnya terbatas pada bentuk
   query dan perilaku zona, bukan pada angka spend nyata.
@@ -207,3 +240,8 @@ session timezone.
   membuktikan pemisahan zona lokal vs UTC, **belum** pemisahan WIB vs WITA vs
   WIT pada data nyata. Jalur WITA/WIT masih bersandar pada unit test dan pada uji
   batas di atas.
+- Validasi frontend di atas adalah typecheck/build/lint ditambah pembacaan kode
+  jalur data; belum ada render browser sungguhan dan belum ada unit test untuk
+  `timezone-label.ts` (runner `merchant-web` saat ini hanya `node --test` untuk
+  skrip `.mjs`). Tidak ada merchant non-Jakarta di dataset, jadi label WITA/WIT
+  belum pernah tampil di layar.
