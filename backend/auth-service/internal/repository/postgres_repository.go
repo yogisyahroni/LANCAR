@@ -193,7 +193,10 @@ func (r *postgresRepo) GetPermissionsByRole(ctx context.Context, role string) ([
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	// Galat Close pada defer tidak bisa ditindak lanjuti; galat ITERASI dibaca
+	// lewat rows.Err() di bawah supaya daftar izin yang terpotong tidak
+	// dilaporkan sebagai sukses.
+	defer func() { _ = rows.Close() }()
 
 	var perms []string
 	for rows.Next() {
@@ -202,6 +205,9 @@ func (r *postgresRepo) GetPermissionsByRole(ctx context.Context, role string) ([
 			return nil, err
 		}
 		perms = append(perms, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return perms, nil
 }
@@ -371,7 +377,7 @@ func (r *postgresRepo) GetAuditLogs(ctx context.Context, limit, offset int) ([]*
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var logs []*domain.AuditLog
 	for rows.Next() {
@@ -380,6 +386,9 @@ func (r *postgresRepo) GetAuditLogs(ctx context.Context, limit, offset int) ([]*
 			return nil, err
 		}
 		logs = append(logs, l)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return logs, nil
 }
@@ -548,7 +557,7 @@ func (r *postgresRepo) GetDocuments(ctx context.Context, courierID string) ([]*d
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var docs []*domain.CourierDocument
 	for rows.Next() {
@@ -561,6 +570,9 @@ func (r *postgresRepo) GetDocuments(ctx context.Context, courierID string) ([]*d
 			return nil, err
 		}
 		docs = append(docs, d)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return docs, nil
 }
@@ -605,7 +617,7 @@ func (r *postgresRepo) ListProfiles(ctx context.Context, limit, offset int) ([]*
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var profiles []*domain.CourierProfile
 	for rows.Next() {
@@ -621,6 +633,9 @@ func (r *postgresRepo) ListProfiles(ctx context.Context, limit, offset int) ([]*
 			p.CourierScoreDeprecated = &score
 		}
 		profiles = append(profiles, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return profiles, nil
 }
