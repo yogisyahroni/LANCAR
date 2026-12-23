@@ -134,7 +134,7 @@ func (h *TrackingWebhookHandler) HandleProviderWebhook(w http.ResponseWriter, r 
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(map[string]string{
+	_ = json.NewEncoder(w).Encode(map[string]string{
 		"status":  "received",
 		"awb_no":  event.AWBNumber,
 		"message": "Webhook processed successfully",

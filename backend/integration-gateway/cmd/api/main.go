@@ -169,7 +169,10 @@ func main() {
 
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("OK"))
+		// net/http ResponseWriter.Write mengembalikan (int, error). Keduanya
+		// dibuang eksplisit: health probe tidak punya jalur pemulihan, dan
+		// pengabaian yang terlihat lebih jujur daripada galat yang hilang.
+		_, _ = w.Write([]byte("OK"))
 	})
 	mux.HandleFunc("/ready", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

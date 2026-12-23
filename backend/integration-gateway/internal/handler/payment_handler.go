@@ -38,7 +38,7 @@ func (h *PaymentHandler) CreateInvoice(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(resp)
+	_ = json.NewEncoder(w).Encode(resp)
 }
 
 func (h *PaymentHandler) CreateDisbursement(w http.ResponseWriter, r *http.Request) {
@@ -63,7 +63,7 @@ func (h *PaymentHandler) CreateDisbursement(w http.ResponseWriter, r *http.Reque
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(resp)
+	_ = json.NewEncoder(w).Encode(resp)
 }
 
 func (h *PaymentHandler) QueryDisbursement(w http.ResponseWriter, r *http.Request) {

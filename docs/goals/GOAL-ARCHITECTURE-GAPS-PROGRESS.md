@@ -123,7 +123,61 @@ Nomor baris lama (`BroadcastComposer.tsx:794`) sudah tidak berlaku dan dikoreksi
 
 ## B.3 — Bukti integrasi DB via CI — BELUM
 
-## B.4 — errcheck jalur uang/keselamatan/identitas — BELUM
+## B.4 — errcheck jalur uang/keselamatan/identitas — PARTIAL
+
+Sudah dibayar: **28 temuan** di `order-service` dan `integration-gateway`, seluruhnya jalur
+uang/identitas/keselamatan, dengan bukti dua arah dan ratchet yang TURUN (467 → 429 → 376 →
+356 → 348). Belum dikerjakan: `merchant-service` (72).
+
+### order-service — 20 rollback transaksi — DONE (commit `96e067c2`)
+
+Penyaringan memakai daftar kata goal menghasilkan **2 temuan, keduanya di berkas test** yang
+justru dikecualikan goal. Celah nyatanya ada di `defer tx.Rollback()` — tidak ada di daftar
+kata, tetapi langsung menentukan integritas transaksi.
+
+```
+sebelum patch  20 pelanggaran, merah_exit=1
+sesudah patch  hijau_exit=0
+errcheck       259 -> 239 (turun tepat 20)     baseline 376 -> 356
+go build/vet   exit 0        go test ./...  exit 0 (15 paket)      make lint exit 0
+```
+
+### integration-gateway — 8 encode respons — DONE
+
+Penyaringan kata kunci goal lagi-lagi menghasilkan **0 dari 34** temuan produksi, padahal
+tujuh `json.NewEncoder(w).Encode(...)` telanjang berada di jalur uang
+(`payment_handler.go:41,66`), identitas (`otp_handler.go:100`), dan keselamatan
+(`tracking_webhook_handler.go:137`, `logistics_handler.go:225`), plus `w.Write` di health
+probe (`cmd/api/main.go:172`).
+
+Kedelapan lokasi sudah mengirim header sebelum menulis body, jadi galatnya tidak bisa menjadi
+HTTP 500. Diseragamkan ke bentuk eksplisit yang sudah dipakai service ini
+(`maps_handler.go:105`, `payment_handler.go:92`, `pos_handler.go:422`).
+
+Guard: `TestNoBareJSONEncodeToResponseWriter`.
+
+```
+sebelum patch  8 pelanggaran, merah_exit=1
+sesudah patch  hijau_exit=0
+errcheck       45 -> 37 (produksi 34 -> 26; sisa Encode/Write = 0)
+               baseline 356 -> 348
+go build/vet   exit 0        go test ./... exit 0 (5 paket)        make lint exit 0
+gofmt          bersih (7 berkas)
+```
+
+**Dua kesalahan proses yang tertangkap dan diperbaiki, dicatat apa adanya:**
+
+1. `_ = w.Write(...)` adalah `assignment mismatch` karena `http.ResponseWriter.Write`
+   mengembalikan `(int, error)`. `go build` yang menangkapnya (`build_exit=1`) **setelah**
+   guard teks melaporkan hijau. Guard berbasis teks adalah pelengkap `go build`, bukan
+   penggantinya. Diperbaiki menjadi `_, _ = w.Write(...)` dan guard diperluas mengenalinya.
+2. `gofmt -l` menandai `cmd/api/main.go` karena empat baris di closure `/health` kehilangan
+   satu tab (akibat penggantian regex saya). `gofmt -d` dipakai dulu untuk memastikan
+   diff-nya hanya itu, baru `gofmt -w` — sehingga tidak ada bagian lain yang ikut berubah.
+
+### merchant-service — 72 temuan — BELUM
+
+Belum diklasifikasi per fungsi. Angka tetap 72 (tidak naik), tetapi itu pekerjaan, bukan hasil.
 
 ## B.5 — `scripts/check-lint.sh` diverifikasi di CI Linux — BELUM
 

@@ -65,7 +65,7 @@ func (h *MapsHandler) GetDistanceMatrix(w http.ResponseWriter, r *http.Request) 
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(resp)
+	_ = json.NewEncoder(w).Encode(resp)
 }
 
 type OptimizeWaypointsRequest struct {
@@ -90,7 +90,7 @@ func (h *MapsHandler) OptimizeWaypoints(w http.ResponseWriter, r *http.Request) 
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(resp)
+	_ = json.NewEncoder(w).Encode(resp)
 }
 
 func (h *MapsHandler) ProviderDiagnostics(w http.ResponseWriter, r *http.Request) {

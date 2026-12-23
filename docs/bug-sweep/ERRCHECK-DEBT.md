@@ -1,7 +1,7 @@
 # ERRCHECK-DEBT — klasifikasi sisa temuan `golangci-lint` errcheck
 
 **Diukur:** 2026-12-23, `golangci-lint` v2.16.0 (versi yang sama dengan pin workflow)
-**Baseline:** `scripts/errcheck-baseline.json` — **356** temuan (turun dari 376)
+**Baseline:** `scripts/errcheck-baseline.json` — **348** temuan (turun dari 376)
 
 Perintah pengukuran yang dipakai, sama dengan yang dijalankan `scripts/check-lint.sh`:
 
@@ -16,9 +16,43 @@ golangci-lint run --default=none --enable=errcheck \
 |---|---|---|
 | Baseline awal | 467 | saat gate mulai benar-benar memeriksa 12 layanan |
 | Setelah auth + payment lunas | 376 | dicatat 2026-12-23 |
-| Setelah rollback jalur uang order-service | **356** | GOAL B.4, ronde ini |
+| Setelah rollback jalur uang order-service | 356 | GOAL B.4 |
+| Setelah encode jalur uang/identitas integration-gateway | **348** | GOAL B.4, ronde ini |
 
-## Yang sudah dibayar ronde ini — 20 temuan, seluruhnya jalur uang
+## Yang sudah dibayar — 28 temuan, seluruhnya jalur uang/identitas/keselamatan
+
+### integration-gateway — 8 temuan: encode respons yang galatnya hilang
+
+Kedelapan lokasi sudah mengirim header sebelum menulis body, jadi galat encode tidak bisa
+diubah menjadi status HTTP 500 — klien sudah menerima status sukses dengan body terpotong.
+Yang bisa dilakukan adalah menyatakan pengabaiannya secara eksplisit, pola yang sudah dipakai
+service ini (`maps_handler.go:105`, `payment_handler.go:92`, `pos_handler.go:422`), bukan
+menambah penanganan baru yang tidak mungkin dieksekusi.
+
+| Berkas:baris | Jalur |
+|---|---|
+| `payment_handler.go:41` | uang — respons `CreateInvoice` |
+| `payment_handler.go:66` | uang — respons `CreateDisbursement` |
+| `otp_handler.go:100` | identitas — respons OTP |
+| `tracking_webhook_handler.go:137` | keselamatan — ACK webhook tracking 3PL |
+| `logistics_handler.go:225` | keselamatan — respons logistik |
+| `maps_handler.go:68`, `:93` | respons maps |
+| `cmd/api/main.go:172` | health probe (`w.Write` → `_, _ =`) |
+
+Dikunci `backend/integration-gateway/internal/handler/json_encode_guard_test.go`
+(`TestNoBareJSONEncodeToResponseWriter`). Bukti dua arah: sebelum patch **8 pelanggaran,
+`merah_exit=1`**; sesudah **`hijau_exit=0`**, dengan errcheck **45 → 37**.
+
+Dua kesalahan proses yang ditemukan dan diperbaiki, dicatat apa adanya:
+
+1. `_ = w.Write(...)` adalah `assignment mismatch` karena `http.ResponseWriter.Write`
+   mengembalikan `(int, error)`. `go build` menangkapnya (`build_exit=1`) **setelah** guard
+   teks melaporkan hijau — bukti bahwa guard berbasis teks adalah pelengkap `go build`,
+   bukan penggantinya. Diperbaiki menjadi `_, _ = w.Write(...)`.
+2. `gofmt -l` menandai `cmd/api/main.go` karena empat baris di closure `/health` kehilangan
+   satu tab. `gofmt -d` dipakai untuk memastikan diff-nya hanya itu sebelum `gofmt -w`.
+
+### order-service — 20 temuan: rollback transaksi
 
 Bentuk telanjang `defer tx.Rollback()` diganti `defer func() { _ = tx.Rollback() }()`,
 pola yang sudah dipakai repo ini di `aggregator_finance_repo.go:26` dan
@@ -66,15 +100,26 @@ atau identitas. Menurunkan angka itu lebih lanjut adalah pekerjaan kosmetik yang
 `_ =` di ratusan tempat tanpa memperbaiki risiko — karena itu **tidak** dikerjakan, dan
 baseline-nya dibiarkan di 239 sebagai utang yang terlihat.
 
-## Dua layanan yang belum disentuh
+## Sisa setelah pembayaran
 
-| Layanan | Temuan | Status |
-|---|---|---|
-| `integration-gateway` | 45 | belum diklasifikasi per fungsi pada ronde ini |
-| `merchant-service` | 72 | belum diklasifikasi per fungsi pada ronde ini |
+| Layanan | Temuan | Produksi | Test | Status |
+|---|---|---|---|---|
+| `integration-gateway` | 37 | 26 | 11 | encode selesai; sisanya penutupan sumber daya |
+| `merchant-service` | 72 | 60 | 12 | **belum disentuh** pada ronde ini |
+| `order-service` | 239 | 161 | 78 | penutupan sumber daya; lihat tabel di atas |
 
-Keduanya masih di angka baseline dan tidak naik. Klasifikasi per fungsi untuk dua layanan ini
-adalah pekerjaan berikutnya, bukan sesuatu yang sudah dilakukan.
+`integration-gateway` sisa 26 produksi: `resp.Body.Close` 19, `response.Body.Close` 2,
+`rows.Close` 2, `(*encoding/json.Decoder).Decode` 1, `posDB.Close` 1, `r.Body.Close` 1.
+Seluruhnya penutupan sumber daya kecuali satu `Decode` — dan `Decode` pada request body yang
+gagal berarti permintaan tidak valid, yang sudah ditangani di jalur pemanggilnya;
+perlu diperiksa per kasus sebelum diklaim aman.
+
+`merchant-service` belum diklasifikasi per fungsi sama sekali. Angkanya tetap 72 (tidak naik),
+tetapi itu berarti pekerjaan, bukan hasil.
+
+**Kesimpulan jujur:** 28 temuan jalur uang/identitas/keselamatan sudah dibayar dengan bukti
+dua arah. Sisanya adalah penutupan sumber daya dan satu `Decode` yang belum ditelaah.
+Baseline tidak pernah naik: 467 → 429 → 376 → 356 → 348.
 
 ## Catatan: kata kunci goal tidak menangkap temuan sebenarnya
 

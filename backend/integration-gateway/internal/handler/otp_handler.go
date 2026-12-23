@@ -97,5 +97,5 @@ func (h *OTPHandler) SendSMS(w http.ResponseWriter, r *http.Request) {
 func (h *OTPHandler) respondJSON(w http.ResponseWriter, status int, data interface{}) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(data)
+	_ = json.NewEncoder(w).Encode(data)
 }
