@@ -166,3 +166,13 @@ images/
 
 # TypeScript incremental build info (generated, not source)
 *.tsbuildinfo
+
+# Local database files (agent/tool scratch data, never source).
+# Specific enough to leave committed fixtures alone: a checked-in .db under
+# database/ or testdata/ is still allowed on purpose.
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+sqlite_mcp_server.db
