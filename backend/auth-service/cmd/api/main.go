@@ -286,6 +286,10 @@ func main() {
 	}
 
 	repo := repository.NewPostgresRepository(db, readDB)
+	// Batas rate limit (termasuk OTP) dibaca dari system_configs supaya operator
+	// dapat mengubahnya tanpa membangun ulang layanan. Tanpa pemasangan ini,
+	// limiter memakai default yang tertulis di kebijakan.
+	middleware.SetConfigSource(repo)
 	deviceFpRepo := repository.NewDeviceFingerprintRepository(db)
 	emailSvc := service.NewEmailService()
 	svc := service.NewAuthService(repo, repo, repo, repo, repo, deviceFpRepo, livenessSvc, ktpSvc, storageSvc, emailSvc)

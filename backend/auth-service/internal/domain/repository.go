@@ -63,4 +63,9 @@ type CourierRepository interface {
 type ConfigRepository interface {
 	GetBoolConfig(ctx context.Context, key string, defaultValue bool) bool
 	GetStringConfig(ctx context.Context, key string, defaultValue string) string
+	// GetIntConfig membaca angka dari system_configs. Nilai di kolom `value`
+	// bertipe JSONB, jadi pembacaannya memakai cast `#>> '{}'` agar angka
+	// (bukan string ber-kutip) yang terbaca. Bila barisnya tidak ada atau tidak
+	// dapat diurai, defaultValue dikembalikan - bukan nol dan bukan "tanpa batas".
+	GetIntConfig(ctx context.Context, key string, defaultValue int) int
 }

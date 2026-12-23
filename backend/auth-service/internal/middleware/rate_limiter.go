@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -26,39 +27,182 @@ import (
 // -------------------------------------------------------
 
 // rateLimitPolicy defines a single rate-limiting rule.
+//
+// Angka batasnya TIDAK ditulis di sini. Setiap kebijakan hanya membawa nama kunci
+// di `system_configs` beserta default eksplisit; default itu adalah fallback bila
+// barisnya belum ada, dan nilainya sengaja tetap sama dengan literal yang dulu
+// tertulis di berkas ini supaya perilaku bawaan tidak berubah.
+//
+// Alasannya datang dari AGENTS.md §6.1: limit OTP membatasi biaya SMS berbayar
+// (permukaan yang bisa dipompa lewat SMS pumping), jadi angkanya harus bisa
+// diubah operator tanpa membangun ulang layanan.
 type rateLimitPolicy struct {
-	// maxRequests is the maximum number of requests allowed in window.
-	maxRequests int
-	// window is the time window for the limit.
-	window time.Duration
 	// keyPrefix is the Redis key prefix for this policy.
 	keyPrefix string
+	// maxKey dan windowKey adalah kunci `system_configs`.
+	maxKey    string
+	windowKey string
+	// defaultMax dan defaultWindow dipakai saat konfigurasi tidak tersedia.
+	defaultMax    int
+	defaultWindow time.Duration
+
+	// maxRequests dan window adalah nilai EFEKTIF setelah resolve(). Keduanya
+	// diisi oleh resolve() dan hanya boleh dibaca setelahnya.
+	maxRequests int
+	window      time.Duration
 }
 
-// Built-in policies. Exported so main.go can reference them by name.
+// configSource adalah irisan sempit dari ConfigRepository. Rate limiter hanya
+// butuh angka, sehingga ia tidak ikut terikat pada perubahan antarmuka lain.
+type configSource interface {
+	GetIntConfig(ctx context.Context, key string, defaultValue int) int
+}
+
 var (
-	policyGlobalIP = rateLimitPolicy{
-		maxRequests: 100,
-		window:      60 * time.Second,
-		keyPrefix:   "rl:global:ip",
+	configMu     sync.RWMutex
+	configReader configSource
+
+	// policyCacheTTL membatasi seberapa sering database dibaca. Lima detik
+	// dipilih dengan sadar: perubahan admin harus berlaku tanpa restart, tetapi
+	// membaca config pada setiap request OTP akan menambah satu query ke jalur
+	// terpanas di layanan ini.
+	policyCacheTTL = 5 * time.Second
+
+	policyCacheMu sync.Mutex
+	policyCache   = map[string]cachedPolicy{}
+)
+
+type cachedPolicy struct {
+	max       int
+	window    time.Duration
+	expiresAt time.Time
+}
+
+// SetConfigSource memasang pembaca konfigurasi. Tanpa pemanggilan ini seluruh
+// kebijakan memakai default - persis perilaku sebelum perubahan ini.
+func SetConfigSource(src configSource) {
+	configMu.Lock()
+	configReader = src
+	configMu.Unlock()
+	InvalidatePolicyCache()
+}
+
+// InvalidatePolicyCache memaksa pembacaan berikutnya mengambil nilai terbaru.
+func InvalidatePolicyCache() {
+	policyCacheMu.Lock()
+	policyCache = map[string]cachedPolicy{}
+	policyCacheMu.Unlock()
+}
+
+// resolve mengembalikan kebijakan efektif: angka dari `system_configs`, atau
+// default bila kuncinya tidak ada.
+func (p rateLimitPolicy) resolve(ctx context.Context) rateLimitPolicy {
+	if p.maxKey == "" && p.windowKey == "" {
+		p.maxRequests, p.window = p.defaultMax, p.defaultWindow
+		return p
 	}
 
+	cacheKey := p.maxKey + "|" + p.windowKey
+	if policyCacheTTL > 0 {
+		policyCacheMu.Lock()
+		cached, ok := policyCache[cacheKey]
+		policyCacheMu.Unlock()
+		if ok && time.Now().Before(cached.expiresAt) {
+			p.maxRequests, p.window = cached.max, cached.window
+			return p
+		}
+	}
+
+	configMu.RLock()
+	reader := configReader
+	configMu.RUnlock()
+
+	maxRequests := p.defaultMax
+	window := p.defaultWindow
+	if reader != nil {
+		maxRequests = reader.GetIntConfig(ctx, p.maxKey, p.defaultMax)
+		windowSeconds := reader.GetIntConfig(ctx, p.windowKey, int(p.defaultWindow/time.Second))
+		if windowSeconds > 0 {
+			window = time.Duration(windowSeconds) * time.Second
+		}
+	}
+
+	// Nol atau negatif diperlakukan sebagai "tidak dikonfigurasi", bukan "tanpa
+	// batas". Limit 0 akan memblokir seluruh permintaan OTP, jadi salah ketik
+	// admin tidak boleh berubah menjadi pemadaman layanan.
+	if maxRequests <= 0 {
+		maxRequests = p.defaultMax
+	}
+	if window <= 0 {
+		window = p.defaultWindow
+	}
+
+	if policyCacheTTL > 0 {
+		policyCacheMu.Lock()
+		policyCache[cacheKey] = cachedPolicy{
+			max:       maxRequests,
+			window:    window,
+			expiresAt: time.Now().Add(policyCacheTTL),
+		}
+		policyCacheMu.Unlock()
+	}
+
+	p.maxRequests, p.window = maxRequests, window
+	return p
+}
+
+// Built-in policies. Ekspor nama variabelnya saja; angka diambil dari config.
+var (
+	policyGlobalIP = rateLimitPolicy{
+		keyPrefix:     "rl:global:ip",
+		maxKey:        "rate_limit.global_ip.max",
+		windowKey:     "rate_limit.global_ip.window_seconds",
+		defaultMax:    100,
+		defaultWindow: 60 * time.Second,
+	}
+
+	// policyOTPSend mengatur batas per-IP untuk pengiriman OTP. Ia dipisahkan
+	// dari batas per-nomor karena dua pola penyalahgunaan yang berbeda: penyerang
+	// yang menyapu banyak nomor terlihat sebagai banyak IP, sedangkan OTP bombing
+	// menghantam satu nomor. Keduanya perlu ambang sendiri.
 	policyOTPSend = rateLimitPolicy{
-		maxRequests: 3,
-		window:      5 * 60 * time.Second,
-		keyPrefix:   "rl:otp:send",
+		keyPrefix:     "rl:otp:send",
+		maxKey:        "rate_limit.otp_send_ip.max",
+		windowKey:     "rate_limit.otp_send_ip.window_seconds",
+		defaultMax:    3,
+		defaultWindow: 5 * time.Minute,
+	}
+
+	// policyOTPSendPhone mengatur batas per-nomor.
+	//
+	// Default 3 per 5 menit SENGAJA sama dengan perilaku sebelum pemisahan ini.
+	// Memisahkan per-nomor dari per-IP adalah perubahan struktur; mengubah
+	// ketatnya sekaligus akan menjadi pelonggaran kontrol keamanan yang tidak
+	// pernah diputuskan siapa pun. Setelah pemisahan ini, operator bisa
+	// mengetatkan atau melonggarkan lewat config - dan itu keputusan mereka,
+	// bukan efek samping refactor.
+	policyOTPSendPhone = rateLimitPolicy{
+		keyPrefix:     "rl:otp:send:phone",
+		maxKey:        "rate_limit.otp_send_phone.max",
+		windowKey:     "rate_limit.otp_send_phone.window_seconds",
+		defaultMax:    3,
+		defaultWindow: 5 * time.Minute,
 	}
 
 	policyOTPVerify = rateLimitPolicy{
-		maxRequests: 5,
-		window:      10 * 60 * time.Second, // 10 min — longer than OTP TTL
-		keyPrefix:   "rl:otp:verify",
+		keyPrefix:     "rl:otp:verify",
+		maxKey:        "rate_limit.otp_verify_ip.max",
+		windowKey:     "rate_limit.otp_verify_ip.window_seconds",
+		defaultMax:    5,
+		defaultWindow: 10 * time.Minute, // 10 min — longer than OTP TTL
 	}
 
 	policyAuthIP = rateLimitPolicy{
-		maxRequests: 20,
-		window:      60 * time.Second,
-		keyPrefix:   "rl:auth:ip",
+		keyPrefix:     "rl:auth:ip",
+		maxKey:        "rate_limit.auth_ip.max",
+		windowKey:     "rate_limit.auth_ip.window_seconds",
+		defaultMax:    20,
+		defaultWindow: 60 * time.Second,
 	}
 )
 
@@ -80,11 +224,16 @@ func NewRateLimiter(rdb *redis.Client, policy rateLimitPolicy) *RateLimiter {
 // allow returns (allowed bool, current int, retryAfter time.Duration).
 // Uses Redis INCR + EXPIRE for an approximate sliding window.
 func (rl *RateLimiter) allow(ctx context.Context, key string) (bool, int, time.Duration) {
-	fullKey := fmt.Sprintf("%s:%s", rl.policy.keyPrefix, key)
+	// Kebijakan di-resolve per pemanggilan: inilah yang membuat perubahan dari
+	// admin berlaku tanpa restart. Tanpa resolve, limiter memakai default yang
+	// dirakit sekali saat paket diinisialisasi.
+	policy := rl.policy.resolve(ctx)
+
+	fullKey := fmt.Sprintf("%s:%s", policy.keyPrefix, key)
 
 	pipe := rl.rdb.Pipeline()
 	incrCmd := pipe.Incr(ctx, fullKey)
-	pipe.Expire(ctx, fullKey, rl.policy.window)
+	pipe.Expire(ctx, fullKey, policy.window)
 
 	if _, err := pipe.Exec(ctx); err != nil {
 		// Redis unavailable: fail-open (allow the request, log the error).
@@ -93,11 +242,11 @@ func (rl *RateLimiter) allow(ctx context.Context, key string) (bool, int, time.D
 	}
 
 	current := int(incrCmd.Val())
-	if current > rl.policy.maxRequests {
+	if current > policy.maxRequests {
 		// Calculate remaining TTL for Retry-After header.
 		ttl, err := rl.rdb.TTL(ctx, fullKey).Result()
 		if err != nil || ttl <= 0 {
-			ttl = rl.policy.window
+			ttl = policy.window
 		}
 		return false, current, ttl
 	}
@@ -119,9 +268,13 @@ func LimitByIP(rdb *redis.Client) func(http.HandlerFunc) http.HandlerFunc {
 			ip := realClientIP(r)
 			allowed, current, retryAfter := limiter.allow(ctx, ip)
 
+			// Header memakai kebijakan yang sudah di-resolve, bukan variabel paket
+			// mentah - variabel paket hanya membawa default, bukan nilai efektif.
+			effective := policyGlobalIP.resolve(ctx)
+
 			// Always expose rate limit headers (RFC 6585)
-			w.Header().Set("X-RateLimit-Limit", strconv.Itoa(policyGlobalIP.maxRequests))
-			w.Header().Set("X-RateLimit-Remaining", strconv.Itoa(max(0, policyGlobalIP.maxRequests-current)))
+			w.Header().Set("X-RateLimit-Limit", strconv.Itoa(effective.maxRequests))
+			w.Header().Set("X-RateLimit-Remaining", strconv.Itoa(max(0, effective.maxRequests-current)))
 
 			if !allowed {
 				w.Header().Set("Retry-After", strconv.Itoa(int(retryAfter.Seconds())))
@@ -211,8 +364,9 @@ func LimitAuthEndpoints(rdb *redis.Client) func(http.HandlerFunc) http.HandlerFu
 			ip := realClientIP(r)
 			allowed, current, retryAfter := limiter.allow(ctx, ip)
 
-			w.Header().Set("X-RateLimit-Limit", strconv.Itoa(policyAuthIP.maxRequests))
-			w.Header().Set("X-RateLimit-Remaining", strconv.Itoa(max(0, policyAuthIP.maxRequests-current)))
+			effective := policyAuthIP.resolve(ctx)
+			w.Header().Set("X-RateLimit-Limit", strconv.Itoa(effective.maxRequests))
+			w.Header().Set("X-RateLimit-Remaining", strconv.Itoa(max(0, effective.maxRequests-current)))
 
 			if !allowed {
 				w.Header().Set("Retry-After", strconv.Itoa(int(retryAfter.Seconds())))
@@ -240,7 +394,10 @@ func LimitAuthEndpoints(rdb *redis.Client) func(http.HandlerFunc) http.HandlerFu
 // Returns (allowed bool, retryAfterSeconds int).
 // Call this AFTER parsing the phone number from the request body.
 func CheckOTPPhoneLimit(ctx context.Context, rdb *redis.Client, phoneNumber string) (bool, int) {
-	limiter := NewRateLimiter(rdb, policyOTPSend)
+	// Batas per-nomor memakai kebijakannya sendiri. Sebelumnya fungsi ini memakai
+	// policyOTPSend yang sama dengan batas per-IP, sehingga mengetatkan salah
+	// satunya ikut mengetatkan yang lain tanpa cara memisahkannya.
+	limiter := NewRateLimiter(rdb, policyOTPSendPhone)
 	// Sanitize phone for Redis key (remove non-alphanumeric)
 	safePhone := sanitizePhoneKey(phoneNumber)
 	allowed, _, retryAfter := limiter.allow(ctx, safePhone)

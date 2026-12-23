@@ -187,6 +187,9 @@ func TestLimitOTPVerify_BlocksAfterFiveAttempts(t *testing.T) {
 
 func TestCheckOTPPhoneLimit_AllowsNewPhone(t *testing.T) {
 	rdb := newTestRedis(t)
+	// Batas per-nomor punya prefix sendiri sejak dipisahkan dari batas per-IP.
+	// Pola `*` tetap mencakup keduanya, jadi pembersihan di sini tidak perlu
+	// menyebut prefix baru satu per satu.
 	flushTestKeys(t, rdb, "rl:otp:send:*")
 	defer flushTestKeys(t, rdb, "rl:otp:send:*")
 
@@ -203,7 +206,12 @@ func TestCheckOTPPhoneLimit_BlocksAfterLimit(t *testing.T) {
 	phone := "+6281999888777"
 	// sanitizePhoneKey keeps '+', so the key uses the full phone with '+'
 	safePhone := "+6281999888777"
-	key := "rl:otp:send:" + safePhone
+	// Prefix `rl:otp:send:phone:` dipakai batas per-nomor. Sebelumnya batas
+	// per-nomor dan per-IP berbagi prefix yang sama, sehingga mengetatkan salah
+	// satunya ikut mengetatkan yang lain tanpa cara memisahkannya. Test ini
+	// mengunci PERILAKU (nomor yang sudah di batas harus diblokir), bukan nama
+	// key lama.
+	key := "rl:otp:send:phone:" + safePhone
 	flushTestKeys(t, rdb, key)
 	defer flushTestKeys(t, rdb, key)
 

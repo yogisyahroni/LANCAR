@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
+	"strings"
 	"tembus/auth-service/internal/domain"
 	"time"
 
@@ -718,6 +720,30 @@ func (r *postgresRepo) GetStringConfig(ctx context.Context, key string, defaultV
 		return defaultValue
 	}
 	return valString
+}
+
+// GetIntConfig membaca angka dari system_configs.
+//
+// Kolom `value` bertipe JSONB (lihat database/migrations/00019_add_system_configs.sql),
+// sehingga `SELECT value` ke string akan memuat bentuk JSON-nya. `#>> '{}'` mengambil
+// teks di dalamnya tanpa tanda kutip, sama seperti yang sudah dipakai payment-service
+// (`postgres_repository.go:487`). Tanpa cast itu, "3" terbaca sebagai `3` yang masih
+// JSON dan gagal diurai.
+//
+// Setiap kegagalan - baris tidak ada, nilai bukan angka, koneksi putus - jatuh ke
+// defaultValue. Itu penting: rate limiter yang menganggap konfigurasi tak terbaca
+// sebagai "tanpa batas" akan berubah menjadi celah saat database sedang bermasalah.
+func (r *postgresRepo) GetIntConfig(ctx context.Context, key string, defaultValue int) int {
+	var raw string
+	err := r.readDB.QueryRowContext(ctx, "SELECT value #>> '{}' FROM system_configs WHERE key = $1 LIMIT 1", key).Scan(&raw)
+	if err != nil {
+		return defaultValue
+	}
+	parsed, convErr := strconv.Atoi(strings.TrimSpace(raw))
+	if convErr != nil {
+		return defaultValue
+	}
+	return parsed
 }
 
 func (r *postgresRepo) UpdateBankProfile(ctx context.Context, userID, bankName, accountNumber, accountHolder string) error {
