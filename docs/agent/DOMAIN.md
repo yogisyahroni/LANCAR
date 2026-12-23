@@ -14,7 +14,9 @@ Dokumen ini bukan nasihat hukum. Pertanyaan legal, pajak, dan perlindungan data 
 
 ## 1. MODEL BISNIS
 
-LANCAR adalah platform logistik hyperlocal dengan tiga vertikal: paket (P2P, 2-kaki, 3-kaki), food delivery, dan ride-hailing. Model pendapatannya adalah komisi platform dari setiap transaksi, ditambah biaya layanan lain yang dikonfigurasi admin.
+LANCAR adalah platform logistik hyperlocal dengan tiga vertikal: paket on-demand (P2P), food delivery, dan ride-hailing. Selain itu ada vertikal mitra: tambal ban, towing, dan aggregator 3PL. Model pendapatannya adalah komisi platform dari setiap transaksi, ditambah biaya layanan lain yang dikonfigurasi admin.
+
+Model relay 2-kaki dan 3-kaki **bukan** model aktif dan tidak akan pernah dibangun. `CONFIRMED` dari KEPUTUSAN PEMILIK 2026-12-11 (`docs/decisions/PENDING-2026-12-11-courier-assignment-source.md` seksi 0), ditegakkan di `database/migrations/20260526000002_retire_relay_models_p2p_only.sql` (flag `model_two_legs`, `model_three_legs`, `three_legs_relay` dimatikan dan ditandai `retired`) dan `database/migrations/20261223000002_retire_relay_models_residue.sql` (baris konfigurasi pensiun dihapus, constraint disempitkan). Order baru dengan model itu ditolak di `backend/order-service/internal/domain/quote.go` (`ValidateRequestedModels`).
 
 | Klaim | Tag | Sumber |
 |---|---|---|
@@ -46,14 +48,16 @@ Catatan implementasi: identity kurir dapat muncul sebagai `users.id` atau `couri
 
 Status kanonis ada di `backend/order-service/internal/domain/order.go:8-47`. Semua transisi status wajib lewat `TransitionOrder` / `TransitionOrderBatch` (`domain/order_transition.go`), tidak boleh update kolom status langsung.
 
-### 3.1 Paket (P2P, 2-kaki, 3-kaki)
+### 3.1 Paket (P2P)
 
 ```
 pending_payment -> searching -> accepted -> pickup_arrived -> picking_up -> picked_up
--> (relay per leg) -> delivering -> delivered
+-> delivering -> delivered
 ```
 
-Cabang: `cancelled`, `failed_delivery`, `return_to_sender`, `no_courier_found`. Relay 2/3-kaki memakai `order_legs`; satu order dapat memiliki beberapa leg dengan kurir berbeda. `CONFIRMED` dari `order.go` dan PRD Seksi 9.
+Cabang: `cancelled`, `failed_delivery`, `return_to_sender`, `no_courier_found`. Setiap order paket memiliki tepat satu leg eksekusi: `order_legs.leg_number` dikunci `= 1` oleh `database/migrations/20261211000002_order_legs_single_leg.sql`. `CONFIRMED` dari `order.go`, PRD Seksi 9, dan migrasi tersebut.
+
+Satu-satunya model paket yang dijual adalah P2P. Model relay 2-kaki/3-kaki (handoff antar kurir berantai) dibatalkan pemilik sebelum dibangun: tidak pernah ada status `in_relay`, tidak ada handoff rantai, dan tidak ada pemanggilan multi-leg. Kode yang masih memetakan `two_legs`/`three_legs` ke kategori `package_on_demand` hanya melayani baris historis; permintaan baru dengan model itu ditolak `ValidateRequestedModels`. `CONFIRMED` dari KEPUTUSAN PEMILIK 2026-12-11 dan migrasi `20261223000002`.
 
 ### 3.2 Food
 
@@ -247,9 +251,10 @@ Hal yang harus ditangani kode dan operasi, bukan hanya happy path:
 
 | Istilah | Arti |
 |---|---|
-| Order | Unit transaksi customer, satu atau beberapa leg. |
-| Leg | Segmen pengiriman dengan satu kurir; relay 2/3-kaki punya beberapa leg. |
-| Model | Jenis layanan: P2P, 2-kaki, 3-kaki, food, ride, dan mitra (tambal ban, towing, aggregator). |
+| Order | Unit transaksi customer. Sejak relay dibatalkan, satu order hanya punya satu leg eksekusi. |
+| Leg | Segmen pengiriman untuk satu kurir. `leg_number` dikunci `= 1`; relay berantai tidak ada. |
+| Model | Jenis layanan aktif: P2P, food, grocery, ride, dan mitra (tambal ban, towing, aggregator). `two_legs`/`three_legs` hanya nilai historis, bukan pilihan yang dijual. |
+| `hub_and_spoke` | Route model milik produk aggregator 3PL (`tembus_aggregator`, `price_mode = quote`), bukan sisa relay. Dipakai untuk ekspedisi antar-kota. |
 | `service_category` | Kategori kanonis order: `package_on_demand`, `food`, `tambal_ban`, `aggregator`, `towing`, `ride_hailing`. |
 | `can_ride` | Nama katalog/kapabilitas untuk ride, bukan nama feature flag. Feature flag ride adalah `ride_hailing`. |
 | Escrow | Dana customer yang sudah dibayar tetapi belum menjadi pendapatan/payout. |

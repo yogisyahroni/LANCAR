@@ -69,6 +69,14 @@ func (s *orderServiceImpl) CreateOrder(ctx context.Context, userID string, req d
 			CurrentTotal: estimate.TotalPriceIDR,
 		}
 	}
+
+	// A quote minted before the relay models were retired could still sit in
+	// Redis. Validate the model the quote carries, not the incoming request body,
+	// so a cached retired model cannot become an order even though Estimate now
+	// refuses it.
+	if err := domain.ValidateRequestedModels([]string{estimate.Model}); err != nil {
+		return nil, err
+	}
 	if err := validateDynamicPricingQuote(ctx, s.redisRepo, s.pricingRepo, s.configRepo, estimate); err != nil {
 		return nil, err
 	}

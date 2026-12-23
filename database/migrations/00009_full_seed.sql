@@ -170,8 +170,7 @@ ON CONFLICT (phone_number) DO NOTHING;
 INSERT INTO vouchers (code, name, type, value, min_order_idr, quota, is_active, valid_until)
 VALUES
     ('TEMBUS10',   'Diskon 10% Semua Model',  'percentage',    10,    15000, 500,  TRUE, NOW() + INTERVAL '6 months'),
-    ('NEWUSER20K', 'Voucher User Baru 20rb',  'fixed',         20000, 0,     1000, TRUE, NOW() + INTERVAL '3 months'),
-    ('RELAY2KAKI', 'Gratis 2-Kaki Pertama',   'free_shipping', 18000, 10000, 200,  TRUE, NOW() + INTERVAL '2 months')
+    ('NEWUSER20K', 'Voucher User Baru 20rb',  'fixed',         20000, 0,     1000, TRUE, NOW() + INTERVAL '3 months')
 ON CONFLICT (code) DO NOTHING;
 
 -- +goose Down

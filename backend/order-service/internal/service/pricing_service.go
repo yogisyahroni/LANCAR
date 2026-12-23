@@ -71,6 +71,13 @@ const (
 )
 
 func (s *pricingServiceImpl) Estimate(ctx context.Context, req domain.PricingEstimateRequest) (*domain.PricingEstimateResponse, error) {
+	// Retired relay models are refused before anything else: pricing them would
+	// hand a stale client a quote for a product that no longer exists, and the
+	// order would then be created as an ordinary on-demand parcel.
+	if err := domain.ValidateRequestedModels(req.Models); err != nil {
+		return nil, err
+	}
+
 	// AUD-009 butir 4: kill switch harus menahan HARGA, bukan hanya pembuatan
 	// order. Tanpa ini, layanan yang dimatikan operator tetap menampilkan
 	// estimasi dan tampak bisa dipesan sampai pengguna gagal di langkah terakhir.

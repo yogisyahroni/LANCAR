@@ -8655,7 +8655,7 @@ CREATE TABLE public.order_legs (
     safety_control_by uuid,
     CONSTRAINT order_legs_cancellation_compensation_nonnegative CHECK ((cancellation_compensation_idr >= 0)),
     CONSTRAINT order_legs_extra_service_compensation_nonnegative CHECK ((extra_service_compensation_idr >= 0)),
-    CONSTRAINT order_legs_leg_number_check CHECK ((leg_number = ANY (ARRAY[1, 2, 3]))),
+    CONSTRAINT order_legs_leg_number_check CHECK ((leg_number = 1)),
     CONSTRAINT order_legs_return_compensation_nonnegative CHECK ((return_compensation_idr >= 0)),
     CONSTRAINT order_legs_safety_control_state_check CHECK (((safety_control_state)::text = ANY ((ARRAY['NONE'::character varying, 'PAUSED'::character varying, 'HELD'::character varying, 'REASSIGN_REQUESTED'::character varying])::text[]))),
     CONSTRAINT order_legs_toll_reimbursement_nonnegative CHECK ((toll_reimbursement_idr >= 0))
@@ -10401,7 +10401,7 @@ CREATE TABLE public.delivery_service_products (
     CONSTRAINT delivery_service_products_proof_min_accuracy_m_check CHECK (((proof_min_accuracy_m >= 1) AND (proof_min_accuracy_m <= 500))),
     CONSTRAINT delivery_service_products_provider_search_timeout_minutes_check CHECK (((provider_search_timeout_minutes >= 1) AND (provider_search_timeout_minutes <= 1440))),
     CONSTRAINT delivery_service_products_regular_max_reschedule_attempts_check CHECK (((regular_max_reschedule_attempts >= 0) AND (regular_max_reschedule_attempts <= 10))),
-    CONSTRAINT delivery_service_products_route_model_check CHECK (((route_model)::text = ANY (ARRAY['p2p'::text, 'two_legs'::text, 'three_legs'::text, 'hub_and_spoke'::text])))
+    CONSTRAINT delivery_service_products_route_model_check CHECK (((route_model)::text = ANY (ARRAY['p2p'::text, 'hub_and_spoke'::text])))
 );
 
 
@@ -13323,8 +13323,7 @@ CREATE MATERIALIZED VIEW public.mv_customer_daily_stats AS
     sum(o.total_price_idr) AS total_spent_idr,
     avg(o.total_price_idr) AS avg_order_value_idr,
     avg(o.distance_km) AS avg_distance_km,
-    count(*) FILTER (WHERE ((o.model)::text = 'p2p'::text)) AS p2p_count,
-    count(*) FILTER (WHERE ((o.model)::text = 'two_legs'::text)) AS two_legs_count
+    count(*) FILTER (WHERE ((o.model)::text = 'p2p'::text)) AS p2p_count
    FROM public.orders o
   WHERE ((o.status)::text <> 'pending_payment'::text)
   GROUP BY o.customer_id, (date((o.created_at AT TIME ZONE 'Asia/Jakarta'::text)))
@@ -13384,60 +13383,6 @@ CREATE MATERIALIZED VIEW public.mv_order_funnel AS
     count(orders.id) AS order_count
    FROM public.orders
   GROUP BY (date_trunc('day'::text, orders.created_at)), orders.status
-  WITH NO DATA;
-
-
---
--- Name: mv_readiness_three_legs; Type: MATERIALIZED VIEW; Schema: public; Owner: -
---
-
-CREATE MATERIALIZED VIEW public.mv_readiness_three_legs AS
- WITH zone_stats AS (
-         SELECT z.name AS zone_name,
-            count(cp.id) AS courier_count,
-                CASE
-                    WHEN (count(cp.id) >= 30) THEN true
-                    ELSE false
-                END AS is_ready
-           FROM ((public.zones z
-             LEFT JOIN public.courier_zones cz ON ((z.id = cz.zone_id)))
-             LEFT JOIN public.courier_profiles cp ON (((cz.courier_id = cp.id) AND (cp.is_online = true))))
-          GROUP BY z.name
-        ), metrics_calc AS (
-         SELECT COALESCE(( SELECT round(avg(
-                        CASE
-                            WHEN ((orders.status)::text = 'delivered'::text) THEN 100
-                            ELSE 0
-                        END)) AS round
-                   FROM public.orders
-                  WHERE (((orders.model)::text = 'two_legs'::text) AND (orders.created_at >= (now() - '30 days'::interval)))), (0)::numeric) AS sla_stability,
-            COALESCE(( SELECT round(avg(zone_stats.courier_count)) AS round
-                   FROM zone_stats), (0)::numeric) AS courier_density,
-            COALESCE(( SELECT round(((count(*))::numeric / 7.0)) AS round
-                   FROM public.orders
-                  WHERE (orders.created_at >= (now() - '7 days'::interval))), (0)::numeric) AS daily_volume
-        ), aggregated_data AS (
-         SELECT jsonb_build_object('metrics', jsonb_build_array(jsonb_build_object('title', 'SLA Stability', 'current', m.sla_stability, 'target', 93, 'unit', '%', 'description', 'Average 2-Kaki SLA over the last 4 weeks.'), jsonb_build_object('title', 'Courier Density', 'current', m.courier_density, 'target', 30, 'unit', ' Avg', 'description', 'Minimum courier count per key operational zone.'), jsonb_build_object('title', 'Daily Volume', 'current', m.daily_volume, 'target', 200, 'unit', ' Ord', 'description', 'Minimum total daily orders for relay routes.')), 'zones', ( SELECT jsonb_agg(jsonb_build_object('zone', zone_stats.zone_name, 'courier', zone_stats.courier_count, 'ready', zone_stats.is_ready)) AS jsonb_agg
-                   FROM zone_stats), 'overall_ready', ((m.sla_stability >= (93)::numeric) AND (m.courier_density >= (30)::numeric) AND (m.daily_volume >= (200)::numeric)), 'can_activate', ((m.sla_stability >= (93)::numeric) AND (m.courier_density >= (30)::numeric) AND (m.daily_volume >= (200)::numeric)), 'estimated_ready_in_weeks',
-                CASE
-                    WHEN ((m.sla_stability >= (93)::numeric) AND (m.courier_density >= (30)::numeric) AND (m.daily_volume >= (200)::numeric)) THEN (0)::numeric
-                    ELSE GREATEST((0)::numeric, ceil((((200)::numeric - m.daily_volume) / 20.0)), ceil((((30)::numeric - m.courier_density) / 5.0)))
-                END) AS readiness_data,
-            ((m.sla_stability >= (93)::numeric) AND (m.courier_density >= (30)::numeric) AND (m.daily_volume >= (200)::numeric)) AS overall_ready,
-                CASE
-                    WHEN ((m.sla_stability >= (93)::numeric) AND (m.courier_density >= (30)::numeric) AND (m.daily_volume >= (200)::numeric)) THEN (0)::numeric
-                    ELSE GREATEST((0)::numeric, ceil((((200)::numeric - m.daily_volume) / 20.0)), ceil((((30)::numeric - m.courier_density) / 5.0)))
-                END AS estimated_ready_in_weeks,
-            ((m.sla_stability >= (93)::numeric) AND (m.courier_density >= (30)::numeric) AND (m.daily_volume >= (200)::numeric)) AS can_activate,
-            now() AS last_updated
-           FROM metrics_calc m
-        )
- SELECT aggregated_data.readiness_data,
-    aggregated_data.overall_ready,
-    aggregated_data.estimated_ready_in_weeks,
-    aggregated_data.can_activate,
-    aggregated_data.last_updated
-   FROM aggregated_data
   WITH NO DATA;
 
 
@@ -13528,21 +13473,6 @@ CREATE MATERIALIZED VIEW public.mv_sla_compliance AS
    FROM public.order_legs ol
   WHERE ((ol.status)::text = 'completed'::text)
   GROUP BY (date_trunc('day'::text, ol.completed_at)), ol.zone_id, ol.courier_id
-  WITH NO DATA;
-
-
---
--- Name: mv_three_legs_readiness; Type: MATERIALIZED VIEW; Schema: public; Owner: -
---
-
-CREATE MATERIALIZED VIEW public.mv_three_legs_readiness AS
- SELECT z.id AS zone_id,
-    z.name AS zone_name,
-    count(c.id) AS active_couriers
-   FROM ((public.zones z
-     LEFT JOIN public.courier_zones cz ON ((z.id = cz.zone_id)))
-     LEFT JOIN public.courier_profiles c ON (((cz.courier_id = c.id) AND (c.is_online = true))))
-  GROUP BY z.id, z.name
   WITH NO DATA;
 
 
@@ -14589,7 +14519,7 @@ CREATE TABLE public.pricing_configs (
     weather_multiplier numeric(6,2) DEFAULT 1.00 NOT NULL,
     traffic_multiplier numeric(6,2) DEFAULT 1.00 NOT NULL,
     volumetric_div integer DEFAULT 6000 NOT NULL,
-    CONSTRAINT pricing_configs_model_check CHECK (((model)::text = ANY ((ARRAY['p2p'::character varying, 'two_legs'::character varying, 'three_legs'::character varying])::text[]))),
+    CONSTRAINT pricing_configs_model_check CHECK (((model)::text = ANY ((ARRAY['p2p'::character varying])::text[]))),
     CONSTRAINT pricing_configs_volumetric_div_positive CHECK ((volumetric_div > 0))
 );
 
@@ -15974,7 +15904,7 @@ CREATE TABLE public.sla_configs (
     is_active boolean DEFAULT true,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT sla_configs_model_check CHECK (((model)::text = ANY ((ARRAY['p2p'::character varying, 'two_legs'::character varying, 'three_legs'::character varying])::text[])))
+    CONSTRAINT sla_configs_model_check CHECK (((model)::text = ANY ((ARRAY['p2p'::character varying])::text[])))
 );
 
 
@@ -27601,13 +27531,6 @@ CREATE INDEX idx_mv_order_funnel_date ON public.mv_order_funnel USING btree (rep
 
 
 --
--- Name: idx_mv_readiness_three_legs_updated; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX idx_mv_readiness_three_legs_updated ON public.mv_readiness_three_legs USING btree (last_updated);
-
-
---
 -- Name: idx_mv_scan_accuracy_date; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -27626,13 +27549,6 @@ CREATE INDEX idx_mv_sla_compliance_courier ON public.mv_sla_compliance USING btr
 --
 
 CREATE INDEX idx_mv_sla_compliance_date ON public.mv_sla_compliance USING btree (report_date);
-
-
---
--- Name: idx_mv_three_legs_readiness_zone_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX idx_mv_three_legs_readiness_zone_id ON public.mv_three_legs_readiness USING btree (zone_id);
 
 
 --
