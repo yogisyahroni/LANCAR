@@ -33,7 +33,7 @@ func (r *roadsideCollectionRepo) ReserveRoadsideAdjustmentPayment(ctx context.Co
 	if err != nil {
 		return nil, false, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var orderID, ownerID, category, status string
 	err = tx.QueryRowContext(ctx, `SELECT o.id::text,o.customer_id::text,COALESCE(o.service_category,''),o.status
   FROM orders o JOIN service_adjustments a ON a.order_id=o.id WHERE a.id=$1 FOR UPDATE OF o`, adjustmentID).Scan(&orderID, &ownerID, &category, &status)
@@ -121,7 +121,7 @@ func (r *roadsideCollectionRepo) SaveRoadsideGatewayResult(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var p domain.Payment
 	err = tx.QueryRowContext(ctx, `SELECT `+paymentColumns+` FROM payments WHERE id=$1 FOR UPDATE`, paymentID).Scan(paymentScanArgs(&p)...)
 	if err != nil {
@@ -167,7 +167,7 @@ func (r *roadsideCollectionRepo) ApplyRoadsideAdjustmentWebhook(ctx context.Cont
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var orderID string
 	err = tx.QueryRowContext(ctx, `SELECT o.id::text FROM orders o JOIN payments p ON p.order_id=o.id
   WHERE p.payment_number=$1 AND p.purpose='service_adjustment' FOR UPDATE OF o`, paymentNumber).Scan(&orderID)

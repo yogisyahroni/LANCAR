@@ -30,7 +30,7 @@ func (r *serviceAdjustmentRepo) Propose(ctx context.Context, req *domain.Propose
 	if err != nil {
 		return nil, fmt.Errorf("begin service adjustment proposal: %w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "service_adjustment:"+req.OrderID); err != nil {
 		return nil, fmt.Errorf("lock service adjustment proposal: %w", err)
 	}
@@ -156,7 +156,7 @@ func (r *serviceAdjustmentRepo) Decide(ctx context.Context, req *domain.DecideSe
 	if err != nil {
 		return nil, fmt.Errorf("begin service adjustment decision: %w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "service_adjustment_decision:"+req.AdjustmentID); err != nil {
 		return nil, fmt.Errorf("lock service adjustment decision: %w", err)
 	}

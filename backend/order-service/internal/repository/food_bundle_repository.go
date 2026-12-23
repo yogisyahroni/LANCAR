@@ -18,7 +18,7 @@ func (r *foodBundleRepository) CreateFoodBundle(ctx context.Context, bundle *dom
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if _, err = tx.ExecContext(ctx, `INSERT INTO food_multi_store_bundles (id, customer_id, status) VALUES ($1::uuid, $2::uuid, $3)`, bundle.ID, bundle.CustomerID, bundle.Status); err != nil {
 		return err
 	}
@@ -84,7 +84,7 @@ func (r *foodBundleRepository) FinalizeFoodBundle(ctx context.Context, bundleID,
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var status string
 	if err = tx.QueryRowContext(ctx, `SELECT status FROM food_multi_store_bundles WHERE id = $1::uuid AND customer_id = $2::uuid FOR UPDATE`, bundleID, customerID).Scan(&status); err == sql.ErrNoRows {
 		return domain.ErrNotFound

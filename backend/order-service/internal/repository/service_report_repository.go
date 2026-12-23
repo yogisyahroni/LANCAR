@@ -22,7 +22,7 @@ func (r *serviceReportRepo) CreateTambalBanReport(ctx context.Context, report *d
 	if err != nil {
 		return fmt.Errorf("begin tambal ban report tx: %w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "tambal_ban_report:"+report.OrderID); err != nil {
 		return fmt.Errorf("lock tambal ban report: %w", err)
@@ -177,7 +177,7 @@ func (r *serviceReportRepo) CreateTowingReport(ctx context.Context, report *doma
 	if err != nil {
 		return fmt.Errorf("begin towing report tx: %w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "towing_report:"+report.OrderID); err != nil {
 		return fmt.Errorf("lock towing report: %w", err)

@@ -1,9 +1,9 @@
 {
   "_comment": "Utang errcheck yang tercatat pada 2026-12-20, saat gate check-lint diperbaiki dan mulai benar-benar memeriksa 12 layanan (sebelumnya hanya 1 karena perintah di dalam loop menghabiskan stdin). Angka ini adalah UTANG, bukan nilai yang benar. Turunkan setiap kali dibayar; jangan pernah dinaikkan.",
   "_recorded_at": "2026-12-20",
-  "_updated_at": "2026-12-23 (auth+payment errcheck lunas; gate dipaku ke golangci-lint v2.16.0)",
-  "_total": 376,
-  "_paid_down": "467 -> 429 -> 376; layanan bersih: ads, auth, datalake-worker, developer-platform, notification, payment, routing, search, support-ai",
+  "_updated_at": "2026-12-23 (order-service: 20 rollback jalur uang dibayar; 259 -> 239)",
+  "_total": 356,
+  "_paid_down": "467 -> 429 -> 376 -> 356; layanan bersih: ads, auth, datalake-worker, developer-platform, notification, payment, routing, search, support-ai",
   "by_service": {
     "ads-service": 0,
     "auth-service": 0,
@@ -12,7 +12,7 @@
     "integration-gateway": 45,
     "merchant-service": 72,
     "notification-service": 0,
-    "order-service": 259,
+    "order-service": 239,
     "payment-service": 0,
     "routing-service": 0,
     "search-service": 0,

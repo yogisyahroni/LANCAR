@@ -19,7 +19,7 @@ func (r *foodGroupRepository) CreateFoodGroup(ctx context.Context, group *domain
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	_, err = tx.ExecContext(ctx, `INSERT INTO food_group_orders (id, merchant_id, creator_user_id, status, deadline, split_enabled, created_at) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7)`, group.ID, group.MerchantID, group.CreatorID, group.Status, group.Deadline, group.Split, group.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("insert food group: %w", err)
@@ -129,7 +129,7 @@ func (r *foodGroupRepository) CloseFoodGroup(ctx context.Context, groupID, userI
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var creator string
 	var status string
 	err = tx.QueryRowContext(ctx, `SELECT creator_user_id::text, status FROM food_group_orders WHERE id = $1::uuid FOR UPDATE`, groupID).Scan(&creator, &status)

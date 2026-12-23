@@ -38,7 +38,7 @@ func (r *roadsideSettlementSourceRepo) FinalizeRoadsideSettlement(ctx context.Co
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var lockedID string
 	if err = tx.QueryRowContext(ctx, `SELECT id::text FROM orders WHERE id=$1 FOR UPDATE`, orderID).Scan(&lockedID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

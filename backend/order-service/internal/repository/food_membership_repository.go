@@ -64,7 +64,7 @@ func (r *foodMembershipRepository) ApplyFoodMembershipPaymentEvent(ctx context.C
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var current domain.FoodMembershipEntitlement
 	var currentPaymentIntent sql.NullString
 	err = tx.QueryRowContext(ctx, `
@@ -154,7 +154,7 @@ func (r *foodMembershipRepository) RecordFoodMembershipSubsidy(ctx context.Conte
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	inserted, err := tx.ExecContext(ctx, `INSERT INTO food_membership_subsidy_ledger (entitlement_id, order_id, amount_idr) VALUES ($1::uuid, $2::uuid, $3) ON CONFLICT (order_id) DO NOTHING`, entitlementID, orderID, amountIDR)
 	if err != nil {
 		return err

@@ -29,7 +29,7 @@ func (r *towingDamageClaimRepo) CreateTowingDamageClaim(ctx context.Context, req
 	if err != nil {
 		return nil, fmt.Errorf("begin towing damage claim: %w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "towing_damage_claim:"+req.OrderID); err != nil {
 		return nil, fmt.Errorf("lock towing damage claim: %w", err)
@@ -89,7 +89,7 @@ func (r *towingDamageClaimRepo) DecideTowingDamageClaim(ctx context.Context, req
 	if err != nil {
 		return nil, fmt.Errorf("begin towing damage claim decision: %w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "towing_damage_claim_decision:"+req.ClaimID); err != nil {
 		return nil, fmt.Errorf("lock towing damage claim decision: %w", err)
 	}
@@ -137,7 +137,7 @@ func (r *towingDamageClaimRepo) ReconcileTowingDamageCompensation(ctx context.Co
 	if err != nil {
 		return nil, fmt.Errorf("begin towing compensation reconciliation: %w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "towing_damage_claim_reconcile:"+req.ClaimID); err != nil {
 		return nil, fmt.Errorf("lock towing compensation reconciliation: %w", err)
 	}

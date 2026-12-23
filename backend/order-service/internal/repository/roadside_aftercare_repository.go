@@ -28,7 +28,7 @@ func (r *roadsideAftercareRepo) SubmitClaim(ctx context.Context, req *domain.Sub
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "roadside-aftercare:"+req.OrderID); err != nil {
 		return nil, err
 	}
@@ -70,7 +70,7 @@ func (r *roadsideAftercareRepo) SubmitRating(ctx context.Context, req *domain.Su
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "roadside-aftercare:"+req.OrderID); err != nil {
 		return nil, err
 	}

@@ -217,7 +217,7 @@ func (r *PostgresPaymentRepo) ApplyVerifiedPayment(ctx context.Context, notice d
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var orderID string
 	if err = tx.GetContext(ctx, &orderID, `SELECT o.id::text FROM orders o JOIN payments p ON p.order_id=o.id WHERE p.id=$1 FOR UPDATE OF o`, notice.PaymentID); err != nil {
 		return nil, err
