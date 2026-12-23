@@ -74,6 +74,60 @@ ON CONFLICT (id) DO UPDATE
       is_open = EXCLUDED.is_open,
       verification_status = EXCLUDED.verification_status;
 
+-- Market WITA (Asia/Makassar, UTC+8) dan WIT (Asia/Jayapura, UTC+9).
+--
+-- Kenapa dua market ini ada di fixture, bukan hanya di komentar: seluruh test
+-- zona sebelumnya bersifat statis - ia memeriksa bentuk SQL dan matematika
+-- helper, bukan perilaku pada data. Akibatnya batas tengah malam WITA/WIT tidak
+-- pernah dijalankan dengan merchant nyata di CI, dan fixture hanya berisi market
+-- 'id' (Asia/Jakarta).
+--
+-- Perbedaan yang diuji: pada 16:59 UTC tanggal 31 Maret, WITA masih
+-- 31 Maret 23:59 waktu lokal sementara WIT sudah 1 April 00:59. Satu menit
+-- kemudian (17:00 UTC) keduanya sudah 1 April. Jadi kedua zona memisahkan
+-- "batch kemarin" dari "batch hari ini" pada menit yang berbeda, dan laporan
+-- harian membaca kalender lokal, bukan kalender sesi database.
+INSERT INTO courier_market_configs (
+  market_code, country_code, currency_code, currency_minor_unit, timezone,
+  display_locale, required_vehicle_types, required_document_types,
+  required_tax_profile, required_payout_methods, policy_version, metadata
+)
+VALUES
+  ('id-wita', 'ID', 'IDR', 0, 'Asia/Makassar', 'id-ID',
+   ARRAY['motor', 'car']::text[], ARRAY[]::text[],
+   '{"required": false}'::jsonb, ARRAY[]::text[], 'courier-market-v1',
+   '{"fixture": true, "zone_label": "WITA"}'::jsonb),
+  ('id-wit', 'ID', 'IDR', 0, 'Asia/Jayapura', 'id-ID',
+   ARRAY['motor', 'car']::text[], ARRAY[]::text[],
+   '{"required": false}'::jsonb, ARRAY[]::text[], 'courier-market-v1',
+   '{"fixture": true, "zone_label": "WIT"}'::jsonb)
+ON CONFLICT (market_code) DO UPDATE
+  SET timezone = EXCLUDED.timezone,
+      is_active = TRUE,
+      metadata = EXCLUDED.metadata;
+
+-- Dua merchant dengan operating_timezone berbeda, supaya laporan harian,
+-- jendela iklan, dan validasi order terjadwal bisa diuji pada instant yang sama
+-- di zona yang berbeda.
+INSERT INTO merchants (id, user_id, nama_toko, alamat, market_code, operating_timezone, is_open, verification_status)
+VALUES
+  ('00000000-0000-4000-8000-00000000f011',
+   '00000000-0000-4000-8000-00000000f001',
+   'Fixture Kitchen WITA', 'Jl. Fixture No. 2, Makassar',
+   'id-wita', 'Asia/Makassar', TRUE, 'approved'),
+  ('00000000-0000-4000-8000-00000000f012',
+   '00000000-0000-4000-8000-00000000f001',
+   'Fixture Kitchen WIT', 'Jl. Fixture No. 3, Jayapura',
+   'id-wit', 'Asia/Jayapura', TRUE, 'approved')
+ON CONFLICT (id) DO UPDATE
+  SET user_id = EXCLUDED.user_id,
+      nama_toko = EXCLUDED.nama_toko,
+      alamat = EXCLUDED.alamat,
+      market_code = EXCLUDED.market_code,
+      operating_timezone = EXCLUDED.operating_timezone,
+      is_open = EXCLUDED.is_open,
+      verification_status = EXCLUDED.verification_status;
+
 -- Outlet. Diperlukan test yang membaca laporan per cabang
 -- (TestMerchantBranchScopedReportsIntegration): tanpa baris ini test berhenti
 -- dengan "resolve fixture order branch: sql: no rows in result set".
