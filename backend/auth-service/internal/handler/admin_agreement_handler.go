@@ -97,7 +97,7 @@ func (h *AdminAgreementHandler) DownloadAgreementPDF(w http.ResponseWriter, r *h
 	if agreement.PDFPath != nil {
 		pdfFile, openErr := openAgreementPDFUnderRoot(uploadPath, *agreement.PDFPath)
 		if openErr == nil {
-			defer pdfFile.Close()
+			defer func() { _ = pdfFile.Close() }()
 			if info, statErr := pdfFile.Stat(); statErr == nil {
 				shortID := id
 				if len(shortID) > 8 {
@@ -116,7 +116,7 @@ func (h *AdminAgreementHandler) DownloadAgreementPDF(w http.ResponseWriter, r *h
 	if agreement.HTMLContent != nil {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(fmt.Sprintf(`<!DOCTYPE html>
+		_, _ = fmt.Fprintf(w, `<!DOCTYPE html>
 <html><head><meta charset="UTF-8"><title>Perjanjian TEMBUS</title>
 <style>
   @page { size: A4; margin: 2cm; }
@@ -131,7 +131,7 @@ func (h *AdminAgreementHandler) DownloadAgreementPDF(w http.ResponseWriter, r *h
   </button>
 </div>
 %s
-</body></html>`, *agreement.HTMLContent)))
+</body></html>`, *agreement.HTMLContent)
 		return
 	}
 

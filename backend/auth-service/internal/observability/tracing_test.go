@@ -44,7 +44,7 @@ func TestInitTracingRejectsLocalhostCollectorInProduction(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf")
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318")
 	t.Setenv("ENVIRONMENT", "production")
-	defer os.Unsetenv("NODE_ENV")
+	defer func() { _ = os.Unsetenv("NODE_ENV") }()
 
 	shutdown, err := InitTracing(context.Background(), "auth-service-test")
 	if err == nil {

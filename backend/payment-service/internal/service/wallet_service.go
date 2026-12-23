@@ -71,7 +71,7 @@ func createInvoiceViaGateway(ctx context.Context, orderID string, grossAmountIDR
 	if err != nil {
 		return invoiceResponse{}, fmt.Errorf("payment gateway request failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return invoiceResponse{}, fmt.Errorf("payment gateway rejected with status %d", resp.StatusCode)

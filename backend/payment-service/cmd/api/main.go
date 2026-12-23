@@ -128,7 +128,7 @@ func main() {
 	if err != nil {
 		log.Fatal("Could not connect to database:", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	db.SetMaxOpenConns(25)
 	db.SetMaxIdleConns(5)

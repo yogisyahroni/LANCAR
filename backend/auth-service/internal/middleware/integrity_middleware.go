@@ -55,7 +55,7 @@ func DeviceIntegrityMiddleware(auditRepo domain.AuditRepository, configRepo doma
 			WriteError(w, http.StatusInternalServerError, "ERR_NETWORK", "Failed to contact Play Integrity API", GetCorrelationID(r.Context()), "", "")
 			return
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 
 		if resp.StatusCode != http.StatusOK {
 			WriteError(w, http.StatusUnauthorized, "ERR_FRAUD_DETECTED", "Device integrity validation failed. Fake GPS or unauthorized modification detected.", GetCorrelationID(r.Context()), "", "")

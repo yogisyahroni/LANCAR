@@ -215,6 +215,15 @@ jobs:
         run: |
           node --check scripts/ci/staging/core-part-a-contract.mjs
           node --test scripts/ci/staging/core-part-a-contract.test.mjs
+      # BUG-CI-LINT-VERSION-SKEW-001: kedua workflow dulu menginstal jalur
+      # modul v1 `.../golangci-lint/cmd/golangci-lint@latest` (= v1.64.8),
+      # sedangkan pengembang memakai v2.16.0. Binari yang berbeda membuat
+      # "hijau di CI" tidak berarti "bersih di lokal". Guard ini menjaga pin
+      # itu tidak kembali longgar tanpa satu pun commit.
+      - name: Validate golangci-lint pin
+        run: |
+          node --check scripts/ci/golangci-pin-guard.mjs
+          node --test scripts/ci/golangci-pin-guard.test.mjs
 
   maps-runtime-guard:
     name: Maps Runtime Guard
@@ -347,7 +356,7 @@ jobs:
       - name: Run golangci-lint
         working-directory: backend/auth-service
         run: |
-          go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
           golangci-lint run ./... --timeout=5m
       - name: Run tests
         working-directory: ./backend/auth-service
@@ -420,7 +429,7 @@ jobs:
       - name: Run golangci-lint
         working-directory: backend/routing-service
         run: |
-          go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
           golangci-lint run ./... --timeout=5m
       - name: Run tests
         working-directory: ./backend/routing-service
@@ -448,7 +457,7 @@ jobs:
       - name: Run golangci-lint
         working-directory: ./backend/developer-platform-service
         run: |
-          go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
           golangci-lint run ./... --timeout=5m
       - name: Run tests with race detector
         working-directory: ./backend/developer-platform-service

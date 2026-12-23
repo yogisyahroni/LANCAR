@@ -145,7 +145,7 @@ func sendSlack(alert Alert) {
 		log.Printf("[alerting] Slack send failed: %v", err)
 		return
 	}
-	resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 }
 
 func sendTelegram(alert Alert) {
@@ -170,5 +170,5 @@ func sendTelegram(alert Alert) {
 		log.Printf("[alerting] Telegram send failed: %v", err)
 		return
 	}
-	resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 }

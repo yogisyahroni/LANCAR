@@ -98,7 +98,7 @@ func (c *Client) CreateInvoice(ctx context.Context, req CreateInvoiceRequest) (*
 	if err != nil {
 		return nil, fmt.Errorf("xendit request failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
@@ -157,7 +157,7 @@ func (c *Client) CreateDisbursement(ctx context.Context, req CreateDisbursementR
 	if err != nil {
 		return nil, fmt.Errorf("xendit request failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {

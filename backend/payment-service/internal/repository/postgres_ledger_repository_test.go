@@ -22,7 +22,7 @@ func TestCreateJournalWithEntriesRequiresTransaction(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sqlmock: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	repo := NewPostgresLedgerRepository(db)
 
@@ -49,7 +49,7 @@ func TestCreateJournalWithEntriesWritesJournalThenEntries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sqlmock: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	mock.ExpectBegin()
 	tx, err := db.Begin()
@@ -110,7 +110,7 @@ func TestCreateJournalWithEntriesStopsOnEntryFailure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sqlmock: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	mock.ExpectBegin()
 	tx, err := db.Begin()
@@ -166,7 +166,7 @@ func TestCreateJournalWithEntriesFailsWhenJournalInsertFails(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sqlmock: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	mock.ExpectBegin()
 	tx, err := db.Begin()

@@ -28,7 +28,7 @@ func openAgreementPDFUnderRoot(uploadPath, storedPath string) (*os.File, error) 
 	if err != nil {
 		return nil, fmt.Errorf("open agreement upload root: %w", err)
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 
 	file, err := root.Open(cleanPath)
 	if err != nil {

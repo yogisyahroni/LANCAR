@@ -51,7 +51,7 @@ func (r *postgresRepo) GetIdentitiesByUserID(ctx context.Context, userID string)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var identities []*domain.CustomerAuthIdentity
 	for rows.Next() {
@@ -345,7 +345,7 @@ func (r *postgresRepo) GetOTPDeliveries(ctx context.Context, challengeID string)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var deliveries []*domain.CustomerOTPDelivery
 	for rows.Next() {

@@ -81,7 +81,7 @@ func ValidateSecureUpload(profileName UploadProfileName, originalName string, co
 	}
 
 	declaredExt := strings.ToLower(filepath.Ext(originalName))
-	if declaredExt != "" && declaredExt != extension && !(declaredExt == ".jpeg" && extension == ".jpg") {
+	if declaredExt != "" && declaredExt != extension && (declaredExt != ".jpeg" || extension != ".jpg") {
 		return nil, fmt.Errorf("file extension does not match detected content type")
 	}
 

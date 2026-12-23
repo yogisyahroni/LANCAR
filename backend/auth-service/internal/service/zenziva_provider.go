@@ -105,7 +105,7 @@ func (p *ZenzivaOTPProvider) doRequest(ctx context.Context, endpoint string, pay
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		respBody, _ := io.ReadAll(resp.Body)

@@ -175,14 +175,14 @@ func main() {
 	if err != nil {
 		log.Fatal("Could not connect to writer database:", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	// Reader DB
 	readDB, err := sql.Open("postgres", readDBURL)
 	if err != nil {
 		log.Fatal("Could not connect to reader database:", err)
 	}
-	defer readDB.Close()
+	defer func() { _ = readDB.Close() }()
 
 	// Configure connection pools
 	db.SetMaxOpenConns(25)
@@ -216,7 +216,7 @@ func main() {
 	}
 
 	rdb := redis.NewClient(redisOpts)
-	defer rdb.Close()
+	defer func() { _ = rdb.Close() }()
 
 	log.Println("[auth-service] Redis connection established")
 

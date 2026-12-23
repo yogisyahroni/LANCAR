@@ -22,7 +22,7 @@ func TestOpenAgreementPDFUnderRootAllowsNestedFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected nested PDF to open: %v", err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 }
 
 func TestOpenAgreementPDFUnderRootRejectsParentTraversal(t *testing.T) {
@@ -31,7 +31,7 @@ func TestOpenAgreementPDFUnderRootRejectsParentTraversal(t *testing.T) {
 	if err := os.WriteFile(outside, []byte("secret"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	defer os.Remove(outside)
+	defer func() { _ = os.Remove(outside) }()
 
 	if _, err := openAgreementPDFUnderRoot(root, filepath.Join("..", filepath.Base(outside))); err == nil {
 		t.Fatal("expected parent traversal to be rejected")

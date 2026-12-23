@@ -225,7 +225,7 @@ func validateWebhookURL(raw string, allowLocalhost bool) error {
 	if err != nil || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return errors.New("webhook url must be an absolute URL without credentials, query or fragment")
 	}
-	if parsed.Scheme != "https" && !(allowLocalhost && parsed.Scheme == "http") {
+	if parsed.Scheme != "https" && (!allowLocalhost || parsed.Scheme != "http") {
 		return errors.New("webhook url must use https")
 	}
 	host := parsed.Hostname()
@@ -272,7 +272,7 @@ func webhookHTTPClient(allowLocalhost bool) *http.Client {
 			}
 			localHost := allowLocalhost && isLocalhostHost(host)
 			for _, ip := range ips {
-				if isBlockedWebhookIP(ip) && !(localHost && ip.IsLoopback()) {
+				if isBlockedWebhookIP(ip) && (!localHost || !ip.IsLoopback()) {
 					continue
 				}
 				connection, dialErr := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))

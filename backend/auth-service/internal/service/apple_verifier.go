@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"math/big"
 	"net/http"
 	"strings"
 	"sync"
@@ -152,7 +151,7 @@ func (v *AppleTokenVerifier) publicKey(ctx context.Context, kid string) (*ecdsa.
 	if err != nil {
 		return nil, fmt.Errorf("jwks request failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("jwks returned HTTP %d", resp.StatusCode)
 	}
@@ -174,8 +173,15 @@ func (v *AppleTokenVerifier) publicKey(ctx context.Context, kid string) (*ecdsa.
 		if errX != nil || errY != nil {
 			continue
 		}
-		key := &ecdsa.PublicKey{Curve: elliptic.P256(), X: new(big.Int).SetBytes(x), Y: new(big.Int).SetBytes(y)}
-		if !key.Curve.IsOnCurve(key.X, key.Y) {
+		// SEC 1 uncompressed point: 0x04 || X || Y. Parser ini sudah menolak
+		// titik di luar kurva dan titik tak hingga, jadi tidak ada lagi akses
+		// langsung ke koordinat big.Int yang deprecated sejak Go 1.26.
+		uncompressed := make([]byte, 0, 1+len(x)+len(y))
+		uncompressed = append(uncompressed, 0x04)
+		uncompressed = append(uncompressed, x...)
+		uncompressed = append(uncompressed, y...)
+		key, errKey := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), uncompressed)
+		if errKey != nil {
 			continue
 		}
 		keys[jwk.Kid] = key

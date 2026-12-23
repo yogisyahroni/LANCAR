@@ -30,7 +30,7 @@ func TestCompensationGuardAgainstStagingPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer baseDB.Close()
+	defer func() { _ = baseDB.Close() }()
 	ctx := context.Background()
 	if err := baseDB.PingContext(ctx); err != nil {
 		t.Fatal(err)
@@ -54,7 +54,7 @@ func TestCompensationGuardAgainstStagingPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer guardDB.Close()
+	defer func() { _ = guardDB.Close() }()
 	guardDB.SetMaxOpenConns(1)
 	if err := guardDB.PingContext(ctx); err != nil {
 		t.Fatal(err)

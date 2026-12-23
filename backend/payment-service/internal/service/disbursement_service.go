@@ -83,7 +83,7 @@ func (s *DisbursementService) CreatePayout(ctx context.Context, referenceID stri
 	if err != nil {
 		return fmt.Errorf("payment gateway request failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode >= 400 {
 		var errResp map[string]any

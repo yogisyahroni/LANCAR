@@ -145,7 +145,9 @@ func sendSlack(alert Alert) {
 		log.Printf("[alerting] Slack send failed: %v", err)
 		return
 	}
-	resp.Body.Close()
+	// Galat Close sesudah POST tidak dapat ditindak lanjut (respons sudah
+	// terkirim), tetapi tetap ditandai diperiksa agar bukan penelanan galat.
+	defer func() { _ = resp.Body.Close() }()
 }
 
 func sendTelegram(alert Alert) {
@@ -170,5 +172,7 @@ func sendTelegram(alert Alert) {
 		log.Printf("[alerting] Telegram send failed: %v", err)
 		return
 	}
-	resp.Body.Close()
+	// Galat Close sesudah POST tidak dapat ditindak lanjut (respons sudah
+	// terkirim), tetapi tetap ditandai diperiksa agar bukan penelanan galat.
+	defer func() { _ = resp.Body.Close() }()
 }

@@ -41,11 +41,19 @@ func (s *LocalStorage) Save(ctx context.Context, filename string, content io.Rea
 	if err != nil {
 		return "", fmt.Errorf("failed to create file: %w", err)
 	}
-	defer out.Close()
-
 	// Write content
 	if _, err := io.Copy(out, content); err != nil {
+		_ = out.Close()
+		_ = os.Remove(filePath)
 		return "", fmt.Errorf("failed to write file content: %w", err)
+	}
+
+	// Close bukan kosmetik di sini: bila flush gagal, berkas di disk tidak utuh
+	// sedangkan Save akan melaporkan sukses. Karena itu galatnya diperiksa dan
+	// berkas setengah jadi dibuang, bukan ditelan lewat `defer`.
+	if err := out.Close(); err != nil {
+		_ = os.Remove(filePath)
+		return "", fmt.Errorf("failed to flush file content: %w", err)
 	}
 
 	// Return relative path or URL

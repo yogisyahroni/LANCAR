@@ -201,7 +201,7 @@ func (r *postgresBnplRepository) ListInstallments(ctx context.Context, loanID uu
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var installments []domain.BnplInstallment
 	for rows.Next() {
@@ -305,7 +305,7 @@ func (r *postgresBnplRepository) ListDunningEvents(ctx context.Context, loanID u
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var events []domain.BnplDunningEvent
 	for rows.Next() {

@@ -46,7 +46,7 @@ func doJSON(ctx context.Context, client *http.Client, method, url string, body a
 	if err != nil {
 		return err
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	payload, err := io.ReadAll(io.LimitReader(response.Body, providerResponseLimit))
 	if err != nil {
 		return err

@@ -506,7 +506,7 @@ func (s *GoogleAuthService) completeSocialAuth(ctx context.Context, req *domain.
 
 	// ─── Case 3: Brand new user — requires phone number ───
 	if !s.socialRegistrationEnabled(ctx) {
-		return &domain.GoogleAuthCompleteResponse{Status: domain.GoogleAuthStatusBlocked}, fmt.Errorf("Registrasi dengan %s belum tersedia", provider)
+		return &domain.GoogleAuthCompleteResponse{Status: domain.GoogleAuthStatusBlocked}, fmt.Errorf("Registrasi dengan %s belum tersedia", provider) //nolint:staticcheck // copy pengguna berbahasa Indonesia
 	}
 
 	txProvider := provider
@@ -822,12 +822,12 @@ func (s *GoogleAuthService) VerifyCustomerOTP(ctx context.Context, req *domain.C
 
 	if challenge.IsLocked() {
 		span.SetStatus(codes.Error, "otp_locked")
-		return nil, errors.New("Terlalu banyak percobaan. Silakan tunggu sebentar.")
+		return nil, errors.New("Terlalu banyak percobaan. Silakan tunggu sebentar.") //nolint:staticcheck // copy pengguna berbahasa Indonesia
 	}
 
 	if challenge.Attempts >= challenge.MaxAttempts {
 		span.SetStatus(codes.Error, "otp_max_attempts")
-		return nil, errors.New("Terlalu banyak percobaan. Silakan minta kode baru.")
+		return nil, errors.New("Terlalu banyak percobaan. Silakan minta kode baru.") //nolint:staticcheck // copy pengguna berbahasa Indonesia
 	}
 
 	otpRequired := s.repo.IsCustomerAuthOTPRequired(ctx)

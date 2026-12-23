@@ -549,7 +549,7 @@ func (h *AuthHandler) UpdatePhoto(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid file", http.StatusBadRequest)
 		return
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	secureUpload, err := service.ValidateSecureUpload(service.ProfilePhotoUpload, header.Filename, file)
 	if err != nil {
@@ -681,7 +681,7 @@ func (h *AuthHandler) UploadCourierDocument(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "Invalid file", http.StatusBadRequest)
 		return
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	secureUpload, err := service.ValidateSecureUpload(service.CourierDocumentUpload, header.Filename, file)
 	if err != nil {
@@ -919,7 +919,7 @@ func (h *AuthHandler) readVerificationImage(r *http.Request) (string, error) {
 		if err != nil {
 			return "", errors.New("photo is required")
 		}
-		defer file.Close()
+		defer func() { _ = file.Close() }()
 		upload, err := service.ValidateSecureUpload(service.ProfilePhotoUpload, header.Filename, file)
 		if err != nil {
 			return "", err
@@ -931,7 +931,7 @@ func (h *AuthHandler) readVerificationImage(r *http.Request) (string, error) {
 		ImageBase64 string `json:"image_base64"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		return "", errors.New("Invalid request body")
+		return "", errors.New("Invalid request body") //nolint:staticcheck // copy API yang dibaca pengguna, bukan teks log
 	}
 	return req.ImageBase64, nil
 }
@@ -1088,7 +1088,7 @@ func (h *AuthHandler) HandleAdminSetCourierProfilePhoto(w http.ResponseWriter, r
 		middleware.WriteError(w, http.StatusBadRequest, "ERR_BAD_REQUEST", "Photo file is required", middleware.GetCorrelationID(r.Context()), middleware.GetRequestID(r.Context()), middleware.GetTraceID(r.Context()))
 		return
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	// 4. Validate file type
 	contentType := header.Header.Get("Content-Type")
@@ -1209,7 +1209,7 @@ func (h *AuthHandler) UpdateBankProfile(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	for _, ch := range accountNumber {
-		if !(ch >= '0' && ch <= '9') && !(ch >= 'A' && ch <= 'Z') && !(ch >= 'a' && ch <= 'z') && ch != '-' {
+		if (ch < '0' || ch > '9') && (ch < 'A' || ch > 'Z') && (ch < 'a' || ch > 'z') && ch != '-' {
 			middleware.WriteError(w, http.StatusBadRequest, "ERR_BAD_REQUEST", "Bank account number contains invalid characters", middleware.GetCorrelationID(r.Context()), middleware.GetRequestID(r.Context()), middleware.GetTraceID(r.Context()))
 			return
 		}

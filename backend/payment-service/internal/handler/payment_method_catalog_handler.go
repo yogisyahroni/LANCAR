@@ -54,7 +54,7 @@ func (h *PaymentMethodCatalogHandler) List(w http.ResponseWriter, r *http.Reques
 		writePaymentIntentError(w, http.StatusServiceUnavailable, "ERR_PAYMENT_METHOD_CATALOG_UNAVAILABLE")
 		return
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	catalog := make([]domain.PaymentMethodOption, 0)
 	for rows.Next() {
 		var item domain.PaymentMethodOption

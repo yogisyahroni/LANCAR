@@ -72,7 +72,7 @@ func (s *VerihubsLiveness) Verify(ctx context.Context, imageBase64 string) (bool
 	if err != nil {
 		return false, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return false, fmt.Errorf("verihubs returned status %d", resp.StatusCode)

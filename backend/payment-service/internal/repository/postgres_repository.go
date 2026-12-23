@@ -359,7 +359,7 @@ func (r *postgresWalletRepository) GetTransactions(ctx context.Context, walletID
 		// rekonsiliasi saldo, "tidak ada transaksi" adalah kesimpulan yang salah.
 		return nil, fmt.Errorf("baca transaksi customer wallet %s: %w", walletID, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var txs []*domain.WalletTransaction
 	for rows.Next() {

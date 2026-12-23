@@ -186,7 +186,7 @@ func (v *GoogleTokenVerifier) verifyViaTokenInfo(ctx context.Context, idToken, e
 	if err != nil {
 		return fmt.Errorf("tokeninfo request failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))

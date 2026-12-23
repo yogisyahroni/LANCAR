@@ -213,7 +213,7 @@ func (s *VerihubsKTP) postJSON(ctx context.Context, url string, payload, out any
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		// Provider error codes are safe to surface; the body may echo the
