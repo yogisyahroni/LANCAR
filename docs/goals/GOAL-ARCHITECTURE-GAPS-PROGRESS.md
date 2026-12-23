@@ -139,7 +139,7 @@ run total      39 job, 0 gagal
 Query laporan/ads lintas zona (WITA/WIT) pada DB berisi **belum** dijalankan, jadi baris itu
 tetap `NOT_RUN` di `DX-2026-005.md` dan tidak diklaim tertutup.
 
-## B.5 — `check-lint.sh` di CI Linux — SEBAGIAN (job lulus, angka belum dibaca)
+## B.5 — `check-lint.sh` di CI Linux — DONE
 
 Recon membalik premis butir ini. Masalahnya bukan "skrip tidak bisa jalan di mesin agent",
 melainkan **skrip itu tidak pernah dipanggil workflow mana pun**:
@@ -166,11 +166,34 @@ job            158554842002  Errcheck Ratchet (Linux)
                status=completed conclusion=success   11:45:50Z -> 11:48:07Z
 ```
 
-**Yang belum terbukti:** angka yang dicetak job itu. GitHub baru menyajikan log setelah
-seluruh run selesai, dan saat catatan ini ditulis run `51324220015` masih berjalan
-(`run 51324220015 is still in progress; logs will be available when it is complete`).
-Karena itu B.5 dicatat SEBAGIAN: gate-nya **terbukti dieksekusi dan lulus**, tetapi kecocokan
-angka per layanan dengan baseline 346 belum saya kutip dari log.
+**Angka dari Linux akhirnya terbaca dan cocok persis dengan pengukuran PowerShell:**
+
+```
+Errcheck Ratchet (Linux)    run 51324220015, job 158554842002   completed/success
+  ✅ integration-gateway (37 = utang tercatat, tidak bertambah)
+  ✅ merchant-service   (70 = utang tercatat, tidak bertambah)
+  ✅ order-service     (239 = utang tercatat, tidak bertambah)
+  ✅ sembilan layanan lain bernilai 0
+  ℹ utang errcheck tercatat: 346 temuan
+  ✅ Migration version dupes: OK
+  ✅ tsc (admin-dashboard): OK
+  ✅ tsc (backend/admin-service): OK
+  ✅ check-lint bersih
+```
+
+Tidak ada satu pun baris "melebihi utang tercatat", jadi ratchet tidak dilanggar di Linux.
+Perbedaan yang sempat saya takutkan (angka PowerShell vs Linux) **tidak terjadi**.
+
+**Temuan kecil yang diperbaiki:** keluaran gate mencetak `346 temuan di 11 layanan` padahal
+loop memeriksa **12** layanan — angka itu ditulis tangan dan tertinggal. Sekarang memakai
+`$services_checked` dari penghitungan. Gate yang salah menghitung melemahkan kepercayaan pada
+angkanya sendiri, jadi ini bukan kosmetik.
+
+Satu catatan proses: pembacaan log sempat gagal dua kali dengan
+`run 51324220015 is still in progress` walaupun job sudah `completed/success` — GitHub baru
+menyajikan log setelah **seluruh run** selesai, bukan setelah job-nya selesai. Run itu kemudian
+berakhir `cancelled` karena concurrency group membatalkan run lama saat commit berikutnya
+masuk; job ratchet sendiri sudah `success` sebelum pembatalan, dan log tetap terbaca.
 
 **Kesalahan proses yang tertangkap sebelum commit:** percobaan pertama menyisipkan blok job
 baru **di dalam** `core-part-a-runner-contract`, sehingga tiga langkah validasi job itu
@@ -337,4 +360,15 @@ Catatan proses: percobaan pertama mencatat `mutasi_exit=0` karena exit code tert
 `Select-String` di ujung pipeline, bukan dari vitest. Pengukuran itu dibuang dan diulang
 dengan keluaran dialihkan ke berkas; angka yang dipakai adalah `exit=1` di atas.
 
-## B.7 — Selaraskan angka DX-2026-005 dan progress hardening — BELUM
+## B.7 — Selaraskan angka DX-2026-005 dan progress hardening — DONE
+
+Diperbarui dengan angka terukur (bukan ingatan):
+
+| Dokumen | Yang dikoreksi |
+|---|---|
+| `docs/task-evidence/DX-2026-005.md` | tabel ratchet `45/72/259 → 37/70/239`, total `397 → 376 → 346`; tiga utang zona (`:414`, `:84`, `BroadcastComposer`) ditandai **TERTUTUP** dengan commit `ffd203e2`/`fc9d3f2a`; baris bukti integrasi DB dari `NOT_RUN` menjadi **SEBAGIAN** dengan run `51311608211` job `Migration Test`; catatan `check-lint.sh` NOT_RUN diganti temuan bahwa skrip itu memang tidak pernah dipanggil CI |
+| `docs/goals/GOAL-POST-TASK-HARDENING-PROGRESS.md` | tabel Gate ditambah baris CI `c3f79446` (39 job, 0 gagal, 3 `skipped`), bukti integrasi DB, ratchet `376 → 346` dengan tiga commit pembayar, dan status job `errcheck-ratchet` |
+
+Angka di `GOAL-POST-TASK-HARDENING-PROGRESS.md` ternyata **tidak** mengandung nilai ratchet
+usang (hanya dua sebutan tentang klasifikasi `rows.Err()`), jadi yang ditambahkan adalah baris
+keadaan terbaru, bukan koreksi angka yang salah.

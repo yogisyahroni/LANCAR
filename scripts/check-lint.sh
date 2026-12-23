@@ -135,7 +135,10 @@ PY
   fi
 
   if [ "$debt_total" -gt 0 ]; then
-    say "  ℹ utang errcheck tercatat: $debt_total temuan di 11 layanan."
+    # Jumlah layanan diambil dari penghitungan, bukan ditulis tangan. Angka
+    # "11 layanan" pernah tertinggal di sini padahal loop sudah memeriksa 12,
+    # dan keluaran gate yang salah hitung melemahkan kepercayaan pada angkanya.
+    say "  ℹ utang errcheck tercatat: $debt_total temuan di $services_checked layanan."
     say "    Bukan nol, dan tidak diklaim nol. Turunkan setiap kali dibayar;"
     say "    rinciannya di $baseline_file."
   fi
