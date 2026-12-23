@@ -218,10 +218,16 @@ Angka: `order-service` 259 → 239, `integration-gateway` 45 → 37, `merchant-s
 Tidak ada plafon yang dinaikkan di ronde mana pun.
 
 **Sisa yang tidak dibayar, dan alasannya:** 346 temuan yang tersisa adalah penutupan sumber
-daya (`rows.Close` 127, `db.Close` 76, `resp.Body.Close` 30, turunannya) plus satu `Decode`,
-seluruhnya di luar jalur uang/keselamatan/identitas. Goal meminta sisanya **diklasifikasi**,
-bukan dihabiskan — jadi pekerjaan butir ini selesai, dan sisa itu tetap terlihat sebagai utang
-yang tercatat, bukan dihapus dari pandangan.
+daya plus satu `Decode`, di luar jalur uang/keselamatan/identitas. Rinciannya per layanan
+(bukan agregat): `integration-gateway` 37 (26 produksi / 11 test), `merchant-service` 70
+(58/12), `order-service` 239 (161/78) — lihat `docs/bug-sweep/ERRCHECK-DEBT.md`. Goal meminta
+sisanya **diklasifikasi**, bukan dihabiskan — jadi pekerjaan butir ini selesai, dan sisa itu tetap
+terlihat sebagai utang yang tercatat, bukan dihapus dari pandangan.
+
+Dua pengecualian yang **tidak** otomatis aman dan sengaja tidak saya klaim bersih: `file.Close`
+di `merchant-service` (galat close pada berkas tulis bisa berarti flush gagal) dan satu
+`(*encoding/json.Decoder).Decode` di `integration-gateway` yang berkas klasifikasinya sendiri
+menulis "perlu diperiksa per kasus sebelum diklaim aman".
 
 ### order-service — 20 rollback transaksi — DONE (commit `96e067c2`)
 

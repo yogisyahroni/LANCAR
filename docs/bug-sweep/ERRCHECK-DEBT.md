@@ -20,7 +20,10 @@ golangci-lint run --default=none --enable=errcheck \
 | Setelah encode jalur uang/identitas integration-gateway | 348 | GOAL B.4 |
 | Setelah rollback akses staf + pembersihan multipart merchant-service | **346** | GOAL B.4, ronde ini |
 
-## Yang sudah dibayar — 28 temuan, seluruhnya jalur uang/identitas/keselamatan
+## Yang sudah dibayar — 30 temuan, seluruhnya jalur uang/identitas/keselamatan
+
+Angka ini adalah jumlah tiga bagian di bawah: 8 (`integration-gateway`) + 2 (`merchant-service`)
++ 20 (`order-service`) = 30. Judul sebelumnya menulis 28 dan tidak cocok dengan isinya sendiri.
 
 ### integration-gateway — 8 temuan: encode respons yang galatnya hilang
 
