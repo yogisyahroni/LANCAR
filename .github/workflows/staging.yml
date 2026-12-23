@@ -228,6 +228,39 @@ jobs:
           node --check scripts/ci/golangci-pin-guard.mjs
           node --test scripts/ci/golangci-pin-guard.test.mjs
 
+  errcheck-ratchet:
+    name: Errcheck Ratchet (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      # scripts/check-lint.sh adalah gate ratchet errcheck repo ini, tetapi
+      # sebelum job ini ada, TIDAK ADA workflow yang memanggilnya: CI hanya
+      # menjalankan check-lint-target-coverage.sh (yang memeriksa cakupan target,
+      # bukan jumlah temuan). Akibatnya angka di scripts/errcheck-baseline.json
+      # hanya pernah diukur dari mesin agent, bukan dari Linux tempat gate ini
+      # seharusnya menegakkan.
+      #
+      # Skrip itu juga menjalankan `npx --no-install tsc --noEmit` pada dua app
+      # web, jadi node_modules untuk keduanya harus ada - kalau tidak, gate
+      # gagal karena sebab yang salah (tsc tidak terpasang), bukan karena ratchet.
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install golangci-lint (versi yang sama dengan pin lain)
+        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+      - name: Install admin-dashboard dependencies
+        working-directory: ./admin-dashboard
+        run: npm ci
+      - name: Install admin-service dependencies
+        working-directory: ./backend/admin-service
+        run: npm ci
+      - name: Run scripts/check-lint.sh
+        run: bash scripts/check-lint.sh
+
   maps-runtime-guard:
     name: Maps Runtime Guard
     runs-on: ubuntu-latest
