@@ -288,11 +288,11 @@ admin-dashboard). Bukti yang ada bersifat tipe + lint, bukan tangkapan layar. Di
 
 | Sisa | Dampak | Status |
 |---|---|---|
-| `reservation_service.go:414` memformat pesan reservasi dengan `jakartaLoc` | merchant WITA/WIT melihat jam pesan reservasi bergeser 1–2 jam | tercatat, belum diperbaiki |
-| `food_order_process_service.go:84` jatuh ke `jakartaLoc` | hanya saat `operating_timezone` kosong (fallback terlabel) | tercatat |
+| `reservation_service.go:414` memformat pesan reservasi dengan `jakartaLoc` | merchant WITA/WIT melihat jam pesan reservasi bergeser 1–2 jam | **DITUTUP** (GOAL-ARCHITECTURE-GAPS B.1, commit `ffd203e2`): fallback dipindah ke `platformDefaultLocation()` yang membaca `PLATFORM_DEFAULT_TIMEZONE`; zona merchant tetap menang |
+| `food_order_process_service.go:84` jatuh ke `jakartaLoc` | hanya saat `operating_timezone` kosong (fallback terlabel) | **DITUTUP** (B.1): `activationLocation` kini `platformDefaultLocation()`; test merchant kosong + zona tidak valid ada di `platform_timezone_test.go` |
 | `food_merchant_repository.go:35,38,41` masih memakai fallback literal `'Asia/Jakarta'` | benar untuk baris berzona; salah hanya untuk baris kosong | tercatat |
 | Partisi lama ber-anchor +00 dari `20261001000002` | tercakup, tidak tabrakan | tidak diubah (sesuai larangan) |
-| `BroadcastComposer.tsx:794` memaku label "WIB" | jadwal broadcast ditampilkan seolah selalu WIB | tercatat, belum diperbaiki |
+| `BroadcastComposer.tsx` memaku label "WIB" di baris 794 | jadwal broadcast ditampilkan seolah selalu WIB | **DITUTUP** (B.2): label kini dari `Intl.DateTimeFormat().resolvedOptions().timeZone` dan `timeZone: browserZoneName`. Nomor baris 794 sudah tidak berlaku — label ada di `:38-55`, format jam di `:60-69`, dan satu-satunya "WIB" tersisa adalah komentar di `:34`. Dikunci `admin-dashboard/scripts/broadcast-timezone.test.mjs` (`npm test`, 5 test, dieksekusi job `admin-dashboard-a11y`) |
 | Settlement/analytics daily per zona merchant | belum diaudit | belum diperiksa |
 | Verifikasi visual browser | belum | `NOT_RUN` |
 

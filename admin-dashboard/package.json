@@ -8,6 +8,7 @@
     "build": "node scripts/validate-production-env.mjs && tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
+    "test": "node --test scripts/broadcast-timezone.test.mjs",
     "test:e2e:a11y": "playwright test e2e/accessibility.spec.ts --project=chromium",
     "test:e2e:visual": "playwright test e2e/visual-regression.spec.ts --project=chromium"
   },

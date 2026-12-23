@@ -192,6 +192,9 @@ jobs:
       - name: Install dependencies
         working-directory: ./admin-dashboard
         run: npm ci
+      - name: Run admin-dashboard unit guard
+        working-directory: ./admin-dashboard
+        run: npm test
       - name: Install Playwright Chromium
         working-directory: ./admin-dashboard
         run: npx playwright install --with-deps chromium
