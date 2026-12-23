@@ -202,11 +202,26 @@ berpindah ke job baru. YAML tetap sah secara sintaksis sehingga validator tidak 
 ketahuan saat memeriksa langkah per job. Diperbaiki, lalu divalidasi ulang: `yaml_ok jobs=29`,
 `core-part-a-runner-contract` 4 langkah, `errcheck-ratchet` 7 langkah, `struktur_ok`.
 
-## B.4 — errcheck jalur uang/keselamatan/identitas — PARTIAL
+## B.4 — errcheck jalur uang/keselamatan/identitas — DONE
 
-Sudah dibayar: **30 temuan** di `order-service`, `integration-gateway`, dan `merchant-service`,
-seluruhnya jalur uang/identitas/keselamatan, dengan bukti dua arah dan ratchet yang TURUN
-(467 → 429 → 376 → 356 → 348 → 346).
+Ketiga layanan yang disebut goal sudah dikerjakan, dan setiap syarat butir ini terpenuhi:
+
+| Syarat goal | Keadaan |
+|---|---|
+| Triase hanya kode non-test | Setiap pengukuran dipisah `produksi` vs `test`; temuan yang diperbaiki semuanya non-test (2 temuan di berkas test order-service sengaja ditinggalkan) |
+| Perbaiki dulu jalur uang/keselamatan/identitas | 30 temuan: payment, settlement, penagihan roadside, klaim towing, respons pembayaran/OTP/webhook tracking |
+| Masing-masing dengan test | Tiga guard baru (`TestNoBareDeferredRollback`, `TestNoBareJSONEncodeToResponseWriter`, `TestNoBareDeferredCleanup`), semuanya terbukti merah-dulu lalu hijau |
+| Turunkan baseline ratchet | 376 → 346 di `scripts/errcheck-baseline.json` |
+| Sisanya diklasifikasi di `ERRCHECK-DEBT.md` | Ada, per fungsi, dengan alasan aman/tidak per kelompok |
+
+Angka: `order-service` 259 → 239, `integration-gateway` 45 → 37, `merchant-service` 72 → 70.
+Tidak ada plafon yang dinaikkan di ronde mana pun.
+
+**Sisa yang tidak dibayar, dan alasannya:** 346 temuan yang tersisa adalah penutupan sumber
+daya (`rows.Close` 127, `db.Close` 76, `resp.Body.Close` 30, turunannya) plus satu `Decode`,
+seluruhnya di luar jalur uang/keselamatan/identitas. Goal meminta sisanya **diklasifikasi**,
+bukan dihabiskan — jadi pekerjaan butir ini selesai, dan sisa itu tetap terlihat sebagai utang
+yang tercatat, bukan dihapus dari pandangan.
 
 ### order-service — 20 rollback transaksi — DONE (commit `96e067c2`)
 
