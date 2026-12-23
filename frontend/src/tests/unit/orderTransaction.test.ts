@@ -110,6 +110,24 @@ describe("server-backed customer order transactions", () => {
     expect(isRetryableTransactionError({ response: { status: 409, data: { code: "IDEMPOTENCY_KEY_CONFLICT" } } })).toBe(false);
   });
 
+  // axios 1.23.0 mengubah kode galat saat timeout terjadi SETELAH header tiba
+  // tetapi sebelum body selesai: dulu ERR_BAD_RESPONSE / ECONNRESET, sekarang
+  // ECONNABORTED (atau ETIMEDOUT dengan clarifyTimeoutError) dan galat itu
+  // TIDAK membawa error.response. Kalau salah satu kode hilang dari daftar
+  // transport, kegagalan seperti ini akan disalahartikan sebagai "pembayaran
+  // pasti gagal" padahal hasilnya tidak diketahui - itu yang membuat order
+  // bisa dibayar dua kali. Test ini mengunci semantik versi tersebut.
+  it("treats axios 1.23.0 body-timeout codes as unknown outcome", () => {
+    // Tanpa response: hasil tidak diketahui, harus dianggap transport.
+    expect(isUnknownOutcomeError({ code: "ECONNABORTED" })).toBe(true);
+    expect(isUnknownOutcomeError({ code: "ETIMEDOUT" })).toBe(true);
+    // Kode yang sama TETAPI ada response berarti server sudah menjawab.
+    expect(isUnknownOutcomeError({ response: { status: 504 }, code: "ECONNABORTED" })).toBe(false);
+    // Keduanya harus memicu jalur retry transaction yang aman.
+    expect(isRetryableTransactionError({ code: "ECONNABORTED" })).toBe(true);
+    expect(isRetryableTransactionError({ code: "ETIMEDOUT" })).toBe(true);
+  });
+
   it("chooses a safe refresh recovery action for every bulk job phase", () => {
     expect(resolveBulkJobRecovery({ status: "processing_orders" })).toEqual({ kind: "resume_polling" });
     expect(resolveBulkJobRecovery({ status: "completed", rows: [] })).toEqual({ kind: "review" });

@@ -127,6 +127,86 @@ Nomor baris lama (`BroadcastComposer.tsx:794`) sudah tidak berlaku dan dikoreksi
 
 ## B.5 — `scripts/check-lint.sh` diverifikasi di CI Linux — BELUM
 
-## B.6 — Konsistensi lockfile es-toolkit/axios + npm audit — BELUM
+## B.6 — Konsistensi lockfile es-toolkit/axios + npm audit — DONE
+
+### Versi terkunci sesudah penyelarasan
+
+| Lockfile | `axios` | `es-toolkit` |
+|---|---|---|
+| `admin-dashboard/package-lock.json` | 1.23.0 | 1.54.0 |
+| `backend/admin-service/package-lock.json` | 1.23.0 | — |
+| `frontend/package-lock.json` | **1.23.0** (dari 1.21.1) | 1.54.0 |
+| `merchant-web/package-lock.json` | 1.23.0 | — |
+
+`frontend` adalah satu-satunya workspace yang tertinggal pada 1.21.1 padahal deklarasinya
+`^1.21.1` mengizinkan 1.23.0, jadi itu inkonsistensi nyata, bukan kosmetik.
+
+**`package.json` tidak berubah sama sekali** — `git diff --name-only -- '*package.json'`
+kosong. Satu-satunya berkas yang berubah adalah `frontend/package-lock.json`.
+
+Catatan proses yang jujur: `npm install axios@1.23.0 --package-lock-only` **juga** menulis
+`"axios": "^1.23.0"` ke `frontend/package.json`. Deklarasi itu dipulihkan manual
+(`git checkout -- frontend/package.json`) sehingga rentang tetap `^1.21.1` sementara
+lockfile tetap mengunci 1.23.0 — masih sah karena berada di dalam rentang itu. Tanpa
+pemulihan itu, syarat goal "tidak boleh ada perubahan `package.json`" akan dilanggar tanpa
+saya sadari.
+
+### Konsistensi dan audit
+
+```
+npm ci --dry-run (frontend)   exit 0, "change axios 1.21.1 => 1.23.0"
+                             -> lockfile konsisten dengan package.json
+npm audit, empat workspace    axios & es-toolkit: BERSIH di semua workspace
+```
+
+Sisa `npm audit` seluruhnya transitif dan tidak menyangkut kedua paket:
+
+| Workspace | Sisa |
+|---|---|
+| `admin-dashboard` | minimatch (low), semver (moderate) |
+| `frontend` | minimatch (low), parse5 (**high**), semver (moderate) |
+| `merchant-web` | minimatch (low), semver (moderate) |
+| `backend/admin-service` | protobufjs (moderate), semver (moderate) |
+
+`parse5` belum ditutup pada ronde ini dan dicatat sebagai temuan terbuka, bukan disembunyikan.
+
+### Catatan rilis yang relevan (dibaca dari sumber resmi)
+
+**axios 1.23.0** (rilis 2026-12-21) — yang penting bagi repo ini:
+- Timeout yang terjadi **setelah header tiba tetapi sebelum body selesai** kini ditolak dengan
+  `ECONNABORTED` (atau `ETIMEDOUT` dengan `clarifyTimeoutError`), bukan lagi
+  `ERR_BAD_RESPONSE`/`ECONNRESET`, **dan galat itu tidak membawa `error.response`**.
+- `axios(url, config)` tidak lagi menulis `url` ke objek config pemanggil.
+- `mergeConfig`/`utils.merge` lebih cepat ~10–15% per request untuk instance `axios.create()`.
+
+**es-toolkit 1.54.0** (rilis 2026-12-11) — ada perubahan hasil, bukan hanya perbaikan:
+- `throttle` kini berjalan sekali di akhir tiap jendela saat pemanggilan berkelanjutan;
+  `flush` membuka jendela baru. `compat/debounce`/`compat/throttle` disamakan dengan Lodash.
+- `round(1.005, 2)` kini `1.01` (sebelumnya `1`).
+- `compat/capitalize`, `compat/truncate`, `compat/invoke`, `compat/matchesProperty` berubah.
+
+**Pemeriksaan dampak:** kode sumber `frontend/` dan `admin-dashboard/` **tidak mengimpor
+`es-toolkit` sama sekali** (grep `from 'es-toolkit` = 0 hasil), sehingga perubahan
+`throttle`/`round`/`compat` tidak menyentuh kode kita — paket itu murni transitif.
+
+Untuk axios, jalur "hasil tidak diketahui" di `frontend/src/lib/orderTransaction.ts:111-119`
+sudah memuat `ECONNABORTED` dan `ETIMEDOUT`. Ditambahkan test regresi yang menyebut versi
+axios secara eksplisit dan mengunci tiga semantik: (1) kode timeout tanpa `response` =
+transport/unknown, (2) kode sama dengan `response` bukan unknown, (3) keduanya memicu
+retry aman.
+
+Bukti dua arah (pengukuran ulang dengan exit code yang dibaca langsung dari vitest):
+
+```
+baseline (9 test)                 9 passed                      baseline_exit=0
+sesudah test regresi (10 test)   10 passed                      hijau_exit=0
+mutasi: ECONNABORTED dicabut      1 failed | 9 passed            MUTASI exit=1
+setelah dipulihkan               10 passed                      PULIH  exit=0
+git status sumber orderTransaction.ts   kosong (pulih sempurna)
+```
+
+Catatan proses: percobaan pertama mencatat `mutasi_exit=0` karena exit code tertangkap dari
+`Select-String` di ujung pipeline, bukan dari vitest. Pengukuran itu dibuang dan diulang
+dengan keluaran dialihkan ke berkas; angka yang dipakai adalah `exit=1` di atas.
 
 ## B.7 — Selaraskan angka DX-2026-005 dan progress hardening — BELUM
