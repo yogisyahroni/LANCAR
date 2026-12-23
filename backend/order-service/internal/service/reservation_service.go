@@ -411,7 +411,7 @@ func (s *orderServiceImpl) CreateDineInOrder(ctx context.Context, customerID, re
 		// Jam kedatangan diformat di zona merchant, bukan zona global Jakarta.
 		// Slot 23:30 di Makassar adalah 22:30 WIB; memakai Jakarta membuat
 		// pelanggan WITA/WIT menerima jam yang bukan jam yang ia pilih.
-		notificationLocation := jakartaLoc
+		notificationLocation := platformDefaultLocation()
 		if merchant != nil {
 			notificationLocation = foodMerchantTimezone(merchant.OperatingTimezone)
 		}

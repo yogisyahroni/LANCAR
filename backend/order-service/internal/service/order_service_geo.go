@@ -5,11 +5,11 @@ import (
 	"time"
 )
 
-// jakartaLoc — AUDIT-FIX M1: semua perbandingan jam operasional & same-day
-// memakai zona WIB (Asia/Jakarta) eksplisit, TIDAK bergantung TZ OS server
-// (container Docker default UTC → geser 7 jam). Merchant beroperasi di
-// Indonesia; jadwal customer dikirim dengan offset lokal dan dikonversi ke
-// WIB untuk dibandingkan dengan jam_buka/jam_tutup merchant.
+// jakartaLoc — zona WIB eksplisit untuk perbandingan yang memang harus WIB dan
+// untuk fixture test. Sejak fallback produksi dipindah ke
+// platformDefaultLocation() (platform_timezone.go), variabel ini BUKAN lagi
+// zona default platform: satu zona lokal tidak boleh menjadi kebenaran global
+// ketika Indonesia punya tiga zona dan produk akan multi-negara.
 var jakartaLoc = func() *time.Location {
 	loc, err := time.LoadLocation("Asia/Jakarta")
 	if err != nil {
@@ -29,7 +29,9 @@ func foodMerchantTimezone(timezone string) *time.Location {
 			return location
 		}
 	}
-	return jakartaLoc
+	// Entitas tanpa zona, atau berzona tidak valid: pakai zona default platform
+	// yang eksplisit dan bisa diatur lewat PLATFORM_DEFAULT_TIMEZONE tanpa deploy.
+	return platformDefaultLocation()
 }
 
 // haversineKM — jarak dua titik koordinat dalam kilometer.

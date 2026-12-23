@@ -81,7 +81,7 @@ func (f *foodOrderService) ProcessScheduledOrderActivation(ctx context.Context) 
 		// (merchant baru is_open pagi hari; auto-cancel prematur merugikan).
 		// M3: dukung rentang lintas tengah malam.
 		// m3: aktivasi tepat jam tutup (nowMin == closeMin) dianggap TUTUP.
-		activationLocation := jakartaLoc
+		activationLocation := platformDefaultLocation()
 		if merchant != nil {
 			activationLocation = foodMerchantTimezone(merchant.OperatingTimezone)
 		}
