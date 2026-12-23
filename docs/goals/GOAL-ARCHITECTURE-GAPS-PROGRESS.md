@@ -121,7 +121,63 @@ yang tidak membaca exit code dengan benar juga dibuang, bukan dicatat sebagai ha
 Nomor baris lama (`BroadcastComposer.tsx:794`) sudah tidak berlaku dan dikoreksi di
 `docs/bug-sweep/BUG-TIMEZONE-PARTITION-MULTIZONE-001.md`.
 
-## B.3 — Bukti integrasi DB via CI — BELUM
+## B.3 — Bukti integrasi DB via CI — DONE
+
+Butir ini meminta bukti integrasi DB dijalankan lewat workflow CI, bukan lewat mesin agent.
+Buktinya ada pada run CI yang sudah selesai:
+
+```
+run            51311608211  (CI/CD Staging, SHA c3f79446)
+job            Migration Test  158512359595  success
+log memuat     You are now connected to database "tembus_ci" as user "tembus_ci".
+               CREATE EXTENSION  (tiga kali)
+               PostgreSQL init process complete; ready for start up.
+run total      39 job, 0 gagal
+```
+
+**Batas yang tetap dipegang:** yang terbukti adalah **migrasi nyata di Postgres berisi**.
+Query laporan/ads lintas zona (WITA/WIT) pada DB berisi **belum** dijalankan, jadi baris itu
+tetap `NOT_RUN` di `DX-2026-005.md` dan tidak diklaim tertutup.
+
+## B.5 — `check-lint.sh` di CI Linux — SEBAGIAN (job lulus, angka belum dibaca)
+
+Recon membalik premis butir ini. Masalahnya bukan "skrip tidak bisa jalan di mesin agent",
+melainkan **skrip itu tidak pernah dipanggil workflow mana pun**:
+
+```
+.github/workflows/staging.yml:53   bash scripts/check-lint-target-coverage.sh
+                                   ^ memeriksa CAKUPAN target Makefile, bukan jumlah temuan
+Makefile:159                       lint: check-line-budget check-test-coverage check-lint-coverage
+                                   ^ tidak memuat target `check-lint`
+Makefile:210-211                   check-lint: @bash scripts/check-lint.sh   (ada, tapi tak terjadwal)
+```
+
+Jadi angka `scripts/errcheck-baseline.json` selama ini hanya diukur dari mesin agent — persis
+kesenjangan yang butir ini minta ditutup.
+
+Disambungkan lewat job baru `errcheck-ratchet` (Errcheck Ratchet (Linux)): setup-go 1.26.12,
+setup-node 22, `golangci-lint@v2.16.0`, `npm ci` di `admin-dashboard` dan
+`backend/admin-service` (skrip menjalankan `npx --no-install tsc --noEmit` pada keduanya),
+lalu `bash scripts/check-lint.sh`.
+
+```
+run e7ba184f   51324220015
+job            158554842002  Errcheck Ratchet (Linux)
+               status=completed conclusion=success   11:45:50Z -> 11:48:07Z
+```
+
+**Yang belum terbukti:** angka yang dicetak job itu. GitHub baru menyajikan log setelah
+seluruh run selesai, dan saat catatan ini ditulis run `51324220015` masih berjalan
+(`run 51324220015 is still in progress; logs will be available when it is complete`).
+Karena itu B.5 dicatat SEBAGIAN: gate-nya **terbukti dieksekusi dan lulus**, tetapi kecocokan
+angka per layanan dengan baseline 346 belum saya kutip dari log.
+
+**Kesalahan proses yang tertangkap sebelum commit:** percobaan pertama menyisipkan blok job
+baru **di dalam** `core-part-a-runner-contract`, sehingga tiga langkah validasi job itu
+(`setup-node`, `Validate authenticated staging gate runner`, `Validate golangci-lint pin`)
+berpindah ke job baru. YAML tetap sah secara sintaksis sehingga validator tidak menangkapnya;
+ketahuan saat memeriksa langkah per job. Diperbaiki, lalu divalidasi ulang: `yaml_ok jobs=29`,
+`core-part-a-runner-contract` 4 langkah, `errcheck-ratchet` 7 langkah, `struktur_ok`.
 
 ## B.4 — errcheck jalur uang/keselamatan/identitas — PARTIAL
 

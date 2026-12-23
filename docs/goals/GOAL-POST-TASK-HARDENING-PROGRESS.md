@@ -322,6 +322,10 @@ YAML sesudah patch -> yaml_ok jobs=1                                            
 | Guard batch_date settlement (merah→hijau + mutation test) | PASS |
 | CI untuk `86943bec` | PASS (keempat workflow success) |
 | CI untuk `963418ca` | PASS (keempat workflow success; `CI/CD Staging` run `51088830756`, 39 job 0 gagal) |
+| CI untuk `c3f79446` | PASS (keempat workflow success; `CI/CD Staging` run `51311608211`, 39 job 0 gagal, 3 job `skipped`: k6, Auth Core Part A, E2E Browser) |
+| Bukti integrasi DB berisi (Postgres nyata) | PASS (run `51311608211`, job `Migration Test` `158512359595` success; log memuat `connected to database "tembus_ci"` dan `CREATE EXTENSION`) |
+| Ratchet errcheck | 376 → **346** (`96e067c2` order-service 20 rollback, `c3f79446` gateway 8 encode, `ea74bf43` merchant-service 2 pembersihan). Tidak ada plafon dinaikkan |
+| `scripts/check-lint.sh` di CI Linux | **BARU DIEKSEKUSI** oleh job `errcheck-ratchet` (run `51324220015`, job `158554842002`). Sebelum ini skrip tidak pernah dipanggil workflow mana pun — CI hanya menjalankan `check-lint-target-coverage.sh`. Status pada saat catatan ini ditulis: `in_progress`, **bukan** diklaim PASS |
 
 CI dibaca hanya setelah `git rev-parse HEAD` dan `git rev-parse origin/staging`
 dipastikan sama, sehingga run yang dinilai memang milik commit yang dimaksud.
