@@ -36,6 +36,37 @@ func (s *orderServiceImpl) ScanPackage(ctx context.Context, scannedBy string, sc
 	if order == nil {
 		return errors.New("order not found")
 	}
+	// ePOD proof has to bind to a place. Before this check the scanner could mark
+	// pickup or delivered from anywhere, which left "paket tidak sampai" disputes
+	// with proof that proves nothing. Only pickup/delivered assert physical
+	// presence at the parcel's own coordinates; hub scans are excluded because
+	// their coordinates belong to a warehouse, not the customer address.
+	if podGeofenceScans[scan.ScanType] {
+		targetLat, targetLng, targetLabel, hasTarget := podGeofenceTarget(order, scan.ScanType)
+		mode := s.podGeofenceMode(ctx)
+		if mode != podGeofenceModeOff {
+			radiusM := s.podGeofenceRadius(ctx, order)
+			hasScannerFix := scan.Latitude != 0 || scan.Longitude != 0
+			violation := ""
+			switch {
+			case !hasScannerFix:
+				// Missing coordinates cannot prove presence at the parcel.
+				violation = fmt.Sprintf("scan %s tanpa koordinat kurir (titik %s)", scan.ScanType, targetLabel)
+			case !hasTarget:
+				// The order carries no target point; nothing to measure against.
+				violation = ""
+			case haversineKM(scan.Latitude, scan.Longitude, targetLat, targetLng)*1000 > float64(radiusM):
+				distanceM := haversineKM(scan.Latitude, scan.Longitude, targetLat, targetLng) * 1000
+				violation = fmt.Sprintf("jarak kurir ke titik %s %.0f m melebihi batas %d m", targetLabel, distanceM, radiusM)
+			}
+			if violation != "" {
+				if mode == podGeofenceModeEnforce {
+					return fmt.Errorf("%s; selesaikan scan di lokasi yang benar", violation)
+				}
+				logPodGeofenceViolation(order, scan, violation)
+			}
+		}
+	}
 	if scan.HandoffToken != "" {
 		if s.handoffSvc == nil {
 			return errors.New("handoff verification is not available")

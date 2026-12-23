@@ -181,6 +181,11 @@ type DeliveryServiceProduct struct {
 	ProviderSearchTimeoutMinutes int            `json:"provider_search_timeout_minutes"`
 	Description                  string         `json:"description"`
 	Metadata                     map[string]any `json:"metadata,omitempty"`
+	// ProofGeofenceRadiusM is the per-product ePOD fence. A narrow merchant
+	// (food, 15 m) needs a tighter fence than a parcel the courier hands over at
+	// a guard post. Nil means "not set for this product", which lets the reader
+	// fall through instead of treating a zero as a real radius.
+	ProofGeofenceRadiusM *int `json:"proof_geofence_radius_m,omitempty"`
 }
 
 type PricingRepository interface {

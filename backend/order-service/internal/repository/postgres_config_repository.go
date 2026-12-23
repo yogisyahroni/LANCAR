@@ -75,7 +75,8 @@ func (r *postgresRepo) GetDeliveryServiceByCode(ctx context.Context, code string
 			COALESCE(platform_commission_percent, 0),
 			COALESCE(courier_payout_percent, 0),
 			COALESCE(courier_min_payout_idr, 0),
-			search_radii_km::text AS search_radii_km
+			search_radii_km::text AS search_radii_km,
+			proof_geofence_radius_m
 		FROM delivery_service_products
 		WHERE code = $1 AND is_enabled = TRUE
 		LIMIT 1
@@ -103,6 +104,7 @@ func (r *postgresRepo) GetDeliveryServiceByCode(ctx context.Context, code string
 		&service.CourierPayoutPercent,
 		&service.CourierMinPayoutIDR,
 		&searchRadiiJSON,
+		&service.ProofGeofenceRadiusM,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
