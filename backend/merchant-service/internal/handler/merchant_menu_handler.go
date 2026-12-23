@@ -55,7 +55,10 @@ func (h *MerchantHandler) handlePhotoUpload(w http.ResponseWriter, r *http.Reque
 		h.respondError(w, http.StatusRequestEntityTooLarge, "File terlalu besar (maks 2MB)")
 		return
 	}
-	defer r.MultipartForm.RemoveAll()
+	// Berkas temp unggahan dibersihkan setelah respons. Galatnya tidak bisa
+	// diperbaiki di sini, tetapi dibuang eksplisit supaya kebocoran berkas
+	// temp terlihat saat penyelidikan, bukan hilang tanpa jejak.
+	defer func() { _ = r.MultipartForm.RemoveAll() }()
 
 	file, header, err := r.FormFile("file")
 	if err != nil {

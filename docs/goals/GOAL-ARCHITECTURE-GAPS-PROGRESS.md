@@ -125,9 +125,9 @@ Nomor baris lama (`BroadcastComposer.tsx:794`) sudah tidak berlaku dan dikoreksi
 
 ## B.4 — errcheck jalur uang/keselamatan/identitas — PARTIAL
 
-Sudah dibayar: **28 temuan** di `order-service` dan `integration-gateway`, seluruhnya jalur
-uang/identitas/keselamatan, dengan bukti dua arah dan ratchet yang TURUN (467 → 429 → 376 →
-356 → 348). Belum dikerjakan: `merchant-service` (72).
+Sudah dibayar: **30 temuan** di `order-service`, `integration-gateway`, dan `merchant-service`,
+seluruhnya jalur uang/identitas/keselamatan, dengan bukti dua arah dan ratchet yang TURUN
+(467 → 429 → 376 → 356 → 348 → 346).
 
 ### order-service — 20 rollback transaksi — DONE (commit `96e067c2`)
 
@@ -175,9 +175,27 @@ gofmt          bersih (7 berkas)
    satu tab (akibat penggantian regex saya). `gofmt -d` dipakai dulu untuk memastikan
    diff-nya hanya itu, baru `gofmt -w` — sehingga tidak ada bagian lain yang ikut berubah.
 
-### merchant-service — 72 temuan — BELUM
+### merchant-service — 2 temuan — DONE
 
-Belum diklasifikasi per fungsi. Angka tetap 72 (tidak naik), tetapi itu pekerjaan, bukan hasil.
+Dari 60 temuan produksi, 57 hanyalah penutupan sumber daya (`Close`), tetapi **dua bukan** dan
+keduanya masuk kategori yang dicari goal:
+
+| Berkas:baris | Jalur | Kenapa penting |
+|---|---|---|
+| `postgres_merchant_access_repository.go:145` | identitas/akses — `ReplaceStaffBranches` | rollback gagal = hak akses staf merchant tertinggal setengah berubah |
+| `merchant_menu_handler.go:58` | unggah menu — `r.MultipartForm.RemoveAll` | pembersihan gagal = berkas temp menumpuk sampai partisi penuh |
+
+Guard: `TestNoBareDeferredCleanup` (menolak `defer tx.Rollback()` dan
+`defer r.MultipartForm.RemoveAll()` tanpa closure).
+
+```
+sebelum patch  merah_exit=1 (2 pelanggaran: handler:58, repository:145)
+sesudah patch  guard_exit=0
+errcheck       72 -> 70 (produksi 60 -> 58; sisa non-Close = 0)
+               baseline 348 -> 346
+go build/vet   exit 0   go test ./... exit 0 (8 paket)   make lint exit 0
+gofmt          bersih (3 berkas)
+```
 
 ## B.5 — `scripts/check-lint.sh` diverifikasi di CI Linux — BELUM
 

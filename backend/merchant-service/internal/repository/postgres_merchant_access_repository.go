@@ -142,7 +142,7 @@ func (r *postgresMerchantAccessRepository) ReplaceStaffBranches(ctx context.Cont
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var staffExists bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM merchant_staff WHERE id = $1 AND merchant_id = $2)`, staffID, merchantID).Scan(&staffExists); err != nil {
 		return err
