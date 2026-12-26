@@ -67,7 +67,7 @@ per butir, push per ronde. Berkas ini mencatat deviasi dari cadence yang lebih k
 | Fase | Keadaan | Catatan |
 |---|---|---|
 | 0. Inventaris | **SELESAI** | matriks + progres ada, angka nyata, celah dinyatakan |
-| 1. Konsistensi FE–BE–API | **SEBAGIAN** | inventaris rute + klien selesai; `docs/bug-sweep/FE-BE-API-DRIFT.md` ada dengan 4 kategori. Kategori (a) terbukti: 9 kelompok panggilan tanpa rute. Kategori (b) `NOT_CHECKED`, (c) ditunda sengaja. Perbaikan P0 (A1–A3) belum dikerjakan |
+| 1. Konsistensi FE–BE–API | **SEBAGIAN** | inventaris rute + klien selesai; `docs/bug-sweep/FE-BE-API-DRIFT.md` ada dengan 4 kategori. Kategori (a): 9 kelompok, **A1–A3 sudah DITUTUP** (alur lupa-PIN), A4–A9 tersisa. Kategori (b) `NOT_CHECKED`, (c) ditunda sengaja |
 | 2. Tutup celah per fitur | **BELUM** | menunggu verifikasi authz pada lima service |
 | 3. Lintas-fitur dan operasional | **BELUM** | |
 | 4. Market launch readiness | **BELUM** (OWNER OVERRIDE, boleh fitur baru) | syarat: semua P0 Fase 2 selesai dulu |

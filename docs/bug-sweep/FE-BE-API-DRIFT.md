@@ -39,9 +39,9 @@ TypeScript, berkas test dibuang) dan tidak ditemukan dalam bentuk mana pun.
 
 | # | Pemanggil | Metode + path | Bukti pemanggil | Prioritas |
 |---|---|---|---|---|
-| A1 | customer-web | `POST /auth/web/send-otp` | `frontend/src/app/(auth)/forgot-pin/page.tsx:42` | **P0** — alur lupa-PIN putus |
-| A2 | customer-web | `POST /auth/web/verify-otp` | `frontend/src/app/(auth)/forgot-pin/page.tsx:61` | **P0** |
-| A3 | customer-web | `POST /auth/web/reset-pin` | `frontend/src/app/(auth)/forgot-pin/page.tsx:83` | **P0** |
+| ~~A1~~ | customer-web | `POST /auth/web/send-otp` | ~~`forgot-pin/page.tsx:42`~~ **DITUTUP** — lihat di bawah | **P0** |
+| ~~A2~~ | customer-web | `POST /auth/web/verify-otp` | ~~`forgot-pin/page.tsx:61`~~ **DITUTUP** | **P0** |
+| ~~A3~~ | customer-web | `POST /auth/web/reset-pin` | ~~`forgot-pin/page.tsx:83`~~ **DITUTUP** | **P0** |
 | A4 | customer-web | `POST /auth/web/orders/resi/bulk/generate` | `frontend/src/app/(portal)/resi/page.tsx:156` | P1 |
 | A5 | customer-web | `GET /auth/web/orders/resi/bulk/download` | `frontend/src/app/(portal)/resi/page.tsx:204` | P1 |
 | A6 | admin-web | `GET/POST /admin/incidents`, `PATCH /admin/incidents/{}/state` | `admin-dashboard/src/pages/settings/IncidentList.tsx:126,135`, `IncidentReportForm.tsx:64` | P1 — yang ADA adalah `/admin/safety/incidents` (`admin.routes.ts:33-39`) |
@@ -49,16 +49,53 @@ TypeScript, berkas test dibuang) dan tidak ditemukan dalam bentuk mana pun.
 | A8 | admin-web | `GET /admin/support/cases` (+`/{}`) | `admin-dashboard/src/pages/Cases.tsx:65,72` | P1 — backend mendaftarkan `/api/v1/support/cases` (`support.routes.ts:12,17`), bukan `/admin/...` |
 | A9 | merchant-web + admin-web | `GET /support/cases/{}/attachments/{}` | `merchant-web/src/pages/Support.tsx:148`, `admin-dashboard/src/pages/Cases.tsx:124` | P1 |
 
-**Pola penyebab A1–A3 (bukan tebakan):** `auth-service` mendaftarkan 51 rute dengan literal utuh —
-`/api/v1/auth/otp/send`, `/api/v1/auth/password-reset/request`,
-`/api/v1/auth/password-reset/confirm` (`backend/auth-service/cmd/api/main.go:375-393`) — sedangkan
-`forgot-pin/page.tsx` memanggil nama lain (`/auth/web/*`). Jadi ini kemungkinan besar penamaan yang
-berevolusi tanpa memperbarui pemanggil, bukan rute yang hilang. Perbaikan yang benar adalah
-menyelaraskan pemanggil ke rute yang sudah ada **atau** menambah alias di gateway — itu keputusan
-kontrak, bukan tambal sulam.
+**Penyebab A1–A3 (terbukti, bukan dugaan):** gateway me-rewrite `/api/v1/auth/web/*` →
+`/auth/web/*` ke **admin-service** (`backend/api-gateway/src/index.ts:883-896`), dan admin-service
+hanya mendaftarkan `/auth/web/login` (`backend/admin-service/src/routes/auth.routes.ts:15`). Tidak
+ada service mana pun yang mendaftarkan ketiga path itu. Gateway sendiri meneruskan seluruh
+`/api/v1/auth` ke auth-service (`index.ts:947`), jadi prefix-nya bukan penyebabnya.
 
-**Yang TIDAK saya klaim:** apakah A1–A3 benar-benar gagal saat runtime (mungkin ada rewrite di
-gateway yang tidak terbaca grep). Verifikasi runtime = `NOT_RUN`; butuh server.
+### A1–A3 DITUTUP (2026-12-26) — penyelarasan pemanggil, bukan penambahan rute
+
+Keputusan: **memakai primitif yang sudah terdaftar**, bukan menambah endpoint baru. Menambah
+`/auth/web/reset-pin` akan menjadi fitur baru (dilarang di luar FASE 4) dan menduplikasi alur yang
+sudah ada di `auth-service`.
+
+Yang dipakai (semua sudah terdaftar sebelum perubahan ini):
+
+| Kebutuhan | Endpoint | Bukti registrasi |
+|---|---|---|
+| Kirim OTP | `/api/v1/auth/customer/otp/send` | `backend/auth-service/cmd/api/main.go:422` |
+| Verifikasi OTP | `/api/v1/auth/customer/otp/verify` | `backend/auth-service/cmd/api/main.go:425` |
+| Tukar sesi web | `/auth/web/session/exchange` | `frontend/src/lib/customerSession.ts:35` |
+| Tulis PIN baru | `/api/v1/auth/pin/set` | `backend/auth-service/cmd/api/main.go:448` (dijaga `middleware.AuthChain`) |
+
+Berkas berubah:
+
+- **baru** `frontend/src/lib/customerPinRecovery.ts` — `sendPinRecoveryOtp`,
+  `verifyPinRecoveryOtp` (verifikasi OTP lalu tukar sesi), `setPinAfterRecovery`, dan
+  `describePinRecoveryError` (401/409/429 dipetakan ke pesan aman).
+- `frontend/src/app/(auth)/forgot-pin/page.tsx` — tiga panggilan mati diganti modul di atas;
+  `challenge_id` dari langkah kirim OTP kini disimpan dan wajib ada sebelum verifikasi.
+
+Test (dijalankan, bukan diasumsikan):
+
+```
+npx vitest run src/lib/customerPinRecovery.test.ts src/lib/customerPinRecovery.guard.test.ts
+  Test Files  2 passed (2)
+       Tests  8 passed (8)
+npx vitest run        (seluruh frontend)
+  Test Files  32 passed (32)
+       Tests  113 passed (113)
+npx tsc --noEmit     exit 0
+```
+
+Guard `customerPinRecovery.guard.test.ts` menolak kembalinya ketiga path mati di halaman dan
+memastikan modul menargetkan endpoint terdaftar. Guard itu **gagal lebih dulu** sebelum perbaikan
+(`Tests 3 failed`) — merahnya karena path mati masih dipanggil dan modul belum ada, bukan galat build.
+
+**Yang TIDAK saya klaim:** perilaku runtime terhadap provider OTP sungguhan (Zenziva). Itu
+`NOT_RUN` — butuh kredensial provider dan server.
 
 ---
 

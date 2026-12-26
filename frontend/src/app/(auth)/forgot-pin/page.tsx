@@ -2,9 +2,14 @@
 
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Loader2, Package, ShieldAlert } from 'lucide-react';
+import { Loader2, ShieldAlert } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { api } from '@/lib/api';
+import {
+  describePinRecoveryError,
+  sendPinRecoveryOtp,
+  setPinAfterRecovery,
+  verifyPinRecoveryOtp,
+} from '@/lib/customerPinRecovery';
 
 export default function ForgotPinPage() {
   const router = useRouter();
@@ -17,6 +22,8 @@ export default function ForgotPinPage() {
   const [otpSent, setOtpSent] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [isSendingOtp, setIsSendingOtp] = useState(false);
+  // Returned by the OTP send step and required by the verify step.
+  const [challengeId, setChallengeId] = useState<string | null>(null);
 
   // Step 2 states
   const [newPin, setNewPin] = useState('');
@@ -39,12 +46,13 @@ export default function ForgotPinPage() {
     setApiError(null);
     setIsSendingOtp(true);
     try {
-      await api.post('/auth/web/send-otp', { phone });
+      setChallengeId(await sendPinRecoveryOtp(phone));
       setOtpSent(true);
       setCountdown(60);
-    } catch (error: any) {
+    } catch (error: unknown) {
       setOtpSent(false);
-      setApiError(error.response?.data?.message || error.response?.data?.error || 'OTP belum bisa dikirim. Coba lagi nanti.');
+      setChallengeId(null);
+      setApiError(describePinRecoveryError(error));
     } finally {
       setIsSendingOtp(false);
     }
@@ -55,13 +63,17 @@ export default function ForgotPinPage() {
       setApiError('Please enter the 6-digit OTP');
       return;
     }
+    if (!challengeId) {
+      setApiError('Sesi OTP tidak ditemukan. Kirim ulang kode verifikasi.');
+      return;
+    }
     setApiError(null);
     setIsSubmitting(true);
     try {
-      await api.post('/auth/web/verify-otp', { phone, otp });
+      await verifyPinRecoveryOtp({ phoneNumber: phone, challengeId, code: otp });
       setStep(2);
-    } catch (error: any) {
-      setApiError(error.response?.data?.message || error.response?.data?.error || 'Verifikasi OTP gagal.');
+    } catch (error: unknown) {
+      setApiError(describePinRecoveryError(error));
     } finally {
       setIsSubmitting(false);
     }
@@ -80,10 +92,10 @@ export default function ForgotPinPage() {
     setApiError(null);
     setIsSubmitting(true);
     try {
-      await api.post('/auth/web/reset-pin', { phone, newPin });
+      await setPinAfterRecovery(newPin);
       router.push('/login');
-    } catch (error: any) {
-      setApiError(error.response?.data?.message || error.response?.data?.error || 'Reset PIN gagal. Coba lagi nanti.');
+    } catch (error: unknown) {
+      setApiError(describePinRecoveryError(error));
     } finally {
       setIsSubmitting(false);
     }
