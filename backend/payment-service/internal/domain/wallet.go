@@ -103,6 +103,18 @@ type WalletRepository interface {
 	CreateTransaction(ctx context.Context, tx *WalletTransaction) error
 	GetTransactions(ctx context.Context, walletID uuid.UUID, limit, offset int) ([]*WalletTransaction, error)
 	GetTransactionByReferenceID(ctx context.Context, referenceID string) (*WalletTransaction, error)
+	// GetTransactionByReferenceIDScoped menjawab "apakah dompet INI sudah menangani
+	// referensi ini?" tanpa menebak. Index unik transaksi wallet adalah
+	// (wallet_id, type, reference_id), jadi satu reference_id boleh sah muncul di
+	// dompet lain — misalnya referensi penalti SOS yang juga dipakai hadiah
+	// penolong. Versi tanpa scope mengembalikan baris pertama yang ditemukan dan
+	// pemanggil tidak bisa tahu baris itu milik dompet siapa; versi ini menyaring
+	// wallet_id sehingga tidak ada tebakan tabel maupun dompet.
+	//
+	// Tidak ditemukan BUKAN galat: (nil, nil) berarti dompet ini belum pernah
+	// menangani referensi tersebut, yang merupakan jawaban normal bagi pemanggil
+	// idempoten. Galat hanya dikembalikan bila query gagal.
+	GetTransactionByReferenceIDScoped(ctx context.Context, walletID uuid.UUID, referenceID string) (*WalletTransaction, error)
 	IsRefundProcessed(ctx context.Context, referenceID string) (bool, error)
 
 	// HasActiveSOS mengecek apakah ada SOS incident aktif (belum resolve) untuk user ini.

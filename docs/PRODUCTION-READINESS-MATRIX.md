@@ -170,11 +170,11 @@ uangnya. Dua test merah lebih dulu
 cerminnya untuk penalti); kini pemeriksaan dilakukan di dalam transaksi dan membandingkan
 `WalletID`, delapan test `TestSos*` hijau, suite `payment-service` 8 paket hijau.
 
-**Yang belum ditutup dan tidak diklaim:** `GetTransactionByReferenceID`
-(`postgres_repository.go:397-417`) **masih** tanpa scope wallet/tipe dan dipakai di 11 titik
-`wallet_service.go` — hanya dua pemanggil SOS yang diperbaiki; jalur replay
-unique-violation SOS masih memakai lookup tanpa scope; belum ada skenario level 2/3
-terhadap PostgreSQL (`NOT_RUN`).
+**Yang belum ditutup dan tidak diklaim:** fungsi ber-scope `GetTransactionByReferenceIDScoped`
+sudah ada dan teruji (`docs/bug-sweep/BUG-WALLET-TX-LOOKUP-SCOPE.md`), tetapi **11 pemanggil
+`wallet_service.go` belum dipindah ke sana** — dua pemanggil SOS masih membandingkan `WalletID`
+setelah baris terbaca, dan jalur replay unique-violation SOS masih memakai lookup tanpa scope;
+belum ada skenario level 2/3 terhadap PostgreSQL (`NOT_RUN`).
 
 **Balapan baca-tulis pada referensi yang sama — ditutup di tingkat skema (2026-12-27).**
 Sebelumnya kedua tabel transaksi wallet hanya punya index biasa pada `reference_id`
@@ -215,10 +215,12 @@ referensi itu sudah tertinggal dari percobaan sebelumnya, sehingga `ON CONFLICT`
 tanpa pernah menunggu. Penyebab kegagalan percobaan itu juga tercatat — `Start-Process`
 memecah argumen pada path ber-spasi sehingga `psql` tidak pernah jalan.
 
-**Yang belum ditutup dan tidak diklaim:** `GetTransactionByReferenceID`
-(`postgres_repository.go:397-417`) masih mencari referensi tanpa scope wallet/type sehingga
-bisa mengembalikan baris tipe lain — hanya dua pemanggil SOS yang sudah diperbaiki;
-skenario multi-pihak SOS level 2/3 masih `NOT_RUN`.
+**Yang belum ditutup dan tidak diklaim:** `GetTransactionByReferenceIDScoped` (membaca dengan
+`wallet_id` + `reference_id` pada kedua tabel sekaligus) **sudah ada dan terbukti** lewat tiga test
+plus uji mutasi (`docs/bug-sweep/BUG-WALLET-TX-LOOKUP-SCOPE.md`). Yang **belum** adalah
+memindahkan 11 pemanggil `wallet_service.go` ke fungsi itu; sampai itu selesai, lookup tanpa scope
+tetap bisa mengembalikan baris dompet lain di jalur yang belum dipindah. Skenario multi-pihak SOS
+level 2/3 masih `NOT_RUN`.
 
 ### Invarian ledger seimbang — keadaan terukur (2026-12-26)
 

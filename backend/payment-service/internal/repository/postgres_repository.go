@@ -394,6 +394,46 @@ func (r *postgresWalletRepository) GetTransactions(ctx context.Context, walletID
 	return txs, rows.Err()
 }
 
+// GetTransactionByReferenceIDScoped menjawab "apakah dompet ini sudah menangani
+// referensi ini?" tanpa menebak dompet maupun tabel.
+//
+// Versi tanpa scope di bawah mencari hanya dengan reference_id lalu mencoba
+// tabel customer sebelum courier, keduanya LIMIT 1. Index unik transaksi wallet
+// adalah (wallet_id, type, reference_id), jadi satu reference_id sah muncul di
+// beberapa dompet — dan pembacaan tanpa scope mengembalikan baris dompet lain
+// seolah-olah milik pemanggil.
+//
+// Di sini wallet_id ikut disaring pada kedua tabel dalam satu query. wallet_id
+// adalah UUID yang unik lintas kedua tabel, jadi menebak tabel tidak diperlukan
+// lagi: satu round trip, dan jawabannya tidak bergantung pada urutan tabel.
+func (r *postgresWalletRepository) GetTransactionByReferenceIDScoped(ctx context.Context, walletID uuid.UUID, referenceID string) (*domain.WalletTransaction, error) {
+	if referenceID == "" {
+		return nil, errors.New("reference_id cannot be empty")
+	}
+
+	query := `SELECT ` + walletTransactionColumns + `
+	          FROM customer_wallet_transactions
+	          WHERE wallet_id = $1 AND reference_id = $2
+	          UNION ALL
+	          SELECT ` + walletTransactionColumns + `
+	          FROM courier_wallet_transactions
+	          WHERE wallet_id = $1 AND reference_id = $2
+	          LIMIT 1`
+
+	var tx domain.WalletTransaction
+	err := scanWalletTransaction(r.queryRowContext(ctx, false, query, walletID, referenceID), &tx)
+	if errors.Is(err, sql.ErrNoRows) {
+		// Dompet ini belum pernah menangani referensi itu — jawaban normal bagi
+		// pemanggil idempoten, bukan galat.
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	return &tx, nil
+}
+
 func (r *postgresWalletRepository) GetTransactionByReferenceID(ctx context.Context, referenceID string) (*domain.WalletTransaction, error) {
 	if referenceID == "" {
 		return nil, errors.New("reference_id cannot be empty")
