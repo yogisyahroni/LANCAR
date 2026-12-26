@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -32,3 +33,14 @@ type LedgerEntry struct {
 type FinanceLedgerRepository interface {
 	CreateJournalWithEntries(ctx context.Context, journal *LedgerJournal, entries []LedgerEntry) error
 }
+
+// ErrLedgerUnbalanced menandai jurnal yang debit dan kreditnya tidak sama, atau
+// yang tidak punya entri sama sekali.
+//
+// Invarian ini sebelumnya hanya dijaga di jalur BNPL (ValidateBalancedLedger,
+// bnpl.go:320). Kesebelas jurnal wallet di wallet_service.go ditulis tanpa
+// pemeriksaan apa pun, jadi satu angka yang salah di daftar entri akan menjadi
+// ledger yang tak seimbang secara permanen — baru ketahuan saat rekonsiliasi
+// bulanan, jauh setelah uang bergerak. Sentinel ini dipakai di titik tulis
+// bersama supaya semua jalur tertahan dengan cara yang sama.
+var ErrLedgerUnbalanced = errors.New("ledger journal is not balanced")

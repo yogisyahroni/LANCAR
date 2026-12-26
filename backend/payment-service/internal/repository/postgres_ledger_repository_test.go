@@ -185,7 +185,13 @@ func TestCreateJournalWithEntriesFailsWhenJournalInsertFails(t *testing.T) {
 	err = repo.CreateJournalWithEntries(ctx, &domain.LedgerJournal{
 		JournalType:    "payment",
 		IdempotencyKey: "idem-dup",
-	}, []domain.LedgerEntry{{AccountName: "cash", DebitIDR: 1000}})
+	}, []domain.LedgerEntry{
+		// Balanced on purpose. This test is about a failed journal insert not being
+		// swallowed; it must reach the insert. An unbalanced fixture would now be
+		// rejected by the balance guard first and prove nothing about this path.
+		{AccountName: "cash", DebitIDR: 1000},
+		{AccountName: "revenue", CreditIDR: 1000},
+	})
 
 	if err == nil {
 		t.Fatal("expected an error when the journal insert fails, got nil")

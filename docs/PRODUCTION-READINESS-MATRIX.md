@@ -163,6 +163,25 @@ Bukti: `docs/bug-sweep/BUG-MONEY-IDEMPOTENCY.md`. Test:
 (`IsRefundProcessed` membaca sebelum menulis; belum ada unique constraint atau
 `SELECT … FOR UPDATE`), dan belum ada test konkurensi terhadap PostgreSQL sungguhan —
 keduanya `NOT_RUN`.
+
+### Invarian ledger seimbang — keadaan terukur (2026-12-26)
+
+Sebelumnya invarian debit = kredit hanya ditegakkan di jalur BNPL
+(`domain/bnpl.go:320`, dipanggil `bnpl_service.go:187,308,378,569`). Kesebelas jurnal wallet
+di `wallet_service.go` (`:347,522,695,771,845,928,1040,1149,1299,1375,1485`) menulis lewat
+`CreateJournalWithEntries` tanpa pemeriksaan apa pun.
+
+Sekarang penjagaan berada di satu titik tulis bersama
+(`postgres_ledger_repository.go`, `validateJournalBalance`), berlaku untuk wallet dan BNPL,
+dan menolak jurnal tidak seimbang, entri negatif, serta jurnal tanpa entri.
+
+Bukti: `docs/bug-sweep/BUG-LEDGER-BALANCE.md`. Test: `internal/repository/postgres_ledger_balance_test.go`
+(2 test gagal lebih dulu karena jurnal tidak seimbang masih menulis SQL), seluruh test
+`CreateJournalWithEntries` 7/7 hijau, suite 8 paket hijau.
+
+**Yang belum ditutup dan tidak diklaim:** belum ada test end-to-end terhadap PostgreSQL yang
+membuktikan kesebelas jurnal wallet seimbang saat dijalankan dengan data sungguhan (kesimpulan
+saat ini berasal dari pembacaan kode) — `NOT_RUN`.
 | ML | ADA (`ml-service`) | **BELUM** | — | — | — | — | — | — | P2 |
 | Ride | ADA (`order-service`) | ADA (`docs/ride-hailing`) | NC | NC | — | NC | NC | — | **P0** |
 | Paket on-demand | ADA | ADA | NC | NC | — | NC | NC | — | **P0** |
