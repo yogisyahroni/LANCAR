@@ -135,3 +135,70 @@ func TestCreateJournalWithEntriesStillRequiresTransactionFirst(t *testing.T) {
 }
 
 var _ = sql.ErrNoRows
+
+// TestCreateJournalWithEntriesRejectsNegativeAmounts covers the third branch of
+// the balance guard.
+//
+// A negative debit or credit can still satisfy "debits equal credits" — two
+// entries of -500 and -500 balance each other perfectly — while making the books
+// nonsense. Worse, a negative credit on a customer payout path reads as a charge
+// that never happened, and reconciliation cannot tell it apart from a correction.
+// The branch exists, so it gets a test: uncovered guards are the ones that get
+// silently deleted later.
+func TestCreateJournalWithEntriesRejectsNegativeAmounts(t *testing.T) {
+	cases := []struct {
+		name    string
+		entries []domain.LedgerEntry
+	}{
+		{
+			name: "negative debit",
+			entries: []domain.LedgerEntry{
+				{AccountName: "cash_main", DebitIDR: -500},
+				{AccountName: "unearned_revenue", CreditIDR: -500},
+			},
+		},
+		{
+			name: "negative credit",
+			entries: []domain.LedgerEntry{
+				{AccountName: "customer_wallet_liability", DebitIDR: 700},
+				{AccountName: "courier_payable", CreditIDR: 1200},
+				{AccountName: "platform_fee_revenue", CreditIDR: -500},
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db, mock, err := sqlmock.New()
+			if err != nil {
+				t.Fatalf("sqlmock: %v", err)
+			}
+			defer func() { _ = db.Close() }()
+
+			mock.ExpectBegin()
+			tx, err := db.Begin()
+			if err != nil {
+				t.Fatalf("begin: %v", err)
+			}
+
+			repo := NewPostgresLedgerRepository(db)
+			ctx := context.WithValue(context.Background(), txKey{}, tx)
+
+			err = repo.CreateJournalWithEntries(ctx, &domain.LedgerJournal{
+				JournalType:    "adjustment",
+				IdempotencyKey: "idem-negative",
+			}, tc.entries)
+
+			if err == nil {
+				t.Fatal("journal with a negative amount was written")
+			}
+			if !errors.Is(err, domain.ErrLedgerUnbalanced) {
+				t.Fatalf("error = %v, want ErrLedgerUnbalanced", err)
+			}
+			if err := mock.ExpectationsWereMet(); err != nil {
+				t.Fatalf("negative-amount journal executed SQL: %v", err)
+			}
+			_ = tx.Rollback()
+		})
+	}
+}
