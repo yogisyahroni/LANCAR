@@ -126,7 +126,7 @@ AK=Android kurir, AC=Android customer, AM=Android merchant.
 
 | Fitur | B | O | CW | AD | MW | AK | AC | AM | Prioritas |
 |---|---|---|---|---|---|---|---|---|---|
-| Auth & OTP | ADA (`auth-service`) | ADA | ADA (pengiriman OTP customer baru diperbaiki 2026-12-26; kode masih tersimpan polos — lihat `BUG-OTP-DELIVERY.md`) | NC | NC | NC | NC | NC | **P0** |
+| Auth & OTP | ADA (`auth-service`) | ADA | ADA (pengiriman OTP customer diperbaiki 2026-12-26, penyimpanan OTP kini hash HMAC — `BUG-OTP-DELIVERY.md`, `BUG-OTP-STORAGE.md`) | NC | NC | NC | NC | ADA (penguncian per-identifier & per-IP terbukti lewat test 2026-12-27) | **P0** |
 | Onboarding & KYC kurir | ADA (`auth-service`) | ADA | NC | NC | — | NC | — | — | **P0** |
 | Dispatch | ADA (`order-service`) | ADA | NC | NC | — | NC | NC | — | **P0** |
 | Tracking | ADA (`order-service`) | ADA | NC | NC | — | NC | NC | NC | **P0** |
@@ -194,6 +194,50 @@ dan menolak jurnal tidak seimbang, entri negatif, serta jurnal tanpa entri.
 Bukti: `docs/bug-sweep/BUG-LEDGER-BALANCE.md`. Test: `internal/repository/postgres_ledger_balance_test.go`
 (2 test gagal lebih dulu karena jurnal tidak seimbang masih menulis SQL), seluruh test
 `CreateJournalWithEntries` 7/7 hijau, suite 8 paket hijau.
+
+### Penguncian akun (auth abuse) — keadaan terukur (2026-12-27)
+
+Dulu saya mencatat "penguncian akun" sebagai celah P0 identitas tanpa memeriksanya. Setelah
+dibaca dan dijalankan, mekanismenya ternyata **ada dan berfungsi** — jadi sel ini berisi bukti,
+bukan `NC`.
+
+Dua mekanisme terpisah, keduanya nyata:
+
+1. **Lockout per-identifier dan per-IP** di Redis
+   (`backend/auth-service/internal/middleware/auth_abuse_protection.go`): kunci
+   `auth:lockout:<scope>:<dimension>:<hash>` (`:113`), pemeriksaan `Exists` untuk identifier
+   (`:175-184`, membalas `http.StatusLocked`) dan untuk IP (`:191-198`), pencatatan kegagalan
+   yang menyalakan lockout dengan `calculateLockout` berbatas `MaxLockout` (`:257-283`,
+   `:312-316`). Mekanisme ini benar-benar dipasang di jalur login dan reset
+   (`handler/auth_handler.go:122-134`, `:160`, `:190`, `:226`, `:299`, `:336`, `:860`) —
+   `rejectIfAuthAbuseBlocked` (`:64`) adalah gerbangnya, dan email dinormalisasi lebih dulu
+   (`:122-123`) supaya lockout tidak bisa dilewati dengan variasi penulisan.
+2. **Lockout OTP** lewat `locked_until` pada challenge
+   (`domain/google_auth.go:121,130-132`), diset oleh query yang sama yang menaikkan
+   `attempts` (`repository/google_auth_repository.go:272-275`). Riwayatnya penting: sebelumnya
+   `locked_until` tidak pernah diset sehingga lockout 5 menit tidak pernah menyala — itu
+   didokumentasikan di kepala `service/otp_lockout_persistence_test.go:18-24`.
+
+Bukti terjalankan (enam test, semua hijau):
+
+```
+go test ./internal/middleware -run 'Abuse|Lock'
+  --- PASS: TestAuthAbuseProtector_LocksIdentifierAfterFailures
+  --- PASS: TestAuthAbuseProtector_RecordSuccessClearsIdentifierLockout
+  --- PASS: TestAuthAbuseProtector_RateLimitsByIP
+go test ./internal/service -run 'TestWrongOTPWithFailedIncrementIsVisible|TestWrongOTPWithSuccessfulIncrementDoesNotLogFailure|TestVerifiedOTPWithFailedTransactionConsumeIsRejected'
+  --- PASS: TestWrongOTPWithFailedIncrementIsVisible
+  --- PASS: TestWrongOTPWithSuccessfulIncrementDoesNotLogFailure
+  --- PASS: TestVerifiedOTPWithFailedTransactionConsumeIsRejected
+```
+
+**Yang belum ditutup dan tidak diklaim:** belum ada test yang membuktikan lockout benar-benar
+menolak permintaan lewat jalur HTTP penuh (yang terbukti adalah perilaku prototipe dan
+persistensi `locked_until`, bukan respons 423 di endpoint nyata); belum diuji terhadap Redis
+sungguhan (`NOT_RUN`, test memakai klien tiruan); kebijakan ambang dan durasi lockout belum
+diperiksa terhadap `system_configs` (§6.1) — apakah sudah configurable atau masih literal,
+belum saya buktikan.
+
 
 **Yang belum ditutup dan tidak diklaim:** belum ada test end-to-end terhadap PostgreSQL yang
 membuktikan kesebelas jurnal wallet seimbang saat dijalankan dengan data sungguhan (kesimpulan
