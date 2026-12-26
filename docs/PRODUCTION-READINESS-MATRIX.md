@@ -126,7 +126,7 @@ AK=Android kurir, AC=Android customer, AM=Android merchant.
 
 | Fitur | B | O | CW | AD | MW | AK | AC | AM | Prioritas |
 |---|---|---|---|---|---|---|---|---|---|
-| Auth & OTP | ADA (`auth-service`) | ADA | NC | NC | NC | NC | NC | NC | **P0** |
+| Auth & OTP | ADA (`auth-service`) | ADA | ADA (pengiriman OTP customer baru diperbaiki 2026-12-26; kode masih tersimpan polos — lihat `BUG-OTP-DELIVERY.md`) | NC | NC | NC | NC | NC | **P0** |
 | Onboarding & KYC kurir | ADA (`auth-service`) | ADA | NC | NC | — | NC | — | — | **P0** |
 | Dispatch | ADA (`order-service`) | ADA | NC | NC | — | NC | NC | — | **P0** |
 | Tracking | ADA (`order-service`) | ADA | NC | NC | — | NC | NC | NC | **P0** |
@@ -182,6 +182,31 @@ Bukti: `docs/bug-sweep/BUG-LEDGER-BALANCE.md`. Test: `internal/repository/postgr
 **Yang belum ditutup dan tidak diklaim:** belum ada test end-to-end terhadap PostgreSQL yang
 membuktikan kesebelas jurnal wallet seimbang saat dijalankan dengan data sungguhan (kesimpulan
 saat ini berasal dari pembacaan kode) — `NOT_RUN`.
+
+### OTP customer — keadaan terukur (2026-12-26)
+
+`AuthService.RequestOTP` (`auth_service.go:135`) dulu membangkitkan kode, menyimpannya, lalu
+berhenti: `AuthService` tidak punya field provider, dan `ZenzivaOTPProvider` hanya disuntikkan
+ke `googleAuthSvc`/`appleAuthSvc` (`cmd/api/main.go:348-349`). Middleware rutenya hanya rate
+limit (`OTPSendChain`). Rute `/api/v1/auth/otp/send` bukan rute mati: dipakai login/daftar
+customer web (`frontend/src/app/(auth)/login/page.tsx:131`, `daftar/page.tsx:250`),
+login/daftar merchant web (`merchant-web/src/pages/Login.tsx:155`, `Register.tsx:262`), dan
+Android customer (`android-app-customer/.../TEMBUSApiService.kt:93`).
+
+Sekarang `AuthService` punya `SetOTPProvider` dan `RequestOTP` mengirim kode yang **sama**
+dengan baris tersimpan, dengan `IdempotencyKey` turunan nomor+kode; provider yang belum
+disuntik menjadi galat konfigurasi, bukan sukses palsu. Wiring:
+`svc.SetOTPProvider(...)` di kedua cabang `cmd/api/main.go`.
+
+Bukti: `docs/bug-sweep/BUG-OTP-DELIVERY.md`. Test: `internal/service/auth_service_otp_delivery_test.go`
+(2 test merah lebih dulu — "SendOTP was called 0 times" — lalu hijau), `go build ./...` exit 0,
+seluruh paket `auth-service` hijau.
+
+**Yang belum ditutup dan tidak diklaim:** kode OTP masih tersimpan polos di `otp_logs.code`
+(`postgres_repository.go:334`, skema `database/migrations/00004_add_auth_tables.sql:2-9`)
+meski `HashOTPCode`/`VerifyOTPCode` sudah tersedia (`otp_utils.go:54-70`); pengiriman nyata
+lewat Zenziva belum diuji (`NOT_RUN`, butuh kunci provider pemilik); belum ada test e2e
+HTTP yang membuktikan kode diterima lalu diterima verifikasi.
 | ML | ADA (`ml-service`) | **BELUM** | — | — | — | — | — | — | P2 |
 | Ride | ADA (`order-service`) | ADA (`docs/ride-hailing`) | NC | NC | — | NC | NC | — | **P0** |
 | Paket on-demand | ADA | ADA | NC | NC | — | NC | NC | — | **P0** |

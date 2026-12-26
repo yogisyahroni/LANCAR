@@ -40,6 +40,7 @@ type AuthService struct {
 	emailService     EmailService
 	faceMatchService FaceMatchService
 	nikHashPepper    string
+	otpProvider      domain.OTPProvider
 }
 
 const (
@@ -62,6 +63,18 @@ func NewAuthService(u domain.UserRepository, a domain.AuthRepository, s domain.S
 		storageService:  st,
 		emailService:    e,
 	}
+}
+
+// SetOTPProvider injects the OTP delivery backend, mirroring
+// GoogleAuthService.SetOTPProvider. Without this, RequestOTP had nowhere to hand
+// the freshly generated code.
+//
+// The provider is deliberately not defaulted to DryRunOTPProvider here:
+// DryRunOTPProvider.SendOTP prints the code to stdout (otp_utils.go:121-126), so
+// making it the implicit default would turn a delivery bug into a credential leak
+// in whatever environment forgot to call this setter.
+func (s *AuthService) SetOTPProvider(provider domain.OTPProvider) {
+	s.otpProvider = provider
 }
 
 func (s *AuthService) isCustomerAuthOTPRequired(ctx context.Context) bool {
@@ -164,6 +177,37 @@ func (s *AuthService) RequestOTP(ctx context.Context, phoneNumber string) error 
 	if err := s.authRepo.SaveOTP(ctx, otp); err != nil {
 		completeAuthSpan(span, "otp_store_failed", true)
 		return err
+	}
+
+	// Deliver the code that was just stored.
+	//
+	// Saving without sending was the state of this function: the row existed, the
+	// user got nothing, and the caller was told the OTP was issued. Every screen
+	// that then asks for a code (frontend login/daftar, merchant-web
+	// login/register, Android customer) is unpassable when nothing arrives.
+	//
+	// Sent after SaveOTP on purpose: the code delivered must be the row that
+	// verification will accept. Sending first and failing to store would hand out a
+	// code that can never work.
+	if s.otpProvider == nil {
+		// A missing provider is a deployment error, not a user error: fail loudly
+		// instead of reporting "code sent" for a code that went nowhere.
+		completeAuthSpan(span, "otp_provider_missing", true)
+		return errors.New("OTP delivery is not configured")
+	}
+
+	if _, err := s.otpProvider.SendOTP(ctx, domain.OTPSendRequest{
+		RecipientPhone: phoneNumber,
+		Channel:        domain.OTPChannelSMS,
+		Purpose:        domain.OTPPurposeRegistrationPhone,
+		OTPCode:        code,
+		// Keyed on the stored row: a retry of this same request must not create a
+		// second SMS for a code the user already has.
+		IdempotencyKey: hashSensitiveIdentifier(phoneNumber + "|" + code),
+		CorrelationID:  hashSensitiveIdentifier(phoneNumber),
+	}); err != nil {
+		completeAuthSpan(span, "otp_send_failed", true)
+		return fmt.Errorf("failed to send OTP: %w", err)
 	}
 
 	fmt.Printf(

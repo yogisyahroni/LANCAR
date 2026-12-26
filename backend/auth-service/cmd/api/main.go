@@ -347,9 +347,15 @@ func main() {
 		} else {
 			googleAuthSvc.SetOTPProvider(zenvProvider)
 			appleAuthSvc.SetOTPProvider(zenvProvider)
+			svc.SetOTPProvider(zenvProvider)
 			log.Println("[auth-service] OTP provider: Zenziva (live)")
 		}
 	} else {
+		// The customer OTP path (/api/v1/auth/otp/send) still has to deliver
+		// something in local/UAT. DryRunOTPProvider prints the code to stdout, so it
+		// is wired explicitly here rather than defaulted inside AuthService - the
+		// choice stays visible at the place that configures the environment.
+		svc.SetOTPProvider(service.NewDryRunOTPProvider())
 		log.Println("[auth-service] OTP provider: dry-run (set OTP_PROVIDER=zenziva for live)")
 	}
 
