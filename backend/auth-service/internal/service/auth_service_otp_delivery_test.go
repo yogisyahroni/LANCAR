@@ -80,8 +80,15 @@ func TestRequestOTPDeliversTheCodeItStored(t *testing.T) {
 	}
 
 	sent := provider.sent[0]
-	if sent.OTPCode != repo.saved.Code {
-		t.Fatalf("delivered code %q does not match the stored code %q", sent.OTPCode, repo.saved.Code)
+	// The stored value is now a hash, so compare hashes. The property under test is
+	// unchanged: what the user receives must be the value that verification will
+	// accept, not a second generated code.
+	sentHash, err := HashOTPCode(sent.OTPCode)
+	if err != nil {
+		t.Fatalf("hash delivered code: %v", err)
+	}
+	if sentHash != repo.saved.Code {
+		t.Fatalf("delivered code hashes to %q but the stored row holds %q", sentHash, repo.saved.Code)
 	}
 	if sent.RecipientPhone == "" {
 		t.Fatal("SendOTP was called without a recipient phone number")

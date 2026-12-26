@@ -166,9 +166,22 @@ func (s *AuthService) RequestOTP(ctx context.Context, phoneNumber string) error 
 		return err
 	}
 
+	// Store the hash, never the code.
+	//
+	// otp_logs.code used to hold the six digits verbatim, so anyone able to read
+	// that table - a support query, a backup, a lagging replica - could take a code
+	// still inside its five-minute window and log in as that phone number. The hash
+	// is HMAC-SHA256 with OTP_HASH_PEPPER (otp_utils.go:54), deterministic, so the
+	// existing lookup by (phone_number, code) keeps working: it compares hashes now.
+	hashedCode, err := HashOTPCode(code)
+	if err != nil {
+		completeAuthSpan(span, "otp_hash_failed", true)
+		return err
+	}
+
 	otp := &domain.OTPLog{
 		PhoneNumber: phoneNumber,
-		Code:        code,
+		Code:        hashedCode,
 		ExpiresAt:   time.Now().Add(5 * time.Minute),
 		IsUsed:      false,
 		CreatedAt:   time.Now(),
@@ -258,9 +271,19 @@ func (s *AuthService) RequestCustomerPasswordReset(ctx context.Context, email st
 		return err
 	}
 
+	// Same rule as RequestOTP: the row holds the hash, the email carries the code.
+	// A reset code sitting in plaintext is a password-reset token anyone with read
+	// access to otp_logs could redeem inside its five-minute window.
+	hashedResetCode, err := HashOTPCode(code)
+	if err != nil {
+		result = "otp_hash_failed"
+		failed = true
+		return err
+	}
+
 	otp := &domain.OTPLog{
 		PhoneNumber: passwordResetOTPIdentifier(email),
-		Code:        code,
+		Code:        hashedResetCode,
 		ExpiresAt:   time.Now().Add(5 * time.Minute),
 		IsUsed:      false,
 		CreatedAt:   time.Now(),
@@ -322,7 +345,16 @@ func (s *AuthService) ConfirmCustomerPasswordReset(ctx context.Context, email, c
 		return errors.New("reset code is invalid or expired")
 	}
 
-	otp, err := s.authRepo.VerifyOTP(ctx, passwordResetOTPIdentifier(email), code)
+	// Lookup by hash: the row stores the hash, so searching with the plaintext
+	// code would never match and every valid reset would be refused.
+	hashedResetLookup, err := HashOTPCode(code)
+	if err != nil {
+		result = "otp_hash_failed"
+		failed = true
+		return errors.New("reset code is invalid or expired")
+	}
+
+	otp, err := s.authRepo.VerifyOTP(ctx, passwordResetOTPIdentifier(email), hashedResetLookup)
 	if err != nil || otp == nil || otp.IsUsed || otp.ExpiresAt.Before(time.Now()) {
 		result = "invalid_or_expired_otp"
 		failed = true
@@ -662,7 +694,16 @@ func (s *AuthService) VerifyOTP(ctx context.Context, phoneNumber, code, deviceID
 	)
 
 	if otpRequired {
-		otp, err := s.authRepo.VerifyOTP(ctx, phoneNumber, code)
+		// Search by hash, matching what RequestOTP stored. A plaintext lookup here
+		// would never match, which would lock every customer out of login.
+		hashedLoginCode, hashErr := HashOTPCode(code)
+		if hashErr != nil {
+			result = "otp_hash_failed"
+			failed = true
+			return nil, errors.New("invalid or expired OTP")
+		}
+
+		otp, err := s.authRepo.VerifyOTP(ctx, phoneNumber, hashedLoginCode)
 		if err != nil {
 			result = "invalid_or_expired_otp"
 			failed = true
