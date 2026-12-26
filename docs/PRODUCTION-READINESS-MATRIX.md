@@ -201,11 +201,24 @@ berbeda pada referensi sama serta baris `NULL`/string kosong tetap lolos, dan kl
 dugaan: tanpa index, klausa itu ditolak dengan
 `there is no unique or exclusion constraint matching the ON CONFLICT specification`.
 
-**Yang belum ditutup dan tidak diklaim:** belum ada test konkurensi dua koneksi nyata
-(`NOT_RUN`, dua test yang ada menguji kontrak replay lewat `sqlmock`);
-`GetTransactionByReferenceID` (`postgres_repository.go:397-417`) masih mencari referensi
-tanpa scope wallet/type sehingga bisa mengembalikan baris tipe lain — hanya dua pemanggil
-SOS yang sudah diperbaiki.
+**Uji konkurensi dua koneksi nyata SUDAH dijalankan (2026-12-27)** terhadap PostgreSQL 16.16
+di container sekali pakai, tiga tahap:
+
+| Uji | Hasil terukur |
+|---|---|
+| Sesi A menahan transaksi 5 dtk, sesi B menyisipkan referensi yang sama dengan `ON CONFLICT` 1,5 dtk kemudian | B **memblokir 3,54 dtk** (sisa `pg_sleep` A), lalu `INSERT 0 0`; hitungan akhir referensi itu **1** |
+| 8 sesi paralel pada satu referensi baru | tepat **1** menyisipkan baris, **7** menerima `INSERT 0 0` |
+| Jalur tanpa `ON CONFLICT` pada referensi yang sudah ada | `ERROR: duplicate key value violates unique constraint "uq_customer_wallet_tx_reference"` |
+
+Run pertama sempat memberi `elapsed 0,04 dtk` dan tidak dipakai sebagai bukti: baris
+referensi itu sudah tertinggal dari percobaan sebelumnya, sehingga `ON CONFLICT` selesai
+tanpa pernah menunggu. Penyebab kegagalan percobaan itu juga tercatat — `Start-Process`
+memecah argumen pada path ber-spasi sehingga `psql` tidak pernah jalan.
+
+**Yang belum ditutup dan tidak diklaim:** `GetTransactionByReferenceID`
+(`postgres_repository.go:397-417`) masih mencari referensi tanpa scope wallet/type sehingga
+bisa mengembalikan baris tipe lain — hanya dua pemanggil SOS yang sudah diperbaiki;
+skenario multi-pihak SOS level 2/3 masih `NOT_RUN`.
 
 ### Invarian ledger seimbang — keadaan terukur (2026-12-26)
 
