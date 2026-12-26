@@ -131,13 +131,59 @@ Jadi peringatan "migrasi dulu, kode kemudian" bukan dugaan: tanpa index, **setia
 penulisan transaksi wallet gagal. Index dipasang kembali setelah uji
 (`CREATE INDEX`, exit 0).
 
+## Hasil uji konkurensi (PostgreSQL 16.16, 2026-12-27)
+
+Dijalankan pada container PostgreSQL sekali pakai (image lokal `postgres:16`, port terpisah),
+bukan instance pemilik dan bukan stack `tembus-*`. Prasyarat tabel disiapkan lebih dulu dengan
+menjalankan `002_separate_wallet_tables.sql`, lalu migrasi asli diterapkan lewat `psql -f`.
+Container dihapus setelah uji dan port ditutup.
+
+**1. Sesi B menunggu baris yang ditahan sesi A, lalu tidak menulis apa pun.**
+
+Sesi A membuka transaksi dan menahan baris selama 5 dtk (`pg_sleep`). Sekitar 1,5 dtk kemudian
+sesi B menjalankan `INSERT` referensi yang sama dengan klausa `ON CONFLICT` milik kode.
+
+```
+elapsed_B_seconds = 3.54
+INSERT 0 0
+rows_for_reference = 1
+```
+
+B memblokir 3,54 dtk — sisa `pg_sleep` milik A — dan setelah A commit ia menerima `INSERT 0 0`,
+bukan baris kedua. Hitungan akhir referensi itu tetap **1**.
+
+**2. Delapan penulis paralel pada satu referensi baru.**
+
+```
+workers_with_1_row = 1
+workers_with_0_rows = 7
+```
+
+Tepat satu penyisipan menghasilkan baris, tujuh sisanya menerima `INSERT 0 0`.
+
+**3. Jalur tanpa klausa `ON CONFLICT` pada referensi yang sudah ada.**
+
+```
+ERROR:  duplicate key value violates unique constraint "uq_customer_wallet_tx_reference"
+DETAIL:  Key (wallet_id, type, reference_id)=(22222222-…, PAYMENT, order-A) already exists.
+```
+
+Artinya index benar-benar yang menahan duplikat, bukan hanya pemeriksaan `SELECT` di kode.
+
+**Percobaan pertama tidak dipakai sebagai bukti, dan sebabnya dicatat.** Run awal melaporkan
+`elapsed_B_seconds = 0.04` dan `workers_with_1_row/0_rows = 0/0`. Dua hal berbeda salah di sana:
+baris referensi sudah tertinggal dari percobaan sebelumnya sehingga `ON CONFLICT` selesai tanpa
+pernah menunggu, dan `Start-Process -ArgumentList` menggabungkan argumen tanpa tanda kutip sehingga
+path repo yang ber-spasi (`E:\antigraviti google\…`) memotong `-f` dan `psql` tidak pernah jalan.
+Run yang dipakai di atas menyalin SQL ke `%TEMP%` dan mengklasifikasikan tiap worker dari berkas
+yang benar-benar dihasilkannya.
+
 ## Yang belum ditutup, dan tidak diklaim selesai
 
 - ~~**Migrasi `NOT_RUN`.**~~ **Sudah dijalankan 2026-12-27** terhadap PostgreSQL 16.16
   sungguhan di container sekali pakai — lihat bagian "Hasil eksekusi migrasi" di bawah.
-- **Belum ada test konkurensi sungguhan.** Dua test di atas menguji kontrak replay lewat
-  mock; race dua koneksi nyata yang berebut index yang sama belum diuji dan baru bisa
-  dibuktikan dengan PostgreSQL hidup.
+- ~~**Belum ada test konkurensi sungguhan.**~~ **Sudah dibuktikan 2026-12-27** terhadap
+  PostgreSQL 16 hidup — lihat bagian "Hasil uji konkurensi" di bawah.
 - **`GetTransactionByReferenceID` tidak di-scope wallet/type** (`:383-392`): ia mencari
   referensi hanya dengan `reference_id LIMIT 1`, sehingga referensi yang dipakai dua
   tipe transaksi bisa mengembalikan baris yang salah. Catatan terpisah, tidak diubah di

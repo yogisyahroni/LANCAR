@@ -324,6 +324,16 @@ Rute SOS ada dan terlindungi autentikasi: `/api/v1/couriers/sos/{trigger,accept,
 (`order-service/cmd/api/phase_routes.go:295-299`, `AuthMiddleware` + `RequireIdempotencyKey`).
 Yang tidak ada adalah pencocokan identitas pemanggil dengan insiden yang disebut.
 
+**Peran kini diperiksa (2026-12-27).** Rantai di atas dulu berhenti di autentikasi: siapa pun
+yang memegang token sah — customer atau merchant — dapat memicu insiden SOS atau mengaku sebagai
+penolong. Kelima rute sekarang memasang `RequireRoles("courier")` **di dalam**
+`RequireIdempotencyKey`, sehingga permintaan yang ditolak peran tidak lebih dulu menulis baris
+idempotency. Admin sengaja tidak ikut ke rute kurir: permukaan insiden admin sudah ada dan
+ber-RBAC di `/api/v1/admin/incidents`. Bukti: `internal/handler/sos_authz_test.go` — merah lebih
+dulu (`:118` "rute /api/v1/couriers/sos/trigger tidak memakai RequireRoles"; `:133` "rute SOS tidak
+menyebut peran courier"), lalu hijau; `go build ./...` dan `go vet` bersih, 16 paket
+`internal/...` order-service `ok`.
+
 Tiga jalur bertindak tanpa pemeriksaan itu, dan ketiganya terbukti lewat test merah lebih dulu:
 `ArriveAtSOS` menyelesaikan insiden orang lain (`sos_service.go:494`), `SubmitHelperReport`
 menerima laporan dari bukan penolong lalu memicu konsensus (`:199`), `MarkAsTampered` menandai

@@ -292,11 +292,18 @@ func (a *app) phaseRoutes() {
 	// key, tap ganda pada koneksi buruk membuat dua insiden CRITICAL dan dua
 	// panggilan helper. Scope dipisah per aksi supaya trigger dan accept tidak
 	// saling memutar ulang respons.
-	a.mux.HandleFunc("/api/v1/couriers/sos/trigger", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.sos.trigger", a.sosHandler.TriggerSOS))))
-	a.mux.HandleFunc("/api/v1/couriers/sos/accept", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.sos.accept", a.sosHandler.AcceptSOS))))
-	a.mux.HandleFunc("/api/v1/couriers/sos/arrive", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.sos.arrive", a.sosHandler.ArriveAtSOS))))
-	a.mux.HandleFunc("/api/v1/couriers/sos/report", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.sos.report", a.sosHandler.SubmitHelperReport))))
-	a.mux.HandleFunc("/api/v1/couriers/sos/tamper", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.sos.tamper", a.sosHandler.ReportTamper))))
+	// Kelima aksi SOS adalah aksi kurir di lapangan. Sampai 2026-12-27 rantainya
+	// hanya AuthMiddleware, sehingga pemegang token mana pun — customer atau
+	// merchant — dapat memicu insiden atau mengaku sebagai penolong pada insiden
+	// orang lain. RequireRoles diletakkan DI DALAM RequireIdempotencyKey supaya
+	// permintaan yang ditolak peran tidak lebih dulu menulis baris idempotency.
+	// Admin tidak ikut: permukaan insiden admin sudah ada dan ber-RBAC di
+	// /api/v1/admin/incidents.
+	a.mux.HandleFunc("/api/v1/couriers/sos/trigger", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.sos.trigger", middleware.RequireRoles("courier")(a.sosHandler.TriggerSOS)))))
+	a.mux.HandleFunc("/api/v1/couriers/sos/accept", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.sos.accept", middleware.RequireRoles("courier")(a.sosHandler.AcceptSOS)))))
+	a.mux.HandleFunc("/api/v1/couriers/sos/arrive", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.sos.arrive", middleware.RequireRoles("courier")(a.sosHandler.ArriveAtSOS)))))
+	a.mux.HandleFunc("/api/v1/couriers/sos/report", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.sos.report", middleware.RequireRoles("courier")(a.sosHandler.SubmitHelperReport)))))
+	a.mux.HandleFunc("/api/v1/couriers/sos/tamper", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "courier.sos.tamper", middleware.RequireRoles("courier")(a.sosHandler.ReportTamper)))))
 	a.mux.HandleFunc("/api/v1/device-tokens", middleware.BaseChain(middleware.AuthMiddleware(a.deviceTokenHandler.Register)))
 	a.mux.HandleFunc("/api/v1/device-tokens/unregister", middleware.BaseChain(middleware.AuthMiddleware(a.deviceTokenHandler.Unregister)))
 
