@@ -157,7 +157,7 @@ func (s *DefaultSosService) AcceptSOS(ctx context.Context, req domain.SosAcceptR
 	}
 
 	if count >= 5 {
-		return nil, errors.New("kuota penolong penuh (max 5)")
+		return nil, domain.ErrSosHelperQuotaFull
 	}
 
 	if err := s.sosRepo.AddHelperToIncident(ctx, req.IncidentID, req.HelperID); err != nil {
@@ -203,7 +203,7 @@ func (s *DefaultSosService) SubmitHelperReport(ctx context.Context, req domain.S
 	}
 
 	if incident.Status != domain.SosStatusAccepted && incident.Status != domain.SosStatusBroadcasted {
-		return errors.New("SOS incident is already resolved or in invalid state")
+		return domain.ErrSosIncidentResolved
 	}
 
 	// Only a courier on this incident may report on it.
@@ -226,7 +226,7 @@ func (s *DefaultSosService) SubmitHelperReport(ctx context.Context, req domain.S
 	if !canReport {
 		slog.WarnContext(ctx, "SOS helper report refused: courier is not a helper for this incident",
 			"incident_id", req.IncidentID, "courier_id", req.HelperID)
-		return fmt.Errorf("incident is not assigned to this courier")
+		return domain.ErrSosNotAssignedCourier
 	}
 
 	if err := s.sosRepo.UpdateHelperReport(ctx, req.IncidentID, req.HelperID, req.Verdict, req.PhotoURL); err != nil {
@@ -521,7 +521,7 @@ func (s *DefaultSosService) ArriveAtSOS(ctx context.Context, req domain.SosArriv
 	}
 
 	if incident.Status == domain.SosStatusResolvedFake || incident.Status == domain.SosStatusResolvedReal {
-		return fmt.Errorf("incident is already resolved")
+		return domain.ErrSosIncidentResolved
 	}
 
 	// Only a courier who accepted this incident may declare arrival.
@@ -548,7 +548,7 @@ func (s *DefaultSosService) ArriveAtSOS(ctx context.Context, req domain.SosArriv
 	if !isHelper {
 		slog.WarnContext(ctx, "SOS arrival refused: courier is not a helper for this incident",
 			"incident_id", req.IncidentID, "courier_id", req.HelperID)
-		return fmt.Errorf("incident is not assigned to this courier")
+		return domain.ErrSosNotAssignedCourier
 	}
 
 	// Update helper status to ARRIVED
@@ -604,7 +604,7 @@ func (s *DefaultSosService) MarkAsTampered(ctx context.Context, req domain.SosTa
 	}
 
 	if incident.Status == domain.SosStatusResolvedFake || incident.Status == domain.SosStatusResolvedReal {
-		return fmt.Errorf("incident is already resolved")
+		return domain.ErrSosIncidentResolved
 	}
 
 	// Only the victim of this incident may report its own GPS as tampered.
@@ -615,7 +615,7 @@ func (s *DefaultSosService) MarkAsTampered(ctx context.Context, req domain.SosTa
 	if incident.VictimCourierID != req.VictimID {
 		slog.WarnContext(ctx, "SOS tamper report refused: caller is not the victim of this incident",
 			"incident_id", req.IncidentID, "caller_id", req.VictimID)
-		return fmt.Errorf("incident does not belong to this courier")
+		return domain.ErrSosNotAssignedCourier
 	}
 
 	slog.WarnContext(ctx, "SUSPICIOUS: GPS TURNED OFF DURING SOS",

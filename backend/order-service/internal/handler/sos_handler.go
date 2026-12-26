@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -16,6 +17,31 @@ type SosHandler struct {
 
 func NewSosHandler(svc domain.SosService) *SosHandler {
 	return &SosHandler{sosSvc: svc}
+}
+
+// writeSosError gives an SOS service error its HTTP meaning.
+//
+// Every handler used to end in WriteInternalError, so a caller who was not
+// entitled to an incident got 500 "internal error" - wrong twice: the client is
+// told to retry something that will never succeed, and the app cannot tell
+// "you may not do this" from "the server is broken". Unrecognised errors still
+// fall through to 500 and keep their text out of the response.
+func writeSosError(w http.ResponseWriter, r *http.Request, err error) {
+	correlationID := middleware.GetCorrelationID(r.Context())
+
+	switch {
+	case errors.Is(err, domain.ErrSosNotAssignedCourier):
+		middleware.WriteError(w, http.StatusForbidden, "ERR_SOS_NOT_ASSIGNED",
+			"Insiden ini bukan milik Anda.", correlationID)
+	case errors.Is(err, domain.ErrSosIncidentResolved):
+		middleware.WriteError(w, http.StatusConflict, "ERR_SOS_INCIDENT_RESOLVED",
+			"Insiden ini sudah selesai atau tidak lagi menerima aksi tersebut.", correlationID)
+	case errors.Is(err, domain.ErrSosHelperQuotaFull):
+		middleware.WriteError(w, http.StatusConflict, "ERR_SOS_HELPER_QUOTA_FULL",
+			"Jumlah penolong untuk insiden ini sudah penuh.", correlationID)
+	default:
+		middleware.WriteInternalError(w, err, "ERR_INTERNAL", correlationID)
+	}
 }
 
 func (h *SosHandler) TriggerSOS(w http.ResponseWriter, r *http.Request) {
@@ -45,7 +71,7 @@ func (h *SosHandler) TriggerSOS(w http.ResponseWriter, r *http.Request) {
 
 	incidentID, err := h.sosSvc.TriggerSOS(r.Context(), req)
 	if err != nil {
-		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
+		writeSosError(w, r, err)
 		return
 	}
 
@@ -82,7 +108,7 @@ func (h *SosHandler) AcceptSOS(w http.ResponseWriter, r *http.Request) {
 
 	incident, err := h.sosSvc.AcceptSOS(r.Context(), req)
 	if err != nil {
-		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
+		writeSosError(w, r, err)
 		return
 	}
 
@@ -118,7 +144,7 @@ func (h *SosHandler) SubmitHelperReport(w http.ResponseWriter, r *http.Request) 
 	req.HelperID = u
 
 	if err := h.sosSvc.SubmitHelperReport(r.Context(), req); err != nil {
-		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
+		writeSosError(w, r, err)
 		return
 	}
 
@@ -153,7 +179,7 @@ func (h *SosHandler) ReportTamper(w http.ResponseWriter, r *http.Request) {
 	req.VictimID = u
 
 	if err := h.sosSvc.MarkAsTampered(r.Context(), req); err != nil {
-		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
+		writeSosError(w, r, err)
 		return
 	}
 
@@ -188,7 +214,7 @@ func (h *SosHandler) ArriveAtSOS(w http.ResponseWriter, r *http.Request) {
 	req.HelperID = u
 
 	if err := h.sosSvc.ArriveAtSOS(r.Context(), req); err != nil {
-		middleware.WriteInternalError(w, err, "ERR_INTERNAL", middleware.GetCorrelationID(r.Context()))
+		writeSosError(w, r, err)
 		return
 	}
 

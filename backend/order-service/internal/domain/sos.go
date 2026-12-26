@@ -2,9 +2,29 @@ package domain
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
+)
+
+// Galat domain SOS.
+//
+// Dideklarasikan di paket domain, bukan di paket service, karena handler hanya
+// mengimpor domain dan middleware. Dengan sentinel di sini, handler bisa memetakan
+// penolakan ke status HTTP yang benar (403/409) tanpa mengimpor lapisan service.
+var (
+	// ErrSosNotAssignedCourier: pemanggil bukan penolong insiden ini (atau, untuk
+	// tamper, bukan korban insiden ini). Pemeriksaan otorisasi, jadi -> 403.
+	ErrSosNotAssignedCourier = errors.New("sos: caller is not assigned to this incident")
+
+	// ErrSosIncidentResolved: insiden sudah selesai atau berada di state yang tidak
+	// memperbolehkan aksi ini. Konflik state, jadi -> 409.
+	ErrSosIncidentResolved = errors.New("sos: incident is already resolved or in invalid state")
+
+	// ErrSosHelperQuotaFull: kuota penolong insiden sudah penuh. Konflik state
+	// terhadap batas yang berlaku, jadi -> 409.
+	ErrSosHelperQuotaFull = errors.New("sos: helper quota is full")
 )
 
 type SosStatus string

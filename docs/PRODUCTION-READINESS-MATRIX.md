@@ -235,9 +235,16 @@ Bukti: `docs/bug-sweep/BUG-SOS-AUTHORIZATION.md`. Test: `internal/service/sos_au
 (4 test, termasuk satu test anti-overblocking agar penolong sah tetap bisa), `go test ./...`
 `order-service` 15 paket `ok`.
 
-**Yang belum ditutup dan tidak diklaim:** handler SOS memetakan **semua** galat ke 500
-(`sos_handler.go:85,121,156`) sehingga penolakan otorisasi tampil sebagai galat internal, bukan
-403/409; `RequireRoles` tersedia (`role_middleware.go:13`) tetapi belum dipasang di rute SOS;
+**Kontrak galat juga sudah diperbaiki (2026-12-27).** Sebelumnya kelima handler berakhir di
+`WriteInternalError` sehingga penolakan otorisasi, insiden selesai, dan kuota penuh semuanya
+keluar sebagai 500 dengan pesan internal. Sekarang sentinel `domain` dipetakan satu helper
+`writeSosError`: `ErrSosNotAssignedCourier` → 403, `ErrSosIncidentResolved` dan
+`ErrSosHelperQuotaFull` → 409, sisanya tetap 500 tanpa membocorkan teks internal. Bukti:
+`docs/bug-sweep/BUG-SOS-ERROR-CONTRACT.md` (3 test merah lebih dulu, kini 4/4 hijau).
+
+**Yang belum ditutup dan tidak diklaim:** `RequireRoles` tersedia
+(`role_middleware.go:13`) tetapi belum dipasang di rute SOS; kode galat baru belum masuk
+kontrak OpenAPI karena `order-service` memang belum punya spesifikasi kontrak (FASE 1);
 belum ada skenario multi-pihak level 2/3 terhadap PostgreSQL (§15) — `NOT_RUN`.
 | ML | ADA (`ml-service`) | **BELUM** | — | — | — | — | — | — | P2 |
 | Ride | ADA (`order-service`) | ADA (`docs/ride-hailing`) | NC | NC | — | NC | NC | — | **P0** |
