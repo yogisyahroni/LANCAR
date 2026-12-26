@@ -165,8 +165,11 @@ func (s *walletService) CreateTopUp(ctx context.Context, userID uuid.UUID, amoun
 	// timeout. The deterministic reference also gives provider adapters a
 	// stable external/order ID instead of creating a second invoice.
 	referenceID := fmt.Sprintf("TOPUP-%s", idempotencyKey)
-	if existing, lookupErr := s.repo.GetTransactionByReferenceID(ctx, referenceID); lookupErr == nil && existing != nil {
-		if existing.WalletID != wallet.ID || existing.Type != domain.TypeDeposit || existing.Amount != amount {
+	// Lookup ber-scope: wallet sudah diketahui di langkah 1, jadi pertanyaan
+	// "sudah pernah dibuat?" dijawab query dengan wallet_id dan tidak bisa
+	// mengembalikan baris dompet lain yang kebetulan memakai referensi sama.
+	if existing, lookupErr := s.repo.GetTransactionByReferenceIDScoped(ctx, wallet.ID, referenceID); lookupErr == nil && existing != nil {
+		if existing.Type != domain.TypeDeposit || existing.Amount != amount {
 			return domain.TopUpSession{}, errors.New("top up idempotency key was reused with a different request")
 		}
 		return topUpSessionFromTransaction(existing)

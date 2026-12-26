@@ -56,11 +56,11 @@ Seluruh paket: `go build ./...` exit 0, `go vet ./internal/...` exit 0, `go test
 
 ## Yang tidak diklaim
 
-- **Tujuh pemanggil `wallet_service.go` masih memakai lookup tanpa scope**: `CreateTopUp` (`:168`),
-  `depositReplay` (`:256`), `ProcessTip` (`:977`), `DeductFromHold` (`:1102`),
-  `HandleTopUpCallback` (`:1257`), `HandleDisbursementCallback` (`:1332`), `RefundTip` (`:1422`).
-  Dua di antaranya (webhook top-up dan disbursement) hanya menerima `referenceID` dari provider dan
-  belum tahu dompetnya — keduanya butuh desain berbeda, bukan sekadar pemindahan.
+- **Enam pemanggil `wallet_service.go` masih memakai lookup tanpa scope**: `depositReplay` (`:256`),
+  `ProcessTip` (`:985`), `DeductFromHold` (`:1110`), `HandleTopUpCallback` (`:1257`),
+  `HandleDisbursementCallback` (`:1332`), `RefundTip` (`:1422`). Dua di antaranya (webhook top-up dan
+  disbursement) hanya menerima `referenceID` dari provider dan belum tahu dompetnya — keduanya butuh
+  desain berbeda, bukan sekadar pemindahan. `CreateTopUp` sudah dipindah (lihat bagian di bawah).
 - Rencana eksekusi `UNION ALL` belum diukur dengan `EXPLAIN`; dukungan index pada kedua cabang adalah
   INFERRED dari definisi index, bukan VERIFIED.
 

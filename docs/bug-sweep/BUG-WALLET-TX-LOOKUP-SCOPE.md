@@ -25,9 +25,9 @@ lalu berhenti **tanpa galat dan tanpa log** — penolong tidak pernah menerima u
 
 Dua pemanggil SOS diperbaiki dengan membandingkan `WalletID` setelah baris terbaca. Itu benar tetapi
 terlambat: keputusan "sudah pernah ditangani?" seharusnya dijawab oleh query, bukan diperiksa setelah
-baris dompet lain terlanjur dikembalikan. Fungsi itu dipakai di **11 titik** `wallet_service.go`
-(`:168`, `:256`, `:808`, `:866`, `:894`, `:949`, `:977`, `:1102`, `:1257`, `:1332`, `:1422`), dan setiap
-pemanggil baru harus ingat memeriksanya sendiri.
+baris dompet lain terlanjur dikembalikan. Fungsi itu dipakai di **11 titik** `wallet_service.go` —
+penomoran **sebelum** perubahan ini: (`:168`, `:256`, `:808`, `:866`, `:894`, `:949`, `:977`, `:1102`,
+`:1257`, `:1332`, `:1422`) — dan setiap pemanggil baru harus ingat memeriksanya sendiri.
 
 ## Perbaikannya
 
@@ -98,11 +98,18 @@ Seluruh paket: `go build ./...` exit 0, `go vet ./internal/...` exit 0, `go test
   (`victimWalletID`, `helperWalletID`) supaya jalur replay memakai dompet yang sama, bukan menebak dari
   `reference_id`. Bukti: delapan `TestSos*` hijau, dan uji mutasi — mengembalikan pre-check penalti ke
   lookup tanpa scope membuat **empat** test gagal, lalu hijau setelah dipulihkan.
-- **Tujuh pemanggil lain masih memakai fungsi tanpa scope:** `CreateTopUp` (`:168`), `depositReplay`
-  (`:256`), `ProcessTip` (`:977`), `DeductFromHold` (`:1102`), `HandleTopUpCallback` (`:1257`),
-  `HandleDisbursementCallback` (`:1332`), `RefundTip` (`:1422`). Selama itu belum, celah yang mendasari
-  bug SOS masih bisa muncul di jalur tersebut.
-- **Dua dari tujuh itu tidak bisa di-scope apa adanya:** `HandleTopUpCallback` dan
+- **`CreateTopUp` sudah dipindah juga (2026-12-27).** Dompetnya memang sudah diketahui dari
+  `GetBalance` sebelum lookup, jadi scoping tidak menambah round trip. Test regresinya
+  (`internal/service/topup_reference_scope_test.go`) memakai fake yang mengimplementasikan **kedua**
+  lookup dan menghitung pemanggilannya, sehingga ia membuktikan fungsi mana yang benar-benar dipakai —
+  bukan hanya hasil akhirnya. Uji mutasi: mengembalikan `CreateTopUp` ke lookup tanpa scope membuat test
+  gagal dengan `top up idempotency key was reused with a different request`, lalu hijau setelah
+  dipulihkan.
+- **Enam pemanggil lain masih memakai fungsi tanpa scope:** `depositReplay` (`:256`), `ProcessTip`
+  (`:985`), `DeductFromHold` (`:1110`), `HandleTopUpCallback` (`:1257`), `HandleDisbursementCallback`
+  (`:1332`), `RefundTip` (`:1422`). Selama itu belum, celah yang mendasari bug SOS masih bisa muncul di
+  jalur tersebut.
+- **Dua dari enam itu tidak bisa di-scope apa adanya:** `HandleTopUpCallback` dan
   `HandleDisbursementCallback` hanya menerima `referenceID` dari provider webhook dan belum tahu
   dompetnya saat memanggil — keduanya butuh lookup yang mengembalikan dompet lalu diperiksa, bukan
   scoped lookup. Ini keputusan desain yang belum diambil.
@@ -122,6 +129,8 @@ Seluruh paket: `go build ./...` exit 0, `go vet ./internal/...` exit 0, `go test
 | Seluruh `payment-service` tetap hijau | VERIFIED | `go test ./...` 8 paket `ok`; `go vet` exit 0 |
 | Empat titik SOS memakai lookup ber-scope | VERIFIED | `wallet_service.go` — `GetTransactionByReferenceIDScoped` di pre-check dan replay kedua fungsi SOS; delapan `TestSos*` hijau |
 | Jalur SOS dijaga test terhadap regresi scoping | VERIFIED | uji mutasi: pre-check penalti dikembalikan ke lookup tanpa scope → 4 test FAIL, lalu `ok` setelah dipulihkan |
-| Tujuh pemanggil lain masih memakai lookup tanpa scope | VERIFIED | `grep GetTransactionByReferenceID` pada `wallet_service.go`: `:168`, `:256`, `:977`, `:1102`, `:1257`, `:1332`, `:1422` |
+| `CreateTopUp` memakai lookup ber-scope | VERIFIED | `wallet_service.go:168`; `topup_reference_scope_test.go` hijau, memanggil lookup ber-scope dan tidak memanggil yang tanpa scope |
+| Test `CreateTopUp` menangkap pelepasan scope | VERIFIED | uji mutasi: lookup dikembalikan tanpa scope → FAIL `top up idempotency key was reused with a different request`, lalu `ok` |
+| Enam pemanggil lain masih memakai lookup tanpa scope | VERIFIED | `grep GetTransactionByReferenceID` pada `wallet_service.go`: `:256`, `:985`, `:1110`, `:1257`, `:1332`, `:1422` |
 | Dua pemanggil webhook tidak bisa di-scope apa adanya | INFERRED | `HandleTopUpCallback`/`HandleDisbursementCallback` hanya menerima `referenceID`; dompet baru diketahui setelah baris terbaca |
 | `UNION ALL` memakai index pada kedua cabang | INFERRED | definisi index; belum ada `EXPLAIN` yang dijalankan |
