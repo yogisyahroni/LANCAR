@@ -19,7 +19,7 @@ ekstraksi pendaftaran rute, dan ekstraksi panggilan klien.
 | Panggilan klien web | `api.(get\|post\|put\|patch\|delete)('…')` di `frontend/`, `admin-dashboard/`, `merchant-web/` | **514** panggilan (admin-web 364, customer-web 110, merchant-web 40) |
 | Endpoint Android | anotasi Retrofit `@GET/@POST/…` | **300** (kurir 88, customer 135, merchant 77) |
 
-**Tiga jebakan yang sudah menggigit saya dan harus diingat pemakai angka ini:**
+**Empat jebakan yang sudah menggigit saya dan harus diingat pemakai angka ini:**
 
 1. Pola `fetch(|axios.get(` melewatkan instance axios terpusat (`merchant-web/src/lib/api.ts:13`) —
    angka 2 untuk merchant-web sepenuhnya salah; yang benar 40.
@@ -29,6 +29,10 @@ ekstraksi pendaftaran rute, dan ekstraksi panggilan klien.
 3. Mencocokkan path literal tanpa normalisasi prefiks menghasilkan 18 "temuan" palsu
    (`/admin/support/cases/:id/actions` dan `/ride/abuse/appeals/{id}/review` keduanya **ada** di
    backend). 30 kandidat awal menyusut ke 12 setelah verifikasi tangan.
+4. **Ekstraktor saya melewatkan registrasi multi-baris.** Rute yang ditulis sebagai
+   `router.get(\n  '/path',\n  middleware,\n  handler)` tidak tertangkap karena pola saya menuntut
+   variabel router dan literal path pada baris yang sama. Empat dari sembilan kelompok "drift"
+   di bawah ternyata palsu karena ini (lihat koreksi A6–A9).
 
 ---
 
@@ -42,12 +46,55 @@ TypeScript, berkas test dibuang) dan tidak ditemukan dalam bentuk mana pun.
 | ~~A1~~ | customer-web | `POST /auth/web/send-otp` | ~~`forgot-pin/page.tsx:42`~~ **DITUTUP** — lihat di bawah | **P0** |
 | ~~A2~~ | customer-web | `POST /auth/web/verify-otp` | ~~`forgot-pin/page.tsx:61`~~ **DITUTUP** | **P0** |
 | ~~A3~~ | customer-web | `POST /auth/web/reset-pin` | ~~`forgot-pin/page.tsx:83`~~ **DITUTUP** | **P0** |
-| A4 | customer-web | `POST /auth/web/orders/resi/bulk/generate` | `frontend/src/app/(portal)/resi/page.tsx:156` | P1 |
-| A5 | customer-web | `GET /auth/web/orders/resi/bulk/download` | `frontend/src/app/(portal)/resi/page.tsx:204` | P1 |
-| A6 | admin-web | `GET/POST /admin/incidents`, `PATCH /admin/incidents/{}/state` | `admin-dashboard/src/pages/settings/IncidentList.tsx:126,135`, `IncidentReportForm.tsx:64` | P1 — yang ADA adalah `/admin/safety/incidents` (`admin.routes.ts:33-39`) |
-| A7 | admin-web | `PUT /admin/couriers/{}/tier` | `admin-dashboard/src/pages/CourierPerformance.tsx:28` | P1 — `/admin/couriers` ada, sub-rute `/tier` tidak |
-| A8 | admin-web | `GET /admin/support/cases` (+`/{}`) | `admin-dashboard/src/pages/Cases.tsx:65,72` | P1 — backend mendaftarkan `/api/v1/support/cases` (`support.routes.ts:12,17`), bukan `/admin/...` |
-| A9 | merchant-web + admin-web | `GET /support/cases/{}/attachments/{}` | `merchant-web/src/pages/Support.tsx:148`, `admin-dashboard/src/pages/Cases.tsx:124` | P1 |
+| A4 | customer-web | `POST /auth/web/orders/resi/bulk/generate` | `frontend/src/app/(portal)/resi/page.tsx:156` | P1 — **NYATA**, tidak ada padanan |
+| A5 | customer-web | `GET /auth/web/orders/resi/bulk/download` | `frontend/src/app/(portal)/resi/page.tsx:204` | P1 — **NYATA**, tidak ada padanan |
+| ~~A6~~ | admin-web | `GET/POST /admin/incidents`, `PATCH /admin/incidents/{}/state` | **PALSU** — rutenya ADA di `order-service` | — |
+| ~~A7~~ | admin-web | `PUT /admin/couriers/{}/tier` | **PALSU** — rutenya ADA di `order-service` | — |
+| ~~A8~~ | admin-web | `GET /admin/support/cases` (+`/{}`) | **PALSU** — rutenya ADA di `admin-service` | — |
+| ~~A9~~ | merchant-web + admin-web | `GET /support/cases/{}/attachments/{}` | **PALSU** — rutenya ADA di `admin-service` | — |
+
+### Koreksi A6–A9 — empat tuduhan palsu saya sendiri
+
+Kesembilan kelompok di atas disusun dari ekstraktor yang menuntut variabel router dan literal path
+pada **baris yang sama**. Registrasi multi-baris tidak tertangkap, lalu saya mencatat ketiadaannya
+sebagai drift. Verifikasi tangan membatalkan empat di antaranya:
+
+| Kelompok | Rute yang sebenarnya terdaftar | Bukti |
+|---|---|---|
+| A6 | `GET /api/v1/admin/incidents`, `POST /api/v1/admin/incidents`, `PATCH /api/v1/admin/incidents/{id}/state` | `backend/order-service/cmd/api/phase_routes.go:351,354,357` |
+| A6 (lanjutan) | `/api/v1/admin/incidents/{id}/benefits`, `/benefits/{id}/disburse`, `/benefits/{id}/receive` | `phase_routes.go:344-346` |
+| A7 | `PUT /api/v1/admin/couriers/{id}/tier` | `phase_routes.go:466` |
+| A8 | `GET /admin/support/cases`, `/admin/support/cases/:id` | `backend/admin-service/src/routes/support.routes.ts:37,41` |
+| A9 | `/admin/support/cases/:id/attachments/:attachmentId`, `/api/v1/support/cases/:id/attachments/:attachmentId` | `support.routes.ts:45,27` |
+
+Semuanya dijaga `middleware.AuthMiddleware` + `RequireRoles` (order-service) atau
+`requireMobileOrWebAuth`/RBAC (admin-service) — jadi selain tidak hilang, rute-rute itu juga
+ber-otorisasi. Front-end di A6–A9 **benar**; tidak ada yang perlu diperbaiki di sana.
+
+**Pelajaran yang lebih berguna daripada temuannya:** angka "tidak cocok" dari pencocokan teks hanya
+berarti *pencocok saya tidak menemukan*, bukan *backend tidak punya*. Setiap kandidat wajib dicari
+langsung dengan namanya sebelum ditulis sebagai bug.
+
+### A4/A5 — diperiksa ulang dan **tetap nyata**
+
+A4/A5 sudah dicari dengan pola yang sama yang membatalkan A6–A9, jadi keduanya bukan korban cacat
+baris. Yang terdaftar di backend hanyalah:
+
+| Rute yang ada | Bukti | Cakupan |
+|---|---|---|
+| `/api/resi/render/{awb}` | `backend/order-service/cmd/api/phase_routes.go:160` | render **satu** resi, dibatasi per IP |
+| `/api/v1/resi` (proxy) | `backend/api-gateway/src/index.ts:1050` | meneruskan ke order-service |
+| `/admin/resi-templates*` | `backend/admin-service/src/routes/admin.routes.ts:95-99` | mengelola **template**, bukan membuat resi massal |
+| `/auth/web/orders/bulk/*` | `backend/admin-service/src/routes/order.routes.ts:89-95` | unggah order massal, **bukan** resi massal |
+
+Jadi tidak ada endpoint yang membuat atau mengunduh resi secara massal. **Status: celah nyata,
+`BLOCKED` pada keputusan pemilik** — menutupnya berarti menambah endpoint baru, dan goal melarang
+fitur baru di luar FASE 4. Dua pilihan yang tersisa (dipilih pemilik, bukan saya):
+
+1. Sembunyikan/disable tombol resi massal di customer-web sampai endpoint ada (perubahan UI kecil,
+   tidak menambah fitur).
+2. Implementasikan pembuatan resi massal memakai `/api/resi/render/{awb}` sebagai primitif, dengan
+   batas jumlah dan idempotency — ini pekerjaan fitur, bukan perbaikan drift.
 
 **Penyebab A1–A3 (terbukti, bukan dugaan):** gateway me-rewrite `/api/v1/auth/web/*` →
 `/auth/web/*` ke **admin-service** (`backend/api-gateway/src/index.ts:883-896`), dan admin-service
@@ -130,14 +177,63 @@ Jangan pangkas apa pun sebelum inventaris Android ikut dicocokkan per rute.
 | developer-platform-service | `docs/developer/openapi.yaml` | ya |
 | ride | `docs/ride-hailing/openapi.yaml` | ya |
 | **admin-service** | **tidak ada** | **ya — 364 panggilan** |
-| **payment-service** | **tidak ada** | ya |
+| payment-service | **ADA** (baru, 2026-12-26) — `docs/api/payment-service.openapi.json`, 31 path, dijaga `internal/contract/openapi_contract_test.go` | ya |
 | **merchant-service** | **tidak ada** | ya |
 | **integration-gateway** | **tidak ada** | ya |
 | routing, notification, search, ads, support-ai, datalake | **tidak ada** | sebagian |
 | **api-gateway** (permukaan yang dilihat klien) | **tidak ada** | ya, semua |
 
-`admin-service` adalah celah terbesar: 569 rute, 364 pemanggilan klien, nol kontrak. Nol juga
-gerbang CI yang membandingkan handler dengan kontrak untuk service mana pun.
+**Koreksi 2026-12-26:** dua klaim di atas ternyata salah dan sudah diperbaiki.
+
+1. **`admin-service` sudah punya kontrak.** `docs/api/admin-service.openapi.json` (447 KB) dibangun
+   dari router nyata (`backend/admin-service/src/openapi/buildSpec.ts`, `introspect.ts`) dan dijaga
+   `backend/admin-service/src/apiContract.test.ts`, yang membandingkan dokumen ter-commit dengan
+   router yang benar-benar dipasang proses — dua arah. Regenerasi: `npm run openapi:generate`.
+   Jadi klaim "569 rute, nol kontrak" tidak benar.
+2. **`payment-service` kini punya kontrak dan gerbang.** Lihat di bawah.
+
+Celah (d) yang masih nyata: `merchant-service` (79 anotasi, tetapi `internal/handler/docs` hanya
+berisi `doc.go` — belum pernah dibangkitkan), `integration-gateway`, `notification-service`,
+`search-service`, `ads-service`, `support-ai-service`, `routing-service`. Gateway hanya menyajikan
+`/docs/auth` dan `/docs/orders` (`backend/api-gateway/src/index.ts:1984-1995`).
+
+### payment-service — kontrak dibangkitkan dan gerbang diuji mutasi (2026-12-26)
+
+payment-service adalah permukaan uang dan sebelumnya satu-satunya service inti tanpa dokumen kontrak
+sama sekali (`internal/handler/docs` hanya berisi `doc.go`).
+
+Yang dibangun:
+
+| Bagian | Berkas | Catatan |
+|---|---|---|
+| Generator | `scripts/api/generate_payment_openapi.py` | membaca registrasi rute nyata dari `cmd/api/main.go`, bukan daftar tulis tangan |
+| Dokumen | `docs/api/payment-service.openapi.json` | 31 path, OpenAPI 3.1.0 |
+| Gerbang | `backend/payment-service/internal/contract/openapi_contract_test.go` | membandingkan himpunan path dua arah; menolak lulus hampa bila tak ada rute terekstrak |
+
+**Cakupan yang diklaim, dan yang tidak.** Gerbang ini mengunci **himpunan path**. Metode diturunkan
+dari penjaga `r.Method` di badan handler dan ditandai per operasi lewat `x-method-source`:
+
+```
+total operasi        : 31
+handler-guard        :  8   (metode terbaca dari satu penjaga r.Method != ...)
+unverified           : 23   (metode BUKAN hasil verifikasi; jangan dibaca sebagai kontrak)
+```
+
+23 operasi berstatus `unverified` karena handler-nya menentukan metode dengan cara lain (beberapa
+penjaga sekaligus, atau tanpa penjaga `r.Method`). Memperluas gerbang ke metode untuk semua operasi
+adalah pekerjaan terpisah dan **tidak** diklaim selesai di sini.
+
+Perbaikan generator yang ditemukan gerbangnya sendiri, dicatat supaya tidak terulang:
+
+1. `/health` hilang karena pola rute menuntut baris diakhiri `)`, padahal registrasinya diakhiri `{`.
+2. Nol metode terverifikasi pada percobaan pertama karena pola referensi handler menuntut `(`
+   setelah nama — pada `middleware.BaseChain(h.GetBalance)` nama handler diikuti `)`, sehingga
+   seluruh rute ter-resolve ke `BaseChain`.
+
+**Uji mutasi (bukti gerbang bekerja, bukan sekadar lulus):** menyisipkan
+`mux.HandleFunc("/api/v1/wallet/fake-drift-probe", …)` ke `main.go` membuat gerbang gagal dan
+menyebut path itu; setelah `main.go` dipulihkan, gerbang kembali hijau. Keluaran mentah ada di
+commit message.
 
 ---
 

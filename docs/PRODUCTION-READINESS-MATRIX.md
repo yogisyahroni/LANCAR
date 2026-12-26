@@ -76,15 +76,22 @@ Selisih antar-service inilah pekerjaan Fase 2, bukan "85 rute tanpa auth".
 | order-service | `backend/order-service/internal/handler/docs/swagger.yaml` | ADA (dibangkitkan) |
 | developer-platform-service | `docs/developer/openapi.yaml` | ADA (ditulis tangan) |
 | ride (order-service) | `docs/ride-hailing/openapi.yaml` | ADA (ditulis tangan) |
-| payment-service | — | **BELUM** |
+| payment-service | `docs/api/payment-service.openapi.json` | **ADA** (dibangkitkan dari registrasi rute; gerbang `internal/contract/openapi_contract_test.go`) |
 | merchant-service | — | **BELUM** |
 | integration-gateway | — | **BELUM** |
 | routing, notification, search, ads, support-ai, datalake | — | **BELUM** |
-| admin-service (TypeScript) | — | **BELUM** |
+| admin-service (TypeScript) | `docs/api/admin-service.openapi.json` | **ADA** (dibangkitkan dari router; gerbang `src/apiContract.test.ts`) — *koreksi: sebelumnya tabel ini menulis BELUM, itu salah* |
 | api-gateway (TypeScript) | — | **BELUM** |
 
-Gerbang CI yang membandingkan handler dengan spec: **BELUM ADA** untuk semua service.
-Tanpa gerbang itu, spec yang ada akan menyimpang tanpa ada yang tahu.
+Gerbang yang membandingkan handler dengan spec: **ADA untuk dua service** —
+`admin-service` (`apiContract.test.ts`, dua arah terhadap router yang benar-benar dipasang) dan
+`payment-service` (`openapi_contract_test.go`, dua arah terhadap registrasi rute; terbukti menangkap
+drift lewat uji mutasi). Tiga service lain (`auth`, `order`, `developer`, ride) punya spec tetapi
+**belum** punya gerbang yang setara — spec-nya bisa menyimpang tanpa ada yang tahu.
+
+Batas cakupan gerbang `payment-service` yang harus dibaca sebelum menganggapnya selesai: ia mengunci
+**himpunan path** (31 path). Metode ditandai per operasi lewat `x-method-source` — 8 operasi
+`handler-guard`, 23 `unverified`. Memperluas gerbang ke metode adalah pekerjaan terpisah.
 
 ---
 

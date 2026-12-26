@@ -1,0 +1,960 @@
+{
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "JWT",
+        "scheme": "bearer",
+        "type": "http"
+      },
+      "internalApiKey": {
+        "in": "header",
+        "name": "X-Internal-API-Key",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "description": "Generated from the route table in backend/payment-service/cmd/api/main.go by scripts/api/generate_payment_openapi.py. Do not edit by hand; regenerate instead. Paths are exact; methods carry x-method-source so a reader can tell verified from unverified.",
+    "title": "payment-service",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/internal/bnpl/loans/{id}/disbursements": {
+      "post": {
+        "description": "Handler: `Disburse`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "bnpl_internal_post_31705",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
+        "summary": "POST /api/internal/bnpl/loans/{id}/disbursements (Disburse)",
+        "tags": [
+          "bnpl-internal"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/api/internal/bnpl/loans/{id}/installments/{installmentId}/overdue": {
+      "post": {
+        "description": "Handler: `MarkOverdue`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "bnpl_internal_post_73873",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
+        "summary": "POST /api/internal/bnpl/loans/{id}/installments/{installmentId}/overdue (MarkOverdue)",
+        "tags": [
+          "bnpl-internal"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/api/internal/bnpl/loans/{id}/installments/{installmentId}/payments": {
+      "post": {
+        "description": "Handler: `RepayInstallment`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "bnpl_internal_post_69429",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
+        "summary": "POST /api/internal/bnpl/loans/{id}/installments/{installmentId}/payments (RepayInstallment)",
+        "tags": [
+          "bnpl-internal"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/api/internal/payment-intents/events": {
+      "post": {
+        "description": "Handler: `ApplyInternalEvent`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "payment_intents_internal_post_13289",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
+        "summary": "POST /api/internal/payment-intents/events (ApplyInternalEvent)",
+        "tags": [
+          "payment-intents-internal"
+        ],
+        "x-method-source": "handler-guard"
+      }
+    },
+    "/api/internal/payment/balances/operations": {
+      "post": {
+        "description": "Handler: `Apply`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "payment_internal_post_54869",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
+        "summary": "POST /api/internal/payment/balances/operations (Apply)",
+        "tags": [
+          "payment-internal"
+        ],
+        "x-method-source": "handler-guard"
+      }
+    },
+    "/api/internal/payment/chargebacks/events": {
+      "post": {
+        "description": "Handler: `Ingest`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "payment_internal_post_32607",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
+        "summary": "POST /api/internal/payment/chargebacks/events (Ingest)",
+        "tags": [
+          "payment-internal"
+        ],
+        "x-method-source": "handler-guard"
+      }
+    },
+    "/api/internal/payment/reconciliation": {
+      "post": {
+        "description": "Handler: `Reconcile`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "payment_internal_post_79598",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
+        "summary": "POST /api/internal/payment/reconciliation (Reconcile)",
+        "tags": [
+          "payment-internal"
+        ],
+        "x-method-source": "handler-guard"
+      }
+    },
+    "/api/internal/payment/refunds/events": {
+      "post": {
+        "description": "Handler: `Ingest`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "payment_internal_post_28507",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
+        "summary": "POST /api/internal/payment/refunds/events (Ingest)",
+        "tags": [
+          "payment-internal"
+        ],
+        "x-method-source": "handler-guard"
+      }
+    },
+    "/api/internal/wallet/hold-autorefill": {
+      "post": {
+        "description": "Handler: `HoldAutoRefill`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "wallet_internal_post_15927",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
+        "summary": "POST /api/internal/wallet/hold-autorefill (HoldAutoRefill)",
+        "tags": [
+          "wallet-internal"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/api/internal/wallet/hold-deduct": {
+      "post": {
+        "description": "Handler: `HoldDeduct`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "wallet_internal_post_86725",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
+        "summary": "POST /api/internal/wallet/hold-deduct (HoldDeduct)",
+        "tags": [
+          "wallet-internal"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/api/internal/wallet/hold-minimum": {
+      "post": {
+        "description": "Handler: `SetHoldMinimum`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "wallet_internal_post_15645",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
+        "summary": "POST /api/internal/wallet/hold-minimum (SetHoldMinimum)",
+        "tags": [
+          "wallet-internal"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/api/internal/wallet/refund": {
+      "post": {
+        "description": "Handler: `Refund`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "wallet_internal_post_91479",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
+        "summary": "POST /api/internal/wallet/refund (Refund)",
+        "tags": [
+          "wallet-internal"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/api/internal/wallet/sos-penalty": {
+      "post": {
+        "description": "Handler: `SosPenalty`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "wallet_internal_post_04098",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
+        "summary": "POST /api/internal/wallet/sos-penalty (SosPenalty)",
+        "tags": [
+          "wallet-internal"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/api/internal/wallet/sos-reward": {
+      "post": {
+        "description": "Handler: `SosReward`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "wallet_internal_post_66700",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
+        "summary": "POST /api/internal/wallet/sos-reward (SosReward)",
+        "tags": [
+          "wallet-internal"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/api/internal/wallet/tip": {
+      "post": {
+        "description": "Handler: `Tip`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "wallet_internal_post_34515",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
+        "summary": "POST /api/internal/wallet/tip (Tip)",
+        "tags": [
+          "wallet-internal"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/api/internal/wallet/tip/refund": {
+      "post": {
+        "description": "Handler: `TipRefund`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "wallet_internal_post_91633",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
+        "summary": "POST /api/internal/wallet/tip/refund (TipRefund)",
+        "tags": [
+          "wallet-internal"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/api/v1/bnpl/eligibility": {
+      "post": {
+        "description": "Handler: `CheckEligibility`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "bnpl_post_08219",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/v1/bnpl/eligibility (CheckEligibility)",
+        "tags": [
+          "bnpl"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/api/v1/bnpl/loans": {
+      "post": {
+        "description": "Handler: `CreateLoan`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "bnpl_post_15730",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/v1/bnpl/loans (CreateLoan)",
+        "tags": [
+          "bnpl"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/api/v1/bnpl/loans/{id}": {
+      "post": {
+        "description": "Handler: `GetLoan`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "bnpl_post_21103",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/v1/bnpl/loans/{id} (GetLoan)",
+        "tags": [
+          "bnpl"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/api/v1/bnpl/loans/{id}/cancel": {
+      "post": {
+        "description": "Handler: `CancelLoan`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "bnpl_post_68377",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/v1/bnpl/loans/{id}/cancel (CancelLoan)",
+        "tags": [
+          "bnpl"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/api/v1/payment-intents": {
+      "post": {
+        "description": "Handler: `Create`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "payment_intents_post_62851",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/v1/payment-intents (Create)",
+        "tags": [
+          "payment-intents"
+        ],
+        "x-method-source": "handler-guard"
+      }
+    },
+    "/api/v1/payment-intents/": {
+      "get": {
+        "description": "Handler: `Get`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "payment_intents_get_68646",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET /api/v1/payment-intents/ (Get)",
+        "tags": [
+          "payment-intents"
+        ],
+        "x-method-source": "handler-guard"
+      }
+    },
+    "/api/v1/payment-methods": {
+      "get": {
+        "description": "Handler: `List`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "payment_methods_get_42554",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET /api/v1/payment-methods (List)",
+        "tags": [
+          "payment-methods"
+        ],
+        "x-method-source": "handler-guard"
+      }
+    },
+    "/api/v1/wallet/balance": {
+      "post": {
+        "description": "Handler: `GetBalance`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "wallet_post_59486",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/v1/wallet/balance (GetBalance)",
+        "tags": [
+          "wallet"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/api/v1/wallet/deposit": {
+      "post": {
+        "description": "Handler: `Deposit`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "wallet_post_08008",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/v1/wallet/deposit (Deposit)",
+        "tags": [
+          "wallet"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/api/v1/wallet/refund": {
+      "post": {
+        "description": "Handler: `Refund`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "wallet_post_46191",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/v1/wallet/refund (Refund)",
+        "tags": [
+          "wallet"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/api/v1/wallet/topup": {
+      "post": {
+        "description": "Handler: `TopUp`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "wallet_post_56342",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/v1/wallet/topup (TopUp)",
+        "tags": [
+          "wallet"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/api/v1/wallet/withdraw": {
+      "post": {
+        "description": "Handler: `Withdraw`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "wallet_post_47217",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /api/v1/wallet/withdraw (Withdraw)",
+        "tags": [
+          "wallet"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/health": {
+      "post": {
+        "description": "Handler: `<inline func>`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "infrastructure_post_88618",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /health (<inline func>)",
+        "tags": [
+          "infrastructure"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/swagger/": {
+      "post": {
+        "description": "Handler: `httpSwagger.WrapHandler`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "infrastructure_post_12475",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST /swagger/ (httpSwagger.WrapHandler)",
+        "tags": [
+          "infrastructure"
+        ],
+        "x-method-source": "unverified"
+      }
+    },
+    "/webhooks/{provider}": {
+      "post": {
+        "description": "Handler: `Webhook`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "webhooks_post_10212",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "500": {
+            "description": "Internal error"
+          }
+        },
+        "security": [
+          {
+            "internalApiKey": []
+          }
+        ],
+        "summary": "POST /webhooks/{provider} (Webhook)",
+        "tags": [
+          "webhooks"
+        ],
+        "x-method-source": "unverified"
+      }
+    }
+  },
+  "servers": [
+    {
+      "description": "via api-gateway",
+      "url": "http://localhost:8080/api/v1"
+    }
+  ]
+}
