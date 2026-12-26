@@ -149,7 +149,8 @@ hilang. Semua baris merujuk `backend/payment-service/internal/service/wallet_ser
 |---|---|---|---|---|
 | `Deposit` (:282) | ya (:284-286) | `LEDGER-DEP-` (:341) | ya (:308) | sudah benar sejak awal |
 | `Withdraw` (:407) | ya | ya | ya | sudah benar sejak awal |
-| `DeductFakeSosPenalty` (:772) | ya | ya | ya | sudah benar sejak awal |
+| `DeductFakeSosPenalty` (:785) | ya | ya | ya | **dikoreksi 2026-12-27** — dulu "sudah benar sejak awal" ternyata salah: pemeriksaan idempotensi buta dompet sehingga penalti terlewat bila referensi insiden sama sudah ada di dompet penolong |
+| `CreditSosHelperReward` (:874) | ya | ya | ya | **celah ditutup 2026-12-27** — bentuk cacat yang sama; hadiah penolong tidak pernah dibayar bila penalti korban untuk insiden itu sudah tercatat lebih dulu |
 | `ProcessTip` (:946) | ya | ya | ya | sudah benar sejak awal |
 | `Refund` (:709) | **ya — baru** | `LEDGER-REFUND-` (:751) | ya (:720) | **celah ditutup 2026-12-26**; penjaga jumlah `amount > 0` juga baru |
 | `DeductFromHold` (:1071) | **ya — baru** | ya | ya (:1084) | **celah ditutup 2026-12-26** |
@@ -158,6 +159,22 @@ Bukti: `docs/bug-sweep/BUG-MONEY-IDEMPOTENCY.md`. Test:
 `internal/service/wallet_money_reference_test.go` (3 test, gagal sebelum perbaikan karena
 `Refund` tanpa referensi masuk `WithTx` dan panic, hijau sesudahnya). Seluruh suite
 `payment-service` 8 paket `ok`.
+
+**Idempotensi SOS dikoreksi 2026-12-27** (`docs/bug-sweep/BUG-SOS-CROSS-WALLET-REFERENCE.md`).
+Penalti korban dan hadiah penolong memakai `reference_id` insiden yang **sama** pada dompet
+berbeda, sedangkan `GetTransactionByReferenceID` mencari hanya dengan `reference_id` tanpa
+scope wallet. Akibatnya hadiah penolong menemukan baris milik korban, menyimpulkan "sudah
+dibayar", lalu berhenti **tanpa galat dan tanpa log** — penolong tidak pernah menerima
+uangnya. Dua test merah lebih dulu
+(`hadiah dilewati karena baris milik wallet lain: saldo digerakkan 0 kali, want 1`, dan
+cerminnya untuk penalti); kini pemeriksaan dilakukan di dalam transaksi dan membandingkan
+`WalletID`, delapan test `TestSos*` hijau, suite `payment-service` 8 paket hijau.
+
+**Yang belum ditutup dan tidak diklaim:** `GetTransactionByReferenceID`
+(`postgres_repository.go:397-417`) **masih** tanpa scope wallet/tipe dan dipakai di 11 titik
+`wallet_service.go` — hanya dua pemanggil SOS yang diperbaiki; jalur replay
+unique-violation SOS masih memakai lookup tanpa scope; belum ada skenario level 2/3
+terhadap PostgreSQL (`NOT_RUN`).
 
 **Balapan baca-tulis pada referensi yang sama — ditutup di tingkat skema (2026-12-27).**
 Sebelumnya kedua tabel transaksi wallet hanya punya index biasa pada `reference_id`

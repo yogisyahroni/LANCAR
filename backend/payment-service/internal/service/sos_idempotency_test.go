@@ -35,6 +35,10 @@ type sosRepo struct {
 	existing        *domain.WalletTransaction
 	balanceMoves    []int64
 	journalsWritten int
+	// walletID adalah dompet yang dikembalikan GetByUserID. Test replay memakai
+	// id yang sama dengan baris tersimpan (replay nyata = dompet yang sama);
+	// test lintas-dompet memakai id berbeda secara sengaja.
+	walletID uuid.UUID
 	// latestKey adalah idempotency key jurnal terakhir yang ditulis. Dipakai
 	// untuk membuktikan bahwa reference_id KOSONG menghasilkan kunci yang sama
 	// untuk semua insiden.
@@ -54,7 +58,11 @@ func (r *sosRepo) WithTx(ctx context.Context, fn func(ctx context.Context) error
 // panic pada interface nil — kegagalan yang terlihat seperti bug produksi
 // padahal kesalahan test.
 func (r *sosRepo) GetByUserID(ctx context.Context, userID uuid.UUID) (*domain.Wallet, error) {
-	return &domain.Wallet{ID: uuid.New(), UserID: userID, Balance: 100000, Version: 1}, nil
+	id := r.walletID
+	if id == uuid.Nil {
+		id = uuid.New()
+	}
+	return &domain.Wallet{ID: id, UserID: userID, Balance: 100000, Version: 1}, nil
 }
 
 func (r *sosRepo) UpdateBalance(ctx context.Context, walletID uuid.UUID, amount int64, version int) error {
@@ -87,7 +95,11 @@ func newSOSService(repo *sosRepo) (*walletService, *[]string) {
 // melakukan retry akan ditolak database dengan galat 500 alih-alih menerima
 // sukses yang tidak berbuat apa-apa.
 func TestSosPenaltyIsIdempotentByReferenceID(t *testing.T) {
-	repo := &sosRepo{existing: &domain.WalletTransaction{ReferenceID: "incident-1"}}
+	walletID := uuid.New()
+	repo := &sosRepo{
+		walletID: walletID,
+		existing: &domain.WalletTransaction{WalletID: walletID, ReferenceID: "incident-1"},
+	}
 	svc, written := newSOSService(repo)
 
 	if err := svc.DeductFakeSosPenalty(context.Background(), uuid.New(), 5000, "incident-1"); err != nil {
@@ -106,7 +118,11 @@ func TestSosPenaltyIsIdempotentByReferenceID(t *testing.T) {
 // Hal yang sama untuk reward: mengirim ulang hadiah SOS tidak boleh menambah
 // saldo dua kali.
 func TestSosRewardIsIdempotentByReferenceID(t *testing.T) {
-	repo := &sosRepo{existing: &domain.WalletTransaction{ReferenceID: "incident-2"}}
+	walletID := uuid.New()
+	repo := &sosRepo{
+		walletID: walletID,
+		existing: &domain.WalletTransaction{WalletID: walletID, ReferenceID: "incident-2"},
+	}
 	svc, written := newSOSService(repo)
 
 	if err := svc.CreditSosHelperReward(context.Background(), uuid.New(), 3000, "incident-2"); err != nil {

@@ -793,23 +793,26 @@ func (s *walletService) DeductFakeSosPenalty(ctx context.Context, victimID uuid.
 	}
 
 	// Idempotensi: kiriman ulang untuk insiden yang sama harus sukses tanpa efek.
-	// Tanpa pemeriksaan ini, database tetap menolak transaksi kedua lewat UNIQUE
-	// idempotency_key, tetapi pemanggil menerima galat 500 — dan pemanggil yang
-	// menganggapnya gagal akan mencoba lagi tanpa henti.
-	existing, err := s.repo.GetTransactionByReferenceID(ctx, referenceID)
-	if err != nil {
-		return fmt.Errorf("failed to check SOS penalty idempotency: %w", err)
-	}
-	if existing != nil {
-		slog.InfoContext(ctx, "SOS penalty already applied, ignoring duplicate",
-			"reference_id", referenceID, "amount", existing.Amount)
-		return nil
-	}
-
-	err = s.repo.WithTx(ctx, func(txCtx context.Context) error {
+	//
+	// Diperiksa DI DALAM transaksi, setelah dompet korban diketahui, karena
+	// reference_id satu insiden dipakai bersama oleh penalti korban DAN hadiah
+	// penolong pada dompet yang berbeda. Lookup yang hanya memakai reference_id
+	// akan menemukan baris dompet lain lalu menyimpulkan "sudah diproses" —
+	// penalti nyata tidak pernah tercatat, tanpa galat dan tanpa jejak.
+	err := s.repo.WithTx(ctx, func(txCtx context.Context) error {
 		wallet, err := s.GetBalance(txCtx, victimID)
 		if err != nil {
 			return err
+		}
+
+		existing, err := s.repo.GetTransactionByReferenceID(txCtx, referenceID)
+		if err != nil {
+			return fmt.Errorf("failed to check SOS penalty idempotency: %w", err)
+		}
+		if existing != nil && existing.WalletID == wallet.ID {
+			slog.InfoContext(txCtx, "SOS penalty already applied, ignoring duplicate",
+				"reference_id", referenceID, "amount", existing.Amount)
+			return nil
 		}
 
 		// Update Balance (Allow negative balance)
@@ -879,20 +882,23 @@ func (s *walletService) CreditSosHelperReward(ctx context.Context, helperID uuid
 		return errors.New("reference_id wajib diisi untuk hadiah SOS")
 	}
 
-	existing, err := s.repo.GetTransactionByReferenceID(ctx, referenceID)
-	if err != nil {
-		return fmt.Errorf("failed to check SOS reward idempotency: %w", err)
-	}
-	if existing != nil {
-		slog.InfoContext(ctx, "SOS reward already applied, ignoring duplicate",
-			"reference_id", referenceID, "amount", existing.Amount)
-		return nil
-	}
-
-	err = s.repo.WithTx(ctx, func(txCtx context.Context) error {
+	// Sama seperti DeductFakeSosPenalty: reference_id satu insiden dipakai bersama
+	// oleh penalti korban dan hadiah penolong pada dompet berbeda, jadi idempotensi
+	// diperiksa di dalam transaksi dan hanya bila baris itu milik dompet penolong.
+	err := s.repo.WithTx(ctx, func(txCtx context.Context) error {
 		wallet, err := s.GetBalance(txCtx, helperID)
 		if err != nil {
 			return err
+		}
+
+		existing, err := s.repo.GetTransactionByReferenceID(txCtx, referenceID)
+		if err != nil {
+			return fmt.Errorf("failed to check SOS reward idempotency: %w", err)
+		}
+		if existing != nil && existing.WalletID == wallet.ID {
+			slog.InfoContext(txCtx, "SOS reward already applied, ignoring duplicate",
+				"reference_id", referenceID, "amount", existing.Amount)
+			return nil
 		}
 
 		// Update Balance
