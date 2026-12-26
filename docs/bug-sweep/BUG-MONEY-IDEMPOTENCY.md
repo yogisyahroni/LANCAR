@@ -98,3 +98,40 @@ Seluruh suite layanan tetap hijau: `go test ./...` → 8 paket `ok`.
 - Konkurensi dua permintaan bersamaan dengan referensi yang sama: belum ada test
   konkurensi untuk dua fungsi ini. Ini utang yang harus ditutup sebelum uang
   sungguhan bergerak — dicatat, tidak diklaim selesai.
+
+## Balapan baca-tulis: kini terbukti di skema, bukan lagi dugaan
+
+Perbaikan di atas menutup jalur "referensi kosong". Jalur kedua masih terbuka:
+dua permintaan **bersamaan** dengan referensi yang sama-sama sah.
+
+`Refund` memeriksa replay lewat `s.repo.IsRefundProcessed` lalu menulis di
+transaksi terpisah. Tidak ada yang menahan dua koneksi melewati pemeriksaan itu
+sekaligus, dan **database tidak punya constraint unik untuk menahannya**. Yang
+ada hanya indeks biasa pada `reference_id`:
+
+| Berkas migrasi | Baris | Isi |
+|---|---|---|
+| `backend/payment-service/migrations/001_create_wallet_tables.sql` | 46 | `CREATE INDEX IF NOT EXISTS idx_wallet_transactions_reference_id ON wallet_transactions(reference_id);` |
+| `backend/payment-service/migrations/002_separate_wallet_tables.sql` | 72-73 | indeks yang sama untuk `customer_wallet_transactions` dan `courier_wallet_transactions` |
+| `backend/payment-service/migrations/004_add_wallet_tx_indexes.sql` | 6-7 | mengulang dua indeks di atas |
+
+Indeks mempercepat pencarian; ia **tidak** menolak baris duplikat. Lima berkas
+migrasi `payment-service` sudah dibaca seluruhnya dan tidak satu pun memakai
+`UNIQUE` pada `reference_id`, dan tidak ada kolom `idempotency_key` di skema
+wallet sama sekali.
+
+**Keputusan yang saya ambil, dan alasannya.** Menambahkan `UNIQUE` bukan tambalan
+cepat yang aman:
+
+1. Constraint akan **gagal dipasang** bila di staging sudah ada baris duplikat —
+   perlu audit data lebih dulu, dan audit itu butuh database hidup (`NOT_RUN`).
+2. Satu referensi bisa sah dipakai lebih dari satu baris untuk **tipe transaksi
+   berbeda** (mis. tip dan refund pada order yang sama). Constraint naif pada
+   `reference_id` saja akan memutus alur yang benar.
+3. `wallet_transactions` adalah tabel bersama; AGENTS.md §14.9 mewajibkan handoff
+   sebelum perubahan skema pada tabel bersama.
+
+Karena itu bentuk penutupnya harus `UNIQUE (wallet_id, type, reference_id)` —
+bukan `reference_id` tunggal — didahului query audit duplikat di staging. Itu
+pekerjaan tersendiri dan **belum dikerjakan**; statusnya tetap terbuka dengan
+bentuk perbaikan yang sudah ditentukan, bukan dibiarkan kabur.
