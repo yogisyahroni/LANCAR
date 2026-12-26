@@ -40,6 +40,32 @@ uang, identitas, atau keselamatan wajib diverifikasi tangan sebelum dilaporkan s
 **Tindakan Fase 2:** verifikasi tangan pada `merchant-service`, `ads-service`, `notification-service`,
 `support-ai-service`, `routing-service` sebelum menyimpulkan ada atau tidaknya authz.
 
+### Hasil verifikasi tangan `merchant-service` — BUKAN celah (koreksi)
+
+Ronde ini saya menelusuri dugaan "85 rute merchant tanpa auth" sampai ujung, dan **dugaan itu
+salah**. Yang ditemukan saat membacanya berurutan:
+
+1. Seluruh 85 rute dibungkus `withAudit` → `BaseChainWithAudit`
+   (`backend/merchant-service/internal/middleware/base_middleware.go:268-270`), yang hanya memasang
+   `CorrelationID`, `RequestLogger`, `MutationAudit`, dan `Recovery`. Benar: **tidak ada auth di
+   rantai itu.**
+2. `parseUserID` (`backend/merchant-service/internal/handler/merchant_handler.go:40-61`) hanya
+   memeriksa `X-User-ID` ada dan berformat UUID — tidak memverifikasi token apa pun.
+3. Tetapi `api-gateway` **menghapus** header identitas dari klien (`stripInternalIdentityHeaders`,
+   `backend/api-gateway/src/index.ts:539`) sebelum autentikasi, lalu mengisinya kembali hanya
+   setelah JWT terverifikasi dengan algorithm pinning. Ini sudah tercatat dan diverifikasi di
+   `docs/bug-sweep/AUTHZ-SWEEP.md` §"Temuan 2".
+
+Jadi modelnya adalah **kepercayaan header internal**: service downstream percaya `X-User-ID`
+karena header itu tidak bisa datang dari luar. Itu sah selama service tidak terjangkau langsung.
+
+**Sisa risiko yang tetap terbuka, dan tidak saya klaim aman:** `AUTHZ-SWEEP.md:123-126` sendiri
+mencatat bahwa topologi jaringan tempat klaim itu berlaku **belum diverifikasi dari konfigurasi
+deploy** (statusnya `UNVERIFIED`), dan grep di ronde ini mengonfirmasi `merchant-service` **tidak**
+memverifikasi tanda tangan internal — berbeda dari `ads-service` (`internal/auth/gateway.go:79`)
+dan `search-service` (`internal/auth/gateway.go:53`) yang memakai `X-Internal-Auth-TS` + HMAC.
+Selisih antar-service inilah pekerjaan Fase 2, bukan "85 rute tanpa auth".
+
 ---
 
 ## Kontrak API (OpenAPI)
@@ -68,7 +94,7 @@ Tanpa gerbang itu, spec yang ada akan menyimpang tanpa ada yang tahu.
 |---|---|---|
 | `frontend/` (customer web) | 12 pemanggilan | jauh lebih sedikit dari permukaan backend — kemungkinan besar banyak fitur hanya ada di Android |
 | `admin-dashboard/` | 44 pemanggilan | |
-| `merchant-web/` | 2 pemanggilan | mencurigakan kecil untuk 85 rute merchant-service; **perlu verifikasi** apakah merchant-web memang masih kerangka |
+| `merchant-web/` | 40 pemanggilan (39 berkas) | **dikoreksi**: pengukuran pertama saya melaporkan 2 karena pola `fetch(|axios.get(` tidak menangkap instance axios terpusat di `src/lib/api.ts:13`. Pola yang benar (`api.(get|post|put|patch|delete)`) memberi 40 |
 | `landing-page/` | 6 pemanggilan | statis, wajar |
 | `android-app/` (kurir) | 88 deklarasi Retrofit | |
 | `android-app-customer/` | 135 deklarasi Retrofit | klien terbesar |
@@ -76,6 +102,12 @@ Tanpa gerbang itu, spec yang ada akan menyimpang tanpa ada yang tahu.
 
 Perbedaan skala ini (Android customer 135 vs customer web 12) berarti **paritas web dan Android
 bukan hal yang diasumsikan tercapai** — perlu dibandingkan per fitur sebelum menyimpulkan.
+
+**Catatan metodologi yang harus dibaca sebelum memakai angka mana pun di atas:** dua dari empat
+"temuan mencurigakan" pada pengukuran pertama ternyata **kesalahan pola ukur saya sendiri**, bukan
+keadaan repo — merchant-service "tanpa auth" (lihat koreksi di bawah) dan merchant-web "hanya 2
+panggilan". Angka di tabel ini bergantung pada pola pencarian; memperlakukannya sebagai kebenaran
+final tanpa membaca polanya adalah cara paling cepat menghasilkan temuan palsu.
 
 ---
 

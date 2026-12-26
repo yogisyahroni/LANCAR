@@ -31,9 +31,30 @@ per butir, push per ronde. Berkas ini mencatat deviasi dari cadence yang lebih k
 1. **`merchant-service`: 85 rute, 0 gate terdeteksi skrip.** Ini bisa berarti pola guard-nya
    berbeda, atau memang ada rute tanpa authz. Skrip inventaris sendiri mencatat pernah salah tiga
    kali dengan cara yang persis begini, jadi **verifikasi tangan dulu** sebelum menyebutnya celah.
-2. **`merchant-web`: hanya 2 panggilan** untuk 85 rute merchant-service. Salah satu dari dua hal:
-   merchant web masih kerangka, atau panggilannya lewat jalur yang tidak terdeteksi pola saya.
-   Perlu diperiksa sebelum dipakai sebagai bukti paritas.
+
+   **SELESAI DIPERIKSA (ronde ini) — dugaan itu SALAH.** Rantai middleware-nya memang tanpa auth
+   (`base_middleware.go:268-270`) dan `parseUserID` hanya memeriksa UUID
+   (`merchant_handler.go:40-61`), tetapi `api-gateway` menghapus header identitas dari klien
+   (`index.ts:539`) lalu mengisinya hanya setelah JWT terverifikasi. Modelnya kepercayaan header
+   internal, dan itu sudah diverifikasi di `docs/bug-sweep/AUTHZ-SWEEP.md` §"Temuan 2".
+
+   Saya sempat berada satu langkah dari menulis `BUG-MERCHANT-AUTHZ` — yang akan menjadi **temuan
+   palsu keempat** dengan pola yang persis diperingatkan skrip inventaris. Yang menyelamatkan
+   adalah aturan di goal itu sendiri: jangan menandai celah tanpa bukti yang dijalankan.
+
+   **Sisa risiko yang tetap terbuka:** `AUTHZ-SWEEP.md:123-126` mencatat topologi jaringan
+   (`UNVERIFIED`), dan grep ronde ini menunjukkan `merchant-service` tidak memverifikasi HMAC
+   internal sementara `ads-service` (`internal/auth/gateway.go:79`) dan `search-service`
+   (`internal/auth/gateway.go:53`) memakainya. Selisih antar-service ini masuk Fase 2.
+2. **`merchant-web`: 2 panggilan → ternyata 40.** **Dikoreksi ronde ini: angka saya yang salah, bukan
+   aplikasinya.** `merchant-web` punya 39 berkas di `src/` dan 40 pemanggilan lewat instance axios
+   terpusat (`src/lib/api.ts:13`; contoh `Layout.tsx:153`, `MenuEditor.tsx:95`,
+   `Dining.tsx:113-161`, `Login.tsx:47`). Pola pertama saya — `fetch(|axios.get(` — hanya
+   menangkap 2 karena aplikasi ini memakai `api.(get|post|put|patch|delete)`.
+
+   Dua dari empat "temuan mencurigakan" di pengukuran pertama kini terbukti **kesalahan pola ukur
+   saya sendiri**. Keduanya sudah dikoreksi di matriks, dan matriks kini membawa catatan metodologi
+   yang memperingatkan agar angkanya tidak dibaca sebagai kebenaran final.
 3. **Tidak ada satu service pun yang punya gerbang CI spec-vs-handler.** Dua spec yang
    dibangkitkan (auth, order) akan menyimpang tanpa ada yang tahu.
 4. **Paritas klien tidak diasumsikan**: customer web 12 panggilan vs Android customer 135 endpoint.
