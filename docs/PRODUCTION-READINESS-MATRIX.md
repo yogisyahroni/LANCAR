@@ -191,11 +191,21 @@ Bukti: `docs/bug-sweep/BUG-WALLET-TX-IDEMPOTENCY.md` (2 test merah lebih dulu, k
 ⚠️ **Urutan deploy:** kode `ON CONFLICT` gagal bila index belum ada, jadi migrasi harus
 dijalankan **sebelum** kode naik, didahului audit duplikat di environment berisi data.
 
-**Yang belum ditutup dan tidak diklaim:** migrasi belum pernah dijalankan terhadap
-PostgreSQL sungguhan (`NOT_RUN`); belum ada test konkurensi dua koneksi nyata
+**Migrasi SUDAH dijalankan dan terbukti (2026-12-27).** Di container PostgreSQL 16.16 sekali
+pakai (bukan instance pemilik, bukan stack `tembus-*`; container dihapus setelahnya) berkas
+migrasi dieksekusi apa adanya: kedua index terbentuk, mengulang migrasi aman
+(`already exists, skipping`), duplikat ditolak
+`duplicate key value violates unique constraint "uq_customer_wallet_tx_reference"`, tipe
+berbeda pada referensi sama serta baris `NULL`/string kosong tetap lolos, dan klausa
+`ON CONFLICT` milik `CreateTransaction` diterima. Urutan deploy kini **VERIFIED**, bukan
+dugaan: tanpa index, klausa itu ditolak dengan
+`there is no unique or exclusion constraint matching the ON CONFLICT specification`.
+
+**Yang belum ditutup dan tidak diklaim:** belum ada test konkurensi dua koneksi nyata
 (`NOT_RUN`, dua test yang ada menguji kontrak replay lewat `sqlmock`);
-`GetTransactionByReferenceID` (`postgres_repository.go:383-392`) masih mencari referensi
-tanpa scope wallet/type sehingga bisa mengembalikan baris tipe lain.
+`GetTransactionByReferenceID` (`postgres_repository.go:397-417`) masih mencari referensi
+tanpa scope wallet/type sehingga bisa mengembalikan baris tipe lain — hanya dua pemanggil
+SOS yang sudah diperbaiki.
 
 ### Invarian ledger seimbang — keadaan terukur (2026-12-26)
 

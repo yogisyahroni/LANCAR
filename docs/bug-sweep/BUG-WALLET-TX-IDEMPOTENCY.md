@@ -68,6 +68,10 @@ tidak ada index unik yang cocok — galatnya
 Bila kode ini naik sebelum migrasi diterapkan, **setiap** penulisan transaksi wallet
 gagal. Terapkan migrasi lebih dulu, verifikasi index ada, baru naikkan kode.
 
+📌 **Klaim ini kini TERBUKTI, bukan lagi INFERRED (2026-12-27).** Lihat "Hasil eksekusi
+migrasi" di bawah: tanpa index, PostgreSQL menolak klausa yang sama dengan galat
+`there is no unique or exclusion constraint matching the ON CONFLICT specification`.
+
 Sebelum migrasi dijalankan di environment berisi data, audit duplikat lebih dulu;
 `CREATE UNIQUE INDEX` akan gagal bila duplikat sudah ada, dan kegagalan itu memang
 sinyal yang diinginkan, bukan gangguan yang perlu dilewati:
@@ -80,10 +84,57 @@ GROUP BY wallet_id, type, reference_id HAVING COUNT(*) > 1;
 -- ulangi untuk courier_wallet_transactions
 ```
 
+## Hasil eksekusi migrasi (PostgreSQL 16.16, 2026-12-27)
+
+Dijalankan pada container sekali pakai (image lokal `postgres:16`, port terpisah 55432),
+**bukan** instance milik pemilik dan **bukan** stack `tembus-*`. Container dihapus setelah
+uji; port 55432 sudah tertutup. Prasyarat tabel dibuat mengikuti bentuk
+`002_separate_wallet_tables.sql` (enum `transaction_type`/`transaction_status`,
+`reference_id VARCHAR(100)` nullable), lalu berkas migrasi dijalankan **apa adanya** lewat
+`psql -f`, bukan versi yang ditulis ulang di prompt.
+
+**Migrasi itu sendiri:**
+
+| Langkah | Hasil |
+|---|---|
+| `psql -f 20261226175317_wallet_tx_unique_reference.sql` | `CREATE INDEX` ×2, exit 0 |
+| Index yang ada | `uq_courier_wallet_tx_reference`, `uq_customer_wallet_tx_reference` |
+| Dijalankan **dua kali** | `NOTICE: relation "..." already exists, skipping` → exit 0 (idempoten) |
+
+**Perilaku index (delapan kasus):**
+
+| # | Kasus | Hasil terukur |
+|---|---|---|
+| 1 | Insert pertama, referensi baru | LOLOS (`INSERT 0 1`) |
+| 2 | Insert kedua, wallet/type/referensi sama | **DITOLAK** — lihat kutipan di bawah |
+| 3 | Tipe berbeda (`REFUND`) pada referensi sama | LOLOS — satu referensi sah dipakai beberapa tipe |
+| 4 | Dua baris `reference_id` NULL | LOLOS keduanya |
+| 5 | Dua baris `reference_id` string kosong | LOLOS keduanya |
+| 6 | `ON CONFLICT (wallet_id, type, reference_id) WHERE ... DO NOTHING` pada duplikat | `INSERT 0 0`, `RETURNING` 0 baris, **tanpa galat** |
+| 7 | `ON CONFLICT` yang sama untuk referensi baru | `INSERT 0 1`, satu id dikembalikan |
+| 8 | Hitungan akhir per referensi | `(order-A,PAYMENT)=1`, `(order-A,REFUND)=1`, `(order-B,PAYMENT)=1`, NULL=2, kosong=2 |
+
+Kutipan galat kasus 2, apa adanya:
+
+```
+ERROR:  duplicate key value violates unique constraint "uq_customer_wallet_tx_reference"
+DETAIL:  Key (wallet_id, type, reference_id)=(22222222-2222-2222-2222-222222222222, PAYMENT, order-A) already exists.
+```
+
+**Bukti urutan deploy (index dilepas, klausa kode diulang):**
+
+```
+ERROR:  there is no unique or exclusion constraint matching the ON CONFLICT specification
+```
+
+Jadi peringatan "migrasi dulu, kode kemudian" bukan dugaan: tanpa index, **setiap**
+penulisan transaksi wallet gagal. Index dipasang kembali setelah uji
+(`CREATE INDEX`, exit 0).
+
 ## Yang belum ditutup, dan tidak diklaim selesai
 
-- **Migrasi `NOT_RUN`.** Belum pernah dijalankan terhadap PostgreSQL sungguhan, baik di
-  database kosong maupun berisi data. Yang terbukti baru perilaku Go terhadap `sqlmock`.
+- ~~**Migrasi `NOT_RUN`.**~~ **Sudah dijalankan 2026-12-27** terhadap PostgreSQL 16.16
+  sungguhan di container sekali pakai — lihat bagian "Hasil eksekusi migrasi" di bawah.
 - **Belum ada test konkurensi sungguhan.** Dua test di atas menguji kontrak replay lewat
   mock; race dua koneksi nyata yang berebut index yang sama belum diuji dan baru bisa
   dibuktikan dengan PostgreSQL hidup.
@@ -107,6 +158,10 @@ GROUP BY wallet_id, type, reference_id HAVING COUNT(*) > 1;
 | Replay kini mengembalikan baris tersimpan | VERIFIED | `go test ./internal/repository -run TestCreateTransactionReturnsStoredRow` → PASS |
 | `INSERT` kini membawa conflict target | VERIFIED | `go test ./internal/repository -run TestCreateTransactionInsertTargets` → PASS |
 | Seluruh paket `payment-service` tetap hijau | VERIFIED | `go build ./...` exit 0; `go test ./...` 8 paket `ok` |
-| Migrasi belum dijalankan di PostgreSQL | NOT_RUN | — (tidak ada database hidup di sesi ini) |
-| Urutan deploy migrasi-dulu wajib | INFERRED | Semantik `ON CONFLICT` PostgreSQL: butuh index unik yang cocok; kegagalannya belum saya amati langsung di sini |
+| Migrasi sudah dijalankan di PostgreSQL 16.16 sungguhan | VERIFIED | `psql -f` pada container probe: `CREATE INDEX` ×2, exit 0; diulang → `already exists, skipping` |
+| Index menolak duplikat (wallet/type/referensi sama) | VERIFIED | `ERROR: duplicate key value violates unique constraint "uq_customer_wallet_tx_reference"` |
+| Tipe berbeda pada referensi sama tetap lolos | VERIFIED | kasus 3 → `INSERT 0 1`; hitungan akhir `(order-A,PAYMENT)=1`, `(order-A,REFUND)=1` |
+| Baris tanpa referensi (NULL maupun string kosong) boleh lebih dari satu | VERIFIED | kasus 4 dan 5 → masing-masing `INSERT 0 1` dua kali |
+| Klausa `ON CONFLICT` milik kode diterima PostgreSQL | VERIFIED | kasus 6 `INSERT 0 0` tanpa galat; kasus 7 `INSERT 0 1` |
+| Urutan deploy migrasi-dulu wajib | VERIFIED | index dilepas → `ERROR: there is no unique or exclusion constraint matching the ON CONFLICT specification` |
 | Penanda `gofmt` berasal dari CRLF seluruh berkas | VERIFIED | hitung byte: `crlf=634 lf_only=0`; diff gofmt menulis ulang seluruh berkas tanpa perubahan isi |
