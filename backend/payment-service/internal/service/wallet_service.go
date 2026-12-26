@@ -707,17 +707,30 @@ func (s *walletService) ProcessPayment(ctx context.Context, userID uuid.UUID, am
 }
 
 func (s *walletService) Refund(ctx context.Context, userID uuid.UUID, amount int64, orderID string) error {
-	if orderID != "" {
-		processed, err := s.repo.IsRefundProcessed(ctx, orderID)
-		if err != nil {
-			return fmt.Errorf("failed to check refund idempotency: %w", err)
-		}
-		if processed {
-			return nil // Idempotent success: refund already credited
-		}
+	// Idempotency is not optional on a money path. Before this guard, an empty
+	// orderID skipped the replay check entirely and the refund still credited the
+	// wallet, so a retried webhook or a double submit moved money twice.
+	orderID = strings.TrimSpace(orderID)
+	if orderID == "" {
+		return ErrMoneyReferenceRequired
 	}
 
-	err := s.repo.WithTx(ctx, func(txCtx context.Context) error {
+	// Amount guard. Deposit (:289) and DeductFromHold (:1072) already refuse a
+	// non-positive amount; Refund did not, so a zero or negative refund reached
+	// the balance update. A negative amount on a credit path silently debits.
+	if amount <= 0 {
+		return errors.New("refund amount must be greater than zero")
+	}
+
+	processed, err := s.repo.IsRefundProcessed(ctx, orderID)
+	if err != nil {
+		return fmt.Errorf("failed to check refund idempotency: %w", err)
+	}
+	if processed {
+		return nil // Idempotent success: refund already credited
+	}
+
+	err = s.repo.WithTx(ctx, func(txCtx context.Context) error {
 		wallet, err := s.GetBalance(txCtx, userID)
 		if err != nil {
 			return err
@@ -1073,15 +1086,20 @@ func (s *walletService) DeductFromHold(ctx context.Context, driverID uuid.UUID, 
 		return errors.New("hold deduction amount must be greater than zero")
 	}
 
-	if referenceID != "" {
-		alreadyProcessed, err := s.repo.GetTransactionByReferenceID(ctx, referenceID)
-		if err == nil && alreadyProcessed != nil {
-			slog.Info("hold_deduct_idempotent_skip", "reference_id", referenceID)
-			return nil
-		}
+	// A hold deduction without a reference cannot be made idempotent: the replay
+	// check below is keyed on it, so an empty value used to debit the wallet on
+	// every retry. Refuse it instead of moving money unchecked.
+	referenceID = strings.TrimSpace(referenceID)
+	if referenceID == "" {
+		return ErrMoneyReferenceRequired
+	}
+	alreadyProcessed, err := s.repo.GetTransactionByReferenceID(ctx, referenceID)
+	if err == nil && alreadyProcessed != nil {
+		slog.Info("hold_deduct_idempotent_skip", "reference_id", referenceID)
+		return nil
 	}
 
-	err := s.repo.WithTx(ctx, func(txCtx context.Context) error {
+	err = s.repo.WithTx(ctx, func(txCtx context.Context) error {
 		wallet, err := s.GetBalance(txCtx, driverID)
 		if err != nil {
 			return err
@@ -1476,3 +1494,10 @@ func (s *walletService) RefundTip(ctx context.Context, customerID uuid.UUID, cou
 	})
 	return err
 }
+// ErrMoneyReferenceRequired menandai operasi uang yang dipanggil tanpa referensi
+// (order id / reference id). Tanpa referensi, idempotensi tidak bisa ditegakkan:
+// replay webhook atau double-submit akan menggerakkan saldo dua kali. Fungsi uang
+// yang sudah benar sejak awal (Deposit, DeductFakeSosPenalty, ProcessTip) menolak
+// referensi kosong; sentinel ini menyamakan Refund dan DeductFromHold ke kontrak
+// yang sama.
+var ErrMoneyReferenceRequired = errors.New("money operation reference is required for idempotency")

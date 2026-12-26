@@ -130,8 +130,8 @@ AK=Android kurir, AC=Android customer, AM=Android merchant.
 | Onboarding & KYC kurir | ADA (`auth-service`) | ADA | NC | NC | — | NC | — | — | **P0** |
 | Dispatch | ADA (`order-service`) | ADA | NC | NC | — | NC | NC | — | **P0** |
 | Tracking | ADA (`order-service`) | ADA | NC | NC | — | NC | NC | NC | **P0** |
-| Pembayaran & dompet | ADA (`payment-service`) | **BELUM** | NC | NC | NC | NC | NC | NC | **P0** |
-| Refund & settlement | ADA (`payment-service`, `order-service`) | **BELUM** | — | NC | NC | — | — | — | **P0** |
+| Pembayaran & dompet | ADA (`payment-service`) | ADA (`docs/api/payment-service.openapi.json`, 31 path; metode 8/31 terverifikasi) | NC | NC | NC | NC | NC | NC | **P0** |
+| Refund & settlement | ADA (`payment-service`, `order-service`) | ADA (sama; `order-service` punya `swagger.yaml` sendiri) | — | NC | NC | — | — | — | **P0** |
 | Notifikasi | ADA (`notification-service`) | **BELUM** | NC | NC | NC | NC | NC | NC | P1 |
 | SOS & keselamatan | NC | **BELUM** | NC | NC | — | NC | NC | — | **P0** |
 | Dukungan | ADA (`support-ai-service`) | **BELUM** | NC | NC | NC | NC | NC | NC | P1 |
@@ -139,6 +139,30 @@ AK=Android kurir, AC=Android customer, AM=Android merchant.
 | Iklan | ADA (`ads-service`) | **BELUM** | NC | NC | NC | — | NC | NC | P2 |
 | Pencarian | ADA (`search-service`) | **BELUM** | NC | NC | NC | — | NC | NC | P2 |
 | Developer platform | ADA | ADA | — | — | — | — | — | — | P2 |
+
+### Idempotensi jalur uang — keadaan terukur (2026-12-26)
+
+Kolom idempotensi tidak ada di tabel di atas, jadi buktinya ditaruh di sini supaya tidak
+hilang. Semua baris merujuk `backend/payment-service/internal/service/wallet_service.go`.
+
+| Fungsi | Referensi wajib | Kunci ledger diturunkan | Dalam transaksi | Catatan |
+|---|---|---|---|---|
+| `Deposit` (:282) | ya (:284-286) | `LEDGER-DEP-` (:341) | ya (:308) | sudah benar sejak awal |
+| `Withdraw` (:407) | ya | ya | ya | sudah benar sejak awal |
+| `DeductFakeSosPenalty` (:772) | ya | ya | ya | sudah benar sejak awal |
+| `ProcessTip` (:946) | ya | ya | ya | sudah benar sejak awal |
+| `Refund` (:709) | **ya — baru** | `LEDGER-REFUND-` (:751) | ya (:720) | **celah ditutup 2026-12-26**; penjaga jumlah `amount > 0` juga baru |
+| `DeductFromHold` (:1071) | **ya — baru** | ya | ya (:1084) | **celah ditutup 2026-12-26** |
+
+Bukti: `docs/bug-sweep/BUG-MONEY-IDEMPOTENCY.md`. Test:
+`internal/service/wallet_money_reference_test.go` (3 test, gagal sebelum perbaikan karena
+`Refund` tanpa referensi masuk `WithTx` dan panic, hijau sesudahnya). Seluruh suite
+`payment-service` 8 paket `ok`.
+
+**Yang belum ditutup dan tidak diklaim:** balapan baca-tulis pada referensi yang sama
+(`IsRefundProcessed` membaca sebelum menulis; belum ada unique constraint atau
+`SELECT … FOR UPDATE`), dan belum ada test konkurensi terhadap PostgreSQL sungguhan —
+keduanya `NOT_RUN`.
 | ML | ADA (`ml-service`) | **BELUM** | — | — | — | — | — | — | P2 |
 | Ride | ADA (`order-service`) | ADA (`docs/ride-hailing`) | NC | NC | — | NC | NC | — | **P0** |
 | Paket on-demand | ADA | ADA | NC | NC | — | NC | NC | — | **P0** |
