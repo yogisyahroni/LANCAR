@@ -799,17 +799,21 @@ func (s *walletService) DeductFakeSosPenalty(ctx context.Context, victimID uuid.
 	// penolong pada dompet yang berbeda. Lookup yang hanya memakai reference_id
 	// akan menemukan baris dompet lain lalu menyimpulkan "sudah diproses" —
 	// penalti nyata tidak pernah tercatat, tanpa galat dan tanpa jejak.
+	var victimWalletID uuid.UUID
 	err := s.repo.WithTx(ctx, func(txCtx context.Context) error {
 		wallet, err := s.GetBalance(txCtx, victimID)
 		if err != nil {
 			return err
 		}
+		victimWalletID = wallet.ID
 
-		existing, err := s.repo.GetTransactionByReferenceID(txCtx, referenceID)
+		// Lookup ber-scope: pertanyaan "sudah pernah ditangani?" dijawab query
+		// dengan wallet_id, bukan diperiksa setelah baris dompet lain terbaca.
+		existing, err := s.repo.GetTransactionByReferenceIDScoped(txCtx, wallet.ID, referenceID)
 		if err != nil {
 			return fmt.Errorf("failed to check SOS penalty idempotency: %w", err)
 		}
-		if existing != nil && existing.WalletID == wallet.ID {
+		if existing != nil {
 			slog.InfoContext(txCtx, "SOS penalty already applied, ignoring duplicate",
 				"reference_id", referenceID, "amount", existing.Amount)
 			return nil
@@ -863,7 +867,7 @@ func (s *walletService) DeductFakeSosPenalty(ctx context.Context, victimID uuid.
 	// pemanggil mengulang selamanya. Perlakuan ini sama dengan Deposit
 	// (isUniqueViolation) dan dibuktikan sos_unique_race_test.go.
 	if err != nil && isUniqueViolation(err) {
-		existing, lookupErr := s.repo.GetTransactionByReferenceID(ctx, referenceID)
+		existing, lookupErr := s.repo.GetTransactionByReferenceIDScoped(ctx, victimWalletID, referenceID)
 		if lookupErr == nil && existing != nil {
 			slog.InfoContext(ctx, "SOS penalty replay after unique conflict",
 				"reference_id", referenceID, "amount", existing.Amount)
@@ -885,17 +889,21 @@ func (s *walletService) CreditSosHelperReward(ctx context.Context, helperID uuid
 	// Sama seperti DeductFakeSosPenalty: reference_id satu insiden dipakai bersama
 	// oleh penalti korban dan hadiah penolong pada dompet berbeda, jadi idempotensi
 	// diperiksa di dalam transaksi dan hanya bila baris itu milik dompet penolong.
+	var helperWalletID uuid.UUID
 	err := s.repo.WithTx(ctx, func(txCtx context.Context) error {
 		wallet, err := s.GetBalance(txCtx, helperID)
 		if err != nil {
 			return err
 		}
+		helperWalletID = wallet.ID
 
-		existing, err := s.repo.GetTransactionByReferenceID(txCtx, referenceID)
+		// Lookup ber-scope, sama seperti penalti: baris milik dompet korban pada
+		// referensi yang sama bukan bukti hadiah ini sudah dibayar.
+		existing, err := s.repo.GetTransactionByReferenceIDScoped(txCtx, wallet.ID, referenceID)
 		if err != nil {
 			return fmt.Errorf("failed to check SOS reward idempotency: %w", err)
 		}
-		if existing != nil && existing.WalletID == wallet.ID {
+		if existing != nil {
 			slog.InfoContext(txCtx, "SOS reward already applied, ignoring duplicate",
 				"reference_id", referenceID, "amount", existing.Amount)
 			return nil
@@ -946,7 +954,7 @@ func (s *walletService) CreditSosHelperReward(ctx context.Context, helperID uuid
 	// index idempotency_key berarti pemenang sudah menulis hadiah yang sama,
 	// jadi replay identik harus sukses tanpa menambah saldo lagi.
 	if err != nil && isUniqueViolation(err) {
-		existing, lookupErr := s.repo.GetTransactionByReferenceID(ctx, referenceID)
+		existing, lookupErr := s.repo.GetTransactionByReferenceIDScoped(ctx, helperWalletID, referenceID)
 		if lookupErr == nil && existing != nil {
 			slog.InfoContext(ctx, "SOS reward replay after unique conflict",
 				"reference_id", referenceID, "amount", existing.Amount)

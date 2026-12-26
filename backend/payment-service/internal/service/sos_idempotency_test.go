@@ -49,6 +49,20 @@ func (r *sosRepo) GetTransactionByReferenceID(ctx context.Context, referenceID s
 	return r.existing, nil
 }
 
+// GetTransactionByReferenceIDScoped meniru perilaku query ber-scope: baris yang
+// tersimpan hanya dikembalikan bila memang milik dompet yang ditanya. Inilah
+// bedanya dengan versi tanpa scope, yang mengembalikan baris dompet lain dan
+// membuat hadiah penolong dianggap "sudah dibayar".
+func (r *sosRepo) GetTransactionByReferenceIDScoped(ctx context.Context, walletID uuid.UUID, referenceID string) (*domain.WalletTransaction, error) {
+	if r.existing == nil {
+		return nil, nil
+	}
+	if r.existing.WalletID != walletID {
+		return nil, nil
+	}
+	return r.existing, nil
+}
+
 func (r *sosRepo) WithTx(ctx context.Context, fn func(ctx context.Context) error) error {
 	return fn(ctx)
 }

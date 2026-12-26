@@ -37,21 +37,36 @@ type raceRepo struct {
 	lookups   int
 	winner    *domain.WalletTransaction
 	balanceOK []int64
+	// walletID dipatok supaya scoping deterministik: GetByUserID di bawah tidak
+	// boleh membangkitkan UUID baru tiap panggilan, kalau tidak dompet yang
+	// ditanya berubah dan pencocokan WalletID tidak bisa diuji.
+	walletID uuid.UUID
 }
 
-func (r *raceRepo) GetTransactionByReferenceID(ctx context.Context, referenceID string) (*domain.WalletTransaction, error) {
+func (r *raceRepo) GetByUserID(ctx context.Context, userID uuid.UUID) (*domain.Wallet, error) {
+	id := r.walletID
+	if id == uuid.Nil {
+		id = uuid.MustParse("11111111-1111-1111-1111-111111111111")
+	}
+	return &domain.Wallet{ID: id, UserID: userID, Balance: 100000, Version: 1}, nil
+}
+
+// GetTransactionByReferenceIDScoped meniru urutan sungguhan pada jalur replay:
+// lookup pertama belum melihat baris pemenang, lookup berikutnya melihatnya —
+// tetapi hanya bila baris itu memang milik dompet yang ditanya. Tanpa override
+// ini raceRepo mewarisi versi sosRepo yang membaca existing (nil di sini),
+// sehingga replay setelah 23505 tidak akan menemukan pemenang.
+func (r *raceRepo) GetTransactionByReferenceIDScoped(ctx context.Context, walletID uuid.UUID, referenceID string) (*domain.WalletTransaction, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.lookups++
 	if r.lookups == 1 {
-		// Pre-check: pemenang belum menulis.
+		return nil, nil
+	}
+	if r.winner == nil || r.winner.WalletID != walletID {
 		return nil, nil
 	}
 	return r.winner, nil
-}
-
-func (r *raceRepo) GetByUserID(ctx context.Context, userID uuid.UUID) (*domain.Wallet, error) {
-	return &domain.Wallet{ID: uuid.New(), UserID: userID, Balance: 100000, Version: 1}, nil
 }
 
 func (r *raceRepo) WithTx(ctx context.Context, fn func(ctx context.Context) error) error {
@@ -83,7 +98,13 @@ func (r *raceLedger) CreateJournalWithEntries(ctx context.Context, journal *doma
 // dan melihat galat yang sama selamanya.
 func TestSosPenaltyLostUniqueRaceIsIdempotent(t *testing.T) {
 	referenceID := "incident-race-1"
-	repo := &raceRepo{winner: &domain.WalletTransaction{ReferenceID: referenceID, Amount: 5000}}
+	// Pemenang balapan menulis baris pada dompet yang sama dengan yang ditanya,
+	// karena itu replay hanya sah bila lookup-nya ber-scope dompet.
+	walletID := uuid.MustParse("22222222-2222-2222-2222-222222222222")
+	repo := &raceRepo{
+		walletID: walletID,
+		winner:   &domain.WalletTransaction{WalletID: walletID, ReferenceID: referenceID, Amount: 5000},
+	}
 	ledger := &raceLedger{}
 	svc := &walletService{repo: repo, ledgerRepo: ledger}
 
@@ -101,7 +122,13 @@ func TestSosPenaltyLostUniqueRaceIsIdempotent(t *testing.T) {
 
 func TestSosRewardLostUniqueRaceIsIdempotent(t *testing.T) {
 	referenceID := "incident-race-2"
-	repo := &raceRepo{winner: &domain.WalletTransaction{ReferenceID: referenceID, Amount: 3000}}
+	// Sama seperti test penalti: pemenang menulis pada dompet yang sama dengan
+	// yang ditanya, jadi replay hanya sah bila lookup-nya ber-scope dompet.
+	walletID := uuid.MustParse("33333333-3333-3333-3333-333333333333")
+	repo := &raceRepo{
+		walletID: walletID,
+		winner:   &domain.WalletTransaction{WalletID: walletID, ReferenceID: referenceID, Amount: 3000},
+	}
 	ledger := &raceLedger{}
 	svc := &walletService{repo: repo, ledgerRepo: ledger}
 

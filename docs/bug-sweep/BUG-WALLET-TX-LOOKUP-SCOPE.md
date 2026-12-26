@@ -92,11 +92,20 @@ Seluruh paket: `go build ./...` exit 0, `go vet ./internal/...` exit 0, `go test
 
 ## Yang belum ditutup, dan tidak diklaim
 
-- **11 pemanggil `wallet_service.go` masih memakai fungsi tanpa scope.** Fungsi ber-scope tersedia dan
-  teruji, tetapi belum dipindahkan ke sana. Selama itu belum, celah yang mendasari bug SOS masih bisa
-  muncul lagi di jalur lain, dan dua pemanggil SOS tetap bergantung pada pemeriksaan `WalletID` setelah
-  baris terbaca.
-- **Jalur replay unique-violation SOS** (`:862-868`, `:942-948`) juga masih memakai lookup tanpa scope.
+- **Empat titik SOS sudah dipindah 2026-12-27.** `DeductFakeSosPenalty` dan
+  `CreditSosHelperReward` — pre-check di dalam transaksi maupun replay setelah `23505` — kini memakai
+  `GetTransactionByReferenceIDScoped`. Dompet korban/penolong ditangkap keluar closure
+  (`victimWalletID`, `helperWalletID`) supaya jalur replay memakai dompet yang sama, bukan menebak dari
+  `reference_id`. Bukti: delapan `TestSos*` hijau, dan uji mutasi — mengembalikan pre-check penalti ke
+  lookup tanpa scope membuat **empat** test gagal, lalu hijau setelah dipulihkan.
+- **Tujuh pemanggil lain masih memakai fungsi tanpa scope:** `CreateTopUp` (`:168`), `depositReplay`
+  (`:256`), `ProcessTip` (`:977`), `DeductFromHold` (`:1102`), `HandleTopUpCallback` (`:1257`),
+  `HandleDisbursementCallback` (`:1332`), `RefundTip` (`:1422`). Selama itu belum, celah yang mendasari
+  bug SOS masih bisa muncul di jalur tersebut.
+- **Dua dari tujuh itu tidak bisa di-scope apa adanya:** `HandleTopUpCallback` dan
+  `HandleDisbursementCallback` hanya menerima `referenceID` dari provider webhook dan belum tahu
+  dompetnya saat memanggil — keduanya butuh lookup yang mengembalikan dompet lalu diperiksa, bukan
+  scoped lookup. Ini keputusan desain yang belum diambil.
 - **`UNION ALL` belum diukur rencananya di PostgreSQL sungguhan.** Tidak ada `EXPLAIN` yang dijalankan;
   index `(wallet_id, type, reference_id)` seharusnya melayani kedua cabang, tetapi itu INFERRED dari
   definisi index, bukan VERIFIED dengan `EXPLAIN ANALYZE`.
@@ -111,4 +120,8 @@ Seluruh paket: `go build ./...` exit 0, `go vet ./internal/...` exit 0, `go test
 | Fungsi ber-scope menyaring `wallet_id` di kedua tabel | VERIFIED | `postgres_repository.go`; regex `wallet_id = \$1 AND reference_id = \$2` di tiga test |
 | Test menangkap pelepasan scope | VERIFIED | uji mutasi: dua test FAIL, lalu `ok` setelah dipulihkan |
 | Seluruh `payment-service` tetap hijau | VERIFIED | `go test ./...` 8 paket `ok`; `go vet` exit 0 |
+| Empat titik SOS memakai lookup ber-scope | VERIFIED | `wallet_service.go` — `GetTransactionByReferenceIDScoped` di pre-check dan replay kedua fungsi SOS; delapan `TestSos*` hijau |
+| Jalur SOS dijaga test terhadap regresi scoping | VERIFIED | uji mutasi: pre-check penalti dikembalikan ke lookup tanpa scope → 4 test FAIL, lalu `ok` setelah dipulihkan |
+| Tujuh pemanggil lain masih memakai lookup tanpa scope | VERIFIED | `grep GetTransactionByReferenceID` pada `wallet_service.go`: `:168`, `:256`, `:977`, `:1102`, `:1257`, `:1332`, `:1422` |
+| Dua pemanggil webhook tidak bisa di-scope apa adanya | INFERRED | `HandleTopUpCallback`/`HandleDisbursementCallback` hanya menerima `referenceID`; dompet baru diketahui setelah baris terbaca |
 | `UNION ALL` memakai index pada kedua cabang | INFERRED | definisi index; belum ada `EXPLAIN` yang dijalankan |

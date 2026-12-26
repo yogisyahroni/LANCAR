@@ -56,9 +56,33 @@ Seluruh paket: `go build ./...` exit 0, `go vet ./internal/...` exit 0, `go test
 
 ## Yang tidak diklaim
 
-- **11 pemanggil `wallet_service.go` belum dipindah** ke fungsi ber-scope. Selama itu, lookup tanpa
-  scope masih bisa mengembalikan baris dompet lain di jalur yang belum dipindah; dua pemanggil SOS
-  masih bergantung pada perbandingan `WalletID` setelah baca.
-- Jalur replay unique-violation SOS masih memakai lookup tanpa scope.
+- **Tujuh pemanggil `wallet_service.go` masih memakai lookup tanpa scope**: `CreateTopUp` (`:168`),
+  `depositReplay` (`:256`), `ProcessTip` (`:977`), `DeductFromHold` (`:1102`),
+  `HandleTopUpCallback` (`:1257`), `HandleDisbursementCallback` (`:1332`), `RefundTip` (`:1422`).
+  Dua di antaranya (webhook top-up dan disbursement) hanya menerima `referenceID` dari provider dan
+  belum tahu dompetnya — keduanya butuh desain berbeda, bukan sekadar pemindahan.
 - Rencana eksekusi `UNION ALL` belum diukur dengan `EXPLAIN`; dukungan index pada kedua cabang adalah
   INFERRED dari definisi index, bukan VERIFIED.
+
+## Pemindahan jalur SOS (siklus kedua commit ini)
+
+Empat titik SOS dipindah ke lookup ber-scope: pre-check dan replay setelah `23505` pada
+`DeductFakeSosPenalty` dan `CreditSosHelperReward`. Dompet ditangkap keluar closure
+(`victimWalletID`, `helperWalletID`) supaya jalur replay memakai dompet yang sama.
+
+```
+go test ./internal/service/ -run TestSos -count=1   ok
+go test ./... -count=1                              8 paket ok
+go build ./...  exit 0      go vet ./internal/...  exit 0
+```
+
+Uji mutasi: mengembalikan pre-check penalti ke lookup tanpa scope membuat **empat** test gagal, lalu
+hijau setelah dipulihkan.
+
+```
+--- FAIL: TestSosRewardIsNotSkippedByPenaltyOnAnotherWallet
+--- FAIL: TestSosPenaltyIsNotSkippedByRewardOnAnotherWallet
+--- FAIL: TestSosPenaltyLostUniqueRaceIsIdempotent
+--- FAIL: TestSosRewardLostUniqueRaceIsIdempotent
+--- pulih ---  ok
+```
