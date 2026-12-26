@@ -133,7 +133,7 @@ AK=Android kurir, AC=Android customer, AM=Android merchant.
 | Pembayaran & dompet | ADA (`payment-service`) | ADA (`docs/api/payment-service.openapi.json`, 31 path; metode 8/31 terverifikasi) | NC | NC | NC | NC | NC | NC | **P0** |
 | Refund & settlement | ADA (`payment-service`, `order-service`) | ADA (sama; `order-service` punya `swagger.yaml` sendiri) | — | NC | NC | — | — | — | **P0** |
 | Notifikasi | ADA (`notification-service`) | **BELUM** | NC | NC | NC | NC | NC | NC | P1 |
-| SOS & keselamatan | NC | **BELUM** | NC | NC | — | NC | NC | — | **P0** |
+| SOS & keselamatan | ADA (`order-service`, 5 rute `phase_routes.go:295-299`) | **BELUM** | NC | NC | — | NC | NC | ADA (keanggotaan penolong + korban diperiksa 2026-12-26; `RequireRoles` belum dipasang) | **P0** |
 | Dukungan | ADA (`support-ai-service`) | **BELUM** | NC | NC | NC | NC | NC | NC | P1 |
 | Admin keuangan | NC | **BELUM** | — | NC | — | — | — | — | **P0** |
 | Iklan | ADA (`ads-service`) | **BELUM** | NC | NC | NC | — | NC | NC | P2 |
@@ -217,6 +217,28 @@ paket `auth-service` hijau.
 di sesi ini (`NOT_RUN`); pengiriman nyata lewat Zenziva belum diuji (`NOT_RUN`, butuh
 kunci provider pemilik); belum ada test e2e HTTP yang membuktikan kode terkirim lalu
 lolos verifikasi terhadap Postgres.
+
+### SOS & keselamatan — keadaan terukur (2026-12-26)
+
+Rute SOS ada dan terlindungi autentikasi: `/api/v1/couriers/sos/{trigger,accept,arrive,report,tamper}`
+(`order-service/cmd/api/phase_routes.go:295-299`, `AuthMiddleware` + `RequireIdempotencyKey`).
+Yang tidak ada adalah pencocokan identitas pemanggil dengan insiden yang disebut.
+
+Tiga jalur bertindak tanpa pemeriksaan itu, dan ketiganya terbukti lewat test merah lebih dulu:
+`ArriveAtSOS` menyelesaikan insiden orang lain (`sos_service.go:494`), `SubmitHelperReport`
+menerima laporan dari bukan penolong lalu memicu konsensus (`:199`), `MarkAsTampered` menandai
+insiden orang lain sebagai sabotase GPS (`:550`). Sekarang ketiganya memeriksa kepemilikan
+memakai data yang sudah ada (`GetHelpersByIncident`, `incident.VictimCourierID`) — tanpa kolom,
+tabel, atau migrasi baru.
+
+Bukti: `docs/bug-sweep/BUG-SOS-AUTHORIZATION.md`. Test: `internal/service/sos_authorization_test.go`
+(4 test, termasuk satu test anti-overblocking agar penolong sah tetap bisa), `go test ./...`
+`order-service` 15 paket `ok`.
+
+**Yang belum ditutup dan tidak diklaim:** handler SOS memetakan **semua** galat ke 500
+(`sos_handler.go:85,121,156`) sehingga penolakan otorisasi tampil sebagai galat internal, bukan
+403/409; `RequireRoles` tersedia (`role_middleware.go:13`) tetapi belum dipasang di rute SOS;
+belum ada skenario multi-pihak level 2/3 terhadap PostgreSQL (§15) — `NOT_RUN`.
 | ML | ADA (`ml-service`) | **BELUM** | — | — | — | — | — | — | P2 |
 | Ride | ADA (`order-service`) | ADA (`docs/ride-hailing`) | NC | NC | — | NC | NC | — | **P0** |
 | Paket on-demand | ADA | ADA | NC | NC | — | NC | NC | — | **P0** |

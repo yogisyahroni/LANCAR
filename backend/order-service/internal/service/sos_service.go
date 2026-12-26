@@ -206,6 +206,29 @@ func (s *DefaultSosService) SubmitHelperReport(ctx context.Context, req domain.S
 		return errors.New("SOS incident is already resolved or in invalid state")
 	}
 
+	// Only a courier on this incident may report on it.
+	//
+	// The consensus that decides prank-vs-real is built from these reports, so an
+	// outsider filing one can push the vote on an incident they have nothing to do
+	// with - and the report is attributed to a courier who never went to the scene.
+	// Checked before the report is stored and before consensus is triggered.
+	reportHelpers, err := s.sosRepo.GetHelpersByIncident(ctx, req.IncidentID)
+	if err != nil {
+		return fmt.Errorf("failed to read helpers for incident: %w", err)
+	}
+	canReport := false
+	for _, h := range reportHelpers {
+		if h.HelperCourierID == req.HelperID {
+			canReport = true
+			break
+		}
+	}
+	if !canReport {
+		slog.WarnContext(ctx, "SOS helper report refused: courier is not a helper for this incident",
+			"incident_id", req.IncidentID, "courier_id", req.HelperID)
+		return fmt.Errorf("incident is not assigned to this courier")
+	}
+
 	if err := s.sosRepo.UpdateHelperReport(ctx, req.IncidentID, req.HelperID, req.Verdict, req.PhotoURL); err != nil {
 		return fmt.Errorf("failed to submit helper report: %w", err)
 	}
@@ -501,6 +524,33 @@ func (s *DefaultSosService) ArriveAtSOS(ctx context.Context, req domain.SosArriv
 		return fmt.Errorf("incident is already resolved")
 	}
 
+	// Only a courier who accepted this incident may declare arrival.
+	//
+	// This check used to be missing: ArriveAtSOS took the incident by ID, checked
+	// its status and resolved it (sos_service.go:494-517). Any authenticated courier
+	// who knew or guessed an incident UUID could therefore close someone else's SOS.
+	// The victim's emergency ends silently, the responding couriers are told by push
+	// that help arrived, and the resolution is attributed to a stranger - on a
+	// safety feature that is the entire value of the feature gone.
+	//
+	// Checked before any side effect: no helper status, no incident update, no push.
+	helpers, err := s.sosRepo.GetHelpersByIncident(ctx, req.IncidentID)
+	if err != nil {
+		return fmt.Errorf("failed to read helpers for incident: %w", err)
+	}
+	isHelper := false
+	for _, h := range helpers {
+		if h.HelperCourierID == req.HelperID {
+			isHelper = true
+			break
+		}
+	}
+	if !isHelper {
+		slog.WarnContext(ctx, "SOS arrival refused: courier is not a helper for this incident",
+			"incident_id", req.IncidentID, "courier_id", req.HelperID)
+		return fmt.Errorf("incident is not assigned to this courier")
+	}
+
 	// Update helper status to ARRIVED
 	if err := s.sosRepo.UpdateHelperStatus(ctx, req.IncidentID, req.HelperID, "ARRIVED"); err != nil {
 		slog.ErrorContext(ctx, "failed to update helper status to ARRIVED", "error", err)
@@ -555,6 +605,17 @@ func (s *DefaultSosService) MarkAsTampered(ctx context.Context, req domain.SosTa
 
 	if incident.Status == domain.SosStatusResolvedFake || incident.Status == domain.SosStatusResolvedReal {
 		return fmt.Errorf("incident is already resolved")
+	}
+
+	// Only the victim of this incident may report its own GPS as tampered.
+	//
+	// Tamper marking flags the incident and suspends the caller's account for three
+	// days. Without this check any courier could flag someone else's incident, and
+	// the account that actually got suspended would be an uninvolved one.
+	if incident.VictimCourierID != req.VictimID {
+		slog.WarnContext(ctx, "SOS tamper report refused: caller is not the victim of this incident",
+			"incident_id", req.IncidentID, "caller_id", req.VictimID)
+		return fmt.Errorf("incident does not belong to this courier")
 	}
 
 	slog.WarnContext(ctx, "SUSPICIOUS: GPS TURNED OFF DURING SOS",
