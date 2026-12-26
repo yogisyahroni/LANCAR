@@ -337,11 +337,32 @@ func (r *postgresWalletRepository) CreateTransaction(ctx context.Context, tx *do
 
 	query := `INSERT INTO ` + table + ` (wallet_id, type, amount, fee, status, reference_id, metadata) 
 	          VALUES ($1, $2, $3, $4, $5, $6, $7) 
+	          ON CONFLICT (wallet_id, type, reference_id)
+	          WHERE reference_id IS NOT NULL AND reference_id <> ''
+	          DO NOTHING
 	          RETURNING id, created_at, updated_at`
 
 	err = r.queryRowContext(ctx, true, query,
 		tx.WalletID, tx.Type, tx.Amount, tx.Fee, tx.Status, tx.ReferenceID, metadataJSON,
 	).Scan(&tx.ID, &tx.CreatedAt, &tx.UpdatedAt)
+
+	// Replay: (wallet_id, type, reference_id) already holds a row, so the insert
+	// was refused and RETURNING produced nothing. That is not a failure for an
+	// idempotent caller - the transaction exists, so hand back the stored one.
+	// Returning the error instead would make a duplicated provider webhook or a
+	// retry look like a broken payment while the money is already recorded.
+	if errors.Is(err, sql.ErrNoRows) && tx.ReferenceID != "" {
+		storedQuery := `SELECT ` + walletTransactionColumns + `
+		                 FROM ` + table + `
+		                 WHERE wallet_id = $1 AND type = $2 AND reference_id = $3
+		                 LIMIT 1`
+		if storedErr := scanWalletTransaction(
+			r.queryRowContext(ctx, false, storedQuery, tx.WalletID, tx.Type, tx.ReferenceID), tx,
+		); storedErr != nil {
+			return fmt.Errorf("baca transaksi tersimpan untuk referensi %s: %w", tx.ReferenceID, storedErr)
+		}
+		return nil
+	}
 
 	return err
 }

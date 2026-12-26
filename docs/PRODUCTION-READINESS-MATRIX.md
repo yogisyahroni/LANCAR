@@ -159,10 +159,26 @@ Bukti: `docs/bug-sweep/BUG-MONEY-IDEMPOTENCY.md`. Test:
 `Refund` tanpa referensi masuk `WithTx` dan panic, hijau sesudahnya). Seluruh suite
 `payment-service` 8 paket `ok`.
 
-**Yang belum ditutup dan tidak diklaim:** balapan baca-tulis pada referensi yang sama
-(`IsRefundProcessed` membaca sebelum menulis; belum ada unique constraint atau
-`SELECT … FOR UPDATE`), dan belum ada test konkurensi terhadap PostgreSQL sungguhan —
-keduanya `NOT_RUN`.
+**Balapan baca-tulis pada referensi yang sama — ditutup di tingkat skema (2026-12-27).**
+Sebelumnya kedua tabel transaksi wallet hanya punya index biasa pada `reference_id`
+(`002_separate_wallet_tables.sql:72-73`), sehingga dua permintaan bersamaan yang
+sama-sama lolos `SELECT` menulis dua baris untuk satu peristiwa ekonomi — dan baris
+itulah yang dijumlahkan `ReconcileWalletLedger`. Sekarang ada partial unique index
+`(wallet_id, type, reference_id) WHERE reference_id IS NOT NULL AND reference_id <> ''`
+pada kedua tabel (`migrations/20261226175317_wallet_tx_unique_reference.sql`), dan
+`CreateTransaction` memakai `ON CONFLICT … DO NOTHING` lalu mengembalikan baris yang
+sudah tersimpan. Tiga kolom, bukan `reference_id` saja, karena satu referensi sah dipakai
+beberapa tipe transaksi; parsial karena baris tanpa referensi harus tetap boleh banyak.
+Bukti: `docs/bug-sweep/BUG-WALLET-TX-IDEMPOTENCY.md` (2 test merah lebih dulu, kini hijau).
+
+⚠️ **Urutan deploy:** kode `ON CONFLICT` gagal bila index belum ada, jadi migrasi harus
+dijalankan **sebelum** kode naik, didahului audit duplikat di environment berisi data.
+
+**Yang belum ditutup dan tidak diklaim:** migrasi belum pernah dijalankan terhadap
+PostgreSQL sungguhan (`NOT_RUN`); belum ada test konkurensi dua koneksi nyata
+(`NOT_RUN`, dua test yang ada menguji kontrak replay lewat `sqlmock`);
+`GetTransactionByReferenceID` (`postgres_repository.go:383-392`) masih mencari referensi
+tanpa scope wallet/type sehingga bisa mengembalikan baris tipe lain.
 
 ### Invarian ledger seimbang — keadaan terukur (2026-12-26)
 
