@@ -202,11 +202,21 @@ Bukti: `docs/bug-sweep/BUG-OTP-DELIVERY.md`. Test: `internal/service/auth_servic
 (2 test merah lebih dulu — "SendOTP was called 0 times" — lalu hijau), `go build ./...` exit 0,
 seluruh paket `auth-service` hijau.
 
-**Yang belum ditutup dan tidak diklaim:** kode OTP masih tersimpan polos di `otp_logs.code`
-(`postgres_repository.go:334`, skema `database/migrations/00004_add_auth_tables.sql:2-9`)
-meski `HashOTPCode`/`VerifyOTPCode` sudah tersedia (`otp_utils.go:54-70`); pengiriman nyata
-lewat Zenziva belum diuji (`NOT_RUN`, butuh kunci provider pemilik); belum ada test e2e
-HTTP yang membuktikan kode diterima lalu diterima verifikasi.
+**Penyimpanan (ditutup 2026-12-26).** Kode OTP tidak lagi tersimpan polos:
+`otp_logs.code` kini berisi `HashOTPCode(code)` (HMAC-SHA256 + `OTP_HASH_PEPPER`,
+`otp_utils.go:54`), dan keempat jalur — `RequestOTP`, `RequestCustomerPasswordReset`,
+`AuthService.VerifyOTP`, `ConfirmCustomerPasswordReset` — diubah bersamaan karena
+menyimpan hash tanpa mengubah verifikasi akan mematikan login. Kolom dilebarkan lewat
+`database/migrations/20261226000001_otp_logs_code_holds_hashed_digest.sql`
+(`VARCHAR(10)` → `VARCHAR(64)`; digest 64 karakter ditolak `22001` tanpa itu).
+Bukti: `docs/bug-sweep/BUG-OTP-STORAGE.md`, test merah lebih dulu
+(`otp_logs.code holds the plaintext code "731007"`), `go build ./...` exit 0, seluruh
+paket `auth-service` hijau.
+
+**Yang belum ditutup dan tidak diklaim:** migrasi belum diterapkan ke database sungguhan
+di sesi ini (`NOT_RUN`); pengiriman nyata lewat Zenziva belum diuji (`NOT_RUN`, butuh
+kunci provider pemilik); belum ada test e2e HTTP yang membuktikan kode terkirim lalu
+lolos verifikasi terhadap Postgres.
 | ML | ADA (`ml-service`) | **BELUM** | — | — | — | — | — | — | P2 |
 | Ride | ADA (`order-service`) | ADA (`docs/ride-hailing`) | NC | NC | — | NC | NC | — | **P0** |
 | Paket on-demand | ADA | ADA | NC | NC | — | NC | NC | — | **P0** |
