@@ -171,12 +171,13 @@ cerminnya untuk penalti); kini pemeriksaan dilakukan di dalam transaksi dan memb
 `WalletID`, delapan test `TestSos*` hijau, suite `payment-service` 8 paket hijau.
 
 **Yang belum ditutup dan tidak diklaim:** fungsi ber-scope `GetTransactionByReferenceIDScoped`
-sudah ada dan teruji, dan **lima jalur uang sudah memakainya** — empat titik SOS (pre-check dan replay
-setelah `23505` pada penalti maupun hadiah) plus `CreateTopUp` —
-`docs/bug-sweep/BUG-WALLET-TX-LOOKUP-SCOPE.md`. **Enam pemanggil `wallet_service.go` belum dipindah**
-(`:256`, `:985`, `:1110`, `:1257`, `:1332`, `:1422`); dua di antaranya adalah webhook provider yang
-hanya menerima `referenceID` dan belum tahu dompetnya, jadi butuh desain berbeda, bukan sekadar
-pemindahan. Belum ada skenario level 2/3 terhadap PostgreSQL (`NOT_RUN`).
+sudah ada dan teruji, dan **sembilan jalur uang sudah memakainya** — empat titik SOS (pre-check dan
+replay setelah `23505` pada penalti maupun hadiah) plus `CreateTopUp` plus `depositReplay` plus
+`ProcessTip`, `RefundTip`, dan `DeductFromHold` — `docs/bug-sweep/BUG-WALLET-TX-LOOKUP-SCOPE.md`.
+**Dua pemanggil `wallet_service.go` belum dipindah** (`HandleTopUpCallback`,
+`HandleDisbursementCallback`); keduanya webhook provider yang hanya menerima `referenceID` dan belum
+tahu dompetnya, jadi butuh desain berbeda, bukan sekadar pemindahan. Belum ada skenario level 2/3
+terhadap PostgreSQL (`NOT_RUN`).
 
 **Balapan baca-tulis pada referensi yang sama — ditutup di tingkat skema (2026-12-27).**
 Sebelumnya kedua tabel transaksi wallet hanya punya index biasa pada `reference_id`
@@ -219,11 +220,11 @@ memecah argumen pada path ber-spasi sehingga `psql` tidak pernah jalan.
 
 **Yang belum ditutup dan tidak diklaim:** `GetTransactionByReferenceIDScoped` (membaca dengan
 `wallet_id` + `reference_id` pada kedua tabel sekaligus) **sudah ada dan terbukti** lewat tiga test
-plus uji mutasi, dan **lima jalur uang sudah memakainya** — empat titik SOS (pre-check maupun replay
-setelah `23505` pada penalti dan hadiah) plus `CreateTopUp`
-(`docs/bug-sweep/BUG-WALLET-TX-LOOKUP-SCOPE.md`). Yang **belum** adalah **enam pemanggil**
-`wallet_service.go` (`:256`, `:985`, `:1110`, `:1257`, `:1332`, `:1422`); dua di antaranya webhook
-provider yang hanya menerima `referenceID` dan belum tahu dompetnya, jadi butuh desain berbeda.
+plus uji mutasi, dan **sembilan jalur uang sudah memakainya** — empat titik SOS (pre-check maupun replay
+setelah `23505` pada penalti dan hadiah), `CreateTopUp`, `depositReplay`, `ProcessTip`, `RefundTip`, dan
+`DeductFromHold` (`docs/bug-sweep/BUG-WALLET-TX-LOOKUP-SCOPE.md`). Yang **belum** adalah **dua
+pemanggil** `HandleTopUpCallback` dan `HandleDisbursementCallback`; keduanya webhook provider yang
+hanya menerima `referenceID` dan belum tahu dompetnya, jadi butuh desain berbeda.
 Skenario multi-pihak SOS level 2/3 masih `NOT_RUN`.
 
 ### Invarian ledger seimbang — keadaan terukur (2026-12-26)

@@ -80,6 +80,22 @@ func (r *depositRepo) GetTransactionByReferenceID(ctx context.Context, reference
 	return nil, sql.ErrNoRows
 }
 
+// GetTransactionByReferenceIDScoped meniru query ber-scope yang kini dipakai
+// Deposit: baris dikembalikan hanya bila memang milik dompet yang ditanya.
+// Urutan lookup (pertama kosong, berikutnya melihat pemenang) dipertahankan
+// supaya test race tetap menguji hal yang sama.
+func (r *depositRepo) GetTransactionByReferenceIDScoped(ctx context.Context, walletID uuid.UUID, referenceID string) (*domain.WalletTransaction, error) {
+	r.lookups++
+	if r.lookups == 1 {
+		return nil, sql.ErrNoRows
+	}
+	tx, ok := r.transactions[referenceID]
+	if !ok || tx.WalletID != walletID {
+		return nil, sql.ErrNoRows
+	}
+	return tx, nil
+}
+
 // depositLedger mencatat jumlah jurnal supaya test bisa memastikan replay tidak
 // menulis jurnal kedua.
 type depositLedger struct {

@@ -56,11 +56,11 @@ Seluruh paket: `go build ./...` exit 0, `go vet ./internal/...` exit 0, `go test
 
 ## Yang tidak diklaim
 
-- **Enam pemanggil `wallet_service.go` masih memakai lookup tanpa scope**: `depositReplay` (`:256`),
-  `ProcessTip` (`:985`), `DeductFromHold` (`:1110`), `HandleTopUpCallback` (`:1257`),
-  `HandleDisbursementCallback` (`:1332`), `RefundTip` (`:1422`). Dua di antaranya (webhook top-up dan
-  disbursement) hanya menerima `referenceID` dari provider dan belum tahu dompetnya — keduanya butuh
-  desain berbeda, bukan sekadar pemindahan. `CreateTopUp` sudah dipindah (lihat bagian di bawah).
+- **Dua pemanggil `wallet_service.go` masih memakai lookup tanpa scope**: `HandleTopUpCallback` dan
+  `HandleDisbursementCallback` (`:1291`, `:1366`). Keduanya hanya menerima `referenceID` dari provider
+  dan belum tahu dompetnya — keduanya butuh desain berbeda, bukan sekadar pemindahan.
+  `CreateTopUp`, `depositReplay`, `ProcessTip`, `RefundTip`, dan `DeductFromHold` sudah dipindah
+  (lihat bagian di bawah).
 - Rencana eksekusi `UNION ALL` belum diukur dengan `EXPLAIN`; dukungan index pada kedua cabang adalah
   INFERRED dari definisi index, bukan VERIFIED.
 
@@ -86,3 +86,33 @@ hijau setelah dipulihkan.
 --- FAIL: TestSosRewardLostUniqueRaceIsIdempotent
 --- pulih ---  ok
 ```
+
+## Pemindahan `CreateTopUp` (siklus ketiga, commit `62c1f3ed`)
+
+`CreateTopUp` membaca referensi sebelum membuat invoice; kini memakai lookup ber-scope pada
+`wallet.ID`. Test regresi `topup_reference_scope_test.go` memakai fake yang mengembalikan baris dompet
+lain dari lookup **tanpa** scope dan tidak mengembalikan apa pun dari lookup ber-scope, sehingga
+mutannya benar-benar merah.
+
+## Pemindahan `depositReplay` (siklus keempat)
+
+`Deposit` memanggil `depositReplay` **sebelum** dompet diresolusi, jadi fungsinya sekarang mengambil
+dompet lebih dulu lalu membaca referensi dengan scope dompet itu; urutan pemanggil tidak berubah.
+
+Fake lama `depositRepo` di `deposit_idempotency_test.go` mengembalikan `sql.ErrNoRows` pada lookup
+pertama berapa pun `walletID`-nya. Akibatnya uji mutasi **hijau palsu**: melepas scope tidak mengubah
+apa pun yang teramati (`mutant_exit=0`). Ini dicatat supaya tidak terbaca sebagai bukti yang hilang.
+Perbaikannya adalah fake baru `scopeDepositRepo` di `deposit_reference_scope_test.go` yang meniru
+salah-baca lintas dompet: lookup tanpa scope mengembalikan baris dompet lain, lookup ber-scope hanya
+mengembalikan bila `WalletID` cocok.
+
+```
+--- FAIL: TestDepositIgnoresAnotherWalletsReference
+    deposit_reference_scope_test.go:89: deposit sah ditolak karena reference milik dompet lain:
+    reference_id deposit sudah dipakai untuk permintaan yang berbeda
+mutant_exit=1
+--- pulih ---
+ok  tembus/payment-service/internal/service 1.443s   (8 paket ok)
+```
+
+`go build ./...` exit 0, `go vet ./internal/...` exit 0, `go test ./... -count=1` 8 paket `ok`.

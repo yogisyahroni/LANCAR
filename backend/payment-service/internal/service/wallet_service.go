@@ -256,7 +256,19 @@ func depositReplayMatches(tx *domain.WalletTransaction, wallet *domain.Wallet, a
 // (true, nil) berarti replay identik, (false, nil) belum pernah, dan error
 // konflik atau database dikembalikan apa adanya.
 func (s *walletService) depositReplay(ctx context.Context, userID uuid.UUID, amount int64, referenceID string) (bool, error) {
-	existing, err := s.repo.GetTransactionByReferenceID(ctx, referenceID)
+	// Dompet diresolusi lebih dulu supaya pertanyaan "referensi ini sudah
+	// dicatat?" bisa dijawab dengan scope dompet. Tanpa itu, baris milik dompet
+	// lain pada referensi yang sama dibaca seolah-olah riwayat pengguna ini.
+	wallet, err := s.repo.GetByUserID(ctx, userID)
+	if err != nil {
+		return false, fmt.Errorf("check deposit wallet: %w", err)
+	}
+	if wallet == nil {
+		// Dompet belum ada: belum ada pula deposit tercatat untuknya.
+		return false, nil
+	}
+
+	existing, err := s.repo.GetTransactionByReferenceIDScoped(ctx, wallet.ID, referenceID)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && existing == nil) {
 		return false, nil
 	}
@@ -264,10 +276,6 @@ func (s *walletService) depositReplay(ctx context.Context, userID uuid.UUID, amo
 		return false, fmt.Errorf("check existing deposit: %w", err)
 	}
 
-	wallet, err := s.repo.GetByUserID(ctx, userID)
-	if err != nil {
-		return false, fmt.Errorf("check deposit wallet: %w", err)
-	}
 	if !depositReplayMatches(existing, wallet, amount) {
 		return false, domain.ErrDepositReferenceConflict
 	}
@@ -985,14 +993,23 @@ func (s *walletService) ProcessTip(ctx context.Context, customerID uuid.UUID, co
 	}
 
 	// Idempotency: kalau sudah pernah diproses dengan reference ini, no-op.
-	existing, err := s.repo.GetTransactionByReferenceID(ctx, referenceID)
+	// Dompet customer diresolusi lebih dulu supaya pertanyaannya ber-scope:
+	// referensi yang sama sah tercatat di dompet lain (tip untuk order lain),
+	// dan tanpa scope baris dompet lain itu terbaca sebagai replay tip ini.
+	custWalletRef, err := s.repo.GetByUserID(ctx, customerID)
 	if err != nil {
-		return fmt.Errorf("failed to check tip idempotency: %w", err)
+		return fmt.Errorf("check tip customer wallet: %w", err)
 	}
-	if existing != nil {
-		slog.InfoContext(ctx, "Tip already processed, ignoring duplicate",
-			"reference_id", referenceID, "amount", existing.Amount)
-		return nil
+	if custWalletRef != nil {
+		existing, lookupErr := s.repo.GetTransactionByReferenceIDScoped(ctx, custWalletRef.ID, referenceID)
+		if lookupErr != nil && !errors.Is(lookupErr, sql.ErrNoRows) {
+			return fmt.Errorf("failed to check tip idempotency: %w", lookupErr)
+		}
+		if existing != nil {
+			slog.InfoContext(ctx, "Tip already processed, ignoring duplicate",
+				"reference_id", referenceID, "amount", existing.Amount)
+			return nil
+		}
 	}
 
 	err = s.repo.WithTx(ctx, func(txCtx context.Context) error {
@@ -1110,13 +1127,19 @@ func (s *walletService) DeductFromHold(ctx context.Context, driverID uuid.UUID, 
 	if referenceID == "" {
 		return ErrMoneyReferenceRequired
 	}
-	alreadyProcessed, err := s.repo.GetTransactionByReferenceID(ctx, referenceID)
-	if err == nil && alreadyProcessed != nil {
-		slog.Info("hold_deduct_idempotent_skip", "reference_id", referenceID)
-		return nil
+	// Dompet driver diresolusi lebih dulu supaya pemeriksaan replay ber-scope:
+	// reference yang sama sah tercatat di dompet lain (hold untuk order lain),
+	// dan tanpa scope baris dompet lain itu terbaca sebagai hold ini sendiri.
+	driverWalletRef, lookupWalletErr := s.repo.GetByUserID(ctx, driverID)
+	if lookupWalletErr == nil && driverWalletRef != nil {
+		alreadyProcessed, err := s.repo.GetTransactionByReferenceIDScoped(ctx, driverWalletRef.ID, referenceID)
+		if err == nil && alreadyProcessed != nil {
+			slog.Info("hold_deduct_idempotent_skip", "reference_id", referenceID)
+			return nil
+		}
 	}
 
-	err = s.repo.WithTx(ctx, func(txCtx context.Context) error {
+	err := s.repo.WithTx(ctx, func(txCtx context.Context) error {
 		wallet, err := s.GetBalance(txCtx, driverID)
 		if err != nil {
 			return err
@@ -1430,14 +1453,21 @@ func (s *walletService) RefundTip(ctx context.Context, customerID uuid.UUID, cou
 	}
 
 	// Idempotency: kalau refund dengan reference ini sudah pernah diproses, no-op.
-	existing, err := s.repo.GetTransactionByReferenceID(ctx, referenceID)
+	// Scoped ke dompet customer, dompet yang menerima kembali dana tip ini.
+	custWalletRef, err := s.repo.GetByUserID(ctx, customerID)
 	if err != nil {
-		return fmt.Errorf("failed to check tip refund idempotency: %w", err)
+		return fmt.Errorf("check tip refund customer wallet: %w", err)
 	}
-	if existing != nil {
-		slog.InfoContext(ctx, "Tip refund already processed, ignoring duplicate",
-			"reference_id", referenceID, "amount", existing.Amount)
-		return nil
+	if custWalletRef != nil {
+		existing, lookupErr := s.repo.GetTransactionByReferenceIDScoped(ctx, custWalletRef.ID, referenceID)
+		if lookupErr != nil && !errors.Is(lookupErr, sql.ErrNoRows) {
+			return fmt.Errorf("failed to check tip refund idempotency: %w", lookupErr)
+		}
+		if existing != nil {
+			slog.InfoContext(ctx, "Tip refund already processed, ignoring duplicate",
+				"reference_id", referenceID, "amount", existing.Amount)
+			return nil
+		}
 	}
 
 	err = s.repo.WithTx(ctx, func(txCtx context.Context) error {
