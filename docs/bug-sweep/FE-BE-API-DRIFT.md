@@ -210,18 +210,38 @@ Yang dibangun:
 | Dokumen | `docs/api/payment-service.openapi.json` | 31 path, OpenAPI 3.1.0 |
 | Gerbang | `backend/payment-service/internal/contract/openapi_contract_test.go` | membandingkan himpunan path dua arah; menolak lulus hampa bila tak ada rute terekstrak |
 
-**Cakupan yang diklaim, dan yang tidak.** Gerbang ini mengunci **himpunan path**. Metode diturunkan
-dari penjaga `r.Method` di badan handler dan ditandai per operasi lewat `x-method-source`:
+**Cakupan yang diklaim, dan yang tidak.** Gerbang path mengunci **himpunan path**. Metode diturunkan
+dari penjaga metode di badan handler dan ditandai per operasi lewat `x-method-source`.
+
+Angka di bawah adalah keadaan **2026-12-27**; angka sebelumnya di bagian ini (8 `handler-guard`,
+23 `unverified`) sudah kedaluwarsa dan dikoreksi di sini:
 
 ```
 total operasi        : 31
-handler-guard        :  8   (metode terbaca dari satu penjaga r.Method != ...)
-unverified           : 23   (metode BUKAN hasil verifikasi; jangan dibaca sebagai kontrak)
+handler-guard        : 28   (metode terbaca dari penjaga r.Method != / == / requireMethod(...))
+unverified           :  3   (/health, /swagger/, /webhooks/{provider} — rute infrastruktur)
 ```
 
-23 operasi berstatus `unverified` karena handler-nya menentukan metode dengan cara lain (beberapa
-penjaga sekaligus, atau tanpa penjaga `r.Method`). Memperluas gerbang ke metode untuk semua operasi
-adalah pekerjaan terpisah dan **tidak** diklaim selesai di sini.
+Tiga sisa `unverified` bukan operasi bisnis: `/health` memakai fungsi inline, `/swagger/` pembungkus
+pustaka, dan `/webhooks/{provider}` menentukan metode di dalam handler webhook per provider. Tidak ada
+klaim ketiganya terverifikasi.
+
+**Perubahan cara memperbaikinya, dan alasannya.** Percobaan pertama saya menyunting angka di JSON hasil
+bangkitan — itu salah, karena regenerasi berikutnya akan menghapusnya. Sumber kebenarannya ada di
+handler: `GetLoan` ternyata **pembacaan** yang tercatat POST hanya karena ia tidak punya penjaga metode,
+sehingga generator jatuh ke `post`/`unverified`. Tujuh handler BNPL dan delapan handler dompet diberi
+penjaga, generator diajari mengenali pola `requireMethod(w, r, http.MethodX)`, lalu kontrak diregenerasi.
+
+**Gerbang metode (baru).** `internal/contract/openapi_contract_test.go` hanya membandingkan path, jadi
+`x-method-source` bisa berbohong tanpa memerahkan CI. `internal/contract/openapi_method_guard_test.go`
+menutup itu: ia membaca setiap operasi berpenanda `handler-guard`, mengambil nama handler dari
+`description`, lalu memastikan guard untuk metode tercatat benar-benar ada di badan handler. Uji mutasi
+membalik satu metode kontrak dan gerbang gagal dengan
+`spec records method "post" for /api/v1/bnpl/loans/{id} but GetLoan guards [helper:Get]`. Detail:
+`docs/bug-sweep/BUG-OPENAPI-METHOD-GATE-PATH-ONLY.md`.
+
+Pemeriksaan perilaku 405 di runtime dibuktikan test handler terpisah (`wallet_method_test.go`,
+`bnpl_method_test.go`, `wallet_internal_method_test.go`), bukan oleh gerbang kontrak ini.
 
 Perbaikan generator yang ditemukan gerbangnya sendiri, dicatat supaya tidak terulang:
 
@@ -239,9 +259,20 @@ commit message.
 
 ## Langkah berikut (urutan yang saya ambil)
 
-1. **P0:** selesaikan A1–A3 (alur lupa-PIN) — tentukan arah kontrak lalu selaraskan, dengan test.
-2. Kontrak `payment-service` dan `admin-service` lebih dulu (permukaan uang dan permukaan terbesar),
-   dibangkitkan dari kode, lalu gerbang CI yang gagal bila handler dan kontrak menyimpang.
-3. Kategori (b) baru bisa diukur setelah kontrak ada.
-4. Kategori (c) **ditunda** sampai inventaris Android dicocokkan per rute, agar tidak ada rute
+Keadaan butir 1–4 per 2026-12-27, supaya daftar ini tidak menyuruh pekerjaan yang sudah selesai:
+
+1. ~~**P0:** selesaikan A1–A3 (alur lupa-PIN)~~ — **selesai 2026-12-26**, penyelarasan pemanggil tanpa
+   menambah rute (lihat "A1–A3 DITUTUP" di atas).
+2. ~~Kontrak `payment-service` dan `admin-service`~~ — **selesai**: keduanya punya dokumen ter-commit
+   dan gerbang dua arah; `payment-service` kini juga punya gerbang **metode** dengan uji mutasi.
+   Yang belum: `merchant-service`, `integration-gateway`, `notification-service`, `search-service`,
+   `ads-service`, `support-ai-service`, `routing-service`.
+3. Kategori (b) — **belum bisa diukur untuk sebagian besar service**, karena butuh skema request
+   ter-commit lebih dulu. Untuk `payment-service` dan `admin-service` kini mungkin, sebab kontraknya ada;
+   belum saya kerjakan dan tidak diklaim.
+4. Kategori (c) **tetap ditunda** sampai inventaris Android dicocokkan per rute, agar tidak ada rute
    hidup yang dipangkas karena grep.
+
+Urutan yang saya ambil berikutnya: kontrak `merchant-service` (79 anotasi Swagger sudah ada di handler,
+tetapi `internal/handler/docs` hanya berisi `doc.go` — belum pernah dibangkitkan), lalu gerbang CI-nya,
+baru kategori (b) untuk service yang sudah punya kontrak.
