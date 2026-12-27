@@ -751,6 +751,39 @@ Bukti **di CI** (**VERIFIED**, `205e01b4`, run 52100227669): job `Repository Gat
 sama `Task Evidence Gate` dan `Security Scan Pipeline` juga `success`; `Coverage Gate` dan
 `CI/CD Staging` belum terminal saat pemantauan berakhir.
 
+## Authz jalur uang `admin-service` — tiga sapuan, tiga belas rute (2026-12-27)
+
+`admin.routes.ts:20` memasang satu gate selebar prefix `/admin` dengan tujuh peran, termasuk `cs_agent`
+dan `zone_manager`. Gate itu menjawab "apakah ini staf admin", bukan "apakah orang ini boleh
+memindahkan uang". Tiga sapuan berturut-turut masing-masing menemukan sisa, dan itu sendiri adalah
+temuannya: **sapuan pertama terlihat tuntas padahal belum**.
+
+| Sapuan | Cara | Diperiksa | Terbuka | Ditutup |
+|---|---|---|---|---|
+| 1 | nama path `finance\|payout\|settlement` | — | 4 | 4 |
+| 2 | **setiap** rute mutasi di permukaan yang sama | 35 | 4 | 4 |
+| 3 | kosakata diperluas (insentif, denda, voucher) | 62 | 9 | 5 (+4 diputuskan terbuka) |
+
+**Tiga belas rute** kini ber-`requireRole`, termasuk yang memindahkan uang sungguhan: menyetujui dan
+mengirim pencairan, merekonsiliasi, memverifikasi rekening merchant, membuat voucher diskon, dan
+mengubah insentif kurir.
+
+**Empat rute sengaja TIDAK dikunci** — status/assign/chats/upload pada `/admin/disputes`. Itu kerja meja
+layanan pelanggan, dan mengunci ke peran kas akan mematahkan alur penanganan keluhan. Batas uangnya
+tetap dijaga: `PATCH /admin/disputes/:id/resolve` ber-`requireRole(['super_admin','ops_admin'])` +
+`requireTotp`. Kedua sisi itu dikunci test.
+
+Bukti (**VERIFIED**): merah lebih dulu pada setiap rute, lalu 25 test `financeRouteAuthz.test.ts` PASS,
+`tsc --noEmit` exit 0, 27 test kontrak rute tetangga PASS. Di CI `940b7280` (run 52105618194):
+`Admin Service Test` dan `Repository Gates` **success**.
+
+Batas yang dinyatakan sendiri: kedua sapuan memakai **nama path**, jadi rute uang di luar kedua kosakata
+itu `UNKNOWN` — bukan nol. Sapuan berbasis perilaku (menandai handler yang menulis ke tabel uang) belum
+dibuat. Uji 403 terhadap database nyata juga `NOT_RUN`.
+
+Rincian: `docs/bug-sweep/BUG-FINANCE-AUTHZ-SCOPE-001.md`, antrean review
+`docs/agent/review-queue/2026-12-27-finance-authz-scope.md`.
+
 ## Inventaris berkas wajib goal (2026-12-27)
 
 Diperiksa dengan `Test-Path` di root **dan** `glob` rekursif. Pemeriksaan root saja menyesatkan: ia
