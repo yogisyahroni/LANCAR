@@ -743,8 +743,31 @@ Gerbang ini sebelumnya hidup hanya di mesin agent selama beberapa ronde: angkany
 baseline-nya sudah ditulis, tetapi tidak ada satu pun workflow yang memanggilnya — persis pola "gerbang
 yang tidak dipanggil tidak menjaga apa pun" yang komentar `repo-gates` sendiri sebut.
 
-Bukti yang dijalankan sebelum commit: YAML sah (29 job, `repo-gates` 9 langkah), 14 test hijau,
+Bukti sebelum commit: YAML sah (29 job, `repo-gates` 9 langkah), 14 test hijau,
 gerbang `OK: tidak ada drift kontrak baru.`
+
+Bukti **di CI** (**VERIFIED**, `205e01b4`, run 52100227669): job `Repository Gates` selesai
+`success` — gerbangnya benar-benar dieksekusi oleh workflow, bukan hanya lolos di lokal. Pada run yang
+sama `Task Evidence Gate` dan `Security Scan Pipeline` juga `success`; `Coverage Gate` dan
+`CI/CD Staging` belum terminal saat pemantauan berakhir.
+
+## Inventaris berkas wajib goal (2026-12-27)
+
+Diperiksa dengan `Test-Path` di root **dan** `glob` rekursif. Pemeriksaan root saja menyesatkan: ia
+melaporkan tiga checklist "TIDAK ADA" padahal ketiganya ada di `docs/`. Ini kesalahan yang sama dengan
+yang gerbang drift cegah — hasil kosong dari satu metode bukan bukti ketiadaan (§16.4).
+
+| Berkas | Lokasi sebenarnya |
+|---|---|
+| `docs/PRODUCTION-READINESS-MATRIX.md` | ada |
+| `docs/bug-sweep/FE-BE-API-DRIFT.md` | ada |
+| `docs/DEVICE_TEST_BACKLOG.md` | ada |
+| `docs/LANCAR — Production Checklist.md` | ada (bukan di root) |
+| `docs/PRODUCTION_SECURITY_VERIFICATION_CHECKLIST.md` | ada (bukan di root) |
+| `docs/MOBILE_PRODUCTION_READINESS_TASKS.md` | ada (bukan di root) |
+| `docs/GO-LIVE-CHECKLIST-PEMILIK.md` | **belum ada** |
+| `docs/decisions/MARKET-LAUNCH-READINESS.md` | **belum ada** |
+| `docs/STAGING-SETUP.md` | **belum ada** |
 
 ## Routing identitas kurir — 3 dari 6 rute kini terjangkau (2026-12-27)
 
