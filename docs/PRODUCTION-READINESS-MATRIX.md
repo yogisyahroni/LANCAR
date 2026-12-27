@@ -170,6 +170,40 @@ dipasang pada lima rute dompet **dan** `requireMethod` dijaga di dalam `TopUp`, 
 `docs/bug-sweep/BUG-PAYMENT-METHOD-NOT-ENFORCED.md` — 4 subtest merah → hijau, kontrol `POST` tidak
 ikut ditolak, `go test ./...` payment-service 8 paket ok, `go vet` exit 0.
 
+**Idempotency jalur uang `admin-service` (2026-12-27).** Tujuh belas rute sudah memakai
+`requireIdempotencyKey`, tetapi **23 operasi yang memindahkan uang** belum. Penjaga status terminal di
+handler menutup sebagian kasus (409 untuk payout yang sudah `paid`), tetapi tidak semuanya: instruksi
+kirim ke provider eksternal bukan konflik status di database.
+
+Yang ditutup, dan akibat bila terkirim dua kali:
+
+| Rute | Akibat replay |
+|---|---|
+| `POST /admin/finance/payout-requests/:id/review-action` | pencairan disetujui dua kali |
+| `POST /admin/finance/payouts/batch-release` | dana gelombang sama keluar dua kali |
+| `POST /admin/finance/payouts/dispatch-approved` | instruksi kirim ke provider terkirim ulang |
+| `POST /admin/finance/payouts/reconcile` | rekonsiliasi ganda |
+| `POST /admin/finance/emergency-fund/top-up` | dana darurat ditambah dua kali |
+| `POST /admin/finance/customer-fee-credits` | kredit biaya pelanggan ganda |
+| `PATCH /admin/disputes/:id/resolve` | hasil uang sengketa diputuskan dua kali |
+| `POST /admin/promos/:id/approve` | anggaran promo disetujui dua kali |
+| `POST /admin/aggregator-finance/invoices/:id/reconcile` | saldo mitra dikreditkan dua kali |
+
+Satu scope unik per rute. Yang **sengaja tidak** diberi key: config CRUD yang diganti utuh per
+identitas sumber daya (chart-of-accounts, tax-rules, disbursement-channels, policies) dan endpoint
+simulasi baca-saja — memaksakan key di sana akan mengajari orang mematikan gerbang ini. Pengecualiannya
+ditulis bernama di test, dan ada penjaga yang menggagalkan rute uang baru yang belum diputuskan.
+
+Bukti: `src/financeMoneyIdempotency.test.ts` (5 test, merah lebih dulu dengan nama rute terutip),
+52 test `financeMoneyIdempotency` + `financeRouteAuthz` PASS, `tsc --noEmit` exit 0, suite
+`admin-service` 904 PASS / 3 skipped (168 dari 169 suite). Regresi kontrak muncul dan ditutup di ronde
+yang sama dengan `npm run openapi:generate` (582 path, 693 operasi). Rincian dan risiko yang harus
+diputuskan pemilik: `docs/agent/review-queue/2026-12-27-finance-idempotency.md`.
+
+*Batas: middleware itu fail-open tanpa header (`REQUIRE_IDEMPOTENCY_KEYS`), sehingga replay baru
+benar-benar dicegah setelah klien mengirim `X-Idempotency-Key`; `admin-dashboard` halaman payout
+belum terbukti mengirimnya. Uji replay terhadap Postgres: `NOT_RUN`.*
+
 **Gerbang kontrak kini juga mengunci metode (2026-12-27).** Sebelumnya
 `internal/contract/openapi_contract_test.go` hanya membandingkan himpunan **path**, sehingga penanda
 `x-method-source` di kontrak bisa menyimpang dari handler tanpa memerahkan CI — metode hanya dipercaya.

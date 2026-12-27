@@ -533,7 +533,8 @@
             "description": "Unmodelled response. Status and body are decided by the controller; see x-source-controller."
           }
         },
-        "x-source-controller": "aggregatorFinance.importProviderInvoice"
+        "x-source-controller": "aggregatorFinance.importProviderInvoice",
+        "x-idempotency-scope": "admin.aggregator.invoice.import"
       }
     },
     "/admin/aggregator-finance/invoices/{id}": {
@@ -621,7 +622,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-idempotency-scope": "admin.aggregator.invoice.reconcile"
       }
     },
     "/admin/aggregator-finance/policies": {
@@ -2212,7 +2214,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-idempotency-scope": "admin.courier_incentive.update"
       }
     },
     "/admin/courier-incentive-campaigns/{id}/reconcile": {
@@ -3763,7 +3766,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-idempotency-scope": "admin.dispute.resolve"
       }
     },
     "/admin/disputes/{id}/status": {
@@ -3850,7 +3854,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-idempotency-scope": "admin.driver_penalty.appeal"
       }
     },
     "/admin/driver-wallet-holds": {
@@ -5343,7 +5348,8 @@
             "description": "Unmodelled response. Status and body are decided by the controller; see x-source-controller."
           }
         },
-        "x-source-controller": "monthlyClosing.lockAccountingPeriod"
+        "x-source-controller": "monthlyClosing.lockAccountingPeriod",
+        "x-idempotency-scope": "admin.finance.closing_lock"
       }
     },
     "/admin/finance/closing/p-and-l": {
@@ -5970,7 +5976,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-idempotency-scope": "admin.payout_account.status"
       }
     },
     "/admin/finance/payout-ops-dashboard": {
@@ -6037,7 +6044,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-idempotency-scope": "admin.payout_request.status"
       }
     },
     "/admin/finance/payout-requests/{id}/detail": {
@@ -6095,7 +6103,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-idempotency-scope": "admin.payout_request.review"
       }
     },
     "/admin/finance/payout-review-queue": {
@@ -6714,7 +6723,8 @@
             "description": "Unmodelled response. Status and body are decided by the controller; see x-source-controller."
           }
         },
-        "x-source-controller": "walletReconciliation.triggerWalletReconciliation"
+        "x-source-controller": "walletReconciliation.triggerWalletReconciliation",
+        "x-idempotency-scope": "admin.finance.wallet_reconciliation"
       }
     },
     "/admin/gps-risk-alerts": {
@@ -9048,7 +9058,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-idempotency-scope": "admin.pricing_recommendation.approve"
       }
     },
     "/admin/pricing-recommendations/{id}/reject": {
@@ -9077,7 +9088,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-idempotency-scope": "admin.pricing_recommendation.reject"
       }
     },
     "/admin/promos": {
@@ -9113,7 +9125,8 @@
             "description": "Unmodelled response. Status and body are decided by the controller; see x-source-controller."
           }
         },
-        "x-source-controller": "createAdminPromoCampaign"
+        "x-source-controller": "createAdminPromoCampaign",
+        "x-idempotency-scope": "admin.promo.create"
       }
     },
     "/admin/promos/generate-code": {
@@ -9245,7 +9258,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-idempotency-scope": "admin.promo.update"
       }
     },
     "/admin/promos/{id}/analytics": {
@@ -9303,7 +9317,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-idempotency-scope": "admin.promo.approve"
       }
     },
     "/admin/promos/{id}/audience-preview": {
@@ -9361,7 +9376,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-idempotency-scope": "admin.promo.notify"
       }
     },
     "/admin/promos/{id}/pause": {
@@ -9390,7 +9406,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-idempotency-scope": "admin.promo.pause"
       }
     },
     "/admin/promos/{id}/publish": {
@@ -9419,7 +9436,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-idempotency-scope": "admin.promo.publish"
       }
     },
     "/admin/promos/{id}/simulate": {
@@ -9477,7 +9495,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-idempotency-scope": "admin.promo.submit"
       }
     },
     "/admin/promos/{id}/submit-approval": {
@@ -9506,7 +9525,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-idempotency-scope": "admin.promo.submit_approval"
       }
     },
     "/admin/reports/scheduled": {
@@ -10428,7 +10448,8 @@
             "description": "Unmodelled response. Status and body are decided by the controller; see x-source-controller."
           }
         },
-        "x-source-controller": "createVoucher"
+        "x-source-controller": "createVoucher",
+        "x-idempotency-scope": "admin.voucher.create"
       }
     },
     "/admin/vouchers/stats": {
@@ -10503,7 +10524,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-idempotency-scope": "admin.voucher.update"
       },
       "delete": {
         "operationId": "deleteVoucher",
@@ -10530,7 +10552,8 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "x-idempotency-scope": "admin.voucher.delete"
       }
     },
     "/admin/warehouse/bags": {
