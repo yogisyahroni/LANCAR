@@ -100,13 +100,49 @@ Agar tidak terulang, sapuan itu dipindahkan menjadi **penjaga permanen** di test
 (`tidak ada rute mutasi uang yang hanya bergantung pada gate prefix /admin`), sehingga rute uang baru
 yang ditambahkan tanpa `requireRole` langsung menggagalkan CI.
 
+## Sapuan ketiga: uang yang dinamai lain (2026-12-27)
+
+Sapuan kedua masih memakai nama path sebagai penanda. Itu melewatkan uang yang tidak disebut
+`finance`/`payout`/`settlement` — insentif, denda, dan voucher semuanya memindahkan uang sungguhan.
+
+Sapuan ketiga memperluas kosakatanya ke `promo|voucher|coupon|tarif|fare|commission|tip|pricing|credit|
+wallet|balance|bonus|incentive|subsidy|penalt|denda|billing|invoice|charge|refund|ledger|disburse|
+settle|payout|payment|dispute|chargeback` dan memeriksa hasilnya satu per satu:
+
+| Ukuran | Jumlah |
+|---|---|
+| rute mutasi permukaan uang (kosakata luas) | **62** |
+| sudah ber-`requireRole` sendiri | **53** |
+| tanpa `requireRole` sendiri | **9** |
+| di antaranya: rute uang yang ditutup | **5** |
+| di antaranya: meja sengketa (keputusan, bukan kelalaian) | **4** |
+
+Lima yang ditutup:
+
+| Metode + path | Kenapa berbahaya |
+|---|---|
+| `PATCH /admin/courier-incentive-campaigns/:id` | insentif yang dibayarkan ke kurir |
+| `PATCH /admin/driver-penalties/:penaltyId/appeal` | keputusan banding denda |
+| `POST /admin/vouchers` | voucher = diskon yang dibayar platform |
+| `PATCH /admin/vouchers/:id` | mengubah nilai voucher |
+| `DELETE /admin/vouchers/:id` | menghapus voucher |
+
+Empat yang **sengaja tidak** dikunci: `PATCH /admin/disputes/:id/status`, `POST .../assign`,
+`POST .../chats`, `POST .../upload`. Itu kerja meja layanan pelanggan; menguncinya ke peran kas akan
+mematahkan alur penanganan keluhan. Keputusan ini ditulis dan **dijaga test**, sehingga bila kelak
+seseorang menguncinya, test memaksa peran `cs_agent` tetap ada.
+
+Batas yang sama juga dikunci: `PATCH /admin/disputes/:id/resolve` — yang menentukan hasil uang sengketa
+— sudah ber-`requireRole(['super_admin','ops_admin'])` + `requireTotp`, dan itu dipertahankan.
+
 ## Yang belum dibuktikan
 
 - Perilaku runtime terhadap database nyata (403 yang sebenarnya dikembalikan `requireRole`) tidak
   dijalankan di sini; test ini mengunci bentuk registrasi rute. Test perilaku per-peran menyusul saat
   skenario multi-pihak P0 dijalankan.
-- Filter permukaan uang memakai nama path. Rute yang menyentuh uang tetapi dinamai di luar kosakata itu
-  (mis. `admin/promos`, `admin/economics`) **belum** tersapu: `NOT_RUN`.
+- Dua sapuan memakai nama path sebagai penanda. Rute yang menyentuh uang tanpa satu pun kata di kedua
+  kosakata itu masih mungkin lolos: **UNKNOWN**, bukan nol. Sapuan berbasis perilaku (menandai handler
+  yang menulis ke tabel uang) belum dibuat.
 
 ## Catatan review
 

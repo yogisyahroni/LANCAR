@@ -88,7 +88,7 @@ adminRoutes.post('/admin/courier-market-configs', requireRole(['super_admin', 'o
 adminRoutes.patch('/admin/courier-market-configs/:marketCode', requireRole(['super_admin', 'ops_admin']), requireTotp, requireIdempotencyKey('admin.courier_market_config.update'), (req, res) => controllers.updateAdminCourierMarketConfig(req, res));
 adminRoutes.patch('/admin/courier-market-change-requests/:id', requireRole(['super_admin', 'ops_admin', 'ops_security']), requireTotp, requireIdempotencyKey('admin.courier_market_change.review'), (req, res) => controllers.reviewAdminCourierMarketChangeRequest(req, res));
 adminRoutes.patch('/admin/courier-tier-configs/:id', (req, res) => controllers.updateAdminCourierTierConfig(req, res));
-adminRoutes.patch('/admin/courier-incentive-campaigns/:id', (req, res) => controllers.updateAdminCourierIncentive(req, res));
+adminRoutes.patch('/admin/courier-incentive-campaigns/:id', requireRole(['super_admin', 'finance_admin']), requireTotp, (req, res) => controllers.updateAdminCourierIncentive(req, res));
 adminRoutes.post('/admin/courier-incentive-campaigns/:id/reconcile', requireRole(['super_admin', 'finance_admin']), requireTotp, requireIdempotencyKey('admin.courier_incentive.reconcile'), (req, res) => controllers.reconcileAdminCourierIncentive(req, res));
 adminRoutes.get('/admin/courier-quality-scorecard/appeals', requireRole(['super_admin', 'ops_admin', 'ops_security']), (req, res) => controllers.listAdminCourierQualityAppeals(req, res));
 adminRoutes.patch('/admin/courier-quality-scorecard/appeals/:id', requireRole(['super_admin', 'ops_admin', 'ops_security']), requireTotp, (req, res) => controllers.reviewAdminCourierQualityAppeal(req, res));
@@ -244,7 +244,7 @@ adminRoutes.patch('/admin/courier-retention/retraining/:actionId', requireRole([
 adminRoutes.get('/admin/merchants', (req, res) => controllers.listAdminMerchants(req, res));
 adminRoutes.get('/admin/merchants/performance', (req, res) => controllers.listMerchantPerformance(req, res));
 adminRoutes.get('/admin/driver-wallet-holds', (req, res) => controllers.listDriverWalletHolds(req, res));
-adminRoutes.patch('/admin/driver-penalties/:penaltyId/appeal', (req, res) => controllers.updatePenaltyAppeal(req, res));
+adminRoutes.patch('/admin/driver-penalties/:penaltyId/appeal', requireRole(['super_admin', 'ops_admin', 'finance_admin']), (req, res) => controllers.updatePenaltyAppeal(req, res));
 adminRoutes.get('/admin/merchants/:id', (req, res) => controllers.getAdminMerchantDetail(req, res));
 adminRoutes.get('/admin/merchant-verification-requirements', requireRole(['super_admin', 'ops_admin', 'ops_security']), (req, res) => controllers.listAdminMerchantVerificationRequirements(req, res));
 adminRoutes.post('/admin/merchant-verification-requirements', requireRole(['super_admin', 'ops_admin']), requireTotp, requireIdempotencyKey('admin.merchant_verification_requirement.create'), (req, res) => controllers.createAdminMerchantVerificationRequirement(req, res));
@@ -368,9 +368,9 @@ adminRoutes.get('/admin/broadcasts/:id/report', requireRole(BROADCAST_ROLES), (r
 adminRoutes.get('/admin/vouchers', (req, res) => controllers.getVouchers(req, res));
 adminRoutes.get('/admin/vouchers/stats', (req, res) => controllers.getVoucherStats(req, res));
 adminRoutes.get('/admin/vouchers/:id', (req, res) => controllers.getVoucherById(req, res));
-adminRoutes.post('/admin/vouchers', (req, res) => controllers.createVoucher(req, res));
-adminRoutes.patch('/admin/vouchers/:id', (req, res) => controllers.updateVoucher(req, res));
-adminRoutes.delete('/admin/vouchers/:id', (req, res) => controllers.deleteVoucher(req, res));
+adminRoutes.post('/admin/vouchers', requireRole(['super_admin', 'finance_admin']), (req, res) => controllers.createVoucher(req, res));
+adminRoutes.patch('/admin/vouchers/:id', requireRole(['super_admin', 'finance_admin']), (req, res) => controllers.updateVoucher(req, res));
+adminRoutes.delete('/admin/vouchers/:id', requireRole(['super_admin', 'finance_admin']), (req, res) => controllers.deleteVoucher(req, res));
 adminRoutes.get('/admin/promos', requireRole(['super_admin', 'ops_admin', 'finance_admin']), (req, res) => controllers.listAdminPromoCampaigns(req, res));
 adminRoutes.get('/admin/promos/margin-policies', requireRole(['super_admin', 'ops_admin', 'finance_admin']), (req, res) => controllers.getAdminPromoMarginPolicies(req, res));
 adminRoutes.post('/admin/promos/generate-code', requireRole(['super_admin', 'finance_admin']), promoReadRateLimiter, (req, res) => controllers.generateAdminPromoCode(req, res));

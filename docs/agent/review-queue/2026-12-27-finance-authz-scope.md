@@ -26,9 +26,19 @@ memindahkan uang". Empat rute mutasi pencairan tidak memperketatnya sendiri — 
 | `POST /admin/finance/payouts/dispatch-approved` | idem (temuan sapuan kedua) |
 | `POST /admin/finance/payouts/reconcile` | idem (temuan sapuan kedua) |
 | `PATCH /admin/finance/merchant-settlements/merchants/:merchantId/verify-bank` | idem (temuan sapuan kedua) |
+| `PATCH /admin/courier-incentive-campaigns/:id` | idem (temuan sapuan ketiga) |
+| `PATCH /admin/driver-penalties/:penaltyId/appeal` | `requireRole(['super_admin','ops_admin','finance_admin'])` |
+| `POST /admin/vouchers` | `requireRole(['super_admin','finance_admin'])` |
+| `PATCH /admin/vouchers/:id` | idem |
+| `DELETE /admin/vouchers/:id` | idem |
 
-Delapan rute, bukan empat. Empat yang terakhir ditemukan hanya setelah membaca **setiap** rute mutasi di
-bawah permukaan uang (35 rute: 31 ber-`requireRole` sendiri, 4 tidak), bukan dengan sampel nama rute.
+Tiga belas rute, bukan empat. Tiga sapuan berturut-turut masing-masing menemukan sisa: sapuan pertama
+membaca nama `finance|payout|settlement` (4 rute), sapuan kedua memeriksa **setiap** rute mutasi di
+permukaan itu (4 lagi), sapuan ketiga memperluas kosakata ke insentif/denda/voucher (5 lagi).
+
+Empat rute sengketa **sengaja tidak** dikunci: status, assign, chats, upload adalah kerja meja layanan
+pelanggan. `PATCH /admin/disputes/:id/resolve` — yang menentukan hasil uang sengketa — tetap
+ber-`requireRole(['super_admin','ops_admin'])` + `requireTotp`. Kedua sisi itu dijaga test.
 
 `requireTotp` dan `requireIdempotencyKey` yang sudah ada dipertahankan — perbaikan authz tidak boleh
 melepas pertahanan lain. Urutannya `requireRole` sebelum `requireTotp`, supaya permintaan yang ditolak
@@ -59,11 +69,12 @@ peran tidak lebih dulu meminta TOTP.
 3. **Hijau sesudah perbaikan:**
 
 ```
-npx jest src/financeRouteAuthz.test.ts   Tests: 18 passed, 18 total
+npx jest src/financeRouteAuthz.test.ts   Tests: 25 passed, 25 total
 npx tsc --noEmit                          exit 0
 npx jest src/platformHardeningContract.test.ts \
          src/merchantOnboardingLifecycleContract.test.ts \
-         src/merchantCatalogModerationContract.test.ts   Tests: 24 passed
+         src/merchantCatalogModerationContract.test.ts \
+         src/merchantEnforcementContract.test.ts          Tests: 27 passed
 ```
 
 ## Yang tidak diklaim

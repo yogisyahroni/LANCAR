@@ -131,4 +131,72 @@ describe('authorization on admin money routes', () => {
 
     expect(unguarded).toEqual([]);
   });
+
+  // Sapuan kedua: permukaan uang yang DINAMAI LAIN. Kosakata sempit
+  // (finance|payout|settlement) melewatkan insentif, denda, dan voucher —
+  // semuanya memindahkan uang sungguhan.
+  const MONEY_SURFACE_WIDE = /(promo|voucher|coupon|tarif|fare|commission|komisi|tip|economics|pricing|price|credit|wallet|balance|bonus|incentive|subsidy|penalt|denda|billing|invoice|charge|refund|ledger|disburse|settle|payout|payment|dispute|chargeback)/i;
+
+  // Pengecualian yang DIPUTUSKAN, bukan lupa: perangkat sengketa adalah kerja
+  // agen layanan pelanggan. Menguncinya ke peran kas akan mematahkan alur
+  // penanganan keluhan. Pemegang kas tidak perlu ikut, tetapi cs_agent harus
+  // tetap bisa bekerja.
+  const DISPUTE_DESK = /^\/admin\/disputes\//;
+
+  it.each([
+    { method: 'patch', route: '/admin/courier-incentive-campaigns/:id', why: 'insentif dibayarkan ke kurir' },
+    { method: 'patch', route: '/admin/driver-penalties/:penaltyId/appeal', why: 'keputusan banding denda' },
+    { method: 'post', route: '/admin/vouchers', why: 'voucher = diskon yang dibayar platform' },
+    { method: 'patch', route: '/admin/vouchers/:id', why: 'mengubah nilai voucher' },
+    { method: 'delete', route: '/admin/vouchers/:id', why: 'menghapus voucher' },
+  ])('rute uang bernama lain dibatasi peran kas: $method $route ($why)', ({ method, route }) => {
+    const line = routeLine(adminRoutes, method, route);
+    expect(line).toContain('requireRole');
+    expect(line).toContain('super_admin');
+    expect(line).toContain('finance_admin');
+    expect(line).not.toContain('cs_agent');
+    expect(line).not.toContain('zone_manager');
+  });
+
+  it('rute uang bernama lain yang TIDAK bersyarat requireRole hanya disputes (meja layanan)', () => {
+    const MUTATION = /^adminRoutes\.(post|patch|put|delete)\(\s*['"]([^'"]+)['"]/;
+    const unguarded: string[] = [];
+    for (const line of adminRoutes.split('\n')) {
+      const m = line.match(MUTATION);
+      if (!m) continue;
+      const [, verb, route] = m;
+      if (!MONEY_SURFACE_WIDE.test(route)) continue;
+      if (/requireRole\(\[/.test(line)) continue;
+      if (DISPUTE_DESK.test(route)) continue;
+      unguarded.push(`${verb.toUpperCase()} ${route}`);
+    }
+    expect(unguarded).toEqual([]);
+  });
+
+  it('keputusan uang pada sengketa tetap ber-gate kas, meja layanan tetap terbuka', () => {
+    // Dua sisi yang harus dibedakan, dan keduanya sudah benar hari ini:
+    //   - `resolve` menentukan hasil uang sengketa -> wajib peran kas + TOTP;
+    //   - status/assign/chats/upload adalah kerja meja layanan -> tidak boleh
+    //     dikunci ke peran kas, atau agen tidak bisa bekerja.
+    const resolve = adminRoutes
+      .split('\n')
+      .find((l) => l.includes("'/admin/disputes/:id/resolve'"));
+    expect(resolve).toBeDefined();
+    expect(resolve).toContain('requireRole');
+    expect(resolve).toContain('requireTotp');
+    expect(resolve).not.toContain('cs_agent');
+
+    for (const route of [
+      '/admin/disputes/:id/status',
+      '/admin/disputes/:id/assign',
+      '/admin/disputes/:id/chats',
+      '/admin/disputes/:id/upload',
+    ]) {
+      const line = adminRoutes.split('\n').find((l) => l.includes(`'${route}'`));
+      expect(line).toBeDefined();
+      const roleMatch = (line as string).match(/requireRole\(\[([^\]]*)\]\)/);
+      // Bila kelak dikunci, ia harus tetap memuat cs_agent.
+      if (roleMatch) expect(roleMatch[1]).toContain('cs_agent');
+    }
+  });
 });
