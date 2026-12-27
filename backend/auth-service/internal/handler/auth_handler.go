@@ -100,10 +100,18 @@ func (h *AuthHandler) recordAuthSuccess(r *http.Request, scope middleware.AuthAb
 }
 
 func (h *AuthHandler) StartCustomerPasswordLogin(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	h.startPasswordLogin(w, r, middleware.ScopeCustomerPasswordLogin, "invalid_customer_password_login", h.svc.StartCustomerPasswordLogin)
 }
 
 func (h *AuthHandler) StartMerchantPasswordLogin(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	h.startPasswordLogin(w, r, middleware.ScopeMerchantPasswordLogin, "invalid_merchant_password_login", h.svc.StartMerchantPasswordLogin)
 }
 
@@ -148,6 +156,10 @@ func (h *AuthHandler) startPasswordLogin(w http.ResponseWriter, r *http.Request,
 }
 
 func (h *AuthHandler) RequestCustomerPasswordReset(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	var req struct {
 		Email string `json:"email"`
 	}
@@ -176,6 +188,10 @@ func (h *AuthHandler) RequestCustomerPasswordReset(w http.ResponseWriter, r *htt
 }
 
 func (h *AuthHandler) ConfirmCustomerPasswordReset(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	var req struct {
 		Email       string `json:"email"`
 		Code        string `json:"code"`
@@ -207,6 +223,10 @@ func (h *AuthHandler) ConfirmCustomerPasswordReset(w http.ResponseWriter, r *htt
 }
 
 func (h *AuthHandler) StartCustomerPasswordRegistration(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	var req struct {
 		FullName      string          `json:"full_name"`
 		Email         string          `json:"email"`
@@ -283,6 +303,10 @@ func (h *AuthHandler) SetAgreementService(agreementSvc *service.AgreementService
 // @Success 200 {object} map[string]string
 // @Router /auth/request-otp [post]
 func (h *AuthHandler) RequestOTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	var req struct {
 		PhoneNumber string `json:"phone_number"`
 	}
@@ -322,6 +346,10 @@ func (h *AuthHandler) RequestOTP(w http.ResponseWriter, r *http.Request) {
 // @Success 200 {object} service.AuthResponse
 // @Router /auth/verify-otp [post]
 func (h *AuthHandler) VerifyOTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	var req struct {
 		PhoneNumber string          `json:"phone_number"`
 		Code        string          `json:"code"`
@@ -454,6 +482,10 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AuthHandler) SetPIN(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	userID := middleware.GetUserIDFromContext(r.Context())
 	if userID == "" {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)

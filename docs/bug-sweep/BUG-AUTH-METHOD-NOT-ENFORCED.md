@@ -1,0 +1,92 @@
+# BUG-AUTH-METHOD-NOT-ENFORCED — rute auth menerima metode HTTP apa pun
+
+Status: **PARTIAL** — 8 rute identitas P0 ditutup dan diuji; 26 rute lain masih terbuka.
+Tanggal temuan: 2026-12-27. Service: `backend/auth-service`.
+
+## Ringkasan
+
+`auth-service` mendaftarkan 48 rute di `cmd/api/main.go`. Enam di antaranya memakai pola
+`mux.HandleFunc("PATCH /path", …)` (sintaks `ServeMux` Go 1.22+), dan `go.mod` menyatakan
+`go 1.26.10`, jadi keenam itu ditegakkan oleh mux. Empat puluh dua sisanya didaftarkan **tanpa**
+metode.
+
+Tidak ada lapisan lain yang menutupinya:
+
+- Tidak ada penegak metode terpusat (bandingkan `payment-service`, yang punya
+  `backend/payment-service/cmd/api/main.go:192-194`).
+- Kelima pembungkus rantai di `internal/middleware/` nol pemeriksaan `r.Method`: `OTPSendChain`
+  (`base_middleware.go:527`), `OTPVerifyChain` (`:536`), `AuthRateLimitedChain` (`:541`),
+  `BaseChain` (`:485`), `DeviceIntegrityMiddleware` (`integrity_middleware.go:15`).
+
+Jadi guard di handler adalah satu-satunya pertahanan, dan 34 rute tidak memilikinya.
+
+## Yang diperbaiki di ronde ini — 8 rute identitas P0
+
+Metode diambil dari pemanggil nyata, bukan tebakan. Pemindaian 1.196 berkas sumber
+(`frontend/src`, `merchant-web/src`, `admin-dashboard/src`, tiga aplikasi Android) memberi
+**POST** untuk kedelapannya:
+
+| Handler | Metode | Pemanggil terverifikasi |
+|---|---|---|
+| `RequestOTP` | POST | `android-app-customer/.../TEMBUSApiService.kt:93`, `frontend/src/app/(auth)/login/page.tsx:131`, `merchant-web/src/pages/Login.tsx:155` |
+| `VerifyOTP` | POST | `TEMBUSApiService.kt:96,53`, `login/page.tsx:194`, `Login.tsx:133` |
+| `StartCustomerPasswordLogin` | POST | `TEMBUSApiService.kt:99`, `login/page.tsx:156` |
+| `StartMerchantPasswordLogin` | POST | `android-app-merchant/.../TEMBUSApiService.kt:41`, `Login.tsx:101` |
+| `StartCustomerPasswordRegistration` | POST | `TEMBUSApiService.kt:104,47`, `daftar/page.tsx:229` |
+| `RequestCustomerPasswordReset` | POST | `TEMBUSApiService.kt:109, android-app/.../TEMBUSApiService.kt:174` |
+| `ConfirmCustomerPasswordReset` | POST | `TEMBUSApiService.kt:114, android-app/.../TEMBUSApiService.kt:179` |
+| `SetPIN` | POST | `frontend/src/lib/customerPinRecovery.ts:84` |
+
+Test ditulis lebih dulu (`internal/handler/auth_method_guard_test.go`) dan **merah** dengan tiga
+bentuk kegagalan berbeda — bukan satu pola seragam, dan itu penting:
+
+```
+RequestOTP dengan GET dijawab 400, padahal harus 405 Method Not Allowed
+VerifyOTP dengan GET dijawab 400 …
+SetPIN dengan GET dijawab 401 …
+StartCustomerPasswordLogin dengan GET membuat handler panic sebelum menolak metode
+StartMerchantPasswordLogin dengan GET membuat handler panic sebelum menolak metode
+```
+
+Dua handler login **panic** karena menyentuh `h.abuse` yang nil sebelum memeriksa apa pun. Test
+karena itu menangkap panic dan memperlakukannya sebagai kegagalan yang sama — panic sebelum
+menolak metode tetap berarti metode salah masuk ke badan handler.
+
+Setelah guard: kedelapan PASS. `go vet ./...` exit 0, keenam paket `ok`.
+
+Uji mutasi: menghapus tepat empat baris guard `RequestOTP` →
+
+```
+--- FAIL: TestAuthP0RoutesRejectWrongMethod/RequestOTP_menolak_GET
+    auth_method_guard_test.go:71: RequestOTP dengan GET dijawab 400, padahal harus 405
+```
+
+→ dipulihkan hijau.
+
+## Dua kegagalan penyuntingan saya sendiri, dicatat
+
+Ronde ini gagal tiga kali sebelum berhasil, dan penyebabnya bukan kode:
+
+1. Patch ber-hunk ditolak dua kali karena konteks yang saya tulis tidak cocok persis.
+2. Penggantian teks lewat PowerShell merusak berkas (`syntax error: unexpected name http in
+   argument list`) karena escape string-nya salah. Berkas dipulihkan dari backup; `go build`
+   exit 0 setelahnya.
+3. Uji mutasi gagal dua kali karena saya menebak akhir baris (CRLF vs LF) lalu menghapus lima
+   baris alih-alih empat sehingga muncul galat build, bukan galat test. Mutasi yang salah
+   bentuk tidak membuktikan apa pun.
+
+Pelajaran yang berlaku untuk ronde berikutnya: baca blok handler dengan `read`/`grep` sebelum
+menyunting, dan mutasi dengan jumlah baris yang dihitung, bukan dicocokkan sebagai string.
+
+## Masih terbuka — 26 rute, TIDAK diklaim selesai
+
+Rute admin dan kurir yang belum menegakkan metode (semua berprefiks `/api/v1`):
+`admin/users`, `admin/users/role`, `admin/audit-logs`, `admin/couriers`, `admin/couriers/verify`,
+`admin/couriers/suspend`, `admin/couriers/zones`, `couriers/register`, `couriers/documents`,
+`couriers/me`, `couriers/verify-liveness`, `couriers/verify-ktp`, `couriers/local-security-log`,
+`users/me`, `users/me/photo`, `auth/refresh`, `auth/logout`, `auth/2fa/complete`, `auth/register`,
+`auth/presign`, `auth/2fa/setup`, `auth/2fa/verify`, plus `/health`, `/ready`, `/uploads/`, dan
+satu rute `agreements` yang diresolusi sebagai `Request`.
+
+Metode tiga rute 2FA **belum terverifikasi** — pemanggilnya tidak ditemukan di permukaan klien
+mana pun, jadi sengaja tidak ditegakkan. Statusnya UNKNOWN, bukan "selesai".

@@ -663,6 +663,31 @@ menebak dan bisa memutus klien yang tidak terdeteksi.
 **Batas jujur:** 19 dari 33 rute langsung-wired tertutup; 12 tetap terbuka dengan alasan di atas; service Go
 lain belum diaudit dengan metode yang sama.
 
+## `auth-service` — rute identitas P0 (2026-12-27)
+
+`auth-service` mendaftarkan 48 rute; 6 memakai pola metode di string (`ServeMux` Go 1.22+, `go.mod`
+menyatakan `go 1.26.10`) sehingga ditegakkan mux, 42 sisanya tanpa metode. Tidak ada penegak terpusat
+(bandingkan `payment-service/cmd/api/main.go:192-194`), dan kelima pembungkus rantai — `OTPSendChain`
+(`base_middleware.go:527`), `OTPVerifyChain` (`:536`), `AuthRateLimitedChain` (`:541`), `BaseChain`
+(`:485`), `DeviceIntegrityMiddleware` (`integrity_middleware.go:15`) — nol pemeriksaan `r.Method`.
+
+**Delapan rute identitas P0 ditutup** dengan metode POST terverifikasi dari 1.196 berkas sumber klien:
+`RequestOTP`, `VerifyOTP`, `StartCustomerPasswordLogin`, `StartMerchantPasswordLogin`,
+`StartCustomerPasswordRegistration`, `RequestCustomerPasswordReset`, `ConfirmCustomerPasswordReset`,
+`SetPIN`. Test merah lebih dulu dengan **tiga bentuk kegagalan berbeda**: lima kasus 400, `SetPIN` 401,
+dan dua handler login **panic** karena menyentuh `h.abuse` nil sebelum memeriksa apa pun. Setelah guard:
+kedelapan PASS, `go vet` exit 0, enam paket `ok`. Uji mutasi menghapus tepat empat baris guard
+`RequestOTP` → kembali 400 → dipulihkan hijau.
+
+**Dua kegagalan penyuntingan saya sendiri, dicatat terbuka:** patch ber-hunk ditolak dua kali karena
+konteks tidak cocok; penggantian teks lewat PowerShell merusak berkas (`syntax error: unexpected name
+http in argument list`) dan dipulihkan dari backup; uji mutasi gagal dua kali karena menebak CRLF/LF lalu
+menghapus lima baris alih-alih empat (galat build, bukan galat test).
+
+**Masih terbuka:** 26 rute (admin/*, couriers/*, users/me, auth/refresh, auth/logout, auth/register,
+auth/presign, 2fa/*, health, ready, uploads, agreements). Tiga rute 2FA berstatus **UNKNOWN** — pemanggilnya
+tidak ditemukan, jadi metodenya tidak ditebak. Rincian di `docs/bug-sweep/BUG-AUTH-METHOD-NOT-ENFORCED.md`.
+
 ---
 
 ## Catatan lingkungan
