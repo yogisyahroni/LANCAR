@@ -204,6 +204,27 @@ diputuskan pemilik: `docs/agent/review-queue/2026-12-27-finance-idempotency.md`.
 benar-benar dicegah setelah klien mengirim `X-Idempotency-Key`; `admin-dashboard` halaman payout
 belum terbukti mengirimnya. Uji replay terhadap Postgres: `NOT_RUN`.*
 
+**Authz `payment-service` — keadaan terukur (2026-12-27).** Dari **30 rute hidup** di
+`cmd/api/main.go`: **3** internal ditegakkan `RequireInternalAPIKey` dengan `INTERNAL_PAYMENT_API_KEY`
+(`bnpl/…/disbursements`, `…/payments`, `…/overdue`; `main.go:208-210`, guard di `bnpl_handler.go:340`),
+**1** sengaja publik (`/health`, `main.go:231`), dan **26** sisanya tidak memverifikasi identitas sendiri —
+mereka membaca `X-User-ID` yang dipasang gateway (`wallet_handler.go:41-49`).
+
+Batas kepercayaan itu diuji, bukan diasumsikan:
+
+- `docker-compose.prod.yml` **tidak** mempublikasikan port `payment-service` (tidak ada `ports:` di blok
+  layanan; kontrol positif: 10 `ports:` ada pada layanan lain di berkas yang sama, jadi ekstraksi terbukti
+  mampu menemukannya) — layanan hanya terjangkau jaringan privat.
+- gateway menandatangani identitas dengan HMAC (`api-gateway/src/internalAuth.ts:4-15,26-33`) dan memasang
+  middleware auth **sebelum** limiter supaya `x-user-id` berasal dari token terverifikasi, bukan header
+  kiriman klien (`api-gateway/src/index.ts:604-609`).
+- `main.go:105` mewajibkan `INTERNAL_PAYMENT_API_KEY` minimal 32 karakter (gagal tertutup saat boot).
+
+*Batas yang dinyatakan sendiri: `payment-service` **tidak** memverifikasi tanda tangan HMAC itu sendiri —
+  ia mempercayai jaringan. Jadi bila port `8084` suatu saat dipublikasikan atau dijangkau dari host,
+  header `X-User-ID` bisa dipalsukan. Pertahanannya konfigurasi jaringan, bukan kode layanan. Uji
+  end-to-end dengan gateway nyata: `NOT_RUN`.*
+
 **Gerbang kontrak kini juga mengunci metode (2026-12-27).** Sebelumnya
 `internal/contract/openapi_contract_test.go` hanya membandingkan himpunan **path**, sehingga penanda
 `x-method-source` di kontrak bisa menyimpang dari handler tanpa memerahkan CI — metode hanya dipercaya.
