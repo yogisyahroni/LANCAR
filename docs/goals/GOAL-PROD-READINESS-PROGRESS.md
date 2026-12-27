@@ -751,6 +751,40 @@ Bukti **di CI** (**VERIFIED**, `205e01b4`, run 52100227669): job `Repository Gat
 sama `Task Evidence Gate` dan `Security Scan Pipeline` juga `success`; `Coverage Gate` dan
 `CI/CD Staging` belum terminal saat pemantauan berakhir.
 
+## Idempotency jalur uang `admin-service` — 23 rute (`73ec8d95`, 2026-12-27)
+
+Tujuh belas rute uang sudah memakai `requireIdempotencyKey`, tetapi **23 operasi yang memindahkan uang**
+belum. Penjaga status terminal di handler menutup sebagian kasus (409 untuk payout yang sudah `paid`),
+tetapi tidak semuanya — instruksi kirim ke provider eksternal bukan konflik status di database.
+
+Yang ditutup, antara lain: `review-action` dan `batch-release` pencairan (approval/pengiriman dana dua
+kali), `emergency-fund/top-up`, `customer-fee-credits`, `disputes/:id/resolve` (hasil uang sengketa
+diputuskan dua kali), `promos/:id/approve` (anggaran promo disetujui dua kali), dan
+`aggregator-finance/invoices/:id/reconcile` (saldo mitra dikreditkan dua kali).
+
+Satu scope unik per rute. Yang **sengaja tidak** diberi key: config CRUD yang diganti utuh per identitas
+sumber daya dan endpoint simulasi baca-saja — memaksakan key di sana akan mengajari orang mematikan
+gerbang ini. Pengecualian ditulis bernama di test, ditambah penjaga yang menggagalkan rute uang baru yang
+belum diputuskan.
+
+**Regresi ditemukan dan ditutup di ronde yang sama** — ini bagian yang mudah terlewat: `apiContract.test.ts`
+gagal setelah 23 operasi mendapat parameter header baru. Saya buktikan ia regresi saya sendiri (lulus 4/4
+saat `admin.routes.ts` dikembalikan ke HEAD), lalu memperbaikinya dengan `npm run openapi:generate`
+(582 path, 693 operasi) — **bukan** dengan melonggarkan test.
+
+Bukti (**VERIFIED**): 5 test baru merah lebih dulu dengan nama rute terutip; 52 test
+(`financeMoneyIdempotency` + `financeRouteAuthz`) PASS; `tsc --noEmit` exit 0; suite `admin-service`
+904 PASS / 3 skipped (168 dari 169 suite); `apiContract` 4 PASS. Di CI `73ec8d95` (run 52122273691):
+`Admin Service Test`, `Repository Gates`, `Payment Service Test (race)`, dan `Migration Test`
+**success**.
+
+Batas yang dinyatakan sendiri: middleware itu fail-open tanpa header (`REQUIRE_IDEMPOTENCY_KEYS`), jadi
+replay baru benar-benar dicegah setelah klien mengirim `X-Idempotency-Key`; halaman payout
+`admin-dashboard` belum terbukti mengirimnya. Uji replay terhadap Postgres dan test konkurensi §15.4:
+`NOT_RUN`.
+
+Rincian: `docs/agent/review-queue/2026-12-27-finance-idempotency.md`.
+
 ## Penjaga penegakan metode HTTP di rute uang (`1d39b847`, 2026-12-27)
 
 `payment-service` menegakkan metode HTTP di **dua lapis**, dan itu disengaja: rute wallet memakai
