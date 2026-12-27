@@ -146,6 +146,42 @@ klien. Statusnya UNKNOWN, bukan "selesai".
 
 **Masih terbuka:** sekitar 23 rute lain belum disisir, dan service Go lain belum diaudit.
 
+## Lanjutan 2026-12-27 (ketiga) — delapan rute dining, promo, dan access
+
+Setelah batch kedua, tersisa **24 rute** langsung-wired tanpa penegakan. Delapan di antaranya pemanggilnya
+sudah diverifikasi **path dan metode sekaligus** — bukan dicocokkan per potongan path, karena dua path
+berbagi fragmen (`/merchant/dining/reservations` dipanggil GET di `Dining.tsx:89` tetapi POST di `:161`
+untuk sub-rute `no-show`):
+
+| Handler | Metode | Pemanggil terverifikasi |
+|---|---|---|
+| `ImportMenuCSV` | POST | `merchant-web/src/pages/Menu.tsx:195,211` |
+| `UpdateTable` | PATCH | `merchant-web/src/pages/Dining.tsx:129,145` |
+| `Availability` | GET | `Dining.tsx:88` |
+| `ListReservations` | GET | `Dining.tsx:89` |
+| `UpdateBranch` | PATCH | `merchant-web/src/pages/Outlets.tsx:53,69` |
+| `CreateDeviceSession` | POST | `merchant-web/src/lib/portal-context.ts:64` |
+| `CreateSecurityApproval` | POST | `merchant-web/src/pages/Settlements.tsx:53,76` |
+| `Promo.SetActive` | POST | `merchant-web/src/pages/Promo.tsx:55` |
+
+Kedelapannya merah lebih dulu, pola sama:
+
+```
+--- FAIL: TestDiningPromoAccessRoutesRejectWrongMethod/UpdateBranch_menolak_GET
+    dining_promo_access_method_test.go:53: UpdateBranch dengan GET dijawab 401, padahal harus
+    405 Method Not Allowed (kalau 401, permintaan metode salah sudah masuk ke badan handler)
+```
+
+Setelah guard: kedelapan PASS. Uji mutasi menghapus guard `UpdateBranch` → merah lagi dengan asersi
+tepat → dipulihkan hijau. 8 paket `ok`, `go vet` exit 0.
+
+**Satu kesalahan pengukuran saya sendiri, dicatat:** `audit-logs` sempat muncul di daftar celah padahal ia
+sudah ber-guard. Penyebabnya pemetaan saya memakai **nama fungsi** (`List`), dan nama itu bertabrakan
+antar-handler (`MerchantAuditHandler.List` vs handler lain). Pemetaan yang benar memakai pasangan
+path→handler, bukan nama fungsi saja.
+
+**Masih terbuka:** sekitar 16 rute lain belum disisir, dan service Go lain belum diaudit.
+
 ## Berkas
 
 - `internal/handler/order_method_guard_test.go` (baru — penjaga perilaku)

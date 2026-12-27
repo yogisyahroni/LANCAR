@@ -629,6 +629,24 @@ hijau di tiga berkas. Uji mutasi menghapus guard `SetAutoAcceptOrders` → merah
 `operating-hours/closures{,/{id}}`, `operating-state/{id}/override`, `food-docs`, `merchant/upload`.
 Statusnya UNKNOWN — menegakkan metode di sana berarti menebak.
 
+### Lanjutan ketiga: delapan rute dining, promo, dan access
+
+Tersisa 24 rute setelah batch kedua; delapan di antaranya pemanggilnya diverifikasi **path dan metode
+sekaligus**, bukan per potongan path — dua path berbagi fragmen (`dining/reservations` GET di `Dining.tsx:89`
+tetapi POST di `:161` untuk sub-rute `no-show`).
+
+Batch: `ImportMenuCSV` POST, `UpdateTable` PATCH, `Availability` GET, `ListReservations` GET, `UpdateBranch`
+PATCH, `CreateDeviceSession` POST, `CreateSecurityApproval` POST, `Promo.SetActive` POST.
+
+Kedelapannya merah lebih dulu (401, bukan 405) → PASS setelah guard. Uji mutasi menghapus guard
+`UpdateBranch` → merah → dipulihkan hijau. 8 paket `ok`, `go vet` exit 0.
+
+**Kesalahan pengukuran saya sendiri:** `audit-logs` sempat muncul di daftar celah padahal sudah ber-guard;
+pemetaan saya memakai **nama fungsi** (`List`) yang bertabrakan antar-handler. Pemetaan yang benar memakai
+pasangan path→handler.
+
+**Masih terbuka:** ~16 rute lain belum disisir; service Go lain belum diaudit.
+
 ---
 
 ## Catatan lingkungan

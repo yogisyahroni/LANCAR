@@ -159,6 +159,10 @@ func (h *DiningHandler) CreateTable(w http.ResponseWriter, r *http.Request) {
 
 // UpdateTable: PATCH /api/v1/merchant/dining/tables/{id}
 func (h *DiningHandler) UpdateTable(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPatch {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	portal, ok := h.portal(w, r)
 	if !ok {
 		return
@@ -187,6 +191,10 @@ func (h *DiningHandler) UpdateTable(w http.ResponseWriter, r *http.Request) {
 
 // Availability: GET /api/v1/merchant/dining/availability?date=YYYY-MM-DD
 func (h *DiningHandler) Availability(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	portal, ok := h.portal(w, r)
 	if !ok {
 		return
@@ -196,6 +204,10 @@ func (h *DiningHandler) Availability(w http.ResponseWriter, r *http.Request) {
 
 // ListReservations: GET /api/v1/merchant/dining/reservations?date=YYYY-MM-DD
 func (h *DiningHandler) ListReservations(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	portal, ok := h.portal(w, r)
 	if !ok {
 		return

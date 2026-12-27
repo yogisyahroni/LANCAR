@@ -109,6 +109,10 @@ func (h *PromoHandler) Update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *PromoHandler) SetActive(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return

@@ -85,6 +85,10 @@ func (h *MerchantAccessHandler) ListBranches(w http.ResponseWriter, r *http.Requ
 }
 
 func (h *MerchantAccessHandler) UpdateBranch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPatch {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return
@@ -133,6 +137,10 @@ func (h *MerchantAccessHandler) ListStaffBranches(w http.ResponseWriter, r *http
 }
 
 func (h *MerchantAccessHandler) CreateDeviceSession(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return
@@ -170,6 +178,10 @@ func requireStepUp(r *http.Request) bool {
 }
 
 func (h *MerchantAccessHandler) CreateSecurityApproval(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return
