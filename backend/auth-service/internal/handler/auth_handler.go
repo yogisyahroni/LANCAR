@@ -301,7 +301,7 @@ func (h *AuthHandler) SetAgreementService(agreementSvc *service.AgreementService
 // @Produce json
 // @Param request body object true "Phone Number"
 // @Success 200 {object} map[string]string
-// @Router /auth/request-otp [post]
+// @Router /auth/otp/send [post]
 func (h *AuthHandler) RequestOTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -344,7 +344,7 @@ func (h *AuthHandler) RequestOTP(w http.ResponseWriter, r *http.Request) {
 // @Produce json
 // @Param request body object true "OTP Verification"
 // @Success 200 {object} service.AuthResponse
-// @Router /auth/verify-otp [post]
+// @Router /auth/otp/verify [post]
 func (h *AuthHandler) VerifyOTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -977,7 +977,7 @@ func (h *AuthHandler) readVerificationImage(r *http.Request) (string, error) {
 // @Security Bearer
 // @Param request body object true "Liveness Image"
 // @Success 200 {object} map[string]string
-// @Router /couriers/liveness [post]
+// @Router /couriers/verify-liveness [post]
 func (h *AuthHandler) VerifyLiveness(w http.ResponseWriter, r *http.Request) {
 	userID := middleware.GetUserIDFromContext(r.Context())
 	if userID == "" {

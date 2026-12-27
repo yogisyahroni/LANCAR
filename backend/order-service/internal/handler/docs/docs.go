@@ -24,7 +24,7 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
-        "/couriers/orders/{id}/accept": {
+        "/couriers/orders/accept": {
             "post": {
                 "security": [
                     {
@@ -45,9 +45,9 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Order ID",
+                        "description": "Order ID (query parameter, not a path segment; parcel_handler.go:358)",
                         "name": "id",
-                        "in": "path",
+                        "in": "query",
                         "required": true
                     }
                 ],

@@ -160,7 +160,7 @@ paths:
       summary: Update Profile / Register (Mobile)
       tags:
       - auth
-  /auth/request-otp:
+  /auth/otp/send:
     post:
       consumes:
       - application/json
@@ -184,7 +184,7 @@ paths:
       summary: Request OTP (Mobile)
       tags:
       - auth
-  /auth/verify-otp:
+  /auth/otp/verify:
     post:
       consumes:
       - application/json
@@ -236,7 +236,7 @@ paths:
       summary: Upload Courier Documents (Mobile)
       tags:
       - couriers
-  /couriers/liveness:
+  /couriers/verify-liveness:
     post:
       consumes:
       - application/json

@@ -861,6 +861,7 @@
       }
     },
     "/health": {
+      "x-served-at-root": true,
       "post": {
         "description": "Handler: `<inline func>`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
         "operationId": "infrastructure_post_36558",
@@ -891,6 +892,7 @@
       }
     },
     "/swagger/": {
+      "x-served-at-root": true,
       "post": {
         "description": "Handler: `httpSwagger.WrapHandler`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
         "operationId": "infrastructure_post_34872",
@@ -921,6 +923,7 @@
       }
     },
     "/webhooks/{provider}": {
+      "x-served-at-root": true,
       "post": {
         "description": "Handler: `Webhook`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
         "operationId": "webhooks_post_96967",

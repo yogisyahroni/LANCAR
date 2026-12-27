@@ -131,7 +131,7 @@
                 }
             }
         },
-        "/auth/request-otp": {
+        "/auth/otp/send": {
             "post": {
                 "description": "Send OTP to phone number",
                 "consumes": [
@@ -168,7 +168,7 @@
                 }
             }
         },
-        "/auth/verify-otp": {
+        "/auth/otp/verify": {
             "post": {
                 "description": "Verify OTP and receive JWT tokens",
                 "consumes": [
@@ -249,7 +249,7 @@
                 }
             }
         },
-        "/couriers/liveness": {
+        "/couriers/verify-liveness": {
             "post": {
                 "security": [
                     {

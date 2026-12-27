@@ -176,14 +176,14 @@ info:
   title: TEMBUS Order Service API
   version: "1.0"
 paths:
-  /couriers/orders/{id}/accept:
+  /couriers/orders/accept:
     post:
       consumes:
       - application/json
       description: Accept a pending delivery order
       parameters:
-      - description: Order ID
-        in: path
+      - description: Order ID (query parameter, not a path segment; parcel_handler.go:358)
+        in: query
         name: id
         required: true
         type: string

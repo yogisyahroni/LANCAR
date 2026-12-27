@@ -268,9 +268,9 @@ func userSafeError(w http.ResponseWriter, r *http.Request, err error, defaultSta
 // @Accept json
 // @Produce json
 // @Security Bearer
-// @Param id path string true "Order ID"
+// @Param id query string true "Order ID (query parameter, not a path segment)"
 // @Success 200 {object} map[string]string
-// @Router /couriers/orders/{id}/accept [post]
+// @Router /couriers/orders/accept [post]
 
 // UpdateStatusRequest represents the payload for status updates
 type UpdateStatusRequest struct {

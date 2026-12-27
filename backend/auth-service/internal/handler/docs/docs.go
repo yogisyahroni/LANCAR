@@ -137,7 +137,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/auth/request-otp": {
+        "/auth/otp/send": {
             "post": {
                 "description": "Send OTP to phone number",
                 "consumes": [
@@ -174,7 +174,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/auth/verify-otp": {
+        "/auth/otp/verify": {
             "post": {
                 "description": "Verify OTP and receive JWT tokens",
                 "consumes": [
@@ -255,7 +255,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/couriers/liveness": {
+        "/couriers/verify-liveness": {
             "post": {
                 "security": [
                     {
