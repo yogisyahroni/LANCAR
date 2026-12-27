@@ -343,7 +343,6 @@
   "backend/merchant-service/internal/service/merchant_access_service.go": 388,
   "backend/merchant-service/internal/service/merchant_menu_service.go": 1179,
   "backend/merchant-service/internal/service/merchant_order_service.go": 379,
-  "backend/merchant-service/internal/service/merchant_service.go": 1027,
   "backend/merchant-service/internal/service/report_service.go": 509,
   "backend/merchant-service/internal/service/report_service_test.go": 330,
   "backend/merchant-service/internal/service/staff_service.go": 315,
