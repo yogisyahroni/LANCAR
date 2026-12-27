@@ -142,6 +142,14 @@ func (h *MerchantHandler) RejectOrder(w http.ResponseWriter, r *http.Request) {
 // forwards the mutation to order-service's canonical lifecycle boundary so
 // refund, courier release, and audit remain server-authoritative.
 func (h *MerchantHandler) CancelOrder(w http.ResponseWriter, r *http.Request) {
+	// Service ini tidak punya lapisan yang menolak metode salah (rute lewat
+	// BaseChainWithAudit, yang memakai r.Method hanya untuk audit), jadi handler
+	// harus memeriksanya sendiri. Tanpa ini GET masuk ke badan handler dan
+	// dijawab 400 dari dekode body kosong, bukan 405.
+	if r.Method != http.MethodPost {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return
@@ -227,6 +235,11 @@ func (h *MerchantHandler) ListOrders(w http.ResponseWriter, r *http.Request) {
 
 // GetOrderCounts returns canonical tab badge counts for the merchant order board.
 func (h *MerchantHandler) GetOrderCounts(w http.ResponseWriter, r *http.Request) {
+	// Lihat catatan di CancelOrder: tidak ada middleware yang menegakkan metode.
+	if r.Method != http.MethodGet {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return

@@ -564,6 +564,37 @@ UNVERIFIED di `docs/bug-sweep/BUG-MERCHANT-MASKING-CANCELLED-BY-MERCHANT.md`.
 
 ---
 
+## Ronde berikut — dua handler order menerima metode apa pun
+
+Ditemukan saat memetakan rute yang belum beranotasi, bukan lewat audit menyeluruh: `CancelOrder` dan
+`GetOrderCounts` di `internal/handler/merchant_order_handler.go` tidak memeriksa `r.Method`.
+
+**Sudah dipastikan tidak ada lapisan yang menutupinya** (tiga berkas dibaca, bukan disimpulkan dari
+absennya grep):
+
+- `cmd/api/main.go:82-84` — `withAudit` hanya memanggil `middleware.BaseChainWithAudit`.
+- `internal/middleware/base_middleware.go:163` — `r.Method` dipakai untuk memutuskan penulisan audit.
+- `base_middleware.go:264` — `BaseChain` hanya merangkai middleware.
+
+Karena itu guard di handler adalah satu-satunya pertahanan. Tujuh handler saudara di berkas yang sama sudah
+punya; dua ini tidak.
+
+Test ditulis lebih dulu dan **merah**:
+
+```
+--- FAIL: TestOrderHandlersRejectWrongMethod/CancelOrder_menolak_GET
+    order_method_guard_test.go:42: metode GET dijawab 401, padahal harus 405 Method Not Allowed
+```
+
+Jawaban 401 — bukan 405 — berarti permintaan metode salah masuk ke badan handler. Setelah guard: keempat
+kasus PASS. Uji mutasi menghapus guard `GetOrderCounts` → merah lagi → dipulihkan hijau. 8 paket `ok`,
+`go vet` exit 0.
+
+**Belum diklaim:** penyisiran seluruh 28 rute berkas itu dan handler lain di service ini belum selesai.
+Tercatat di `docs/bug-sweep/BUG-MERCHANT-ORDER-METHOD-NOT-ENFORCED.md`.
+
+---
+
 ## Catatan lingkungan
 
 - `AGENTS.md` diubah pemilik dan **belum di-commit** saat ronde ini dimulai. Saya tidak menyentuhnya
