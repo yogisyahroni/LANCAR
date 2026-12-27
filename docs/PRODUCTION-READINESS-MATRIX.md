@@ -170,10 +170,23 @@ dipasang pada lima rute dompet **dan** `requireMethod` dijaga di dalam `TopUp`, 
 `docs/bug-sweep/BUG-PAYMENT-METHOD-NOT-ENFORCED.md` — 4 subtest merah → hijau, kontrol `POST` tidak
 ikut ditolak, `go test ./...` payment-service 8 paket ok, `go vet` exit 0.
 
-**Yang belum ditutup dan tidak diklaim:** gerbang kontrak hanya menegakkan path, bukan metode;
-`wallet_handler.go` 656 baris (di atas 650, tetapi gerbang line budget hanya mencakup
-`backend/order-service`). Metode terverifikasi kini **28 dari 31** — tiga sisa (`/health`, `/swagger/`,
-`/webhooks/{provider}`) adalah rute infrastruktur, dan tidak ada klaim ketiganya terverifikasi.
+**Gerbang kontrak kini juga mengunci metode (2026-12-27).** Sebelumnya
+`internal/contract/openapi_contract_test.go` hanya membandingkan himpunan **path**, sehingga penanda
+`x-method-source` di kontrak bisa menyimpang dari handler tanpa memerahkan CI — metode hanya dipercaya.
+Itu bukan hipotetis: `bnpl/loans/{id}` sempat tercatat POST padahal `GetLoan` pembacaan, dan `balance`
+juga tercatat POST sebelum guard-nya dipindah ke handler. Gerbang baru
+`internal/contract/openapi_method_guard_test.go` membaca setiap operasi berpenanda `handler-guard`,
+mengambil nama handler dari `description`, lalu memastikan guard untuk metode tercatat benar-benar ada di
+body handler (`r.Method !=`, `r.Method ==`, atau `requireMethod(...)`). Bukti:
+`docs/bug-sweep/BUG-OPENAPI-METHOD-GATE-PATH-ONLY.md` — hijau dengan **28 operasi terverifikasi, 3 tidak
+diklaim**, dan mutan yang membalik satu metode kontrak gagal dengan
+`spec records method "post" for /api/v1/bnpl/loans/{id} but GetLoan guards [helper:Get]`.
+
+**Yang belum ditutup dan tidak diklaim:** gerbang metode memverifikasi keberadaan guard, bukan perilaku
+405 di runtime (itu dibuktikan test handler terpisah); `wallet_handler.go` 656 baris (di atas 650, tetapi
+gerbang line budget hanya mencakup `backend/order-service`). Metode terverifikasi **28 dari 31** — tiga
+sisa (`/health`, `/swagger/`, `/webhooks/{provider}`) adalah rute infrastruktur, dan tidak ada klaim
+ketiganya terverifikasi.
 
 **Endpoint dompet internal ikut ditutup (2026-12-27).** Tujuh endpoint pemindah uang (`hold-autorefill`,
 `hold-deduct`, `hold-minimum`, `sos-penalty`, `sos-reward`, `tip`, `tip/refund`) menerima `GET` dengan

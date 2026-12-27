@@ -468,6 +468,32 @@ terverifikasi. Seluruh paket `payment-service` hijau (8 paket ok termasuk gerban
 
 ---
 
+## Ronde berjalan — gerbang kontrak kini mengunci metode, bukan hanya path
+
+`internal/contract/openapi_contract_test.go` hanya membandingkan himpunan **path**, sehingga penanda
+`x-method-source` bisa menyimpang dari handler tanpa memerahkan CI. Itu bukan hipotetis: ronde sebelumnya
+menemukan `bnpl/loans/{id}` tercatat POST padahal `GetLoan` pembacaan, dan `balance` juga tercatat POST
+sebelum guard-nya dipindah ke handler. Keduanya lolos gerbang path.
+
+Gerbang baru `internal/contract/openapi_method_guard_test.go` membaca setiap operasi berpenanda
+`handler-guard`, mengambil nama handler dari `description`, lalu memastikan guard untuk metode tercatat
+benar-benar ada di body handler (`r.Method !=`, `r.Method ==`, atau `requireMethod(...)`). Operasi
+`unverified` tidak diklaim, hanya dihitung dan dicetak.
+
+Bukti hijau: `handler-guard operations verified against source: 28; unverified (not claimed): 3`.
+Uji mutasi: membalik `bnpl/loans/{id}` dari GET ke POST tanpa mengubah handler menghasilkan
+`spec records method "post" for /api/v1/bnpl/loans/{id} but GetLoan guards [helper:Get]`, lalu hijau lagi
+setelah dipulihkan. Dokumen: `docs/bug-sweep/BUG-OPENAPI-METHOD-GATE-PATH-ONLY.md`.
+
+Dua kesalahan saya sendiri di proses ini, dicatat supaya tidak terulang: jalur berkas test salah satu
+tingkat (gagal membaca kontrak), dan perbandingan metode salah huruf besar/kecil (`post` vs `Post`) yang
+membuat 28 operasi tampak tidak cocok padahal cocok.
+
+**Belum diklaim:** gerbang memverifikasi keberadaan guard, bukan perilaku 405 di runtime (itu dibuktikan
+test handler terpisah); tiga operasi `unverified` tetap tidak terverifikasi; `wallet_handler.go` 656 baris.
+
+---
+
 ## Catatan lingkungan
 
 - `AGENTS.md` diubah pemilik dan **belum di-commit** saat ronde ini dimulai. Saya tidak menyentuhnya
