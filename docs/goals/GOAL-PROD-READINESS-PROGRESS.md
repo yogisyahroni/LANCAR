@@ -688,6 +688,27 @@ menghapus lima baris alih-alih empat (galat build, bukan galat test).
 auth/presign, 2fa/*, health, ready, uploads, agreements). Tiga rute 2FA berstatus **UNKNOWN** — pemanggilnya
 tidak ditemukan, jadi metodenya tidak ditebak. Rincian di `docs/bug-sweep/BUG-AUTH-METHOD-NOT-ENFORCED.md`.
 
+## P0 BARU — rute identitas kurir tidak terjangkau lewat gateway (2026-12-27)
+
+Saat memverifikasi pemanggil rute admin, ditemukan hal yang lebih berat daripada cacat metode:
+`auth-service` mendaftarkan `/api/v1/couriers/verify-liveness` dan `verify-ktp`
+(`auth-service/cmd/api/main.go:472-473`), tetapi gateway mengarahkan **seluruh** `/api/v1/couriers` ke
+`order-service` (`api-gateway/src/index.ts:213-216` dan `:1185-1196`), dan `order-service` tidak
+mendaftarkan rute-rute itu (hanya `tips`, `orders/accept`, `sos/*`, `me/performance`, `me/earnings`,
+`phase_routes.go:270-306,481-483`; tanpa catch-all selain `/metrics` dan `/swagger/`, `:53,56`).
+nginx tidak menyelamatkan (`admin-dashboard/nginx.conf:22-23` → gateway), dan aplikasi kurir memakai satu
+`BASE_URL` = gateway (`NetworkModule.kt:121`).
+
+**Akibat yang diklaim INFERRED, bukan VERIFIED:** panggilan KYC kurir berakhir 404 di produksi. Saya belum
+menjalankan permintaan HTTP lewat gateway, jadi kalimat "sudah terbukti 404" tidak dipakai. Sebab kenapa
+ini lolos uji sebelumnya: `docs/task-evidence/OPS-2026-004.md:157` menguji rute liveness di port **18081**
+langsung ke `auth-service`, bukan lewat gateway.
+
+Perbaikan yang diusulkan (belum dikerjakan): aturan gateway lebih spesifik sebelum blok `/api/v1/couriers`,
+mengikuti pola `/api/v1/users/me` di `index.ts:947-967`. Rincian di
+`docs/bug-sweep/BUG-GATEWAY-COURIER-IDENTITY-UNROUTED.md`. Temuan sampingan berstatus UNKNOWN:
+`merchant-web/nginx.conf` tidak punya `location /api/`.
+
 ---
 
 ## Catatan lingkungan
