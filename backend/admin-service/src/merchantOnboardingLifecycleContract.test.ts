@@ -8,10 +8,14 @@ describe('MERCH-2026-001 onboarding lifecycle contract', () => {
   );
   const controller = fs.readFileSync(path.resolve(__dirname, 'controllers/merchants.controller.ts'), 'utf8');
   const routes = fs.readFileSync(path.resolve(__dirname, 'routes/admin.routes.ts'), 'utf8');
-  const merchantService = fs.readFileSync(
-    path.resolve(__dirname, '../../merchant-service/internal/service/merchant_service.go'),
-    'utf8',
-  );
+  // LB-004 split merchant_service.go by responsibility; read the whole package.
+  const merchantServiceDir = path.resolve(__dirname, '../../merchant-service/internal/service');
+  const merchantService = fs
+    .readdirSync(merchantServiceDir)
+    .filter((name) => name.startsWith('merchant_') && name.endsWith('.go') && !name.endsWith('_test.go'))
+    .sort()
+    .map((name) => fs.readFileSync(path.join(merchantServiceDir, name), 'utf8'))
+    .join('\n');
   const repository = fs.readFileSync(
     path.resolve(__dirname, '../../merchant-service/internal/repository/postgres_merchant_repository.go'),
     'utf8',
