@@ -27,6 +27,19 @@ const identityKtp = source.indexOf("pathname === '/api/v1/couriers/verify-ktp'")
 assert.ok(identityFilter >= 0, 'identity proxy filter must claim verify-liveness');
 assert.ok(identityKtp > identityFilter, 'identity proxy filter must claim verify-ktp');
 
+// local-security-log is the third courier identity path owned by auth-service
+// (backend/auth-service/cmd/api/main.go:474) AND actually called by the courier
+// app (android-app/.../TEMBUSApiService.kt:169, @POST). Unlike register,
+// documents and me, it has a verified caller on top of a verified handler, so
+// leaving it on order-service breaks a real client call.
+const identityLocalSecurity = source.indexOf(
+  "pathname === '/api/v1/couriers/local-security-log'",
+);
+assert.ok(
+  identityLocalSecurity > 0,
+  'identity proxy filter must claim couriers/local-security-log',
+);
+
 const broadCourierProxy = source.indexOf("logProxyForward('couriers', req, ORDER_SERVICE_URL)");
 assert.ok(
   broadCourierProxy >= 0,
@@ -43,6 +56,18 @@ const identityPolicy = source.indexOf(
   "matches: (path) => path === '/api/v1/couriers/verify-liveness'",
 );
 assert.ok(identityPolicy >= 0, 'resilience table must have a courier identity policy');
+
+// The policy is a single-line expression; every identity path must be named on
+// it, otherwise the wrong bulkhead/breaker matrix is applied to that route even
+// if the proxy itself is routed correctly.
+const identityPolicyLine = source.slice(
+  identityPolicy,
+  source.indexOf('\n', identityPolicy),
+);
+assert.ok(
+  identityPolicyLine.includes("'/api/v1/couriers/local-security-log'"),
+  'resilience policy must claim couriers/local-security-log',
+);
 
 const broadCourierPolicy = source.indexOf("matches: (path) => path.startsWith('/api/v1/couriers'),");
 assert.ok(broadCourierPolicy >= 0, 'broad /api/v1/couriers policy must still exist');

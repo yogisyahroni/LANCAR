@@ -216,7 +216,10 @@ const directProxyPolicies: DirectProxyPolicy[] = [
     // claims the whole '/api/v1/couriers' prefix for order-service, which does
     // not register these paths. policies.find() is first-match-wins
     // (src/resilience/directProxy.ts:43), so this must precede it.
-    matches: (path) => path === '/api/v1/couriers/verify-liveness' || path === '/api/v1/couriers/verify-ktp',
+    // local-security-log added at main.go:474 — it has a verified courier-app
+    // caller (android-app/.../TEMBUSApiService.kt:169, @POST), so leaving it on
+    // order-service breaks a real call.
+    matches: (path) => path === '/api/v1/couriers/verify-liveness' || path === '/api/v1/couriers/verify-ktp' || path === '/api/v1/couriers/local-security-log',
     serviceName: 'auth-service', breaker: authBreaker,
     bulkhead: authBulkhead, observeResponse: true,
   },
@@ -1199,7 +1202,7 @@ app.use(createProxyMiddleware({
 // these paths. Express runs app.use in registration order, so this must come
 // first or the request never reaches its handler.
 app.use(createProxyMiddleware({
-  pathFilter: (pathname: string) => pathname === '/api/v1/couriers/verify-liveness' || pathname === '/api/v1/couriers/verify-ktp',
+  pathFilter: (pathname: string) => pathname === '/api/v1/couriers/verify-liveness' || pathname === '/api/v1/couriers/verify-ktp' || pathname === '/api/v1/couriers/local-security-log',
   target: AUTH_SERVICE_URL,
   changeOrigin: true,
   on: {
