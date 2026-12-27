@@ -186,11 +186,14 @@ func main() {
 	mux := http.NewServeMux()
 
 	// API v1 — Wallet Endpoints
-	mux.HandleFunc("/api/v1/wallet/balance", middleware.BaseChain(h.GetBalance))
-	mux.HandleFunc("/api/v1/wallet/topup", middleware.BaseChain(h.TopUp))
-	mux.HandleFunc("/api/v1/wallet/deposit", middleware.BaseChain(h.Deposit))
-	mux.HandleFunc("/api/v1/wallet/withdraw", middleware.BaseChain(h.Withdraw))
-	mux.HandleFunc("/api/v1/wallet/refund", middleware.BaseChain(h.Refund))
+	// Metode ditegakkan di lapisan rute: mux.HandleFunc menerima metode apa pun
+	// dan BaseChain tidak memeriksanya, sehingga GET ke rute mutasi sebelumnya
+	// masuk sampai ke logika uang (lihat middleware.RequireMethod).
+	mux.HandleFunc("/api/v1/wallet/balance", middleware.RequireMethod(http.MethodGet, middleware.BaseChain(h.GetBalance)))
+	mux.HandleFunc("/api/v1/wallet/topup", middleware.RequireMethod(http.MethodPost, middleware.BaseChain(h.TopUp)))
+	mux.HandleFunc("/api/v1/wallet/deposit", middleware.RequireMethod(http.MethodPost, middleware.BaseChain(h.Deposit)))
+	mux.HandleFunc("/api/v1/wallet/withdraw", middleware.RequireMethod(http.MethodPost, middleware.BaseChain(h.Withdraw)))
+	mux.HandleFunc("/api/v1/wallet/refund", middleware.RequireMethod(http.MethodPost, middleware.BaseChain(h.Refund)))
 	mux.HandleFunc("/api/v1/payment-intents", middleware.BaseChain(paymentIntentHandler.Create))
 	mux.HandleFunc("/api/v1/payment-intents/", middleware.BaseChain(paymentIntentHandler.Get))
 	mux.HandleFunc("/api/v1/payment-methods", middleware.BaseChain(paymentMethodCatalogHandler.List))

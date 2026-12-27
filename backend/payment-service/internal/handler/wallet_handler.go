@@ -114,6 +114,9 @@ func (h *WalletHandler) GetBalance(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *WalletHandler) TopUp(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	userID, correlationID, ok := h.parseUserID(w, r)
 	if !ok {
 		return
@@ -153,6 +156,9 @@ func (h *WalletHandler) TopUp(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *WalletHandler) Deposit(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	userID, correlationID, ok := h.parseUserID(w, r)
 	if !ok {
 		return
@@ -188,6 +194,9 @@ func (h *WalletHandler) Deposit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *WalletHandler) Refund(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	if !h.requireInternal(w, r, "wallet_refund.apply") {
 		return
 	}
@@ -444,6 +453,9 @@ func (h *WalletHandler) SetHoldMinimum(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *WalletHandler) Withdraw(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	// ─── ZERO TRUST: Identity Verification ───────────────────────────────────────
 	userID, correlationID, ok := h.parseUserID(w, r)
 	if !ok {

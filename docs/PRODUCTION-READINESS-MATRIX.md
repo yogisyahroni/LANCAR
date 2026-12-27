@@ -160,6 +160,21 @@ Bukti: `docs/bug-sweep/BUG-MONEY-IDEMPOTENCY.md`. Test:
 `Refund` tanpa referensi masuk `WithTx` dan panic, hijau sesudahnya). Seluruh suite
 `payment-service` 8 paket `ok`.
 
+**Metode HTTP pada endpoint dompet ditegakkan (2026-12-27).** Rute `payment-service` didaftarkan lewat
+`mux.HandleFunc` (`cmd/api/main.go:189-222`) yang menerima metode apa pun, dan `BaseChain`
+(`base_middleware.go:200-202`) tidak memeriksanya — `MutationAuditMiddleware` hanya memakai `r.Method`
+untuk memutuskan penulisan audit. Akibatnya `GET /api/v1/wallet/topup` masuk sampai ke logika uang
+(status 400/401, bukan 405), dibuktikan test merah lebih dulu. Sekarang `middleware.RequireMethod`
+dipasang pada lima rute dompet **dan** `requireMethod` dijaga di dalam `TopUp`, `Deposit`, `Refund`,
+`Withdraw`, karena handler juga dipanggil langsung dari test dan jalur internal. Bukti:
+`docs/bug-sweep/BUG-PAYMENT-METHOD-NOT-ENFORCED.md` — 4 subtest merah → hijau, kontrol `POST` tidak
+ikut ditolak, `go test ./...` payment-service 8 paket ok, `go vet` exit 0.
+
+**Yang belum ditutup dan tidak diklaim:** rute BNPL (`/api/v1/bnpl/*`, `/api/internal/bnpl/*`) dan
+endpoint internal (`/api/internal/payment/*`, `/api/internal/wallet/*`) masih menerima metode apa pun;
+gerbang kontrak hanya menegakkan path, bukan metode; `wallet_handler.go` kini 656 baris (di atas 650,
+tetapi gerbang line budget hanya mencakup `backend/order-service`).
+
 **Idempotensi SOS dikoreksi 2026-12-27** (`docs/bug-sweep/BUG-SOS-CROSS-WALLET-REFERENCE.md`).
 Penalti korban dan hadiah penolong memakai `reference_id` insiden yang **sama** pada dompet
 berbeda, sedangkan `GetTransactionByReferenceID` mencari hanya dengan `reference_id` tanpa

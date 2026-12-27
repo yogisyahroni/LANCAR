@@ -372,6 +372,43 @@ terhadap handler-nya, lalu memperbarui angka itu di matriks dengan bukti.
 
 ---
 
+## Ronde berjalan — metode HTTP tidak ditegakkan pada endpoint dompet
+
+Rute `payment-service` didaftarkan lewat `mux.HandleFunc` (`cmd/api/main.go:189-222`), yang menerima
+metode apa pun, dan `middleware.BaseChain` (`base_middleware.go:200-202`) tidak memeriksanya.
+`MutationAuditMiddleware` memakai `r.Method` hanya untuk memutuskan apakah audit ditulis — bukan untuk
+menolak permintaan. Jadi `GET /api/v1/wallet/topup` masuk sampai ke logika uang.
+
+Test merah lebih dulu, dan hasilnya bukan 405:
+
+```
+--- FAIL: TestWalletMutationsRejectWrongMethod/topup    GET diterima dengan status 400, want 405
+--- FAIL: TestWalletMutationsRejectWrongMethod/deposit  GET diterima dengan status 400, want 405
+--- FAIL: TestWalletMutationsRejectWrongMethod/withdraw GET diterima dengan status 401, want 405
+--- FAIL: TestWalletMutationsRejectWrongMethod/refund   GET diterima dengan status 401, want 405
+```
+
+Status 400/401 menunjukkan handler sudah membaca body dan memeriksa identitas sebelum menolak — dengan
+kata lain permintaan salah metode sudah menyentuh jalur uang.
+
+Perbaikan dua lapis: `middleware.RequireMethod` pada lima rute dompet, **dan** `requireMethod` di dalam
+`TopUp`, `Deposit`, `Refund`, `Withdraw`. Lapisan kedua perlu karena handler juga dipanggil langsung dari
+test dan jalur internal — persis kondisi yang membuat test tetap merah setelah perbaikan router saja.
+
+Bukti: `go build` exit 0, `go vet ./...` exit 0, `go test ./...` payment-service **8 paket ok** (termasuk
+gerbang kontrak), kontrol `POST` tidak ikut ditolak 405. Dokumen:
+`docs/bug-sweep/BUG-PAYMENT-METHOD-NOT-ENFORCED.md`.
+
+**Belum diklaim:** rute BNPL dan internal (`/api/internal/*`) masih menerima metode apa pun; gerbang
+kontrak hanya menegakkan path; `wallet_handler.go` kini 656 baris (di atas 650, tetapi gerbang line
+budget hanya mencakup `backend/order-service`).
+
+**Catatan metode:** saya sempat nyaris menyimpulkan "23 rute tanpa penegakan metode" hanya dari absennya
+hasil grep. Ternyata ada pemeriksaan metode di `MutationAuditMiddleware` — yang setelah dibaca ternyata
+hanya untuk audit. Kesimpulannya tetap sama, tetapi jalurnya harus lewat membaca kode, bukan absennya grep.
+
+---
+
 ## Catatan lingkungan
 
 - `AGENTS.md` diubah pemilik dan **belum di-commit** saat ronde ini dimulai. Saya tidak menyentuhnya
