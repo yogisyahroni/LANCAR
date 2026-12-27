@@ -192,10 +192,41 @@ Jangan pangkas apa pun sebelum inventaris Android ikut dicocokkan per rute.
    Jadi klaim "569 rute, nol kontrak" tidak benar.
 2. **`payment-service` kini punya kontrak dan gerbang.** Lihat di bawah.
 
-Celah (d) yang masih nyata: `merchant-service` (79 anotasi, tetapi `internal/handler/docs` hanya
-berisi `doc.go` — belum pernah dibangkitkan), `integration-gateway`, `notification-service`,
-`search-service`, `ads-service`, `support-ai-service`, `routing-service`. Gateway hanya menyajikan
-`/docs/auth` dan `/docs/orders` (`backend/api-gateway/src/index.ts:1984-1995`).
+Celah (d) yang masih nyata: `merchant-service` (keadaan terukur di bawah), `integration-gateway`,
+`notification-service`, `search-service`, `ads-service`, `support-ai-service`, `routing-service`. Gateway
+hanya menyajikan `/docs/auth` dan `/docs/orders` (`backend/api-gateway/src/index.ts:1984-1995`).
+
+### merchant-service — dicoba dibangkitkan 2026-12-27, **belum layak dikunci**
+
+Klaim lama di dokumen ini ("79 anotasi, tetapi `internal/handler/docs` hanya berisi `doc.go`") sudah tidak
+tepat jumlahnya. Yang terukur pada 2026-12-27:
+
+| Ukuran | Angka | Cara mengukur |
+|---|---|---|
+| Rute terdaftar di `cmd/api/main.go` | **85** | hitung `mux.HandleFunc` / `.Get` / `.Post` / dst. |
+| Anotasi `@Router` di handler | **40** | `Select-String '^//\s*@Router'` |
+| Path pada dokumen hasil bangkitan | **35** | `swag init`, baca `swagger.json` |
+| Operasi pada dokumen hasil bangkitan | **40** | idem |
+| Peringatan "route … is declared multiple times" | **40 rute unik** | keluaran `swag init` |
+
+Pembangkitan **berhasil** (exit 0) memakai `go run github.com/swaggo/swag/cmd/swag` dengan versi yang
+sudah tercantum di `go.mod` — tidak ada alat baru yang dipasang. Tetapi hasilnya **tidak dikomit**, karena
+dokumen yang mencakup 35 dari 85 rute akan terbaca sebagai kontrak lengkap padahal bukan. Dua berkas hasil
+bangkitan sudah dihapus; `internal/handler/docs` kembali hanya berisi `doc.go`.
+
+Akar masalahnya, bukan tooling-nya:
+
+1. **Anotasi ganda.** 40 rute dideklarasikan lebih dari sekali, sehingga `swag` memperingatkan dan
+   operasinya bertabrakan. Sebagian masih memakai prefix `/api/v1` (`/api/v1/merchant/menu/upload`,
+   `/api/v1/merchant/upload`) sementara yang lain tidak, jadi dokumen akan mencampur dua base path.
+2. **Anotasi tidak lengkap.** 85 rute terdaftar, 40 punya anotasi. `mux.HandleFunc` memungkinkan rute
+   hidup tanpa anotasi, jadi gerbang path-dua-arah ala `payment-service` akan gagal sampai anotasinya
+   ditambah.
+
+Langkah yang saya ambil berikutnya, berurutan: hapus anotasi ganda dan samakan prefix, lalu tambahkan
+anotasi untuk rute yang belum punya, **baru** bangkitkan dan kunci dengan gerbang. Melakukannya terbalik
+(mengunci dokumen 35/85) akan membuat gerbang CI merah permanen atau — lebih buruk — mendorong orang
+melemahkan gerbangnya.
 
 ### payment-service — kontrak dibangkitkan dan gerbang diuji mutasi (2026-12-26)
 
