@@ -612,6 +612,23 @@ Ketujuhnya merah lebih dulu, seragam 401 bukan 405. Setelah guard: PASS. Uji mut
 **Masih terbuka:** sekitar 33 rute lain dari daftar 40 belum disisir satu per satu terhadap pemanggilnya,
 dan service Go lain belum diaudit dengan metode yang sama.
 
+### Lanjutan kedua: sepuluh rute dashboard dan menu
+
+Pengukuran ulang setelah tujuh guard pertama memberi **33 dari 66 rute** langsung-wired tanpa penegakan
+metode di mux maupun handler. Sepuluh di antaranya pemanggilnya sudah terverifikasi, jadi metodenya
+ditegakkan tanpa menebak: `ToggleOpen`/`Pause`/`Resume`/`Busy` POST (`Dashboard.tsx:80,137,156`),
+`SetAutoAcceptOrders` PATCH (`:117`), `GetPortalContext` GET (`portal-context.ts:41,48`), `Search` GET
+(`Layout.tsx:115`), `GetCatalogReadiness`/`ListCatalogPublications` GET (`Menu.tsx:83,84`), `Audit.List`
+GET (`Audit.tsx:13,24`).
+
+Kesepuluhnya merah lebih dulu (401, bukan 405) → PASS setelah guard. Total **21 kasus** uji penjaga metode
+hijau di tiga berkas. Uji mutasi menghapus guard `SetAutoAcceptOrders` → merah → dipulihkan hijau.
+8 paket `ok`, `go vet` exit 0.
+
+**Sengaja tidak ditegakkan** karena pemanggilnya belum ditemukan: `staff/accept`,
+`operating-hours/closures{,/{id}}`, `operating-state/{id}/override`, `food-docs`, `merchant/upload`.
+Statusnya UNKNOWN — menegakkan metode di sana berarti menebak.
+
 ---
 
 ## Catatan lingkungan

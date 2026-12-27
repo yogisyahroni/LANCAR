@@ -499,6 +499,10 @@ func (h *MerchantHandler) ImportMenuCSV(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *MerchantHandler) GetCatalogReadiness(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return
@@ -512,6 +516,10 @@ func (h *MerchantHandler) GetCatalogReadiness(w http.ResponseWriter, r *http.Req
 }
 
 func (h *MerchantHandler) ListCatalogPublications(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return

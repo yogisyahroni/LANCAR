@@ -327,6 +327,10 @@ func (h *MerchantHandler) DeleteSpecialClosure(w http.ResponseWriter, r *http.Re
 // @Success 200 {object} domain.Merchant
 // @Router /merchant/toggle-open [post]
 func (h *MerchantHandler) ToggleOpen(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return
@@ -355,6 +359,10 @@ func (h *MerchantHandler) ToggleOpen(w http.ResponseWriter, r *http.Request) {
 // @Success 200 {object} domain.Merchant
 // @Router /merchant/order-settings/auto-accept [patch]
 func (h *MerchantHandler) SetAutoAcceptOrders(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPatch {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return
@@ -382,6 +390,10 @@ func (h *MerchantHandler) SetAutoAcceptOrders(w http.ResponseWriter, r *http.Req
 // @Success 200 {object} domain.Merchant
 // @Router /merchant/pause [post]
 func (h *MerchantHandler) Pause(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return
@@ -413,6 +425,10 @@ func (h *MerchantHandler) Pause(w http.ResponseWriter, r *http.Request) {
 // @Success 200 {object} domain.Merchant
 // @Router /merchant/resume [post]
 func (h *MerchantHandler) Resume(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return
@@ -434,6 +450,10 @@ func (h *MerchantHandler) Resume(w http.ResponseWriter, r *http.Request) {
 // @Success 200 {object} domain.Merchant
 // @Router /merchant/busy [post]
 func (h *MerchantHandler) Busy(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return

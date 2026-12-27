@@ -101,6 +101,51 @@ Setelah guard: ketujuh PASS. Uji mutasi menghapus guard `RejectOrder` →
 **Masih terbuka dan TIDAK diklaim selesai:** sekitar 33 rute lain dari daftar 40 belum disisir satu per
 satu terhadap pemanggilnya, dan rute di service Go lain belum diaudit dengan metode yang sama.
 
+## Lanjutan 2026-12-27 (kedua) — sepuluh rute dashboard dan menu
+
+Pengukuran ulang setelah tujuh guard pertama: **33 dari 66 rute** langsung-wired masih tanpa penegakan
+metode di mux maupun handler. Sepuluh di antaranya pemanggilnya sudah terverifikasi, jadi metodenya
+ditegakkan tanpa menebak:
+
+| Handler | Metode | Pemanggil terverifikasi |
+|---|---|---|
+| `ToggleOpen` | POST | `merchant-web/src/pages/Dashboard.tsx:80` |
+| `Pause` | POST | `Dashboard.tsx:137`, `Settings.tsx:182` |
+| `Resume` | POST | `Dashboard.tsx:137`, `Settings.tsx:181` |
+| `Busy` | POST | `Dashboard.tsx:156` |
+| `SetAutoAcceptOrders` | PATCH | `Dashboard.tsx:117` |
+| `GetPortalContext` | GET | `merchant-web/src/lib/portal-context.ts:41,48` |
+| `Search` | GET | `merchant-web/src/components/Layout.tsx:115` |
+| `GetCatalogReadiness` | GET | `merchant-web/src/pages/Menu.tsx:83` |
+| `ListCatalogPublications` | GET | `Menu.tsx:84` |
+| `Audit.List` | GET | `merchant-web/src/pages/Audit.tsx:13,24` |
+
+Kesepuluhnya **merah lebih dulu**, seragam dengan pola yang sama:
+
+```
+--- FAIL: TestDashboardAndMenuRoutesRejectWrongMethod/ToggleOpen_menolak_GET
+    dashboard_method_guard_test.go:57: ToggleOpen dengan GET dijawab 401, padahal harus
+    405 Method Not Allowed (kalau 401, permintaan metode salah sudah masuk ke badan handler)
+```
+
+Setelah guard: kesepuluh PASS. Total 21 kasus uji penjaga metode hijau di tiga berkas
+(`order_method_guard_test.go`, `sensitive_method_guard_test.go`, `dashboard_method_guard_test.go`).
+Uji mutasi menghapus guard `SetAutoAcceptOrders` (satu-satunya PATCH) →
+
+```
+--- FAIL: TestDashboardAndMenuRoutesRejectWrongMethod/SetAutoAcceptOrders_menolak_GET
+    dashboard_method_guard_test.go:57: SetAutoAcceptOrders dengan GET dijawab 401, padahal harus 405
+```
+
+→ dipulihkan hijau. 8 paket `ok`, `go vet` exit 0.
+
+**Sengaja TIDAK ditegakkan, karena pemanggilnya belum ditemukan:** `staff/accept`,
+`operating-hours/closures`, `operating-hours/closures/{id}`, `operating-state/{id}/override`,
+`food-docs`, `merchant/upload`. Menegakkan metode di sana berarti menebak, dan tebakan bisa memutus
+klien. Statusnya UNKNOWN, bukan "selesai".
+
+**Masih terbuka:** sekitar 23 rute lain belum disisir, dan service Go lain belum diaudit.
+
 ## Berkas
 
 - `internal/handler/order_method_guard_test.go` (baru — penjaga perilaku)

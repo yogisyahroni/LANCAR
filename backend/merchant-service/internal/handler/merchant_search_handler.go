@@ -18,6 +18,10 @@ func NewMerchantSearchHandler(mh *MerchantHandler, searchSvc domain.MerchantSear
 }
 
 func (h *MerchantSearchHandler) Search(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return

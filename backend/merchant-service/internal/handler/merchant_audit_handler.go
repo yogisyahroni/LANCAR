@@ -20,6 +20,10 @@ func NewMerchantAuditHandler(mh *MerchantHandler, repo domain.MerchantAuditRepos
 }
 
 func (h *MerchantAuditHandler) List(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return

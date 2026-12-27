@@ -20,6 +20,10 @@ func NewMerchantAccessHandler(mh *MerchantHandler, svc domain.MerchantAccessServ
 // GetPortalContext returns the authenticated user's server-resolved merchant,
 // outlet scope and capabilities. No merchant id is accepted from the client.
 func (h *MerchantAccessHandler) GetPortalContext(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return
