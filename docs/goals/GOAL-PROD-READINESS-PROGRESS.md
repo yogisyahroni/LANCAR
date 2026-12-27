@@ -688,6 +688,29 @@ menghapus lima baris alih-alih empat (galat build, bukan galat test).
 auth/presign, 2fa/*, health, ready, uploads, agreements). Tiga rute 2FA berstatus **UNKNOWN** — pemanggilnya
 tidak ditemukan, jadi metodenya tidak ditebak. Rincian di `docs/bug-sweep/BUG-AUTH-METHOD-NOT-ENFORCED.md`.
 
+## Routing identitas kurir — 3 dari 6 rute kini terjangkau (2026-12-27)
+
+Gateway mengarahkan seluruh `/api/v1/couriers` ke `order-service`, sementara enam handler identitas
+kurir ada di `auth-service` (`main.go:469-474`). Status per rute:
+
+| Rute | Pemanggil klien | Terjangkau gateway | Bukti |
+|---|---|---|---|
+| `verify-liveness` | `TEMBUSApiService.kt:332` (@POST) | **ya** (`4d71c697`) | test kontrak |
+| `verify-ktp` | tidak ditemukan | **ya** (`4d71c697`) | test kontrak |
+| `local-security-log` | `TEMBUSApiService.kt:169` (@POST) | **ya** (`476c8ec9`) | test kontrak |
+| `register`, `documents`, `me` | **tidak ditemukan** | tidak | sengaja tidak dialihkan |
+
+Tiga rute terakhir tidak dialihkan karena pindai klien tidak menemukan pemanggilnya; mengalihkannya
+berarti mengarang cakupan. Perbaikan dilakukan di DUA titik pemilihan gateway (kebijakan resilience
+`index.ts:219` dan filter proxy), karena keduanya first-match-wins.
+
+Bukti yang dijalankan: merah lebih dulu pada tiap perluasan, lalu `courier identity routing contract
+passed`, `npm run build` (tsc) exit 0, dan `npm test` gateway 17 skrip hijau.
+
+CI `476c8ec9`: `Task Evidence Gate`, `Security Scan Pipeline`, dan `Coverage Gate` **success**;
+`CI/CD Staging` masih berputar `in_progress`/`queued` saat pemantauan berakhir, jadi **belum**
+disebut hijau penuh.
+
 ## Flaky `Coverage Gate` — fixtur JWKS Apple (2026-12-27)
 
 Commit `73077a74` membuat `Coverage Gate` merah pada `TestAppleTokenVerifierAcceptsValidES256Token`,
