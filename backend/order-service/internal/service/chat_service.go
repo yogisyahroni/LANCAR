@@ -115,7 +115,16 @@ func (s *chatService) MarkAsRead(ctx context.Context, orderID string, userID, us
 	return nil
 }
 
-var phoneLike = regexp.MustCompile(`(?i)(?:\+?62|0)\d[\d\s-]{7,14}`)
+// Nomor Indonesia yang ditulis orang sungguhan tidak selalu rapat: "+62 812-3456-7890",
+// "(0812) 3456-7890", "0812.3456.7890". Pola lama hanya menerima digit, spasi, dan tanda
+// hubung, serta mewajibkan digit langsung setelah "62" — sehingga keempat bentuk di atas
+// lolos tanpa disamarkan sama sekali.
+//
+// Di sisi lain pola lama terlalu longgar di tempat lain: ia bisa mulai dari satu "0" di
+// tengah angka lain dan memakan sisa kalimat, sehingga "order 2026-12-27" ikut tercabik.
+// Karena itu pemisah kini boleh titik/kurung, tetapi jumlah digit setelah awalan dibatasi
+// (7..13) supaya yang tertangkap benar-benar berbentuk nomor telepon.
+var phoneLike = regexp.MustCompile(`(?i)(?:\+62|62|0)[\s.()-]*\d(?:[\s.()-]*\d){7,13}`)
 var contactLink = regexp.MustCompile(`(?i)(?:https?://|wa\.me/|t\.me/)\S+`)
 
 func maskContactDetails(text string) string {

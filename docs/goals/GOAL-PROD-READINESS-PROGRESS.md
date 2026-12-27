@@ -194,6 +194,32 @@ belum dijalankan (trigger dan `FOR UPDATE` INFERRED); notifikasi keputusan ke ku
 
 ---
 
+## Ronde berjalan — penyamaran kontak chat (`[REVIEW:pii]`)
+
+Saat memetakan penyamaran kontak lintas pihak, ternyata util penyamaran **sudah ada** di empat
+service dengan implementasi masing-masing. Yang diperiksa ronde ini hanya `order-service`, karena
+`maskContactDetails` (`chat_service.go:121`) dipakai untuk isi chat dan deskripsi laporan barang hilang.
+
+Dua cacat berlawanan arah pada satu pola regexp:
+
+- Nomor lolos: `0812.3456.7890`, `(0812) 3456-7890`, `+62 812-3456-7890` tidak dikenali sama sekali.
+- Teks biasa dirusak: `order 2026-12-27 sudah selesai` menjadi `order 2[kontak disamarkan]sudah selesai`.
+
+Test lama (`chat_service_test.go:10-15`) tidak menangkap keduanya karena hanya memeriksa bahwa keluaran
+**berubah**, bukan bentuknya. Test baru `chat_mask_test.go` menuntut tidak ada rangkaian angka ≥4 digit
+tersisa, plus kontrol bahwa teks biasa tidak disentuh.
+
+Merah dulu (lima subtest gagal, termasuk yang teks biasa), lalu hijau; `go build`, `go vet`, dan
+seluruh paket `order-service` ok. Uji mutasi: pola lama dikembalikan → kelima test merah bersamaan,
+lalu `ok` setelah dipulihkan. Percobaan mutasi pertama tidak membuktikan apa pun
+(`MUTATION_TARGET_MISSING`) dan diulang dengan target benar.
+
+**Belum diklaim:** tiga service lain (merchant-service, admin-service, auth-service) punya util
+penyamaran sendiri yang belum diperiksa dan bisa punya cacat sama; tidak ada test end-to-end lewat API;
+field terstruktur seperti `recipient_phone` tidak dicakup perubahan ini.
+
+---
+
 ## Catatan lingkungan
 
 - `AGENTS.md` diubah pemilik dan **belum di-commit** saat ronde ini dimulai. Saya tidak menyentuhnya
