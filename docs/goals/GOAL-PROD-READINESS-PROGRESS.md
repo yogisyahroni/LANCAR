@@ -688,6 +688,18 @@ menghapus lima baris alih-alih empat (galat build, bukan galat test).
 auth/presign, 2fa/*, health, ready, uploads, agreements). Tiga rute 2FA berstatus **UNKNOWN** — pemanggilnya
 tidak ditemukan, jadi metodenya tidak ditebak. Rincian di `docs/bug-sweep/BUG-AUTH-METHOD-NOT-ENFORCED.md`.
 
+## `auth-service` — batch 2: dua rute lagi (2026-12-27)
+
+Metode dari pemanggil nyata: `GeneratePresignedURL` = **GET**
+(`android-app-customer/.../TEMBUSApiService.kt:519`), `LogLocalSecurity` = **POST**
+(`android-app/.../TEMBUSApiService.kt:169`). Merah lebih dulu dengan dua bentuk salah-lapor
+berbeda: presign menjawab **400** (metode salah dilaporkan sebagai input salah) dan
+local-security-log menjawab **401** (metode salah dilaporkan sebagai token salah). Sesudah guard:
+keduanya 405. Mutasi menghapus tepat blok guard `LogLocalSecurity` mengembalikan 401 →
+dipulihkan hijau. `go vet` exit 0, keenam paket `ok`, batch 1 tetap hijau.
+
+Total tertutup: **10 rute**; sisa **24** tetap terbuka dan tidak diklaim.
+
 ## P0 BARU — rute identitas kurir tidak terjangkau lewat gateway (2026-12-27)
 
 Saat memverifikasi pemanggil rute admin, ditemukan hal yang lebih berat daripada cacat metode:

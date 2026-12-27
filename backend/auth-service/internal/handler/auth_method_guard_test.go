@@ -24,6 +24,11 @@ import (
 //
 // Rute 2fa/complete, 2fa/setup, dan 2fa/verify sengaja TIDAK ditegakkan di sini:
 // pemanggilnya tidak ditemukan, jadi metodenya UNKNOWN dan tidak boleh ditebak.
+//
+// Dua rute berikut metodenya juga dari pemanggil nyata, bukan tebakan:
+//   - auth/presign                    GET   android-app-customer/.../TEMBUSApiService.kt:519
+//   - couriers/local-security-log     POST  android-app/.../TEMBUSApiService.kt:169
+// Keduanya diuji di TestAuthRouteMethodGuardsBatch2.
 func TestAuthP0RoutesRejectWrongMethod(t *testing.T) {
 	h := &AuthHandler{}
 
@@ -71,6 +76,65 @@ func TestAuthP0RoutesRejectWrongMethod(t *testing.T) {
 				t.Errorf("%s dengan %s dijawab %d, padahal harus 405 Method Not Allowed "+
 					"(kalau 400/401, permintaan metode salah sudah masuk ke badan handler)",
 					tc.name, tc.wrong, rec.Code)
+			}
+		})
+	}
+}
+
+// TestAuthRouteMethodGuardsBatch2 mengunci penegakan metode pada dua rute lagi
+// yang metodenya terbaca dari pemanggil nyata:
+//   - auth/presign                 GET   android-app-customer/.../TEMBUSApiService.kt:519
+//   - couriers/local-security-log  POST  android-app/.../TEMBUSApiService.kt:169
+//
+// Keduanya punya bentuk kegagalan berbeda tanpa guard, dan keduanya membuktikan
+// hal yang sama: metode salah masuk ke badan handler sebelum ditolak.
+//   - GeneratePresignedURL membaca query lebih dulu -> 400
+//   - LogLocalSecurity membaca userID lebih dulu     -> 401
+func TestAuthRouteMethodGuardsBatch2(t *testing.T) {
+	auth := &AuthHandler{}
+	presign := &S3PresignHandler{}
+
+	cases := []struct {
+		name     string
+		handler  http.HandlerFunc
+		wrong    string
+		path     string
+		bodyCode int // status yang muncul kalau metode salah lolos ke badan handler
+	}{
+		{
+			"GeneratePresignedURL", presign.GeneratePresignedURL,
+			http.MethodPost, "/api/v1/auth/presign", http.StatusBadRequest,
+		},
+		{
+			"LogLocalSecurity", auth.LogLocalSecurity,
+			http.MethodGet, "/api/v1/couriers/local-security-log", http.StatusUnauthorized,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name+" menolak "+tc.wrong, func(t *testing.T) {
+			req := httptest.NewRequest(tc.wrong, tc.path, nil)
+			rec := httptest.NewRecorder()
+
+			panicked := func() (panicked bool) {
+				defer func() {
+					if r := recover(); r != nil {
+						panicked = true
+					}
+				}()
+				tc.handler(rec, req)
+				return false
+			}()
+
+			if panicked {
+				t.Errorf("%s dengan %s membuat handler panic sebelum menolak metode; "+
+					"harus 405 Method Not Allowed lebih dulu", tc.name, tc.wrong)
+				return
+			}
+			if rec.Code != http.StatusMethodNotAllowed {
+				t.Errorf("%s dengan %s dijawab %d, padahal harus 405 Method Not Allowed "+
+					"(kalau %d, permintaan metode salah sudah masuk ke badan handler)",
+					tc.name, tc.wrong, rec.Code, tc.bodyCode)
 			}
 		})
 	}

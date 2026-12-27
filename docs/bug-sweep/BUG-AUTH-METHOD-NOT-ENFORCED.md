@@ -1,6 +1,6 @@
 # BUG-AUTH-METHOD-NOT-ENFORCED — rute auth menerima metode HTTP apa pun
 
-Status: **PARTIAL** — 8 rute identitas P0 ditutup dan diuji; 26 rute lain masih terbuka.
+Status: **PARTIAL** — 10 rute ditutup dan diuji (batch 1 + batch 2); 24 rute lain masih terbuka.
 Tanggal temuan: 2026-12-27. Service: `backend/auth-service`.
 
 ## Ringkasan
@@ -78,15 +78,46 @@ Ronde ini gagal tiga kali sebelum berhasil, dan penyebabnya bukan kode:
 Pelajaran yang berlaku untuk ronde berikutnya: baca blok handler dengan `read`/`grep` sebelum
 menyunting, dan mutasi dengan jumlah baris yang dihitung, bukan dicocokkan sebagai string.
 
-## Masih terbuka — 26 rute, TIDAK diklaim selesai
+## Batch 2 — dua rute lagi (2026-12-27)
+
+Metode dari pemanggil nyata, bukan tebakan:
+
+| Handler | Metode | Pemanggil terverifikasi |
+|---|---|---|
+| `GeneratePresignedURL` | GET | `android-app-customer/.../TEMBUSApiService.kt:519` (`@GET("api/v1/auth/presign")`) |
+| `LogLocalSecurity` | POST | `android-app/.../TEMBUSApiService.kt:169` (`@POST("api/v1/couriers/local-security-log")`) |
+
+Merah lebih dulu, dengan bentuk kegagalan yang berbeda per handler — dan perbedaan itu
+penting karena menunjukkan dua jenis salah-lapor:
+
+```
+GeneratePresignedURL dengan POST dijawab 400  (metode salah dilaporkan sebagai input salah)
+LogLocalSecurity     dengan GET  dijawab 401  (metode salah dilaporkan sebagai token salah)
+```
+
+Sesudah guard: keduanya 405. Uji mutasi menghapus tepat blok guard `LogLocalSecurity` (baris
+1162–1168) mengembalikan 401 → dipulihkan hijau. `go vet ./...` exit 0, keenam paket `ok`,
+batch 1 tetap hijau.
+
+Catatan metode kerja: percobaan mutasi pertama saya gagal karena menghapus tujuh baris
+alih-alih enam (komentar ikut terhitung) sehingga muncul galat build, bukan galat test —
+mutasi yang salah bentuk tidak membuktikan apa pun, dan sudah diulang dengan jumlah yang
+dihitung.
+
+## Masih terbuka — 24 rute, TIDAK diklaim selesai
 
 Rute admin dan kurir yang belum menegakkan metode (semua berprefiks `/api/v1`):
 `admin/users`, `admin/users/role`, `admin/audit-logs`, `admin/couriers`, `admin/couriers/verify`,
 `admin/couriers/suspend`, `admin/couriers/zones`, `couriers/register`, `couriers/documents`,
-`couriers/me`, `couriers/verify-liveness`, `couriers/verify-ktp`, `couriers/local-security-log`,
+`couriers/me`, `couriers/verify-liveness`, `couriers/verify-ktp`,
 `users/me`, `users/me/photo`, `auth/refresh`, `auth/logout`, `auth/2fa/complete`, `auth/register`,
-`auth/presign`, `auth/2fa/setup`, `auth/2fa/verify`, plus `/health`, `/ready`, `/uploads/`, dan
+`auth/2fa/setup`, `auth/2fa/verify`, plus `/health`, `/ready`, `/uploads/`, dan
 satu rute `agreements` yang diresolusi sebagai `Request`.
 
 Metode tiga rute 2FA **belum terverifikasi** — pemanggilnya tidak ditemukan di permukaan klien
 mana pun, jadi sengaja tidak ditegakkan. Statusnya UNKNOWN, bukan "selesai".
+
+`couriers/verify-liveness` dan `couriers/verify-ktp` sengaja tetap di daftar ini walau routing
+gateway-nya sudah diperbaiki (`BUG-GATEWAY-COURIER-IDENTITY-UNROUTED.md`): rute itu kini
+terjangkau, tetapi handler-nya masih menerima metode apa pun. Routing dan penegakan metode adalah
+dua cacat berbeda yang harus ditutup sendiri-sendiri.

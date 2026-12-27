@@ -1159,6 +1159,13 @@ func (h *AuthHandler) HandleAdminSetCourierProfilePhoto(w http.ResponseWriter, r
 // @Success 200 {object} map[string]string
 // @Router /couriers/local-security-log [post]
 func (h *AuthHandler) LogLocalSecurity(w http.ResponseWriter, r *http.Request) {
+	// POST-only. The caller is android-app courier TEMBUSApiService.kt:169
+	// (@POST). Without this guard a wrong method reaches the auth check first and
+	// is answered 401, which misreports a routing/method defect as a token defect.
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	userID := middleware.GetUserIDFromContext(r.Context())
 	if userID == "" {
 		middleware.WriteError(w, http.StatusUnauthorized, "ERR_UNAUTHORIZED", "Missing or invalid token", middleware.GetCorrelationID(r.Context()), middleware.GetRequestID(r.Context()), middleware.GetTraceID(r.Context()))

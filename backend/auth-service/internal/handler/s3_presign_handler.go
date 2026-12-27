@@ -18,6 +18,13 @@ func NewS3PresignHandler(storageSvc service.StorageService) *S3PresignHandler {
 }
 
 func (h *S3PresignHandler) GeneratePresignedURL(w http.ResponseWriter, r *http.Request) {
+	// GET-only. The caller is android-app-customer TEMBUSApiService.kt:519
+	// (@GET). Without this guard a wrong method falls into the handler body and
+	// is answered as a validation error (400), which hides the real defect.
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	filename := r.URL.Query().Get("filename")
 	contentType := r.URL.Query().Get("contentType")
 
