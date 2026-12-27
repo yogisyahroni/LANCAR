@@ -688,6 +688,64 @@ menghapus lima baris alih-alih empat (galat build, bukan galat test).
 auth/presign, 2fa/*, health, ready, uploads, agreements). Tiga rute 2FA berstatus **UNKNOWN** — pemanggilnya
 tidak ditemukan, jadi metodenya tidak ditebak. Rincian di `docs/bug-sweep/BUG-AUTH-METHOD-NOT-ENFORCED.md`.
 
+## Gerbang drift handler vs kontrak OpenAPI (`66509d3d`, 2026-12-27)
+
+FASE 1.3 menuntut tiap service punya kontrak dengan gerbang CI yang gagal bila handler dan
+spesifikasi berbeda. Sebelum ini yang ada hanya kontrak, tanpa apa pun yang mendeteksi selisihnya.
+
+Yang dibangun: `scripts/openapi_route_drift.mjs` + baseline ratchet
+`scripts/openapi-route-drift-baseline.json`, dengan penjaga
+`scripts/openapi_route_drift.test.mjs` (8 test) dan `scripts/openapi_route_drift_basepath.test.mjs`
+(6 test).
+
+Angka terukur pada commit ini (**VERIFIED**, dijalankan lokal pada `66509d3d`):
+
+| service | rute | infra | tanpa kontrak | izin baseline | kontrak yatim |
+|---|---|---|---|---|---|
+| auth-service | 50 | 5 | 37 | 37 | 0 |
+| order-service | 184 | 4 | 173 | 173 | 0 |
+| payment-service | 31 | 2 | 0 | 0 | 0 |
+| admin-service | 693 | 1 | 0 | 0 | 0 |
+
+`admin-service` belum pernah terukur sebelumnya: ekstraktor Express membaca `src/routes.ts` plus tujuh
+`src/routes/*.routes.ts`, dan semua path di sana ditulis absolut sehingga tidak ada prefix mount yang
+ditebak. 582 path kontrak menutupi 693 rute terdaftar.
+
+Kontrol positif yang membuat angka itu sah: service yang ekstraksinya NOL digagalkan sebagai
+`EXTRACT_EMPTY`. Tanpa itu, ekstraktor rusak akan melaporkan 0 drift untuk semua service dan tampak
+sempurna (AGENTS.md §16.4).
+
+**Dua kesalahan aturan `basePath` tertangkap sebelum gerbang dipakai**, dan keduanya sekarang dikunci
+test: (1) menebak "path absolut" dari nama segmen merusak 5 entri `auth-service` (`/auth/logout` justru
+relatif terhadap `/api/v1`); (2) menempelkan prefix ke path yang sudah lengkap melahirkan 19 yatim
+palsu di `payment-service`. Aturan yang benar: prefix dilewati bila path dimulai dengan segmen pertama
+`basePath`.
+
+Tujuh entri kontrak yatim ditutup pada commit yang sama — lihat tabel rute identitas/kontrak di atas
+untuk pola yang sama. Akar masalahnya berbeda per service: anotasi swaggo usang (`auth-service`),
+path param yang tidak ada (`order-service`, dengan parameter sebenarnya di query menurut
+`parcel_handler.go:358`), dan rute yang di-mount di ROOT di luar `basePath` (`payment-service`,
+ditandai ekstensi vendor `x-served-at-root`).
+
+CI `66509d3d`: `Task Evidence Gate`, `Security Scan Pipeline`, dan `Coverage Gate` **success**;
+`CI/CD Staging` masih `in_progress` saat pemantauan berakhir — **belum** disebut hijau penuh.
+
+### Gerbang ini sekarang terpasang di CI
+
+Disisipkan ke job `repo-gates` di `.github/workflows/staging.yml` — job yang memang bertugas menjalankan
+gerbang repo tanpa layanan apa pun, bukan workflow baru (goal melarang tabel/workflow paralel, dan §14.7
+menjadikan workflow berkas bersama).
+
+Dua langkah ditambahkan: `Contract gate guard tests` (menjalankan 14 test penjaga) dan
+`Fail when a handler route drifts from its OpenAPI contract` (gerbangnya sendiri).
+
+Gerbang ini sebelumnya hidup hanya di mesin agent selama beberapa ronde: angkanya sudah terukur dan
+baseline-nya sudah ditulis, tetapi tidak ada satu pun workflow yang memanggilnya — persis pola "gerbang
+yang tidak dipanggil tidak menjaga apa pun" yang komentar `repo-gates` sendiri sebut.
+
+Bukti yang dijalankan sebelum commit: YAML sah (29 job, `repo-gates` 9 langkah), 14 test hijau,
+gerbang `OK: tidak ada drift kontrak baru.`
+
 ## Routing identitas kurir — 3 dari 6 rute kini terjangkau (2026-12-27)
 
 Gateway mengarahkan seluruh `/api/v1/couriers` ke `order-service`, sementara enam handler identitas

@@ -42,6 +42,24 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      # Gerbang drift handler vs kontrak OpenAPI. Gagal bila kontrak menyebut
+      # rute tanpa handler, atau bila rute baru bertambah tanpa entri kontrak di
+      # atas izin baseline (scripts/openapi-route-drift-baseline.json).
+      #
+      # Gerbang ini sempat hidup hanya di mesin agent selama beberapa ronde:
+      # angka drift-nya sudah terukur dan baseline-nya sudah ditulis, tetapi
+      # tidak ada satu pun workflow yang memanggilnya. Itu persis pola yang
+      # komentar job ini sebut di atas — gerbang yang tidak dipanggil tidak
+      # menjaga apa pun.
+      - name: Contract gate guard tests
+        run: |
+          node --test scripts/openapi_route_drift.test.mjs
+          node --test scripts/openapi_route_drift_basepath.test.mjs
+      - name: Fail when a handler route drifts from its OpenAPI contract
+        run: node scripts/openapi_route_drift.mjs
       - name: Fail when an order-service file exceeds its line budget
         shell: bash
         run: bash scripts/check-order-service-line-budget.sh
