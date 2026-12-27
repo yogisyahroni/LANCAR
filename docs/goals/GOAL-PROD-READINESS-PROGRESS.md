@@ -220,6 +220,33 @@ field terstruktur seperti `recipient_phone` tidak dicakup perubahan ini.
 
 ---
 
+## Ronde berjalan — permukaan admin untuk antrean identitas
+
+Endpoint antrean tinjauan identitas sudah terkirim (`59054d6c`), tetapi belum ada layar yang
+memakainya, sehingga kolom admin dashboard di matriks masih `BELUM`. Ronde ini menutup permukaan itu
+dengan `admin-dashboard/src/pages/CourierIdentityReview.tsx`, mengikuti pola `pages/RiskReview.tsx`
+yang sudah ada (react-query, `api` axios, `toast`, `StatusBadge`, `createClientId` untuk idempotency).
+
+Rute `/courier-identity-reviews` didaftarkan dengan `ProtectedRoute` untuk peran yang sama dengan
+`requireRole` di backend, dan menunya masuk grup yang sama dengan Risk Review.
+
+Keadaan yang ditangani: memuat, kosong, galat daftar, galat detail, alasan wajib sebelum tombol aktif,
+tombol nonaktif saat proses, konfirmasi `alertdialog` untuk aksi merusak, dan **409** dengan pesan
+khusus bahwa admin lain sudah memutuskan (plus muat ulang antrean). Proyeksi dokumen tidak memuat
+`storage_key` maupun `file_url`, sama seperti controller-nya.
+
+Bukti dijalankan: `npx tsc --noEmit` exit 0; `npx eslint` pada berkas baru exit 0 tanpa warning.
+Lint pada tiga berkas menyebut 0 error / 9 warning, delapan di antaranya sudah ada sebelumnya di
+`DashboardLayout.tsx` dan bukan dari perubahan ini.
+
+**Belum diklaim:** belum ada test render halaman (`admin-dashboard` belum punya harness untuk itu);
+uji browser `NOT_RUN` karena tidak ada server yang dijalankan ronde ini; aksesibilitas baru sebatas
+label dan `aria-label`, belum diuji pembaca layar; paginasi UI belum ada (mengikuti batas backend 250);
+layar Android kurir untuk status tinjauan belum disentuh. Rincian di
+`docs/task-evidence/COURIER-IDENTITY-QUEUE-UI.md`.
+
+---
+
 ## Catatan lingkungan
 
 - `AGENTS.md` diubah pemilik dan **belum di-commit** saat ronde ini dimulai. Saya tidak menyentuhnya
