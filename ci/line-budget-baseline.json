@@ -317,7 +317,6 @@
   "backend/auth-service/internal/repository/google_auth_repository.go": 423,
   "backend/auth-service/internal/repository/postgres_repository.go": 767,
   "backend/auth-service/internal/service/agreement_service.go": 596,
-  "backend/auth-service/internal/service/auth_service.go": 1844,
   "backend/auth-service/internal/service/google_auth_service.go": 1301,
   "backend/developer-platform-service/internal/auth_crypto_policy.go": 342,
   "backend/developer-platform-service/internal/handler.go": 602,
