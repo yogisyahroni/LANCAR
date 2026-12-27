@@ -7,6 +7,7 @@ reaches LIMIT). Run with --update to lower/remove stale entries.
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -54,6 +55,8 @@ def is_generated(path):
 
 
 def line_count(path):
+    if not os.path.exists(path):
+        return 0
     with open(path, encoding="utf-8", errors="replace") as handle:
         return len(handle.read().splitlines())
 
@@ -78,7 +81,7 @@ def main():
     baseline = load_baseline()
     counts = {}
     for path in tracked_files():
-        if is_candidate(path) and not is_generated(path):
+        if is_candidate(path) and not is_generated(path) and os.path.exists(path):
             counts[path] = line_count(path)
 
     failures = []
