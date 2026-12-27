@@ -85,10 +85,19 @@ pernah mengubah apa pun. Percobaan kedua memakai target yang benar.
 
 ## Yang tidak diklaim
 
-- **Hanya `order-service`.** Tiga service lain punya util penyamarannya sendiri
-  (`merchant-service/internal/util/mask_phone.go:26`, `admin-service/src/controllers/order/_shared.ts:304`,
-  `auth-service/internal/service/otp_utils.go:79`). Perilakunya **belum diperiksa** di ronde ini dan
-  bisa punya cacat yang sama; menyamakannya jadi satu util lintas bahasa adalah pekerjaan terpisah.
+- **Tiga service lain: sudah diperiksa, dan tidak menderita cacat yang sama.** Ini koreksi terhadap
+  versi awal dokumen ini yang menyebut "belum diperiksa":
+
+  | Util | Sifat | Hasil |
+  |---|---|---|
+  | `merchant-service/internal/util/mask_phone.go:26` | menyamarkan **seluruh nilai field** (digit diekstrak, 4 awal + 2 akhir) | `"+62 812-3456-7890"` → `"0812-XXXX-XX90"`; idempoten |
+  | `admin-service/src/controllers/order/_shared.ts:304` | menyamarkan **seluruh nilai field** (setiap digit ber-≥4 digit di belakangnya) | `"081234567890"` → `"********7890"`; pemisah dibuang |
+  | `auth-service/internal/service/otp_utils.go:79` | menyamarkan **seluruh nilai field** (prefix + bintang + 4 akhir) | `"+6281234567890"` → `"+62****4567890"` |
+
+  Ketiganya menerima satu nilai utuh, bukan teks bebas, sehingga tidak punya masalah pemindai yang
+  dialami `order-service` (yang harus menemukan nomor **di dalam** kalimat). Perilaku admin-service
+  dikunci test baru `admin-service/src/controllers/order/maskPhone.test.ts` (4 test hijau).
+  Dua lainnya belum punya test pengunci — dicatat sebagai sisa risiko, bukan sebagai klaim aman.
 - **Belum ada test end-to-end** yang mengirim chat berisi nomor lalu membacanya kembali dari API;
   yang dibuktikan adalah fungsi penyamarannya.
 - **Penyamaran hanya di teks.** Nomor pada field terstruktur (mis. `recipient_phone` di response

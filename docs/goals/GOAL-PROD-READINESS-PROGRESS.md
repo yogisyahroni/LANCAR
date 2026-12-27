@@ -274,6 +274,30 @@ multi-pihak SOS level 2/3 masih `NOT_RUN`.
 
 ---
 
+## Ronde berjalan — klaim penyamaran kontak ditutup dengan bukti
+
+`BUG-CHAT-MASK-BYPASS.md` sebelumnya menyatakan tiga util penyamaran lain (merchant-service,
+admin-service, auth-service) "belum diperiksa". Ronde ini menutup klaim itu dari kode:
+
+| Util | Sifat | Hasil |
+|---|---|---|
+| `merchant-service/internal/util/mask_phone.go:26` | menyamarkan seluruh nilai field | `"+62 812-3456-7890"` → `"0812-XXXX-XX90"` |
+| `admin-service/src/controllers/order/_shared.ts:304` | menyamarkan seluruh nilai field | `"081234567890"` → `"********7890"` |
+| `auth-service/internal/service/otp_utils.go:79` | menyamarkan seluruh nilai field | `"+6281234567890"` → `"+62****4567890"` |
+
+Ketiganya menerima satu nilai utuh, bukan teks bebas, sehingga tidak terkena kelas cacat yang dialami
+`order-service` (pemindai teks yang tidak mengenali titik/kurung dan merusak tanggal).
+
+Perilaku admin-service kini dikunci test baru `admin-service/src/controllers/order/maskPhone.test.ts`:
+4 test hijau (`PASS`, exit 0). Satu asersi pertama saya salah — saya mengira prefix `+62` dipertahankan,
+padahal seluruh digit kecuali empat terakhir disamarkan — dan asersinya diperbaiki ke bentuk yang
+benar-benar dipakai, bukan test-nya dilonggarkan.
+
+**Belum diklaim:** dua util lain (merchant-service, auth-service) belum punya test pengunci; tidak ada
+test end-to-end lewat API; field terstruktur seperti `recipient_phone` tidak dicakup.
+
+---
+
 ## Catatan lingkungan
 
 - `AGENTS.md` diubah pemilik dan **belum di-commit** saat ronde ini dimulai. Saya tidak menyentuhnya
