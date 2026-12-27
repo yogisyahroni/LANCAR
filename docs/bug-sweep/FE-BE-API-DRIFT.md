@@ -161,6 +161,35 @@ Angka di bawah dari perbandingan himpunan, belum diverifikasi tangan per rute se
 |---|---|---|---|
 | `/api/internal/*` (payment, integration-gateway, order) | banyak | 0 (memang) | internal antar-service, bukan untuk klien — **jangan dihapus** |
 | `/admin/*` di `admin-service` | 569 | 364 pemanggilan | 205 rute tidak punya pemanggil terdeteksi; kandidat pemangkasan **setelah** diverifikasi satu per satu |
+| `admin/users`, `admin/users/role` di `auth-service` | 2 | **0** | terdaftar tetapi **tidak terjangkau gateway** dan tanpa pemakai — lihat C1 di bawah |
+
+### C1 — dua rute admin `auth-service` yang tidak terjangkau dan tidak dipakai (2026-12-27)
+
+Ini bukan sekadar "tanpa pemakai": rute-nya **tidak bisa dicapai** lewat gateway, jadi statusnya
+kode mati yang tidak berbahaya hari ini tetapi akan menipu orang yang mengira fitur manajemen user
+admin sudah ada.
+
+| # | Klaim | Label | Sumber |
+|---|---|---|---|
+| 1 | `auth-service` mendaftarkan `/api/v1/admin/users` dan `/api/v1/admin/users/role` | VERIFIED | `backend/auth-service/cmd/api/main.go:479-480` |
+| 2 | Gateway mengarahkan seluruh `/api/v1/admin` ke `admin-service`, dengan penulisan ulang `^/api/v1/admin` → `/admin` | VERIFIED | `backend/api-gateway/src/index.ts:1955-1959` |
+| 3 | `admin-service` memasang router-nya tanpa prefiks tambahan (`routes.use(adminRoutes)`), dan `admin.routes.ts` memakai jalur lengkap `/admin/...` | VERIFIED | `backend/admin-service/src/routes.ts:37`, `src/routes/admin.routes.ts:20` |
+| 4 | `/admin/users` **tidak ada** di `admin-service` | VERIFIED | grep 0 hasil, kontrol positif `admin/audit-logs` = 2 pada pindai yang sama (`admin.routes.ts:129-130`) |
+| 5 | Tidak ada klien web yang memanggil `/admin/users` | VERIFIED | 0 hasil di `admin-dashboard/`, `frontend/`, `merchant-web/`, `landing-page/`, kontrol positif `admin/couriers` = **17** pada pindai yang sama |
+| 6 | Akibatnya rute itu 404 bila dipanggil lewat gateway | **INFERRED** | gabungan 1–5; belum dieksekusi sebagai permintaan HTTP |
+
+**Keputusan yang saya ambil (reversibel, §16.11):** tidak menghapus dan tidak mengalihkan rute ini di
+ronde itu. Menghapusnya menyentuh jalur authz admin, sedangkan mengalihkannya berarti menghidupkan
+permukaan yang belum punya pemakai. Keduanya butuh keputusan pemilik; yang saya lakukan hanya
+mencatatnya agar tidak lagi terlihat seperti fitur yang berfungsi. Bila pemilik memilih menghidupkan
+manajemen user admin, jalur yang benar adalah menambah handler di `admin-service` (layanan yang
+benar-benar menerima lalu lintas `/api/v1/admin`), bukan mengalihkan prefiks admin ke `auth-service`.
+
+**Koreksi metode saya sendiri:** pindai pertama untuk klaim 5 mengembalikan 0 untuk **semua** pola,
+termasuk `admin/audit-logs` dan `admin/couriers` yang jelas dipanggil. Penyebabnya saya menyalurkan
+array path (string) ke `Select-String`, sehingga yang dicari adalah isi string path-nya, bukan isi
+berkas. Angka dari pindai itu saya buang dan saya ulang dengan pembacaan berkas sungguhan. Tanpa
+kontrol positif, "0 pemanggil" di sini akan menjadi tuduhan palsu.
 
 **Prioritas:** kategori ini paling mudah menghasilkan kerusakan. Menghapus rute "tanpa pemakai"
 berdasarkan grep akan membunuh rute yang dipanggil Android lewat URL yang dirakit dari konstanta.
