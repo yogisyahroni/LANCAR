@@ -211,6 +211,16 @@ const directProxyPolicies: DirectProxyPolicy[] = [
     bulkhead: new Bulkhead(resolveBulkheadLimit('order-service')), observeResponse: false,
   },
   {
+    // Courier identity/KYC is owned by auth-service
+    // (backend/auth-service/cmd/api/main.go:472-473). The broad entry below
+    // claims the whole '/api/v1/couriers' prefix for order-service, which does
+    // not register these paths. policies.find() is first-match-wins
+    // (src/resilience/directProxy.ts:43), so this must precede it.
+    matches: (path) => path === '/api/v1/couriers/verify-liveness' || path === '/api/v1/couriers/verify-ktp',
+    serviceName: 'auth-service', breaker: authBreaker,
+    bulkhead: authBulkhead, observeResponse: true,
+  },
+  {
     matches: (path) => path.startsWith('/api/v1/couriers'),
     serviceName: 'order-service', breaker: orderBreaker,
     bulkhead: new Bulkhead(resolveBulkheadLimit('order-service')), observeResponse: true,
@@ -1183,6 +1193,33 @@ app.use(createProxyMiddleware({
 }));
 
 // Couriers Service (Order-related actions)
+// Courier identity/KYC is owned by auth-service
+// (backend/auth-service/cmd/api/main.go:472-473), but the broad '/api/v1/couriers'
+// proxy below claims the whole prefix for order-service, which does not register
+// these paths. Express runs app.use in registration order, so this must come
+// first or the request never reaches its handler.
+app.use(createProxyMiddleware({
+  pathFilter: (pathname: string) => pathname === '/api/v1/couriers/verify-liveness' || pathname === '/api/v1/couriers/verify-ktp',
+  target: AUTH_SERVICE_URL,
+  changeOrigin: true,
+  on: {
+    proxyReq: (proxyReq: any, req: any) => {
+      logProxyForward('courier_identity', req, AUTH_SERVICE_URL);
+      prepareProxyRequest(proxyReq, req);
+    },
+    proxyRes: (proxyRes: any) => {
+      recordBreakerOutcome(authBreaker, proxyRes.statusCode);
+    },
+    error: (err: Error, req: any, res: any) => {
+      recordBreakerFailure(authBreaker);
+      logProxyError('courier_identity', AUTH_SERVICE_URL, err, req as Request);
+      if (canWriteProxyError(res)) {
+        res.status(503).json(upstreamUnavailableBody('Authentication service is currently unavailable'));
+      }
+    },
+  },
+}));
+
 app.use(createProxyMiddleware({
   pathFilter: '/api/v1/couriers',
   target: ORDER_SERVICE_URL,
