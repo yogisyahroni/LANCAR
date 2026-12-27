@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 
 	"tembus/merchant-service/internal/domain"
@@ -28,29 +29,51 @@ import (
 // atomic, karena mock di paket ini tidak mengimplementasikan
 // `InviteAcceptanceRepository`.
 
-type recordingStaffHandler struct{ buf *bytes.Buffer }
+// PartialRejectOrder mencatat lewat goroutine (edit_order_service.go
+// notifyCustomerOrderUpdated), jadi penulis log dan pembaca buffer berjalan
+// bersamaan. bytes.Buffer polos tidak aman untuk itu: `go test -race` melaporkan
+// DATA RACE di dalam fake ini, bukan di kode produksi. Penguncian di sini menjaga
+// bukti tetap sah tanpa melonggarkan asersi.
+type syncLogBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncLogBuffer) writeString(s string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.buf.WriteString(s)
+}
+
+func (b *syncLogBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+type recordingStaffHandler struct{ buf *syncLogBuffer }
 
 func (h recordingStaffHandler) Enabled(context.Context, slog.Level) bool { return true }
 func (h recordingStaffHandler) Handle(_ context.Context, rec slog.Record) error {
-	h.buf.WriteString(rec.Level.String())
-	h.buf.WriteString(" ")
-	h.buf.WriteString(rec.Message)
+	h.buf.writeString(rec.Level.String())
+	h.buf.writeString(" ")
+	h.buf.writeString(rec.Message)
 	rec.Attrs(func(a slog.Attr) bool {
-		h.buf.WriteString(" ")
-		h.buf.WriteString(a.Key)
-		h.buf.WriteString("=")
-		h.buf.WriteString(a.Value.String())
+		h.buf.writeString(" ")
+		h.buf.writeString(a.Key)
+		h.buf.writeString("=")
+		h.buf.writeString(a.Value.String())
 		return true
 	})
-	h.buf.WriteString("\n")
+	h.buf.writeString("\n")
 	return nil
 }
 func (h recordingStaffHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
 func (h recordingStaffHandler) WithGroup(string) slog.Handler      { return h }
 
-func captureStaffLogs(t *testing.T) *bytes.Buffer {
+func captureStaffLogs(t *testing.T) *syncLogBuffer {
 	t.Helper()
-	buf := &bytes.Buffer{}
+	buf := &syncLogBuffer{}
 	prev := slog.Default()
 	slog.SetDefault(slog.New(recordingStaffHandler{buf: buf}))
 	t.Cleanup(func() { slog.SetDefault(prev) })
