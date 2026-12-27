@@ -468,7 +468,6 @@
   "backend/payment-service/internal/repository/postgres_repository.go": 713,
   "backend/payment-service/internal/service/bnpl_service.go": 634,
   "backend/payment-service/internal/service/bnpl_service_test.go": 682,
-  "backend/payment-service/internal/service/wallet_service.go": 1584,
   "backend/payment-service/internal/service/withdraw_security_test.go": 544,
   "backend/routing-service/internal/routing/selector_test.go": 340,
   "backend/routing-service/main.go": 437,
