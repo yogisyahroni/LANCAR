@@ -35,6 +35,28 @@ const MONEY_ROUTES = [
     route: "/admin/finance/merchant-settlements/configs",
     why: 'mengubah konfigurasi settlement merchant',
   },
+  // Empat berikut ditemukan oleh sapuan menyeluruh (bukan sampel nama rute):
+  // dari 35 rute mutasi uang, 31 sudah ber-requireRole sendiri dan 4 tidak.
+  {
+    method: 'patch',
+    route: "/admin/finance/payout-accounts/:id",
+    why: 'mengubah status akun pencairan kurir',
+  },
+  {
+    method: 'post',
+    route: "/admin/finance/payouts/dispatch-approved",
+    why: 'menjalankan pengiriman pencairan yang sudah disetujui',
+  },
+  {
+    method: 'post',
+    route: "/admin/finance/payouts/reconcile",
+    why: 'menjalankan rekonsiliasi pencairan',
+  },
+  {
+    method: 'patch',
+    route: "/admin/finance/merchant-settlements/merchants/:merchantId/verify-bank",
+    why: 'memverifikasi rekening bank merchant untuk settlement',
+  },
 ];
 
 // Peran yang boleh memindahkan uang. `cs_agent` dan `zone_manager` sengaja
@@ -89,5 +111,24 @@ describe('authorization on admin money routes', () => {
     for (const { method, route } of withIdem) {
       expect(routeLine(adminRoutes, method, route)).toContain('requireIdempotencyKey');
     }
+  });
+
+  // Penjaga kelengkapan. Test di atas mengunci rute yang SUDAH diketahui;
+  // test ini menangkap rute uang BARU yang ditambahkan tanpa requireRole.
+  // Tanpa ini, daftar delapan rute hanya menjawab "yang saya tahu sudah aman".
+  it('tidak ada rute mutasi uang yang hanya bergantung pada gate prefix /admin', () => {
+    const MONEY_SURFACE = /\/admin\/(finance|payout|payouts|settlement|refund|reconcil|wallet|ledger|aggregator-finance|economics)/i;
+    const MUTATION = /^adminRoutes\.(post|patch|put|delete)\(\s*['"]([^'"]+)['"]/;
+
+    const unguarded: string[] = [];
+    for (const line of adminRoutes.split('\n')) {
+      const m = line.match(MUTATION);
+      if (!m) continue;
+      const [, verb, route] = m;
+      if (!MONEY_SURFACE.test(route)) continue;
+      if (!/requireRole\(\[/.test(line)) unguarded.push(`${verb.toUpperCase()} ${route}`);
+    }
+
+    expect(unguarded).toEqual([]);
   });
 });

@@ -22,6 +22,13 @@ memindahkan uang". Empat rute mutasi pencairan tidak memperketatnya sendiri — 
 | `PATCH /admin/finance/payout-requests/:id` | idem |
 | `PATCH /admin/finance/payouts/:id` | idem |
 | `PUT /admin/finance/merchant-settlements/configs` | idem |
+| `PATCH /admin/finance/payout-accounts/:id` | idem (temuan sapuan kedua) |
+| `POST /admin/finance/payouts/dispatch-approved` | idem (temuan sapuan kedua) |
+| `POST /admin/finance/payouts/reconcile` | idem (temuan sapuan kedua) |
+| `PATCH /admin/finance/merchant-settlements/merchants/:merchantId/verify-bank` | idem (temuan sapuan kedua) |
+
+Delapan rute, bukan empat. Empat yang terakhir ditemukan hanya setelah membaca **setiap** rute mutasi di
+bawah permukaan uang (35 rute: 31 ber-`requireRole` sendiri, 4 tidak), bukan dengan sampel nama rute.
 
 `requireTotp` dan `requireIdempotencyKey` yang sudah ada dipertahankan — perbaikan authz tidak boleh
 melepas pertahanan lain. Urutannya `requireRole` sebelum `requireTotp`, supaya permintaan yang ditolak
@@ -52,7 +59,7 @@ peran tidak lebih dulu meminta TOTP.
 3. **Hijau sesudah perbaikan:**
 
 ```
-npx jest src/financeRouteAuthz.test.ts   Tests: 9 passed, 9 total
+npx jest src/financeRouteAuthz.test.ts   Tests: 18 passed, 18 total
 npx tsc --noEmit                          exit 0
 npx jest src/platformHardeningContract.test.ts \
          src/merchantOnboardingLifecycleContract.test.ts \

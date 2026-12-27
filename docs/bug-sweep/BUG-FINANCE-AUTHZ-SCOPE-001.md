@@ -71,14 +71,42 @@ Test baru: `backend/admin-service/src/financeRouteAuthz.test.ts` (9 kasus).
 5. Kontrak rute tetangga tidak regresi: `platformHardeningContract`, `merchantOnboardingLifecycleContract`,
    `merchantCatalogModerationContract` → `24 passed`.
 
+## Sapuan menyeluruh (DIPERBARUI 2026-12-27)
+
+Sapuan awal membaca rute yang memuat `finance|payout|settlement|refund|reconcil`, dan itu **tidak**
+menjamin kelengkapan. Sapuan kedua memeriksa **setiap** rute mutasi (`post|patch|put|delete`) di bawah
+permukaan uang `finance|payout|payouts|settlement|refund|reconcil|wallet|ledger|aggregator-finance|economics`,
+bukan sampel nama:
+
+| Ukuran | Jumlah |
+|---|---|
+| rute mutasi uang dengan `requireRole` sendiri | **31** |
+| rute mutasi uang HANYA bergantung pada gate prefix | **4** (sebelum diperbaiki) |
+| total rute mutasi uang diperiksa | 35 |
+
+Empat yang tersisa dari sapuan kedua — dan itu berarti temuan di atas belum lengkap:
+
+| Metode + path | Kenapa berbahaya |
+|---|---|
+| `PATCH /admin/finance/payout-accounts/:id` | mengubah status akun pencairan kurir |
+| `POST /admin/finance/payouts/dispatch-approved` | menjalankan pengiriman pencairan yang sudah disetujui |
+| `POST /admin/finance/payouts/reconcile` | menjalankan rekonsiliasi pencairan |
+| `PATCH /admin/finance/merchant-settlements/merchants/:merchantId/verify-bank` | memverifikasi rekening bank merchant |
+
+Keempatnya kini juga ber-`requireRole(['super_admin','finance_admin'])`. Total **8 rute** uang
+diperketat pada commit ini, bukan 4.
+
+Agar tidak terulang, sapuan itu dipindahkan menjadi **penjaga permanen** di test
+(`tidak ada rute mutasi uang yang hanya bergantung pada gate prefix /admin`), sehingga rute uang baru
+yang ditambahkan tanpa `requireRole` langsung menggagalkan CI.
+
 ## Yang belum dibuktikan
 
-- Sapuan menyeluruh seluruh `admin.routes.ts` untuk rute uang lain yang juga hanya bergantung pada gate
-  prefix tujuh peran: **NOT_RUN**. Empat rute di atas ditemukan dengan membaca rute `finance|payout|
-  settlement|refund|reconcil`, bukan dengan perangkat yang menjamin kelengkapan.
 - Perilaku runtime terhadap database nyata (403 yang sebenarnya dikembalikan `requireRole`) tidak
   dijalankan di sini; test ini mengunci bentuk registrasi rute. Test perilaku per-peran menyusul saat
   skenario multi-pihak P0 dijalankan.
+- Filter permukaan uang memakai nama path. Rute yang menyentuh uang tetapi dinamai di luar kosakata itu
+  (mis. `admin/promos`, `admin/economics`) **belum** tersapu: `NOT_RUN`.
 
 ## Catatan review
 
