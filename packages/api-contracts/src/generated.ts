@@ -63,6 +63,9 @@ export type ApiPath =
   | '/admin/courier-enforcement/appeals'
   | '/admin/courier-enforcement/appeals/{appealId}'
   | '/admin/courier-growth-configs'
+  | '/admin/courier-identity/reviews'
+  | '/admin/courier-identity/reviews/{id}'
+  | '/admin/courier-identity/reviews/{id}/resolve'
   | '/admin/courier-incentive-campaigns/{id}'
   | '/admin/courier-incentive-campaigns/{id}/reconcile'
   | '/admin/courier-market-change-requests'
@@ -660,6 +663,9 @@ export type ApiOperationId =
   | 'listAdminCourierEnforcementAppeals'
   | 'reviewAdminCourierEnforcementAppeal'
   | 'listAdminCourierGrowthConfigs'
+  | 'listCourierIdentityReviews'
+  | 'getCourierIdentityReview'
+  | 'resolveCourierIdentityReview'
   | 'updateAdminCourierIncentive'
   | 'reconcileAdminCourierIncentive'
   | 'listAdminCourierMarketChangeRequests'
@@ -1338,6 +1344,9 @@ export type ApiPathMethods = {
   '/admin/courier-enforcement/appeals': 'get';
   '/admin/courier-enforcement/appeals/{appealId}': 'patch';
   '/admin/courier-growth-configs': 'get';
+  '/admin/courier-identity/reviews': 'get';
+  '/admin/courier-identity/reviews/{id}': 'get';
+  '/admin/courier-identity/reviews/{id}/resolve': 'post';
   '/admin/courier-incentive-campaigns/{id}': 'patch';
   '/admin/courier-incentive-campaigns/{id}/reconcile': 'post';
   '/admin/courier-market-change-requests': 'get';

@@ -28,6 +28,11 @@ adminRoutes.get('/admin/risk/reviews', requireRole(['super_admin', 'ops_security
 adminRoutes.get('/admin/gps/fraud-reviews', requireRole(['super_admin', 'ops_security', 'ops_admin']), (req, res) => controllers.listGPSFraudReviews(req, res));
 adminRoutes.get('/admin/risk/reviews/:id', requireRole(['super_admin', 'ops_security', 'ops_admin']), (req, res) => controllers.getRiskReview(req, res));
 adminRoutes.post('/admin/risk/reviews/:id/resolve', requireRole(['super_admin', 'ops_security', 'ops_admin']), requireTotp, requireIdempotencyKey('admin.risk_review.resolve'), (req, res) => controllers.resolveRiskReview(req, res));
+// RH-026 queue drain: the upload path sets identity_review_required, but until
+// these routes existed nothing in admin-service could read or decide it.
+adminRoutes.get('/admin/courier-identity/reviews', requireRole(['super_admin', 'ops_security', 'ops_admin']), (req, res) => controllers.listCourierIdentityReviews(req, res));
+adminRoutes.get('/admin/courier-identity/reviews/:id', requireRole(['super_admin', 'ops_security', 'ops_admin']), (req, res) => controllers.getCourierIdentityReview(req, res));
+adminRoutes.post('/admin/courier-identity/reviews/:id/resolve', requireRole(['super_admin', 'ops_security', 'ops_admin']), requireTotp, requireIdempotencyKey('admin.courier_identity.resolve'), (req, res) => controllers.resolveCourierIdentityReview(req, res));
 adminRoutes.get('/admin/courier-safety-events', (req, res) => controllers.listAdminCourierSafetyEvents(req, res));
 adminRoutes.patch('/admin/courier-safety-events/:id', requireRole(['super_admin', 'ops_security', 'ops_admin']), requireIdempotencyKey('admin.courier_safety_event.update'), (req, res) => controllers.updateAdminCourierSafetyEvent(req, res));
 adminRoutes.get('/admin/safety/incidents', requireRole(['super_admin', 'ops_security', 'ops_admin', 'cs_agent']), (req, res) => controllers.listAdminSafetyIncidents(req, res));

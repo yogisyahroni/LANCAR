@@ -127,7 +127,7 @@ AK=Android kurir, AC=Android customer, AM=Android merchant.
 | Fitur | B | O | CW | AD | MW | AK | AC | AM | Prioritas |
 |---|---|---|---|---|---|---|---|---|---|
 | Auth & OTP | ADA (`auth-service`) | ADA | ADA (pengiriman OTP customer diperbaiki 2026-12-26, penyimpanan OTP kini hash HMAC — `BUG-OTP-DELIVERY.md`, `BUG-OTP-STORAGE.md`) | NC | NC | NC | NC | ADA (penguncian per-identifier & per-IP terbukti lewat test 2026-12-27) | **P0** |
-| Onboarding & KYC kurir | ADA (`auth-service`) | ADA | NC | NC | — | NC | — | — | **P0** |
+| Onboarding & KYC kurir | ADA (`auth-service`: `POST /api/v1/couriers/verify-ktp` → `VerifyCourierKTP`, Verihubs + face match, tolak NIK ganda, 7 test identitas; **antrean review** `GET/POST /admin/courier-identity/reviews*` di `admin-service`, 9 test — `BUG-COURIER-IDENTITY-QUEUE.md`) | ADA (tiga rute antrean masuk kontrak `admin-service`: 582 path / 693 operasi) | NC | **BELUM** — endpoint ADA, halaman antrean belum dibuat | — | NC (`identity_review_required` dibaca `Models.kt:1573`; layar belum diperiksa) | — | — | **P0** |
 | Dispatch | ADA (`order-service`) | ADA | NC | NC | — | NC | NC | — | **P0** |
 | Tracking | ADA (`order-service`) | ADA | NC | NC | — | NC | NC | NC | **P0** |
 | Pembayaran & dompet | ADA (`payment-service`) | ADA (`docs/api/payment-service.openapi.json`, 31 path; metode 8/31 terverifikasi) | NC | NC | NC | NC | NC | NC | **P0** |

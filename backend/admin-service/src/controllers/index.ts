@@ -14,6 +14,7 @@ export * from './exceptionQueues.controller';
 // Couriers
 export * from './couriers.controller';
 export * from './courierIdentity.controller';
+export * from './courierIdentityReview.controller';
 export * from './faceVerifications.controller';
 export * from './courier/courierEnforcement.controller';
 export * from './courier/courierMarket.controller';

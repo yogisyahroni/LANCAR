@@ -93,6 +93,10 @@
       "description": "Operations under the courier-growth-configs area."
     },
     {
+      "name": "courier-identity",
+      "description": "Operations under the courier-identity area."
+    },
+    {
       "name": "courier-incentive-campaigns",
       "description": "Operations under the courier-incentive-campaigns area."
     },
@@ -2102,6 +2106,84 @@
           }
         },
         "x-source-controller": "listAdminCourierGrowthConfigs"
+      }
+    },
+    "/admin/courier-identity/reviews": {
+      "get": {
+        "operationId": "listCourierIdentityReviews",
+        "tags": [
+          "courier-identity"
+        ],
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Unmodelled response. Status and body are decided by the controller; see x-source-controller."
+          }
+        },
+        "x-source-controller": "listCourierIdentityReviews"
+      }
+    },
+    "/admin/courier-identity/reviews/{id}": {
+      "get": {
+        "operationId": "getCourierIdentityReview",
+        "tags": [
+          "courier-identity"
+        ],
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Unmodelled response. Status and body are decided by the controller; see x-source-controller."
+          }
+        },
+        "x-source-controller": "getCourierIdentityReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/admin/courier-identity/reviews/{id}/resolve": {
+      "post": {
+        "operationId": "resolveCourierIdentityReview",
+        "tags": [
+          "courier-identity"
+        ],
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Unmodelled response. Status and body are decided by the controller; see x-source-controller."
+          }
+        },
+        "x-source-controller": "resolveCourierIdentityReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-idempotency-scope": "admin.courier_identity.resolve"
       }
     },
     "/admin/courier-incentive-campaigns/{id}": {

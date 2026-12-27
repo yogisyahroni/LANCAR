@@ -162,6 +162,38 @@ klien dan belum diputuskan pemilik; `EXPLAIN` untuk query `UNION ALL` baru belum
 
 ---
 
+## Ronde berjalan — antrean review identitas kurir (P0 identitas)
+
+**Temuan yang mengoreksi matriks:** status KYC kurir tercatat `NC`, padahal verifikasinya ada dan
+teruji di `auth-service` (`POST /api/v1/couriers/verify-ktp` → `VerifyCourierKTP`, Verihubs + face
+match, tolak NIK ganda, tujuh test identitas). `NC` adalah artefak inventaris, bukan celah.
+
+**Celah yang benar-benar ada:** antrean review-nya buntu. Dua jalur menyalakan
+`courier_profiles.identity_review_required` (unggah KTP+selfie di
+`courierIdentity.controller.ts:128-137`, dan jatah percobaan habis di `auth_service.go:1638-1654`),
+tetapi tidak ada satu pun rute admin yang membacanya atau memutuskannya. Arah sebaliknya hanya
+`MarkIdentityVerified`, yang dipanggil verifikasi otomatis yang berhasil — justru yang tidak terjadi.
+
+**Ditutup** dengan tiga rute admin (`GET/POST /admin/courier-identity/reviews*`), RBAC + TOTP +
+idempotency, tanpa tabel baru: keputusan menulis `courier_documents` dan `audit_logs` yang sudah ada.
+Flag dibersihkan pada kedua keputusan (kalau tidak, satu-satunya jalan keluar adalah persetujuan) dan
+jatah percobaan di-reset saat approve.
+
+Bukti dijalankan: test merah lebih dulu (`Cannot find module './courierIdentityReview.controller'`),
+lalu sembilan test hijau, `tsc --noEmit` exit 0, dan suite penuh `admin-service`
+**165 suite lulus / 848 test lulus / 3 skipped**. `npm run openapi:generate` → 582 path, 693 operasi;
+`apiContract.test.ts` 4/4 lulus.
+
+Catatan metode: satu test gagal karena **asersi saya sendiri** menuntut SQL literal
+`identity_verification_attempts = 0` sementara kode memakai `CASE WHEN $2 = 'approve' THEN 0` —
+asersinya diperbaiki, bukan test-nya dilonggarkan. Dua kegagalan lain (`onDemandRealtimeScale`)
+flaky: asersi waktu dinding; berkas itu lulus sendiri dan `git status` membuktikan tidak saya sentuh.
+
+**Belum diklaim:** halaman antrean di `admin-dashboard` belum ada; test terhadap PostgreSQL sungguhan
+belum dijalankan (trigger dan `FOR UPDATE` INFERRED); notifikasi keputusan ke kurir belum dikirim.
+
+---
+
 ## Catatan lingkungan
 
 - `AGENTS.md` diubah pemilik dan **belum di-commit** saat ronde ini dimulai. Saya tidak menyentuhnya
