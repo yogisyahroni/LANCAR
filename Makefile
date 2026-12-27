@@ -147,8 +147,8 @@ test-coverage: ## Test dengan coverage report (auth-service)
 ## ─────────────────────────────────────────────
 ## LINTING & SECURITY
 ## ─────────────────────────────────────────────
-check-line-budget: ## Fail jika ada file .go order-service > 650 baris
-	@bash scripts/check-order-service-line-budget.sh
+check-line-budget: ## Fail jika file kode baru > 300 baris atau file baseline bertambah
+	@bash scripts/check-line-budget.sh
 
 # Catatan: admin-service TIDAK punya skrip `lint` (package.json-nya berisi test,
 # build, openapi:generate, …). `npm run lint` di sana dulu gagal dengan "Missing

@@ -60,9 +60,9 @@ jobs:
           node --test scripts/openapi_route_drift_basepath.test.mjs
       - name: Fail when a handler route drifts from its OpenAPI contract
         run: node scripts/openapi_route_drift.mjs
-      - name: Fail when an order-service file exceeds its line budget
+      - name: Fail when a tracked code file exceeds its line budget
         shell: bash
-        run: bash scripts/check-order-service-line-budget.sh
+        run: bash scripts/check-line-budget.sh
       - name: Fail when make test does not run every service
         shell: bash
         run: bash scripts/check-test-target-coverage.sh
