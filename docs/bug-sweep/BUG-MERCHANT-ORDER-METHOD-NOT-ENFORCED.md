@@ -182,6 +182,30 @@ path→handler, bukan nama fungsi saja.
 
 **Masih terbuka:** sekitar 16 rute lain belum disisir, dan service Go lain belum diaudit.
 
+## Lanjutan 2026-12-27 (keempat) — dua rute terakhir yang pemanggilnya terverifikasi
+
+Pengukuran ulang setelah batch ketiga memberi **14 rute** tersisa. Pemanggilnya diverifikasi satu per satu,
+dan hanya dua yang metodenya terbaca dari klien nyata:
+
+| Handler | Metode | Pemanggil terverifikasi |
+|---|---|---|
+| `MarkNoShow` | POST | `merchant-web/src/pages/Dining.tsx:161` |
+| `SetMenuItemAvailability` | POST | `merchant-web/src/pages/Menu.tsx:138` |
+
+Keduanya merah lebih dulu (401, bukan 405) → PASS setelah guard. Uji mutasi menghapus guard
+`SetMenuItemAvailability` → merah lagi dengan asersi tepat → dipulihkan hijau. 8 paket `ok`,
+`go vet` exit 0.
+
+**Dua belas rute sengaja dibiarkan UNKNOWN** karena pemanggilnya tidak ditemukan di merchant-web,
+admin-dashboard, maupun ketiga aplikasi Android: `operating-state/{id}/override`, `food-docs`,
+`operating-hours/closures{,/{id}}`, `menu/upload`, `merchant/upload`, `menu-categories/{id}`,
+`menu/{id}/inventory`, `menu/{id}/moderation`, `ads/performance`, `device-sessions/{id}/{sessionId}`,
+`staff/accept`. Menegakkan metode di sana berarti menebak, dan tebakan bisa memutus klien yang tidak
+terdeteksi pencarian saya.
+
+**Batas yang tidak diklaim:** ini menutup 19 dari 33 rute langsung-wired yang terukur; 12 tetap terbuka
+dengan alasan di atas, dan service Go lain belum diaudit dengan metode yang sama.
+
 ## Berkas
 
 - `internal/handler/order_method_guard_test.go` (baru — penjaga perilaku)

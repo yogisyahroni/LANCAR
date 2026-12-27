@@ -647,6 +647,22 @@ pasangan path→handler.
 
 **Masih terbuka:** ~16 rute lain belum disisir; service Go lain belum diaudit.
 
+### Lanjutan keempat: dua rute terakhir yang pemanggilnya terbaca
+
+Pengukuran ulang memberi **14 rute** tersisa; pemanggilnya diverifikasi satu per satu dan hanya dua yang
+metodenya terbaca dari klien nyata: `MarkNoShow` POST (`Dining.tsx:161`) dan `SetMenuItemAvailability` POST
+(`Menu.tsx:138`). Keduanya merah lebih dulu (401) → PASS setelah guard → uji mutasi menghapus guard
+`SetMenuItemAvailability` mengembalikan merah dengan asersi tepat. 8 paket `ok`, `go vet` exit 0.
+
+**Dua belas rute dibiarkan UNKNOWN** karena pemanggilnya tidak ditemukan di merchant-web, admin-dashboard,
+maupun ketiga aplikasi Android (`operating-state/{id}/override`, `food-docs`, `operating-hours/closures{,/{id}}`,
+`menu/upload`, `merchant/upload`, `menu-categories/{id}`, `menu/{id}/inventory`, `menu/{id}/moderation`,
+`ads/performance`, `device-sessions/{id}/{sessionId}`, `staff/accept`). Menegakkan metode di sana berarti
+menebak dan bisa memutus klien yang tidak terdeteksi.
+
+**Batas jujur:** 19 dari 33 rute langsung-wired tertutup; 12 tetap terbuka dengan alasan di atas; service Go
+lain belum diaudit dengan metode yang sama.
+
 ---
 
 ## Catatan lingkungan

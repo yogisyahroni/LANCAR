@@ -200,6 +200,10 @@ func (h *MerchantHandler) DeleteMenuItem(w http.ResponseWriter, r *http.Request)
 // @Success 200 {object} domain.MenuItem
 // @Router /merchant/menu/{id}/availability [patch]
 func (h *MerchantHandler) SetMenuItemAvailability(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return

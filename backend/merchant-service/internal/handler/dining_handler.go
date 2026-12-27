@@ -217,6 +217,10 @@ func (h *DiningHandler) ListReservations(w http.ResponseWriter, r *http.Request)
 
 // MarkNoShow: POST /api/v1/merchant/dining/reservations/{id}/no-show
 func (h *DiningHandler) MarkNoShow(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	portal, ok := h.portal(w, r)
 	if !ok {
 		return
