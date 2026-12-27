@@ -276,8 +276,8 @@ adminRoutes.patch('/admin/finance/payout-accounts/:id', requireTotp, (req, res) 
 adminRoutes.get('/admin/finance/payout-requests', (req, res) => controllers.getCourierPayoutRequests(req, res));
 adminRoutes.get('/admin/finance/payout-review-queue', (req, res) => controllers.getCourierPayoutReviewQueue(req, res));
 adminRoutes.get('/admin/finance/payout-requests/:id/detail', (req, res) => controllers.getCourierPayoutRequestDetail(req, res));
-adminRoutes.post('/admin/finance/payout-requests/:id/review-action', requireTotp, (req, res) => controllers.reviewCourierPayoutRequestAction(req, res));
-adminRoutes.patch('/admin/finance/payout-requests/:id', requireTotp, (req, res) => controllers.updateCourierPayoutRequestStatus(req, res));
+adminRoutes.post('/admin/finance/payout-requests/:id/review-action', requireRole(['super_admin', 'finance_admin']), requireTotp, (req, res) => controllers.reviewCourierPayoutRequestAction(req, res));
+adminRoutes.patch('/admin/finance/payout-requests/:id', requireRole(['super_admin', 'finance_admin']), requireTotp, (req, res) => controllers.updateCourierPayoutRequestStatus(req, res));
 adminRoutes.get('/admin/finance/payouts', (req, res) => controllers.getPayouts(req, res));
 adminRoutes.get('/admin/finance/payouts/export', (req, res) => controllers.exportPayouts(req, res));
 adminRoutes.get('/admin/finance/payout-risk-audit/export', (req, res) => controllers.exportCourierPayoutRiskAudit(req, res));
@@ -285,7 +285,7 @@ adminRoutes.get('/admin/finance/payout-ops-dashboard', (req, res) => controllers
 adminRoutes.post('/admin/finance/payouts/batch-release', requireRole(['super_admin', 'finance_admin']), requireTotp, requireIdempotencyKey('admin.payout.batch_release'), (req, res) => controllers.batchReleasePayouts(req, res));
 adminRoutes.post('/admin/finance/payouts/dispatch-approved', requireTotp, requireIdempotencyKey('admin.payout.dispatch'), (req, res) => controllers.runCourierPayoutDispatcher(req, res));
 adminRoutes.post('/admin/finance/payouts/reconcile', requireTotp, requireIdempotencyKey('admin.payout.reconcile'), (req, res) => controllers.runCourierPayoutReconciliation(req, res));
-adminRoutes.patch('/admin/finance/payouts/:id', requireTotp, requireIdempotencyKey('admin.payout.status'), (req, res) => controllers.updatePayoutStatus(req, res));
+adminRoutes.patch('/admin/finance/payouts/:id', requireRole(['super_admin', 'finance_admin']), requireTotp, requireIdempotencyKey('admin.payout.status'), (req, res) => controllers.updatePayoutStatus(req, res));
 adminRoutes.post('/admin/finance/emergency-fund/top-up', requireRole(['super_admin', 'finance_admin']), requireTotp, requireIdempotencyKey('admin.finance.emergency_fund.top_up'), (req, res) => controllers.topUpEmergencyFund(req, res));
 adminRoutes.get('/admin/finance/masa-report/export', (req, res) => controllers.exportMasaReport(req, res));
 adminRoutes.get('/admin/finance/merchant-settlements', (req, res) => controllers.merchantSettlement.listMerchantSettlements(req, res));
@@ -298,7 +298,7 @@ adminRoutes.post('/admin/finance/merchant-commission-contracts/:id/approve', req
 adminRoutes.post('/admin/finance/merchant-commission-contracts/:id/retire', requireRole(['super_admin', 'finance_admin']), requireTotp, requireIdempotencyKey('admin.merchant_commission_contract.retire'), (req, res) => controllers.retireMerchantCommissionContract(req, res));
 adminRoutes.post('/admin/finance/customer-fee-credits', requireRole(['super_admin', 'finance_admin', 'ops_admin']), requireTotp, requireIdempotencyKey('admin.customer_fee_credit.create'), (req, res) => controllers.createCustomerFeeCredit(req, res));
 adminRoutes.get('/admin/finance/merchant-settlements/configs', (req, res) => controllers.merchantSettlement.getSettlementConfigs(req, res));
-adminRoutes.put('/admin/finance/merchant-settlements/configs', requireTotp, requireIdempotencyKey('admin.merchant_settlement.config'), (req, res) => controllers.merchantSettlement.updateSettlementConfigs(req, res));
+adminRoutes.put('/admin/finance/merchant-settlements/configs', requireRole(['super_admin', 'finance_admin']), requireTotp, requireIdempotencyKey('admin.merchant_settlement.config'), (req, res) => controllers.merchantSettlement.updateSettlementConfigs(req, res));
 adminRoutes.patch('/admin/finance/merchant-settlements/merchants/:merchantId/verify-bank', requireTotp, requireIdempotencyKey('admin.merchant_settlement.verify_bank'), (req, res) => controllers.merchantSettlement.verifyMerchantBank(req, res));
 adminRoutes.get('/admin/finance/ledger', (req, res) => controllers.financeLedger.getLedgerEntries(req, res));
 adminRoutes.post('/admin/finance/ledger', requireRole(['super_admin', 'finance_admin']), requireTotp, requireIdempotencyKey('admin.finance.ledger.adjustment'), (req, res) => controllers.financeLedger.createManualAdjustment(req, res));
@@ -474,5 +474,4 @@ adminRoutes.get('/admin/notifications/templates/:id', (req, res) => controllers.
 adminRoutes.post('/admin/notifications/templates', requireTotp, (req, res) => controllers.createNotificationTemplate(req, res));
 adminRoutes.put('/admin/notifications/templates/:id', requireTotp, (req, res) => controllers.updateNotificationTemplate(req, res));
 adminRoutes.delete('/admin/notifications/templates/:id', requireTotp, (req, res) => controllers.deleteNotificationTemplate(req, res));
-
 

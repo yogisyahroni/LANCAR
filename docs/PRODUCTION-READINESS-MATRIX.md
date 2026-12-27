@@ -135,7 +135,7 @@ AK=Android kurir, AC=Android customer, AM=Android merchant.
 | Notifikasi | ADA (`notification-service`) | **BELUM** | NC | NC | NC | NC | NC | NC | P1 |
 | SOS & keselamatan | ADA (`order-service`, 5 rute `phase_routes.go:302-306`) | **BELUM** | NC | NC | — | NC | NC | ADA (**2026-12-27 VERIFIED**: kelima rute BER-gate `RequireRoles("courier")` di dalam `RequireIdempotencyKey`; keanggotaan penolong + korban diperiksa. Test PASS: `TestSosGuardRejectsNonCourierRoles` menolak customer/merchant/admin/super_admin/tanpa-role, `TestSosRoutesAreRoleGuarded`, `TestSosCourierRoleListMatchesRoutes`. *Koreksi: catatan lama "RequireRoles belum dipasang" sudah usang*) | **P0** |
 | Dukungan | ADA (`support-ai-service`) | **BELUM** | NC | NC | NC | NC | NC | NC | P1 |
-| Admin keuangan | NC | **BELUM** | — | NC | — | — | — | — | **P0** |
+| Admin keuangan | ADA (`admin-service`, ratusan rute `/admin/finance/*` di `admin.routes.ts`) | **BELUM** (582 path kontrak; rute finance belum tercakup terverifikasi) | — | ADA (`admin-dashboard` halaman finance; keadaan layar belum diperiksa) | — | — | — | ADA (**2026-12-27 VERIFIED sebagian**: empat rute mutasi pencairan dulu hanya bergantung pada gate prefix tujuh peran sehingga `cs_agent`/`zone_manager` bisa menyetujui pencairan — kini `requireRole(['super_admin','finance_admin'])`; 9 test PASS `financeRouteAuthz.test.ts`. *Sapuan rute uang lain di berkas yang sama: NOT_RUN* — `BUG-FINANCE-AUTHZ-SCOPE-001.md`) | **P0** |
 | Iklan | ADA (`ads-service`) | **BELUM** | NC | NC | NC | — | NC | NC | P2 |
 | Pencarian | ADA (`search-service`) | **BELUM** | NC | NC | NC | — | NC | NC | P2 |
 | Developer platform | ADA | ADA | — | — | — | — | — | — | P2 |

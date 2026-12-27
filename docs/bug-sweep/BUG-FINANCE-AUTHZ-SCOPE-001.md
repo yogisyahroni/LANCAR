@@ -1,0 +1,86 @@
+# BUG-FINANCE-AUTHZ-SCOPE-001 — aksi pencairan uang terbuka ke peran layanan
+
+**Status:** DIPERBAIKI 2026-12-27 (`staging`) · **Prioritas:** P0 (uang + authz)
+**Permukaan:** `backend/admin-service/src/routes/admin.routes.ts`
+**Label bukti:** VERIFIED (dibaca dan dijalankan pada commit yang sama)
+
+---
+
+## Temuan
+
+`admin.routes.ts:20` memasang satu gate selebar prefix:
+
+```ts
+adminRoutes.use('/admin', requireAuth, requireRole([
+  'super_admin', 'ops_security', 'ops_admin', 'finance_admin',
+  'finance', 'cs_agent', 'zone_manager',
+]));
+```
+
+Tujuh peran itu adalah gate **kasar**: ia menjawab "apakah ini staf admin", bukan "apakah orang ini
+boleh memindahkan uang". Rute uang seharusnya memperketatnya sendiri. Empat rute tidak melakukannya —
+ketiganya hanya menambah `requireTotp`, dan satu bahkan tanpa itu:
+
+| Metode + path | Baris | Masalah |
+|---|---|---|
+| `POST /admin/finance/payout-requests/:id/review-action` | 279 | approve/reject pencairan kurir, tanpa `requireRole` |
+| `PATCH /admin/finance/payout-requests/:id` | 280 | ubah status permintaan pencairan, tanpa `requireRole` |
+| `PATCH /admin/finance/payouts/:id` | 288 | ubah status pencairan jadi `completed`/`failed`, tanpa `requireRole` |
+| `PUT /admin/finance/merchant-settlements/configs` | 301 | ubah konfigurasi settlement merchant, tanpa `requireRole` |
+
+Akibatnya `cs_agent` (agen layanan pelanggan) dan `zone_manager` (pengelola zona) dapat menyetujui
+pencairan, menandai pencairan sebagai selesai, dan mengubah konfigurasi settlement — sepanjang mereka
+lolos TOTP.
+
+## Kenapa controller tidak menyelamatkan
+
+Diperiksa dan **tidak** ada pemeriksaan peran di dalam handler:
+
+- `reviewCourierPayoutRequestAction` — `controllers/financePayouts.controller.ts:784`. Memvalidasi
+  `action` dan panjang `reason`, lalu langsung `BEGIN` dan menulis.
+- `updatePayoutStatus` — `controllers/financePayouts.controller.ts:966`. Memvalidasi daftar status,
+  lalu `UPDATE payout_records`.
+
+`req.user` di berkas itu dipakai untuk **audit** (`actorId`, `actorRole`), bukan untuk otorisasi
+(`financePayouts.controller.ts:50,1018,1315`). Jadi menyebut "controller sudah menjaga" akan salah.
+
+## Perbaikan
+
+Keempat rute diberi `requireRole(['super_admin', 'finance_admin'])` **sebelum** `requireTotp`, sehingga
+permintaan yang ditolak peran tidak lebih dulu meminta TOTP:
+
+`review-action`, `PATCH payout-requests/:id`, `PATCH payouts/:id`,
+`PUT merchant-settlements/configs`.
+
+`requireTotp` dan `requireIdempotencyKey` yang sudah ada dipertahankan — perbaikan authz tidak boleh
+melepas pertahanan lain.
+
+## Bukti yang dijalankan
+
+Test baru: `backend/admin-service/src/financeRouteAuthz.test.ts` (9 kasus).
+
+1. **Merah lebih dulu.** Sebelum perbaikan, 5 kasus gagal dan galatnya menyebut baris aslinya, mis.
+   `adminRoutes.patch('/admin/finance/payouts/:id', requireTotp, requireIdempotencyKey('admin.payout.status'), ...)`
+   tidak memuat `requireRole`.
+2. **Bug di test saya sendiri, ditemukan dan diperbaiki sebelum lanjut.** Versi pertama mencocokkan
+   path saja, sehingga `PUT` (mutasi) tertukar dengan `GET` baca-saja pada
+   `merchant-settlements/configs`. Test seperti itu akan meloloskan mutasi uang yang justru menjadi
+   sasarannya. Helper sekarang mencocokkan metode **dan** path.
+3. **Hijau sesudah perbaikan:** `Tests: 9 passed, 9 total`.
+4. `npx tsc --noEmit` → exit 0.
+5. Kontrak rute tetangga tidak regresi: `platformHardeningContract`, `merchantOnboardingLifecycleContract`,
+   `merchantCatalogModerationContract` → `24 passed`.
+
+## Yang belum dibuktikan
+
+- Sapuan menyeluruh seluruh `admin.routes.ts` untuk rute uang lain yang juga hanya bergantung pada gate
+  prefix tujuh peran: **NOT_RUN**. Empat rute di atas ditemukan dengan membaca rute `finance|payout|
+  settlement|refund|reconcil`, bukan dengan perangkat yang menjamin kelengkapan.
+- Perilaku runtime terhadap database nyata (403 yang sebenarnya dikembalikan `requireRole`) tidak
+  dijalankan di sini; test ini mengunci bentuk registrasi rute. Test perilaku per-peran menyusul saat
+  skenario multi-pihak P0 dijalankan.
+
+## Catatan review
+
+Perubahan ini menyentuh **uang** dan **authz**, jadi wajib masuk antrean review (§14.10) dan tidak boleh
+mencapai produksi sebelum OWNER membersihkannya.
