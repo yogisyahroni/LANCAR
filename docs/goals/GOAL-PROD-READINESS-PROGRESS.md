@@ -751,6 +751,40 @@ Bukti **di CI** (**VERIFIED**, `205e01b4`, run 52100227669): job `Repository Gat
 sama `Task Evidence Gate` dan `Security Scan Pipeline` juga `success`; `Coverage Gate` dan
 `CI/CD Staging` belum terminal saat pemantauan berakhir.
 
+## Penjaga penegakan metode HTTP di rute uang (`1d39b847`, 2026-12-27)
+
+`payment-service` menegakkan metode HTTP di **dua lapis**, dan itu disengaja: rute wallet memakai
+`middleware.RequireMethod` di level rute, sedangkan rute BNPL, payment-intent, dan delapan rute internal
+wallet memeriksa metode di dalam badan handler. Pengaturan ini benar, tetapi sebelumnya hanya dijaga
+ingatan.
+
+Bahayanya konkret: `http.ServeMux` menerima metode apa pun dan `BaseChain` tidak memeriksanya — rute baru
+tanpa salah satu lapis membuat `GET` bisa mencapai logika uang. Rute wallet sendiri sudah pernah
+mengalaminya; komentar di `main.go:189-191` mencatatnya.
+
+Yang dibangun: `backend/payment-service/cmd/api/route_method_guard_test.go`. Setiap rute di `main.go`
+harus memakai `RequireMethod` **atau** terdaftar di allowlist dengan alasan yang menunjuk pemeriksaan
+nyata di handler-nya.
+
+Dua penjaga tambahan yang membuat test ini tidak bisa menjadi hiasan:
+- **kontrol positif** — gagal bila kurang dari 20 rute terbaca, karena ekstraktor yang membaca nol rute
+  akan lulus tanpa memeriksa apa pun;
+- **penjaga entri basi** — entri allowlist yang rutenya sudah tidak ada akan melemahkan gerbang diam-diam.
+
+Delapan rute internal wallet diverifikasi satu per satu sebelum didaftarkan (`Refund`:200,
+`SosPenalty`:246, `SosReward`:277, `Tip`:310, `TipRefund`:353, `HoldDeduct`:396, `HoldAutoRefill`:430,
+`SetHoldMinimum`:455). Mendaftarkannya tanpa memeriksa akan mengulang bentuk kesalahan yang sama:
+menuduh kode yang benar.
+
+**Dugaan awal saya bahwa ini celah TIDAK terbukti** — kedelapan handler memang memeriksa metode sendiri.
+Yang tidak ada hanyalah penjaga agar rute baru tidak lupa. Ini dicatat supaya tidak terbaca sebagai
+perbaikan celah keamanan.
+
+Bukti (**VERIFIED**): uji mutasi — menghapus `RequireMethod` dari `/api/v1/wallet/topup` membuat test
+**MERAH** dan menyebut rute itu; `main.go` dipulihkan sehingga `git diff`-nya bersih. `go vet ./cmd/api/`
+dan `go build ./cmd/api/` exit 0. Di CI `1d39b847` (run 52107102773): `Payment Service Test (race)` dan
+`Repository Gates` **success**.
+
 ## Authz jalur uang `admin-service` — tiga sapuan, tiga belas rute (2026-12-27)
 
 `admin.routes.ts:20` memasang satu gate selebar prefix `/admin` dengan tujuh peran, termasuk `cs_agent`
