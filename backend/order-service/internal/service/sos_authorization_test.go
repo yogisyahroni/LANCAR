@@ -94,7 +94,7 @@ func TestArriveAtSOSRejectsANonHelper(t *testing.T) {
 			{IncidentID: incidentID, HelperCourierID: actualHelper, Status: "ACCEPTED"},
 		},
 	}
-	svc := NewSosService(repo, nil)
+	svc := NewSosService(repo, nil, nil)
 
 	err := svc.ArriveAtSOS(context.Background(), domain.SosArriveRequest{
 		IncidentID: incidentID,
@@ -127,7 +127,7 @@ func TestArriveAtSOSAcceptsTheActualHelper(t *testing.T) {
 			{IncidentID: incidentID, HelperCourierID: actualHelper, Status: "ACCEPTED"},
 		},
 	}
-	svc := NewSosService(repo, nil)
+	svc := NewSosService(repo, nil, nil)
 
 	if err := svc.ArriveAtSOS(context.Background(), domain.SosArriveRequest{
 		IncidentID: incidentID,
@@ -159,7 +159,7 @@ func TestSubmitHelperReportRejectsANonHelper(t *testing.T) {
 			{IncidentID: incidentID, HelperCourierID: actualHelper, Status: "ACCEPTED"},
 		},
 	}
-	svc := NewSosService(repo, nil)
+	svc := NewSosService(repo, nil, nil)
 
 	err := svc.SubmitHelperReport(context.Background(), domain.SosSubmitReportRequest{
 		IncidentID: incidentID,
@@ -192,7 +192,7 @@ func TestMarkAsTamperedRejectsANonVictim(t *testing.T) {
 			Status:          domain.SosStatusAccepted,
 		},
 	}
-	svc := NewSosService(repo, nil)
+	svc := NewSosService(repo, nil, nil)
 
 	err := svc.MarkAsTampered(context.Background(), domain.SosTamperRequest{
 		IncidentID: incidentID,

@@ -247,6 +247,33 @@ layar Android kurir untuk status tinjauan belum disentuh. Rincian di
 
 ---
 
+## Ronde berjalan — kuota penolong SOS keluar dari literal
+
+`AcceptSOS` menolak penolong ke-6 dengan `if count >= 5`, sehingga ambang keselamatan hanya bisa
+diubah lewat deploy — bertentangan dengan AGENTS.md §6.1. `order-service` sudah punya mekanismenya
+(`domain.ConfigRepository.GetIntConfig` di atas `system_configs`), dan jalur SOS saja yang melewatinya.
+
+Perbaikan: `DefaultSosService` menerima `ConfigRepository` lewat konstruktor (pola `NewInsuranceService`),
+kuota dibaca lewat `helperQuota(ctx)` dengan kunci `sos_helper_quota_per_incident`. Fallback `5` tetap
+ada dan ditandai **UNVERIFIED** (warisan literal lama, bukan kalibrasi); nilai config selalu menang, dan
+nilai ≤ 0 kembali ke fallback supaya SOS tidak bisa dimatikan oleh config yang salah. Delapan call-site
+diperbarui (satu produksi, tujuh test).
+
+Bukti: merah lebih dulu (`too many arguments in call to NewSosService`), lalu seluruh paket
+`order-service` hijau; uji mutasi mengembalikan literal `5` dan membuat kedua subtest merah bersamaan,
+lalu hijau lagi setelah dipulihkan. `go build`/`go vet` exit 0.
+
+Catatan metode: dua panic yang muncul di tengah jalan berasal dari **fake test saya sendiri** yang
+kurang mengimplementasikan `GetUserIDByCourierProfileID` dan `GetFCMTokensByUserIDs` — goroutine
+notifikasi di `AcceptSOS` memanggilnya lewat interface yang di-embed nil. Ditutup dengan stub, bukan
+dengan melonggarkan test atau menyalin kode produksi.
+
+**Belum diklaim:** baris `system_configs` belum di-seed (perilaku produksi tetap fallback 5); belum ada
+permukaan admin untuk mengubahnya (§6.1 butir 4 baru sisi baca); angka 5 tetap UNVERIFIED; skenario
+multi-pihak SOS level 2/3 masih `NOT_RUN`.
+
+---
+
 ## Catatan lingkungan
 
 - `AGENTS.md` diubah pemilik dan **belum di-commit** saat ronde ini dimulai. Saya tidak menyentuhnya

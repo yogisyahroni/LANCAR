@@ -121,7 +121,7 @@ func fakeSosIncident() *domain.SosIncident {
 func TestFakeSOSSecondOffenceLogsFailedSuspension(t *testing.T) {
 	logs := captureLogs(t)
 	repo := &stubSosRepo{fakeCount: 2, suspendErr: errors.New("db down")}
-	svc := NewSosService(repo, nil)
+	svc := NewSosService(repo, nil, nil)
 
 	if err := svc.executeResolution(context.Background(), fakeSosIncident(), domain.SosStatusResolvedFake, nil); err != nil {
 		t.Fatalf("resolve insiden tidak boleh gagal karena penangguhan gagal: %v", err)
@@ -142,7 +142,7 @@ func TestFakeSOSSecondOffenceLogsFailedSuspension(t *testing.T) {
 func TestFakeSOSThirdOffenceLogsFailedTermination(t *testing.T) {
 	logs := captureLogs(t)
 	repo := &stubSosRepo{fakeCount: 3, terminateErr: errors.New("constraint violation")}
-	svc := NewSosService(repo, nil)
+	svc := NewSosService(repo, nil, nil)
 
 	if err := svc.executeResolution(context.Background(), fakeSosIncident(), domain.SosStatusResolvedFake, nil); err != nil {
 		t.Fatalf("resolve insiden tidak boleh gagal karena penghentian gagal: %v", err)
@@ -159,7 +159,7 @@ func TestFakeSOSThirdOffenceLogsFailedTermination(t *testing.T) {
 func TestFakeSOSSuccessfulSuspensionDoesNotLogFailure(t *testing.T) {
 	logs := captureLogs(t)
 	repo := &stubSosRepo{fakeCount: 2}
-	svc := NewSosService(repo, nil)
+	svc := NewSosService(repo, nil, nil)
 
 	if err := svc.executeResolution(context.Background(), fakeSosIncident(), domain.SosStatusResolvedFake, nil); err != nil {
 		t.Fatalf("unexpected error: %v", err)

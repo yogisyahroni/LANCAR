@@ -384,7 +384,20 @@ keluar sebagai 500 dengan pesan internal. Sekarang sentinel `domain` dipetakan s
 `ErrSosHelperQuotaFull` → 409, sisanya tetap 500 tanpa membocorkan teks internal. Bukti:
 `docs/bug-sweep/BUG-SOS-ERROR-CONTRACT.md` (3 test merah lebih dulu, kini 4/4 hijau).
 
-**Yang belum ditutup dan tidak diklaim:** `RequireRoles` tersedia
+**Kuota penolong keluar dari literal (2026-12-27).** `AcceptSOS` dulu menolak penolong ke-6 dengan
+`if count >= 5`, sehingga ambang keselamatan hanya bisa diubah lewat deploy — bertentangan dengan
+AGENTS.md §6.1. Sekarang kuota dibaca dari `system_configs` berkunci
+`sos_helper_quota_per_incident` lewat `domain.ConfigRepository.GetIntConfig` (mekanisme yang sudah
+dipakai puluhan jalur lain). Fallback `5` tetap ada dan ditandai **UNVERIFIED** — angka itu warisan
+literal lama, bukan hasil kalibrasi kebijakan; nilai config selalu menang, dan nilai ≤ 0 kembali ke
+fallback supaya SOS tidak bisa dimatikan oleh config yang salah. Bukti:
+`docs/bug-sweep/BUG-SOS-HELPER-QUOTA-LITERAL.md` — test merah lebih dulu (`too many arguments in call
+to NewSosService`), lalu hijau, dan mutan yang mengembalikan literal `5` membuat dua subtest merah
+bersamaan.
+
+**Yang belum ditutup dan tidak diklaim:** baris `system_configs` untuk kunci itu belum di-seed, jadi
+perilaku produksi hari ini masih memakai fallback 5; belum ada permukaan admin untuk mengubahnya
+(§6.1 butir 4 baru terpenuhi di sisi baca). `RequireRoles` tersedia
 (`role_middleware.go:13`) tetapi belum dipasang di rute SOS; kode galat baru belum masuk
 kontrak OpenAPI karena `order-service` memang belum punya spesifikasi kontrak (FASE 1);
 belum ada skenario multi-pihak level 2/3 terhadap PostgreSQL (§15) — `NOT_RUN`.

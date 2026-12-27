@@ -33,7 +33,7 @@ func (a *app) phaseServices() {
 	// courier_profiles.id + coordinates into the Redis GEO set that
 	// order_matching_assign_service reads through FindNearbyCouriers.
 	a.trackingSvc = service.NewTrackingService(a.trackingRepo, a.pgRepo, a.pgRepo, a.eb, a.datalakePub, a.antiFakeSvc, a.redisRepo)
-	a.sosSvc = service.NewSosService(a.sosRepo, a.notificationSvc)
+	a.sosSvc = service.NewSosService(a.sosRepo, a.notificationSvc, a.configRepo)
 
 	// Services
 	a.ledgerRepo = repository.NewPostgresLedgerRepository(a.db)
