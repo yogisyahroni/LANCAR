@@ -214,19 +214,31 @@ sudah tercantum di `go.mod` — tidak ada alat baru yang dipasang. Tetapi hasiln
 dokumen yang mencakup 35 dari 85 rute akan terbaca sebagai kontrak lengkap padahal bukan. Dua berkas hasil
 bangkitan sudah dihapus; `internal/handler/docs` kembali hanya berisi `doc.go`.
 
-Akar masalahnya, bukan tooling-nya:
+Akar masalahnya, bukan tooling-nya — dan satu tuduhan saya sendiri perlu dikoreksi:
 
-1. **Anotasi ganda.** 40 rute dideklarasikan lebih dari sekali, sehingga `swag` memperingatkan dan
-   operasinya bertabrakan. Sebagian masih memakai prefix `/api/v1` (`/api/v1/merchant/menu/upload`,
-   `/api/v1/merchant/upload`) sementara yang lain tidak, jadi dokumen akan mencampur dua base path.
-2. **Anotasi tidak lengkap.** 85 rute terdaftar, 40 punya anotasi. `mux.HandleFunc` memungkinkan rute
-   hidup tanpa anotasi, jadi gerbang path-dua-arah ala `payment-service` akan gagal sampai anotasinya
-   ditambah.
+1. **Peringatan "declared multiple times" bukan anotasi ganda.** Saya sempat menulis di sini bahwa 40 rute
+   dideklarasikan lebih dari sekali. Itu **salah**. Diuji dengan dua varian flag atas sumber yang sama:
 
-Langkah yang saya ambil berikutnya, berurutan: hapus anotasi ganda dan samakan prefix, lalu tambahkan
-anotasi untuk rute yang belum punya, **baru** bangkitkan dan kunci dengan gerbang. Melakukannya terbalik
-(mengunci dokumen 35/85) akan membuat gerbang CI merah permanen atau — lebih buruk — mendorong orang
-melemahkan gerbangnya.
+   | Varian | Peringatan | Path |
+   |---|---|---|
+   | `swag init` tanpa `--parseDependency --parseInternal` | **0** | 35 |
+   | `swag init` dengan kedua flag itu | **40** | 35 |
+
+   Jumlah path-nya identik. Jadi peringatan itu artefak flag generator (paket diparse berulang), bukan
+   cacat anotasi. Tidak ada satu pun handler dengan lebih dari satu `@Router` — diperiksa per fungsi di
+   seluruh `internal/handler/*.go`.
+2. **Anotasi memang tidak lengkap.** 85 rute terdaftar di `main.go`, tetapi hanya 40 operasi yang
+   teranotasi dan hanya 35 path muncul di dokumen. `mux.HandleFunc` memungkinkan rute hidup tanpa
+   anotasi, jadi gerbang path-dua-arah ala `payment-service` akan gagal sampai anotasinya ditambah.
+   Inilah penyebab sebenarnya, dan ia berdiri terlepas dari pilihan flag.
+3. **Prefix bercampur.** Sebagian anotasi memakai `/api/v1` (`internal/handler/merchant_menu_handler.go:38`
+   → `/api/v1/merchant/upload`), sebagian tidak (`merchant_handler.go:202` → `/merchant/dashboard`),
+   sementara `@BasePath` sudah `/api/v1`. Rute berprefix itu akan berbentuk `/api/v1/api/v1/...` di dokumen.
+
+Langkah yang saya ambil berikutnya, berurutan: tambahkan anotasi untuk 45 rute yang belum punya, samakan
+prefix `/api/v1`, **baru** bangkitkan dengan flag minimal (tanpa peringatan palsu) dan kunci dengan gerbang.
+Melakukannya terbalik (mengunci dokumen 35/85) akan membuat gerbang CI merah permanen atau — lebih buruk —
+mendorong orang melemahkan gerbangnya.
 
 ### payment-service — kontrak dibangkitkan dan gerbang diuji mutasi (2026-12-26)
 
