@@ -593,6 +593,25 @@ kasus PASS. Uji mutasi menghapus guard `GetOrderCounts` → merah lagi → dipul
 **Belum diklaim:** penyisiran seluruh 28 rute berkas itu dan handler lain di service ini belum selesai.
 Tercatat di `docs/bug-sweep/BUG-MERCHANT-ORDER-METHOD-NOT-ENFORCED.md`.
 
+### Lanjutan: tujuh rute sensitif lain
+
+Audit lanjutan menemukan cacat yang sama pada rute mutasi/daftar lain. Angka saya salah **dua kali**
+sebelum sahih, dan koreksinya dicatat: audit pertama ("79 handler") keliru karena memuat fungsi pembantu
+dan hanya memindai 12 baris pertama; pemindaian badan fungsi penuh lalu memberi **40 rute**, tetapi
+sebagian rute memang dipilah metode di mux (`switch r.Method` / `if r.Method ==` untuk 16 rute, mis.
+`/merchant/ads` baris 336-345).
+
+Tujuh rute diperbaiki dengan metode **terverifikasi dari pemanggil nyata**, bukan tebakan:
+`AcceptOrder` POST (`Orders.tsx:74`), `MarkReady` POST (`:94`), `RejectOrder` POST (`:84`),
+`ListOrders` GET (`:39`), `ApproveSecurityApproval` POST (`Settlements.tsx:53,76`),
+`PublishCatalog` POST (`Menu.tsx:109`), `RollbackCatalog` POST (`Menu.tsx:122`).
+
+Ketujuhnya merah lebih dulu, seragam 401 bukan 405. Setelah guard: PASS. Uji mutasi menghapus guard
+`RejectOrder` → merah lagi → dipulihkan hijau. 8 paket `ok`, `go vet` exit 0.
+
+**Masih terbuka:** sekitar 33 rute lain dari daftar 40 belum disisir satu per satu terhadap pemanggilnya,
+dan service Go lain belum diaudit dengan metode yang sama.
+
 ---
 
 ## Catatan lingkungan

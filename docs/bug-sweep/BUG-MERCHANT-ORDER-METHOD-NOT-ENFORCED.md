@@ -55,6 +55,52 @@ lalu hijau lagi setelah dipulihkan. Seluruh paket `merchant-service` hijau (8 pa
   Dua handler yang diperbaiki di sini ditemukan saat memetakan rute yang belum beranotasi, bukan
   lewat audit menyeluruh. Butir penyisiran dicatat terpisah.
 
+## Lanjutan 2026-12-27 — tujuh rute sensitif lain, dan angka yang dikoreksi dua kali
+
+Audit lanjutan memperlihatkan cacat yang sama pada rute mutasi/daftar lain. Angka awalnya saya salah
+dua kali sebelum sahih, dan itu dicatat supaya tidak terulang:
+
+1. Audit pertama melaporkan "79 handler tanpa guard". **Keliru** — daftarnya memuat fungsi pembantu
+   (`parseUserID`, `respondError`, `respondJSON`, `forward`, `portal`) dan heuristik hanya memindai 12
+   baris pertama badan fungsi.
+2. Pemindaian badan fungsi penuh lalu memberi **40 rute** tanpa pengecekan di mux maupun handler.
+   Angka ini lebih baik, tetapi tetap perlu dipersempit: sebagian rute memang dipilah metode di mux
+   (`cmd/api/main.go` memakai `switch r.Method` / `if r.Method ==` untuk 16 rute, mis.
+   `/merchant/ads` baris 336-345 dan `/merchant/orders/{id}/items` baris 319-325).
+
+Yang kemudian diperbaiki dan **dibuktikan**, tujuh rute dengan metode terverifikasi dari pemanggil
+nyatanya (bukan tebakan):
+
+| Handler | Metode | Pemanggil terverifikasi |
+|---|---|---|
+| `AcceptOrder` | POST | `merchant-web/src/pages/Orders.tsx:74` |
+| `MarkReady` | POST | `merchant-web/src/pages/Orders.tsx:94` |
+| `RejectOrder` | POST | `merchant-web/src/pages/Orders.tsx:84` |
+| `ListOrders` | GET | `merchant-web/src/pages/Orders.tsx:39` |
+| `ApproveSecurityApproval` | POST | `merchant-web/src/pages/Settlements.tsx:53,76` |
+| `PublishCatalog` | POST | `merchant-web/src/pages/Menu.tsx:109` |
+| `RollbackCatalog` | POST | `merchant-web/src/pages/Menu.tsx:122` |
+
+Test ditulis lebih dulu; ketujuhnya **merah** dengan pola sama — 401, bukan 405:
+
+```
+--- FAIL: TestSensitiveMerchantRoutesRejectWrongMethod/AcceptOrder_menolak_GET
+    sensitive_method_guard_test.go:51: AcceptOrder dengan GET dijawab 401, padahal harus
+    405 Method Not Allowed (kalau 401, permintaan metode salah sudah masuk ke badan handler)
+```
+
+Setelah guard: ketujuh PASS. Uji mutasi menghapus guard `RejectOrder` →
+
+```
+--- FAIL: TestSensitiveMerchantRoutesRejectWrongMethod/RejectOrder_menolak_GET
+    sensitive_method_guard_test.go:51: RejectOrder dengan GET dijawab 401, padahal harus 405
+```
+
+→ dipulihkan hijau. 8 paket `ok`, `go vet` exit 0.
+
+**Masih terbuka dan TIDAK diklaim selesai:** sekitar 33 rute lain dari daftar 40 belum disisir satu per
+satu terhadap pemanggilnya, dan rute di service Go lain belum diaudit dengan metode yang sama.
+
 ## Berkas
 
 - `internal/handler/order_method_guard_test.go` (baru — penjaga perilaku)

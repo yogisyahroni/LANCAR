@@ -19,6 +19,10 @@ import (
 // @Success 200 {object} object
 // @Router /merchant/orders/{id}/accept [post]
 func (h *MerchantHandler) AcceptOrder(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return
@@ -39,6 +43,10 @@ func (h *MerchantHandler) AcceptOrder(w http.ResponseWriter, r *http.Request) {
 // @Success 200 {object} map[string]bool
 // @Router /merchant/orders/{id}/ready [post]
 func (h *MerchantHandler) MarkReady(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return
@@ -121,6 +129,10 @@ func (h *MerchantHandler) UpdateBankAccount(w http.ResponseWriter, r *http.Reque
 // @Success 200 {object} object
 // @Router /merchant/orders/{id}/reject [post]
 func (h *MerchantHandler) RejectOrder(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return
@@ -217,6 +229,10 @@ func (h *MerchantHandler) GetStruk(w http.ResponseWriter, r *http.Request) {
 // @Success 200 {object} object
 // @Router /merchant/orders [get]
 func (h *MerchantHandler) ListOrders(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return

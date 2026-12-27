@@ -526,6 +526,10 @@ func (h *MerchantHandler) ListCatalogPublications(w http.ResponseWriter, r *http
 }
 
 func (h *MerchantHandler) PublishCatalog(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return
@@ -554,6 +558,10 @@ func (h *MerchantHandler) PublishCatalog(w http.ResponseWriter, r *http.Request)
 }
 
 func (h *MerchantHandler) RollbackCatalog(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		h.respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
 	userID, ok := h.parseUserID(w, r)
 	if !ok {
 		return
