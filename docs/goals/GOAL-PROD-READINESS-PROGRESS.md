@@ -494,6 +494,42 @@ test handler terpisah); tiga operasi `unverified` tetap tidak terverifikasi; `wa
 
 ---
 
+## Ronde berjalan — kontrak `merchant-service` diukur, dan gerbang anti-basi dipasang
+
+`merchant-service` punya anotasi Swagger tetapi `internal/handler/docs` hanya berisi `doc.go`. Saya coba
+bangkitkan dengan `go run github.com/swaggo/swag/cmd/swag` — berhasil (exit 0), tetapi hasilnya **tidak
+layak dikomit**: dokumen hanya mencakup **35 path dari 85 rute terdaftar**. Mengomitnya akan membuat
+dokumen yang terbaca sebagai kontrak lengkap padahal mencakup kurang dari separuh. Dua berkas bangkitan
+sudah dihapus; `docs` kembali hanya `doc.go`.
+
+**Dua kekeliruan saya sendiri di ronde ini, dan koreksinya:**
+
+1. Saya menulis di dokumen drift bahwa 40 rute "dideklarasikan ganda". Itu salah. Diuji dengan dua varian
+   flag generator atas sumber yang sama: tanpa `--parseDependency --parseInternal` → **0 peringatan, 35
+   path**; dengan kedua flag → **40 peringatan, 35 path**. Jumlah path identik, jadi peringatan itu
+   artefak flag, bukan cacat anotasi. Tidak ada handler dengan lebih dari satu `@Router`.
+2. Hitungan pertama saya menyebut "45 rute tanpa anotasi". Itu juga salah: saya menormalkan prefix
+   `/api/v1` pada sisi anotasi tetapi tidak pada sisi rute terdaftar, sehingga kedua himpunan tampak tidak
+   pernah beririsan. Setelah kedua sisi dinormalkan: **85 terdaftar, 35 beranotasi, 50 tanpa anotasi, 0 basi**.
+
+**Yang bisa dibuktikan sekarang, dan sudah dibuktikan.** Menambah 50 anotasi berarti mengarang skema
+request untuk endpoint yang belum saya baca satu per satu — dilarang. Kebalikannya bisa dibuktikan:
+`internal/handler/swagger_route_gate_test.go` menolak anotasi yang menjanjikan rute tidak ada, menolak
+lulus hampa, dan mencetak cakupan tanpa mengklaimnya lengkap.
+
+```
+swagger_route_gate_test.go:97: anotasi @Router: 35 unik, terdaftar: 85, tanpa anotasi: 50, basi: 0
+--- PASS: TestSwaggerAnnotationsNotStale
+```
+
+Uji mutasi: satu anotasi diubah ke `/merchant/fake-drift-probe` → gerbang gagal dan menyebut rute palsu
+itu; setelah dipulihkan hijau lagi. Seluruh paket `merchant-service` hijau (8 paket `ok`, `go vet` exit 0).
+
+**Belum diklaim:** 50 rute masih tanpa anotasi, jadi dokumen bangkitan tetap bukan kontrak lengkap dan
+tetap tidak dikomit. Gerbang ini menegakkan "tidak ada yang basi", bukan "semua terdokumentasi".
+
+---
+
 ## Catatan lingkungan
 
 - `AGENTS.md` diubah pemilik dan **belum di-commit** saat ronde ini dimulai. Saya tidak menyentuhnya

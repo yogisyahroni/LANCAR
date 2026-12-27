@@ -235,10 +235,41 @@ Akar masalahnya, bukan tooling-nya — dan satu tuduhan saya sendiri perlu dikor
    → `/api/v1/merchant/upload`), sebagian tidak (`merchant_handler.go:202` → `/merchant/dashboard`),
    sementara `@BasePath` sudah `/api/v1`. Rute berprefix itu akan berbentuk `/api/v1/api/v1/...` di dokumen.
 
-Langkah yang saya ambil berikutnya, berurutan: tambahkan anotasi untuk 45 rute yang belum punya, samakan
+Langkah yang saya ambil berikutnya, berurutan: tambahkan anotasi untuk 50 rute yang belum punya, samakan
 prefix `/api/v1`, **baru** bangkitkan dengan flag minimal (tanpa peringatan palsu) dan kunci dengan gerbang.
 Melakukannya terbalik (mengunci dokumen 35/85) akan membuat gerbang CI merah permanen atau — lebih buruk —
 mendorong orang melemahkan gerbangnya.
+
+**Angka 45 di atas dikoreksi menjadi 50.** Hitungan pertama saya keliru: saya menormalkan prefix pada sisi
+anotasi tetapi tidak pada sisi rute terdaftar, sehingga kedua himpunan tampak tidak pernah beririsan. Setelah
+kedua sisi dinormalkan: **85 terdaftar, 35 beranotasi, 35 beririsan, 50 tanpa anotasi, 0 anotasi basi**.
+
+### Gerbang anti-basi: yang bisa dibuktikan sekarang
+
+Menambah 50 anotasi berarti mengarang skema request untuk endpoint yang belum saya baca satu per satu — itu
+dilarang. Yang bisa dibuktikan hari ini adalah kebalikannya: **tidak ada anotasi yang menjanjikan rute yang
+tidak ada**. `backend/merchant-service/internal/handler/swagger_route_gate_test.go` menegakkan itu — membaca
+setiap `@Router`, membandingkannya dengan `mux.HandleFunc` di `cmd/api/main.go`, dan gagal bila ada anotasi
+basi. Ia menolak lulus hampa (`t.Fatal` bila nol anotasi atau nol rute terekstrak).
+
+```
+swagger_route_gate_test.go:97: anotasi @Router: 35 unik, terdaftar: 85, tanpa anotasi: 50, basi: 0
+--- PASS: TestSwaggerAnnotationsNotStale
+```
+
+Uji mutasi: satu anotasi diubah menjadi `/merchant/fake-drift-probe` —
+
+```
+--- FAIL: TestSwaggerAnnotationsNotStale
+    swagger_route_gate_test.go:84: 1 anotasi @Router menunjuk rute yang TIDAK terdaftar
+    di cmd/api/main.go: [/merchant/fake-drift-probe]
+```
+
+lalu hijau lagi setelah dipulihkan. Paket `merchant-service` seluruhnya hijau (8 paket `ok`, `go vet`
+exit 0).
+
+**Yang gerbang ini TIDAK tegakkan, dan tidak diklaim:** kelengkapan anotasi. 50 rute masih tanpa anotasi,
+jadi dokumen hasil bangkitan tetap bukan kontrak lengkap — karena itu ia tetap tidak dikomit.
 
 ### payment-service — kontrak dibangkitkan dan gerbang diuji mutasi (2026-12-26)
 
