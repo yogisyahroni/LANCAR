@@ -298,6 +298,54 @@ test end-to-end lewat API; field terstruktur seperti `recipient_phone` tidak dic
 
 ---
 
+## Ronde berjalan — memulihkan `staging` yang merah (aa3c6437)
+
+`CI/CD Staging` pada `aa3c6437` merah di dua job. Keduanya sudah dibaca dan
+diperbaiki, bukan ditebak:
+
+**1. `Repository Gates` — kesalahan saya sendiri.**
+
+```
+FAIL 666 > 650: internal/service/sos_service.go
+```
+
+Penambahan pembacaan kuota SOS dari `system_configs` mendorong berkas yang baru
+saya pangkas melewati batas lagi. Kunci, fallback, dan `helperQuota` dipindah ke
+`internal/service/sos_helper_quota.go` (tanggung jawab: pembacaan konfigurasi).
+Hasil: 666 → 641 baris, tidak ada berkas order-service lain di atas 650,
+`go build`/`go vet`/`go test ./...` hijau. Commit `808cf07a`.
+
+**2. `Merchant Service Test (race)` — bukan kode produksi.**
+
+```
+WARNING: DATA RACE
+Write at ... bytes.(*Buffer).WriteString()
+    recordingStaffHandler.Handle()  staff_revocation_visibility_test.go:35
+    notifyCustomerOrderUpdated()    edit_order_service.go:171
+    PartialRejectOrder.gowrap2()
+```
+
+`PartialRejectOrder` mencatat lewat goroutine, sementara fake handler di test
+menulis ke `bytes.Buffer` polos dan test membacanya dengan `logs.String()`.
+Tabrakannya di fake, bukan di layanan. Buffer diganti tipe ber-mutex; asersi
+tidak dilonggarkan (pesan `rollback failed` dan `db down` tetap wajib muncul).
+Commit `577db3cf`.
+
+**Batasan yang harus disebut, bukan disembunyikan:** race detector tidak bisa
+dijalankan di mesin ini — `go test -race` berhenti dengan
+`-race requires cgo`, dan `CGO_ENABLED=1` gagal karena
+`cgo: C compiler "gcc" not found`. Jadi bebas-race dari perbaikan ini baru bisa
+dibuktikan oleh job CI, bukan oleh pengujian lokal. Yang terbukti lokal hanya
+kompilasi dan perilaku test (`go build`/`go vet`/`go test -run TestAcceptInvite`
+hijau).
+
+**Pelajaran proses:** dua kali berturut-turut saya membuat gerbang line budget
+merah karena menambah kode ke berkas yang sudah di ambang batas. Sebelum
+menambah fungsi ke berkas order-service, periksa dulu jumlah barisnya dengan
+hitungan mentah.
+
+---
+
 ## Catatan lingkungan
 
 - `AGENTS.md` diubah pemilik dan **belum di-commit** saat ronde ini dimulai. Saya tidak menyentuhnya
