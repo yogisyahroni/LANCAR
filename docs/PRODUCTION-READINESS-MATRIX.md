@@ -133,7 +133,7 @@ AK=Android kurir, AC=Android customer, AM=Android merchant.
 | Pembayaran & dompet | ADA (`payment-service`) | ADA (`docs/api/payment-service.openapi.json`, 31 path; metode 8/31 terverifikasi) | NC | NC | NC | NC | NC | NC | **P0** |
 | Refund & settlement | ADA (`payment-service`, `order-service`) | ADA (sama; `order-service` punya `swagger.yaml` sendiri) | — | NC | NC | — | — | — | **P0** |
 | Notifikasi | ADA (`notification-service`) | **BELUM** | NC | NC | NC | NC | NC | NC | P1 |
-| SOS & keselamatan | ADA (`order-service`, 5 rute `phase_routes.go:295-299`) | **BELUM** | NC | NC | — | NC | NC | ADA (keanggotaan penolong + korban diperiksa 2026-12-26; `RequireRoles` belum dipasang) | **P0** |
+| SOS & keselamatan | ADA (`order-service`, 5 rute `phase_routes.go:302-306`) | **BELUM** | NC | NC | — | NC | NC | ADA (**2026-12-27 VERIFIED**: kelima rute BER-gate `RequireRoles("courier")` di dalam `RequireIdempotencyKey`; keanggotaan penolong + korban diperiksa. Test PASS: `TestSosGuardRejectsNonCourierRoles` menolak customer/merchant/admin/super_admin/tanpa-role, `TestSosRoutesAreRoleGuarded`, `TestSosCourierRoleListMatchesRoutes`. *Koreksi: catatan lama "RequireRoles belum dipasang" sudah usang*) | **P0** |
 | Dukungan | ADA (`support-ai-service`) | **BELUM** | NC | NC | NC | NC | NC | NC | P1 |
 | Admin keuangan | NC | **BELUM** | — | NC | — | — | — | — | **P0** |
 | Iklan | ADA (`ads-service`) | **BELUM** | NC | NC | NC | — | NC | NC | P2 |
