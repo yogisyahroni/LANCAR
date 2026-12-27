@@ -225,6 +225,68 @@ Batas kepercayaan itu diuji, bukan diasumsikan:
   header `X-User-ID` bisa dipalsukan. Pertahanannya konfigurasi jaringan, bukan kode layanan. Uji
   end-to-end dengan gateway nyata: `NOT_RUN`.*
 
+**Idempotency `payment-service` — cakupan terukur (2026-12-27).** Sepuluh fungsi uang di
+`internal/service/wallet_service.go` diperiksa satu per satu (idempotency + transaksi + penulisan ledger
+dibaca dari badan fungsinya, bukan dari namanya):
+
+| Fungsi | Baris | Idempotent | Transaksi | Ledger |
+|---|---|---|---|---|
+| `CreateTopUp` | :126 | ya | — | — | hanya membuat sesi bayar; uang belum berpindah |
+| `Deposit` | :293 | ya | ya | ya |
+| `Withdraw` | :418 | ya | ya | ya |
+| `Refund` | :720 | ya | ya | ya |
+| `DeductFakeSosPenalty` | :796 | ya | ya | ya |
+| `CreditSosHelperReward` | :892 | ya | ya | ya |
+| `ProcessTip` | :984 | ya | ya | ya |
+| `DeductFromHold` | :1118 | ya | ya | ya |
+| `AutoRefillHold` | :1206 | ya | ya | ya |
+| `RefundTip` | :1478 | ya | ya | ya |
+
+`SetHoldMinimum` (:1260) **tidak** ber-idempotency dan tidak menulis ledger — memang bukan operasi uang,
+ia mengubah batas. Itu dinyatakan di sini supaya ketiadaannya tidak terbaca sebagai celah.
+
+**10 dari 10 operasi pemindah-uang idempotent, transaksional, dan menulis ledger.** Test penjaga:
+`internal/service/wallet_money_reference_test.go`, `deposit_idempotency_test.go`,
+`sos_idempotency_test.go`, `withdraw_security_test.go`.
+
+*Batas: sifat ini dibuktikan dari kode dan unit test; uji konkurensi multi-baris terhadap Postgres nyata
+(§15.4: replay idempoten tidak mengubah apa pun) sebagian sudah ada di paket `repository` dan sisanya
+`NOT_RUN`.*
+
+**Idempotency refund `order-service` — keadaan terukur (2026-12-27).** Jalur refund jauh lebih matang
+dari dugaan awal, tetapi buktinya berlapis dan hanya lapis pertama yang berjalan di sini.
+
+Lapis 1 (**VERIFIED**): `go test ./internal/service/ ./internal/domain/ -run Refund` → **20 PASS, 0 FAIL**,
+termasuk `TestProcessPendingRefundsConcurrentProcessorsCreditExactlyOnce`,
+`TestProcessPendingRefundsIsIdempotentAcrossRuns` (dua run berturut tidak menambah kredit), dan
+`TestTipService_RefundTipByOrder_Idempotent`. Ada juga mesin status refund
+(`domain/finance_invariants.go:55 ValidateRefundTransition`) dan klaim baris
+(`repository/refund_repo.go:115 ClaimPendingRefunds`).
+
+Lapis 2 (**NOT_RUN**) — dan inilah yang menentukan, karena berkas test-nya sendiri menyatakan bahwa
+test unit dengan mock **tidak akan menangkap** hilangnya `FOR UPDATE SKIP LOCKED`
+(`repository/refund_claim_integration_test.go:18-20`). Kedua test integrasi itu
+(`TestClaimPendingRefundsTakesEachRowOnce`, `TestRequeueRefundReturnsProcessingToPendingOnly`)
+**SKIP** karena `TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL` kosong.
+
+Percobaan menjalankannya di sini gagal karena lingkungannya, bukan karena kode: container database
+`tembus-db` tidak merespons — `pg_isready` lewat socket melaporkan
+`/var/run/postgresql:5432 - no response`, dan setiap jalur TCP (host `127.0.0.1` maupun `psql -h`) serta
+bahkan `psql --version` di dalam container menggantung. `docker ps`, `docker version`, dan
+`docker exec … sh -c 'echo ok'` pada container yang sama justru berhasil, jadi yang rusak adalah proses
+Postgres-nya, bukan Docker atau container.
+
+Perintah untuk pemilik (DB uji terpisah, **jangan** pakai DB dev bersama — fixture menyisipkan baris
+`refunds` berstatus `pending` dan worker `tembus-order` bisa memprosesnya):
+
+```
+docker run --rm -d --name tembus-refund-test -p 55432:5432 \
+  -e POSTGRES_PASSWORD=1234 -e POSTGRES_DB=tembus postgis/postgis:15-3.4-alpine
+# terapkan skema order-service ke DB itu, lalu:
+TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL="postgres://postgres:1234@127.0.0.1:55432/tembus?sslmode=disable" \
+  go test ./internal/repository/ -run 'TestClaimPendingRefunds|TestRequeueRefund' -v -count=1
+```
+
 **Gerbang kontrak kini juga mengunci metode (2026-12-27).** Sebelumnya
 `internal/contract/openapi_contract_test.go` hanya membandingkan himpunan **path**, sehingga penanda
 `x-method-source` di kontrak bisa menyimpang dari handler tanpa memerahkan CI — metode hanya dipercaya.
