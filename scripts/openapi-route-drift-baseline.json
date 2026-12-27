@@ -1,0 +1,27 @@
+{
+  "_comment": [
+    "Baseline ratchet untuk scripts/openapi_route_drift.mjs.",
+    "Angka 'undocumented' adalah drift yang SUDAH ADA saat baseline ditulis;",
+    "gerbang gagal bila melebihi angka ini. Menutup drift berarti menurunkan",
+    "angka di sini pada commit yang sama.",
+    "Kontrak yatim TIDAK diizinkan lewat angka: bila ada yang muncul, gerbang",
+    "gagal kecuali rutenya tercatat NAMANYA di 'phantomAllow'.",
+    "Diukur 2026-12-27 dari kode di branch staging."
+  ],
+  "auth-service": {
+    "undocumented": 37,
+    "phantomAllow": []
+  },
+  "order-service": {
+    "undocumented": 173,
+    "phantomAllow": []
+  },
+  "payment-service": {
+    "undocumented": 0,
+    "phantomAllow": []
+  },
+  "admin-service": {
+    "undocumented": 0,
+    "phantomAllow": []
+  }
+}
