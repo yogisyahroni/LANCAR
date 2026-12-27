@@ -694,9 +694,14 @@ func (r *postgresMerchantOrderRepository) GetOrderForStruk(ctx context.Context, 
 // merchant tidak perlu menghubungi customer lagi. Semua status lain
 // (pending_merchant, preparing, searching, assigned, picked_up, in_transit)
 // dianggap AKTIF → nomor asli tetap dibuka.
+// isOrderInactive memutuskan apakah nomor customer boleh tampil mentah.
+// `cancelled_by_merchant` ikut dihitung berakhir: ia diterima filter order
+// (merchant_order_service.go:341-345) dan dihitung sebagai pembatalan
+// (merchant_order_repository COUNT FILTER), jadi merchant tidak perlu
+// menghubungi customer lagi. Dijaga order_masking_policy_test.go.
 func isOrderInactive(status string) bool {
 	switch status {
-	case "delivered", "cancelled", "failed", "no_courier_found", "fraud_review":
+	case "delivered", "cancelled", "failed", "no_courier_found", "fraud_review", "cancelled_by_merchant":
 		return true
 	default:
 		return false

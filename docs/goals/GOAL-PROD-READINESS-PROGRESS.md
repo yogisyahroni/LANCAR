@@ -530,6 +530,40 @@ tetap tidak dikomit. Gerbang ini menegakkan "tidak ada yang basi", bukan "semua 
 
 ---
 
+## Ronde berikut — masking nomor customer: satu celah ditutup, satu premis gugur
+
+Jalur PII di `merchant-service` diperiksa, bukan diasumsikan. `MaskPhone` sudah punya test tabel yang
+layak (idempoten, separator, terlalu pendek), jadi helper-nya memang terkunci. Yang tidak terkunci adalah
+**kebijakannya**: `isOrderInactive` menentukan kapan nomor boleh tampil mentah, dan fungsi itu tidak punya
+test sama sekali.
+
+**Dua premis saya gugur sebelum sempat diperbaiki, karena dibaca konteksnya:**
+
+1. "Order `completed` menampilkan nomor mentah." Gugur. `order-service/internal/domain/order.go:39-45`
+   menyatakan `completed` khusus lifecycle ride-hailing, dan himpunan status yang benar-benar dipakai jalur
+   order food tidak memuatnya.
+2. "Order yang ditolak merchant bocor." Gugur. `RejectOrder` menulis `status = 'cancelled'`
+   (`postgres_merchant_order_repository.go:164-173`), dan `cancelled` sudah ada di daftar terminal.
+
+**Yang berdiri, dan sudah diperbaiki:** `cancelled_by_merchant` diterima filter order
+(`merchant_order_service.go:344`) dan dihitung sebagai pembatalan (`:593`, `:604`), tetapi tidak dikenali
+`isOrderInactive`. Test ditulis lebih dulu dan **merah**:
+
+```
+--- FAIL: TestIsOrderInactiveMaskingPolicy
+    order_masking_policy_test.go:49: status "cancelled_by_merchant" dinilai aktif,
+    padahal order sudah berakhir; nomor customer akan tampil mentah ...
+```
+
+Perbaikan satu baris → hijau. Uji mutasi membuang `delivered` dari daftar terminal → merah lagi dengan
+asersi tepat → dipulihkan hijau. 8 paket `ok`, `go vet` exit 0.
+
+**Yang tidak saya klaim:** tidak ada penulis `cancelled_by_merchant` ke `orders.status` yang saya temukan,
+jadi perbaikan ini menutup **kemungkinan** celah, bukan kebocoran produksi yang terbukti. Tercatat
+UNVERIFIED di `docs/bug-sweep/BUG-MERCHANT-MASKING-CANCELLED-BY-MERCHANT.md`.
+
+---
+
 ## Catatan lingkungan
 
 - `AGENTS.md` diubah pemilik dan **belum di-commit** saat ronde ini dimulai. Saya tidak menyentuhnya
