@@ -751,6 +751,37 @@ Bukti **di CI** (**VERIFIED**, `205e01b4`, run 52100227669): job `Repository Gat
 sama `Task Evidence Gate` dan `Security Scan Pipeline` juga `success`; `Coverage Gate` dan
 `CI/CD Staging` belum terminal saat pemantauan berakhir.
 
+## Klien payout `admin-dashboard` mengirim idempotency key (`bee4e60d`, `7c23738f`, 2026-12-27)
+
+Backend sudah ber-idempotency sejak `73ec8d95`, tetapi kliennya tidak pernah mengirim header. Middleware
+bersifat **fail-open** tanpa header (`admin-service/src/middleware/idempotencyRequirement.ts:246-261`),
+jadi tidak ada yang gagal dan replay hanya tidak dicegah — sampai `REQUIRE_IDEMPOTENCY_KEYS` dinyalakan,
+dan saat itu alur pencairan mati dengan 428.
+
+Sepuluh mutasi uang di `admin-dashboard/src/pages/useFinanceData.ts` kini mengirim `X-Idempotency-Key`
+dari helper `requestKey` yang **diturunkan dari payload** (hash FNV-1a), bukan dibangkitkan acak per
+percobaan. Retry aksi yang sama karena itu memutar ulang respons tersimpan, bukan menerapkan efeknya dua
+kali.
+
+Dua `reference` yang dibangun dari `Date.now()` ikut diganti menjadi berisi `id`. **Bukan** karena
+`reference` memindahkan uang — ia hanya kolom audit (`financePayouts.controller.ts:481`) — tetapi karena
+body yang berubah tiap percobaan membuat kunci stabil ditolak 409 `IDEMPOTENCY_KEY_CONFLICT`
+(`idempotencyRequirement.ts:175`). Memasang kunci tanpa membuang jam akan menukar satu bug dengan bug
+lain.
+
+**Jebakan yang tertangkap sesudahnya** dan layak dicatat: penjaga yang saya tulis TIDAK akan pernah
+dijalankan CI, karena skrip `test` hanya menyebut `broadcast-timezone.test.mjs` sementara job
+`Admin Dashboard Accessibility` menjalankan `npm test`. Penjaga yang tidak dipanggil tidak menjaga apa
+pun — disambungkan di `7c23738f`.
+
+Bukti (**VERIFIED**): `npm test` 9 test hijau (5 broadcast-timezone + 4 finance idempotency);
+`tsc -b` exit 0; `npm run build` exit 0 (`3999 modules transformed`, built in 1.40s) memakai empat env
+tiruan — build produksi menolak jalan tanpa `VITE_API_URL`/`VITE_SOCKET_URL`/`VITE_WS_URL`/
+`VITE_ALLOW_LOCALHOST_FALLBACK`. Di CI `7c23738f` (run 52126550317): `Admin Dashboard Accessibility`,
+`Repository Gates`, `Coverage Gate`, `Security Scan Pipeline`, dan `Task Evidence Gate` **success**.
+
+Batas: uji replay terhadap Postgres dan test konkurensi §15.4 untuk klien ini `NOT_RUN`.
+
 ## Idempotency jalur uang `admin-service` — 23 rute (`73ec8d95`, 2026-12-27)
 
 Tujuh belas rute uang sudah memakai `requireIdempotencyKey`, tetapi **23 operasi yang memindahkan uang**
