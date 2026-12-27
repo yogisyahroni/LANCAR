@@ -346,6 +346,32 @@ hitungan mentah.
 
 ---
 
+## Ronde berjalan — gerbang kontrak payment-service diverifikasi, bukan diasumsikan
+
+Saya sempat mengira FASE 1 untuk jalur uang belum punya gerbang kontrak. **Itu keliru, dan saya
+koreksi sendiri:** `backend/payment-service/internal/contract/openapi_contract_test.go` sudah
+melakukannya — mengekstrak literal rute dari `cmd/api/main.go`, membandingkan dua arah dengan
+`docs/api/payment-service.openapi.json`, dan menolak gerbang yang lulus hampa
+(`len(registered)==0` → fatal).
+
+Dijalankan hari ini:
+
+```
+go test ./internal/contract/ -count=1 -v
+--- PASS: TestCommittedSpecMatchesRegisteredRoutes (0.00s)
+ok  tembus/payment-service/internal/contract  0.516s
+```
+
+**Cakupan yang tidak boleh dibesar-besarkan:** gerbang itu menegakkan **path**, bukan metode. Test-nya
+menyatakan sendiri bahwa metode diputuskan di dalam handler (`r.Method != http.MethodPost`) dan tidak
+diturunkan statis. Matriks karena itu mencatat "metode 8/31 terverifikasi" — 23 path sisanya belum
+pernah diperiksa metodenya. Itu celah FASE 1 yang terukur, bukan klaim kosong.
+
+**Butir berikutnya yang saya ambil sendiri:** memverifikasi metode 23 path kontrak `payment-service`
+terhadap handler-nya, lalu memperbarui angka itu di matriks dengan bukti.
+
+---
+
 ## Catatan lingkungan
 
 - `AGENTS.md` diubah pemilik dan **belum di-commit** saat ronde ini dimulai. Saya tidak menyentuhnya
