@@ -170,10 +170,17 @@ dipasang pada lima rute dompet **dan** `requireMethod` dijaga di dalam `TopUp`, 
 `docs/bug-sweep/BUG-PAYMENT-METHOD-NOT-ENFORCED.md` — 4 subtest merah → hijau, kontrol `POST` tidak
 ikut ditolak, `go test ./...` payment-service 8 paket ok, `go vet` exit 0.
 
-**Yang belum ditutup dan tidak diklaim:** endpoint internal (`/api/internal/payment/*`,
-`/api/internal/wallet/*`) masih menerima metode apa pun — sebelas operasi kontrak masih bersumber
-`unverified`; gerbang kontrak hanya menegakkan path, bukan metode; `wallet_handler.go` 656 baris (di atas
-650, tetapi gerbang line budget hanya mencakup `backend/order-service`).
+**Yang belum ditutup dan tidak diklaim:** gerbang kontrak hanya menegakkan path, bukan metode;
+`wallet_handler.go` 656 baris (di atas 650, tetapi gerbang line budget hanya mencakup
+`backend/order-service`). Metode terverifikasi kini **28 dari 31** — tiga sisa (`/health`, `/swagger/`,
+`/webhooks/{provider}`) adalah rute infrastruktur, dan tidak ada klaim ketiganya terverifikasi.
+
+**Endpoint dompet internal ikut ditutup (2026-12-27).** Tujuh endpoint pemindah uang (`hold-autorefill`,
+`hold-deduct`, `hold-minimum`, `sos-penalty`, `sos-reward`, `tip`, `tip/refund`) menerima `GET` dengan
+status 401 — artinya salah metode lolos sampai batas autentikasi internal baru ditolak. Semuanya kini
+dijaga POST, dan `GetBalance` dijaga GET (kontrak sebelumnya mencatatnya POST karena generator hanya
+membaca body handler). Batasan uji dicatat jujur: asersi "GET lolos pada `GetBalance`" dibuang karena
+panic dengan service `nil`, jadi yang diuji hanya penolakan metode salah.
 
 **BNPL ikut ditutup, dan akar masalahnya ada di generator (2026-12-27).** Test merah menunjukkan `GET`
 diterima 400 pada keenam endpoint mutasi BNPL dan `POST` diterima pada `GetLoan`. Ketujuh handler kini

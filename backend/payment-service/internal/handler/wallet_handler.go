@@ -99,6 +99,9 @@ func (h *WalletHandler) safeError(w http.ResponseWriter, r *http.Request, err er
 }
 
 func (h *WalletHandler) GetBalance(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodGet) {
+		return
+	}
 	userID, correlationID, ok := h.parseUserID(w, r)
 	if !ok {
 		return
@@ -240,6 +243,9 @@ func (h *WalletHandler) Refund(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *WalletHandler) SosPenalty(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	if !h.requireInternal(w, r, "wallet_sos.penalty") {
 		return
 	}
@@ -268,6 +274,9 @@ func (h *WalletHandler) SosPenalty(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *WalletHandler) SosReward(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	if !h.requireInternal(w, r, "wallet_sos.reward") {
 		return
 	}
@@ -298,6 +307,9 @@ func (h *WalletHandler) SosReward(w http.ResponseWriter, r *http.Request) {
 // Tip mentransfer tip dari wallet customer ke wallet courier (FB-077).
 // Internal endpoint — dipanggil order-service setelah validasi order.
 func (h *WalletHandler) Tip(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	if !h.requireInternal(w, r, "wallet_tip.transfer") {
 		return
 	}
@@ -338,6 +350,9 @@ func (h *WalletHandler) Tip(w http.ResponseWriter, r *http.Request) {
 // credit wallet customer (FB-083). Internal endpoint — dipanggil order-service
 // setelah order di-cancel. Idempotent via reference_id (beda dari reference tip).
 func (h *WalletHandler) TipRefund(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	if !h.requireInternal(w, r, "wallet_tip.refund") {
 		return
 	}
@@ -378,6 +393,9 @@ func (h *WalletHandler) TipRefund(w http.ResponseWriter, r *http.Request) {
 // (jaminan anti-ghosting). Dipanggil order-service saat order food di-assign
 // (FOOD-BIKE-024). Idempotent via reference_id.
 func (h *WalletHandler) HoldDeduct(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	if !h.requireInternal(w, r, "wallet_hold.deduct") {
 		return
 	}
@@ -409,6 +427,9 @@ func (h *WalletHandler) HoldDeduct(w http.ResponseWriter, r *http.Request) {
 // minimum (self-funding dari revenue). Dipanggil berkala oleh worker atau
 // setelah deposit/earning driver (FOOD-BIKE-024).
 func (h *WalletHandler) HoldAutoRefill(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	if !h.requireInternal(w, r, "wallet_hold.autorefill") {
 		return
 	}
@@ -431,6 +452,9 @@ func (h *WalletHandler) HoldAutoRefill(w http.ResponseWriter, r *http.Request) {
 
 // SetHoldMinimum — internal endpoint: tetapkan jaminan minimum driver.
 func (h *WalletHandler) SetHoldMinimum(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	if !h.requireInternal(w, r, "wallet_hold.minimum") {
 		return
 	}

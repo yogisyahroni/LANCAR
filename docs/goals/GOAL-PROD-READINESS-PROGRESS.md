@@ -438,6 +438,36 @@ bukan metode; `wallet_handler.go` masih 656 baris.
 
 ---
 
+## Ronde berjalan — endpoint dompet internal dan `GetBalance`
+
+Tujuh endpoint dompet internal memindahkan uang sungguhan dan tidak satu pun memeriksa `r.Method`. Test
+merah lebih dulu, dan statusnya **401, bukan 405** — artinya permintaan salah metode lolos sampai batas
+autentikasi internal baru ditolak:
+
+```
+--- FAIL: .../hold-autorefill  GET 401, want 405
+--- FAIL: .../hold-deduct      GET 401, want 405
+--- FAIL: .../hold-minimum     GET 401, want 405
+--- FAIL: .../sos-penalty      GET 401, want 405
+--- FAIL: .../sos-reward       GET 401, want 405
+--- FAIL: .../tip              GET 401, want 405
+--- FAIL: .../tip-refund       GET 401, want 405
+```
+
+Tujuh mutasi kini dijaga POST, `GetBalance` dijaga GET. Kontrak sebelumnya mencatat `balance` sebagai POST
+karena generator hanya membaca body handler sementara penjagaannya dulu hanya ada di router.
+
+**Satu asersi saya buang karena tidak sah, bukan karena gagal:** "GET lolos pada `GetBalance`" memicu
+`panic: invalid memory address or nil pointer dereference`, sebab dengan `NewWalletHandler(nil)` jalur GET
+yang sah memang menyentuh service. Menuntutnya tanpa service asli tidak bisa dibuktikan, jadi yang diuji
+hanya penolakan metode salah. Membuktikan jalur GET butuh service palsu — belum dibuat, dan itu dicatat.
+
+Hasil regenerasi: metode terverifikasi **20 → 28 dari 31**; sisa `unverified` hanya `/health`,
+`/swagger/`, `/webhooks/{provider}` — rute infrastruktur, bukan operasi bisnis, dan tidak saya klaim
+terverifikasi. Seluruh paket `payment-service` hijau (8 paket ok termasuk gerbang kontrak, `go vet` exit 0).
+
+---
+
 ## Catatan lingkungan
 
 - `AGENTS.md` diubah pemilik dan **belum di-commit** saat ronde ini dimulai. Saya tidak menyentuhnya

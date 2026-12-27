@@ -23,7 +23,7 @@
     "/api/internal/bnpl/loans/{id}/disbursements": {
       "post": {
         "description": "Handler: `Disburse`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "bnpl_internal_post_09813",
+        "operationId": "bnpl_internal_post_42118",
         "responses": {
           "200": {
             "description": "Success"
@@ -53,7 +53,7 @@
     "/api/internal/bnpl/loans/{id}/installments/{installmentId}/overdue": {
       "post": {
         "description": "Handler: `MarkOverdue`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "bnpl_internal_post_65388",
+        "operationId": "bnpl_internal_post_64466",
         "responses": {
           "200": {
             "description": "Success"
@@ -83,7 +83,7 @@
     "/api/internal/bnpl/loans/{id}/installments/{installmentId}/payments": {
       "post": {
         "description": "Handler: `RepayInstallment`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "bnpl_internal_post_64405",
+        "operationId": "bnpl_internal_post_99665",
         "responses": {
           "200": {
             "description": "Success"
@@ -113,7 +113,7 @@
     "/api/internal/payment-intents/events": {
       "post": {
         "description": "Handler: `ApplyInternalEvent`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "payment_intents_internal_post_32535",
+        "operationId": "payment_intents_internal_post_81963",
         "responses": {
           "200": {
             "description": "Success"
@@ -143,7 +143,7 @@
     "/api/internal/payment/balances/operations": {
       "post": {
         "description": "Handler: `Apply`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "payment_internal_post_19590",
+        "operationId": "payment_internal_post_64553",
         "responses": {
           "200": {
             "description": "Success"
@@ -173,7 +173,7 @@
     "/api/internal/payment/chargebacks/events": {
       "post": {
         "description": "Handler: `Ingest`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "payment_internal_post_66770",
+        "operationId": "payment_internal_post_80605",
         "responses": {
           "200": {
             "description": "Success"
@@ -203,7 +203,7 @@
     "/api/internal/payment/reconciliation": {
       "post": {
         "description": "Handler: `Reconcile`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "payment_internal_post_17351",
+        "operationId": "payment_internal_post_75331",
         "responses": {
           "200": {
             "description": "Success"
@@ -233,7 +233,7 @@
     "/api/internal/payment/refunds/events": {
       "post": {
         "description": "Handler: `Ingest`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "payment_internal_post_13627",
+        "operationId": "payment_internal_post_76277",
         "responses": {
           "200": {
             "description": "Success"
@@ -262,8 +262,8 @@
     },
     "/api/internal/wallet/hold-autorefill": {
       "post": {
-        "description": "Handler: `HoldAutoRefill`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "wallet_internal_post_28909",
+        "description": "Handler: `HoldAutoRefill`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "wallet_internal_post_71601",
         "responses": {
           "200": {
             "description": "Success"
@@ -287,13 +287,13 @@
         "tags": [
           "wallet-internal"
         ],
-        "x-method-source": "unverified"
+        "x-method-source": "handler-guard"
       }
     },
     "/api/internal/wallet/hold-deduct": {
       "post": {
-        "description": "Handler: `HoldDeduct`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "wallet_internal_post_53815",
+        "description": "Handler: `HoldDeduct`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "wallet_internal_post_91813",
         "responses": {
           "200": {
             "description": "Success"
@@ -317,13 +317,13 @@
         "tags": [
           "wallet-internal"
         ],
-        "x-method-source": "unverified"
+        "x-method-source": "handler-guard"
       }
     },
     "/api/internal/wallet/hold-minimum": {
       "post": {
-        "description": "Handler: `SetHoldMinimum`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "wallet_internal_post_78973",
+        "description": "Handler: `SetHoldMinimum`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "wallet_internal_post_56623",
         "responses": {
           "200": {
             "description": "Success"
@@ -347,13 +347,13 @@
         "tags": [
           "wallet-internal"
         ],
-        "x-method-source": "unverified"
+        "x-method-source": "handler-guard"
       }
     },
     "/api/internal/wallet/refund": {
       "post": {
         "description": "Handler: `Refund`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "wallet_internal_post_53097",
+        "operationId": "wallet_internal_post_39131",
         "responses": {
           "200": {
             "description": "Success"
@@ -382,8 +382,8 @@
     },
     "/api/internal/wallet/sos-penalty": {
       "post": {
-        "description": "Handler: `SosPenalty`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "wallet_internal_post_69228",
+        "description": "Handler: `SosPenalty`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "wallet_internal_post_18164",
         "responses": {
           "200": {
             "description": "Success"
@@ -407,13 +407,13 @@
         "tags": [
           "wallet-internal"
         ],
-        "x-method-source": "unverified"
+        "x-method-source": "handler-guard"
       }
     },
     "/api/internal/wallet/sos-reward": {
       "post": {
-        "description": "Handler: `SosReward`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "wallet_internal_post_08850",
+        "description": "Handler: `SosReward`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "wallet_internal_post_88865",
         "responses": {
           "200": {
             "description": "Success"
@@ -437,13 +437,13 @@
         "tags": [
           "wallet-internal"
         ],
-        "x-method-source": "unverified"
+        "x-method-source": "handler-guard"
       }
     },
     "/api/internal/wallet/tip": {
       "post": {
-        "description": "Handler: `Tip`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "wallet_internal_post_87182",
+        "description": "Handler: `Tip`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "wallet_internal_post_22811",
         "responses": {
           "200": {
             "description": "Success"
@@ -467,13 +467,13 @@
         "tags": [
           "wallet-internal"
         ],
-        "x-method-source": "unverified"
+        "x-method-source": "handler-guard"
       }
     },
     "/api/internal/wallet/tip/refund": {
       "post": {
-        "description": "Handler: `TipRefund`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "wallet_internal_post_94589",
+        "description": "Handler: `TipRefund`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "wallet_internal_post_18199",
         "responses": {
           "200": {
             "description": "Success"
@@ -497,13 +497,13 @@
         "tags": [
           "wallet-internal"
         ],
-        "x-method-source": "unverified"
+        "x-method-source": "handler-guard"
       }
     },
     "/api/v1/bnpl/eligibility": {
       "post": {
         "description": "Handler: `CheckEligibility`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "bnpl_post_19753",
+        "operationId": "bnpl_post_12949",
         "responses": {
           "200": {
             "description": "Success"
@@ -533,7 +533,7 @@
     "/api/v1/bnpl/loans": {
       "post": {
         "description": "Handler: `CreateLoan`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "bnpl_post_71190",
+        "operationId": "bnpl_post_46109",
         "responses": {
           "200": {
             "description": "Success"
@@ -563,7 +563,7 @@
     "/api/v1/bnpl/loans/{id}": {
       "get": {
         "description": "Handler: `GetLoan`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "bnpl_get_47581",
+        "operationId": "bnpl_get_19686",
         "responses": {
           "200": {
             "description": "Success"
@@ -593,7 +593,7 @@
     "/api/v1/bnpl/loans/{id}/cancel": {
       "post": {
         "description": "Handler: `CancelLoan`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "bnpl_post_23248",
+        "operationId": "bnpl_post_77214",
         "responses": {
           "200": {
             "description": "Success"
@@ -623,7 +623,7 @@
     "/api/v1/payment-intents": {
       "post": {
         "description": "Handler: `Create`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "payment_intents_post_83427",
+        "operationId": "payment_intents_post_70541",
         "responses": {
           "200": {
             "description": "Success"
@@ -653,7 +653,7 @@
     "/api/v1/payment-intents/": {
       "get": {
         "description": "Handler: `Get`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "payment_intents_get_15109",
+        "operationId": "payment_intents_get_04666",
         "responses": {
           "200": {
             "description": "Success"
@@ -683,7 +683,7 @@
     "/api/v1/payment-methods": {
       "get": {
         "description": "Handler: `List`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "payment_methods_get_43594",
+        "operationId": "payment_methods_get_93503",
         "responses": {
           "200": {
             "description": "Success"
@@ -711,9 +711,9 @@
       }
     },
     "/api/v1/wallet/balance": {
-      "post": {
-        "description": "Handler: `GetBalance`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "wallet_post_47828",
+      "get": {
+        "description": "Handler: `GetBalance`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
+        "operationId": "wallet_get_87081",
         "responses": {
           "200": {
             "description": "Success"
@@ -733,17 +733,17 @@
             "bearerAuth": []
           }
         ],
-        "summary": "POST /api/v1/wallet/balance (GetBalance)",
+        "summary": "GET /api/v1/wallet/balance (GetBalance)",
         "tags": [
           "wallet"
         ],
-        "x-method-source": "unverified"
+        "x-method-source": "handler-guard"
       }
     },
     "/api/v1/wallet/deposit": {
       "post": {
         "description": "Handler: `Deposit`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "wallet_post_10532",
+        "operationId": "wallet_post_63561",
         "responses": {
           "200": {
             "description": "Success"
@@ -773,7 +773,7 @@
     "/api/v1/wallet/refund": {
       "post": {
         "description": "Handler: `Refund`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "wallet_post_01907",
+        "operationId": "wallet_post_26602",
         "responses": {
           "200": {
             "description": "Success"
@@ -803,7 +803,7 @@
     "/api/v1/wallet/topup": {
       "post": {
         "description": "Handler: `TopUp`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "wallet_post_74056",
+        "operationId": "wallet_post_39688",
         "responses": {
           "200": {
             "description": "Success"
@@ -833,7 +833,7 @@
     "/api/v1/wallet/withdraw": {
       "post": {
         "description": "Handler: `Withdraw`. Method assignment source: `handler-guard`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "wallet_post_44948",
+        "operationId": "wallet_post_73977",
         "responses": {
           "200": {
             "description": "Success"
@@ -863,7 +863,7 @@
     "/health": {
       "post": {
         "description": "Handler: `<inline func>`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "infrastructure_post_87982",
+        "operationId": "infrastructure_post_36558",
         "responses": {
           "200": {
             "description": "Success"
@@ -893,7 +893,7 @@
     "/swagger/": {
       "post": {
         "description": "Handler: `httpSwagger.WrapHandler`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "infrastructure_post_92973",
+        "operationId": "infrastructure_post_34872",
         "responses": {
           "200": {
             "description": "Success"
@@ -923,7 +923,7 @@
     "/webhooks/{provider}": {
       "post": {
         "description": "Handler: `Webhook`. Method assignment source: `unverified`. Request/response schemas are intentionally generic until a handler-level contract exists.",
-        "operationId": "webhooks_post_47586",
+        "operationId": "webhooks_post_96967",
         "responses": {
           "200": {
             "description": "Success"

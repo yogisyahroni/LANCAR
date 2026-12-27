@@ -52,6 +52,54 @@ go test ./... -count=1                -> ok di 8 paket (contract, domain, handle
 Kontrol negatif ikut diuji: `POST` pada `topup` **tidak** ditolak 405, sehingga penjagaan tidak
 menutup metode yang benar.
 
+## Ronde ketiga — endpoint dompet internal dan `GetBalance`
+
+Tujuh endpoint dompet internal memindahkan uang sungguhan (hold, SOS, tip) dan tidak satu pun memeriksa
+`r.Method`. Test merah lebih dulu:
+
+```
+--- FAIL: TestWalletInternalMutationsRejectWrongMethod/hold-autorefill  GET 401, want 405
+--- FAIL: TestWalletInternalMutationsRejectWrongMethod/hold-deduct      GET 401, want 405
+--- FAIL: TestWalletInternalMutationsRejectWrongMethod/hold-minimum     GET 401, want 405
+--- FAIL: TestWalletInternalMutationsRejectWrongMethod/sos-penalty      GET 401, want 405
+--- FAIL: TestWalletInternalMutationsRejectWrongMethod/sos-reward       GET 401, want 405
+--- FAIL: TestWalletInternalMutationsRejectWrongMethod/tip              GET 401, want 405
+--- FAIL: TestWalletInternalMutationsRejectWrongMethod/tip-refund       GET 401, want 405
+```
+
+Status 401 (bukan 405) menunjukkan pemeriksaan kunci internal berjalan **sebelum** metode diperiksa —
+dengan kata lain permintaan salah metode sudah mencapai batas autentikasi internal.
+
+Tujuh mutasi kini dijaga POST di dalam handler, dan `GetBalance` dijaga GET. Kontrak juga mencatat
+`/api/v1/wallet/balance` sebagai POST sebelumnya, karena generator hanya membaca body handler sementara
+penjagaan `GetBalance` dulu hanya ada di router; kini tercatat `GET` dengan `handler-guard`.
+
+### Batasan uji yang harus disebut
+
+Asersi "GET lolos pada `GetBalance`" saya buang setelah test itu **panic**, bukan gagal asersi:
+
+```
+panic: runtime error: invalid memory address or nil pointer dereference
+```
+
+Penyebabnya test saya sendiri: dengan `NewWalletHandler(nil)`, jalur GET yang sah memang menyentuh
+service dan panic. Menuntut "GET tidak 405" tanpa service asli tidak bisa dibuktikan, jadi yang diuji
+hanya penolakan metode salah (`TestGetBalanceRejectsNonGetMethod`). Membuktikan jalur GET yang sah
+butuh service palsu, dan itu belum dibuat.
+
+Hasil regenerasi:
+
+```
+rute terbaca : 31
+metode terverifikasi handler-guard : 28   (sebelumnya 20, awalnya 8)
+metode unverified                  : 3    (/health, /swagger/, /webhooks/{provider})
+```
+
+Tiga sisanya adalah rute infrastruktur, bukan operasi bisnis: `/health` memakai fungsi inline,
+`/swagger/` pembungkus pustaka, dan `/webhooks/{provider}` menangani verifikasi tanda tangan per
+provider sehingga metodenya ditentukan di dalam handler webhook itu sendiri. Tidak ada klaim bahwa
+ketiganya sudah terverifikasi.
+
 ## Yang tidak diklaim
 
 - **Rute BNPL sudah ditutup di ronde lanjutan** (lihat bagian di bawah). Endpoint internal
