@@ -59,6 +59,13 @@ FUNC_DEF_RE = re.compile(
 )
 METHOD_NOT_RE = re.compile(r"r\.Method\s*!=\s*http\.Method([A-Za-z]+)")
 METHOD_EQ_RE = re.compile(r"r\.Method\s*==\s*http\.Method([A-Za-z]+)")
+# Handler yang menegakkan metode lewat helper bersama, bukan perbandingan langsung:
+#   if !requireMethod(w, r, http.MethodPost) { return }
+# Tanpa pola ini rute seperti itu akan tercatat `unverified` padahal metodenya
+# sudah ditegakkan di kode.
+METHOD_HELPER_RE = re.compile(
+    r"requireMethod\(\s*w\s*,\s*r\s*,\s*http\.Method([A-Za-z]+)\s*\)"
+)
 
 TAG_BY_PREFIX = (
     ("/api/v1/wallet", "wallet"),
@@ -108,6 +115,7 @@ def methods_for(handler_body: list[str]) -> tuple[list[str], str]:
     text = "\n".join(handler_body)
     not_methods = METHOD_NOT_RE.findall(text)
     eq_methods = METHOD_EQ_RE.findall(text)
+    helper_methods = METHOD_HELPER_RE.findall(text)
 
     if len(not_methods) == 1 and not eq_methods:
         return [not_methods[0].lower()], "handler-guard"
@@ -116,6 +124,13 @@ def methods_for(handler_body: list[str]) -> tuple[list[str], str]:
         return sorted({m.lower() for m in not_methods}), "handler-guard-multi"
     if eq_methods:
         return sorted({m.lower() for m in eq_methods}), "handler-guard-multi"
+    if helper_methods:
+        # Penjagaan lewat helper bersama: satu metode berarti authoritative,
+        # lebih dari satu berarti switch metode.
+        unique = sorted({m.lower() for m in helper_methods})
+        if len(unique) == 1:
+            return unique, "handler-guard"
+        return unique, "handler-guard-multi"
     return ["post"], "unverified"
 
 

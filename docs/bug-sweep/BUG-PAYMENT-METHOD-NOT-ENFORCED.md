@@ -54,9 +54,9 @@ menutup metode yang benar.
 
 ## Yang tidak diklaim
 
-- **Rute lain belum dijaga.** BNPL (`/api/v1/bnpl/*`, `/api/internal/bnpl/*`) dan endpoint internal
-  (`/api/internal/payment/*`, `/api/internal/wallet/*`) masih menerima metode apa pun. Kelas celah yang
-  sama berlaku di sana dan **belum** diperbaiki; ini pekerjaan berikutnya, bukan sesuatu yang selesai.
+- **Rute BNPL sudah ditutup di ronde lanjutan** (lihat bagian di bawah). Endpoint internal
+  (`/api/internal/payment/*`, `/api/internal/wallet/*`) masih menerima metode apa pun dan **belum**
+  diperbaiki.
 - **Kontrak OpenAPI hanya menegakkan path.** Gerbang `internal/contract/openapi_contract_test.go`
   membandingkan himpunan path dua arah; metode dicatat manual. Menambah `RequireMethod` tidak membuat
   gerbang itu memeriksa metode.
@@ -64,6 +64,61 @@ menutup metode yang benar.
   repo hanya mencakup `backend/order-service` (`scripts/check-order-service-line-budget.sh:8`), jadi ini
   tidak memerahkan CI — tetapi tetap dicatat sebagai utang yang harus dirapikan.
 - Kode galat 405 belum masuk dokumen kontrak; perlu regenerasi bila gerbang diperluas ke metode.
+
+## Ronde lanjutan — BNPL dan akar masalah di generator
+
+Rute BNPL punya cacat yang sama, dan test merah membuktikannya lebih dulu:
+
+```
+--- FAIL: TestBnplHandlersRejectWrongMethod/check-eligibility  GET diterima 400, want 405
+--- FAIL: TestBnplHandlersRejectWrongMethod/create-loan        GET diterima 400, want 405
+--- FAIL: TestBnplHandlersRejectWrongMethod/cancel-loan        GET diterima 400, want 405
+--- FAIL: TestBnplHandlersRejectWrongMethod/disburse           GET diterima 400, want 405
+--- FAIL: TestBnplHandlersRejectWrongMethod/repay-installment  GET diterima 400, want 405
+--- FAIL: TestBnplHandlersRejectWrongMethod/mark-overdue       GET diterima 400, want 405
+--- FAIL: TestGetLoanIsReadOnlyGet
+    POST diterima pada GetLoan dengan status 400, want 405
+```
+
+Ketujuh handler BNPL kini dijaga: enam mutasi memakai POST, dan `GetLoan` memakai **GET** karena ia
+murni pembacaan (`bnpl_handler.go:168-192`). Arah metode `GetLoan` diverifikasi dari tiga sumber
+independen sebelum diubah: isi handler (mengambil view lalu membalas 200 tanpa mutasi), test yang sudah
+ada (`bnpl_handler_test.go:66,81` memanggilnya dengan GET), dan `docs/task-evidence/PARITY-2026-005.md:221`
+yang mencatatnya `GET /api/v1/bnpl/loans/{id}`.
+
+### Akar masalahnya ada di generator, bukan di handler
+
+`scripts/api/generate_payment_openapi.py:106-119` menyimpulkan metode dari guard di body handler:
+
+```python
+if len(not_methods) == 1 and not eq_methods:
+    return [not_methods[0].lower()], "handler-guard"
+...
+return ["post"], "unverified"
+```
+
+Karena `GetLoan` tidak punya guard, generator menulis `post` — itulah sebabnya kontrak mencatat POST
+untuk endpoint pembacaan. Menyunting JSON hasil bangkitan akan hilang pada regenerasi berikutnya, jadi
+yang diperbaiki adalah sumbernya: guard di handler, **dan** pola `requireMethod(w, r, http.MethodX)`
+ditambahkan ke generator (sebelumnya hanya `r.Method != http.MethodX` yang dikenali, sehingga penjagaan
+lewat helper bersama akan tetap tercatat `unverified`).
+
+Hasil regenerasi:
+
+```
+rute terbaca : 31
+path unik    : 31
+metode terverifikasi handler-guard : 20      (sebelumnya 8)
+metode unverified                  : 11
+```
+
+Seluruh rute BNPL kini `handler-guard`, termasuk `GET /api/v1/bnpl/loans/{id}`.
+
+Bukti: `go build` exit 0, `go vet ./...` exit 0, `go test ./...` payment-service **8 paket ok** termasuk
+gerbang kontrak.
+
+**Yang masih belum:** sebelas operasi bersumber `unverified` (endpoint internal `/api/internal/payment/*`
+dan `/api/internal/wallet/*`), dan `wallet_handler.go` masih 656 baris.
 
 ## Tabel klaim
 

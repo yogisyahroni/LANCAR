@@ -63,6 +63,9 @@ func decodeBnplBody(w http.ResponseWriter, r *http.Request, target any) bool {
 }
 
 func (h *BnplHandler) CheckEligibility(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	customerID, ok := h.requireCustomer(w, r)
 	if !ok {
 		return
@@ -95,6 +98,9 @@ func (h *BnplHandler) CheckEligibility(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *BnplHandler) CreateLoan(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	customerID, ok := h.requireCustomer(w, r)
 	if !ok {
 		return
@@ -166,6 +172,11 @@ func (h *BnplHandler) CreateLoan(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *BnplHandler) GetLoan(w http.ResponseWriter, r *http.Request) {
+	// Pembacaan: GET, bukan POST. Kontrak lama mencatat POST karena generator
+	// menyimpulkan metode dari guard yang dulu tidak ada di sini.
+	if !requireMethod(w, r, http.MethodGet) {
+		return
+	}
 	customerID, ok := h.requireCustomer(w, r)
 	if !ok {
 		return
@@ -192,6 +203,9 @@ func (h *BnplHandler) GetLoan(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *BnplHandler) CancelLoan(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	customerID, ok := h.requireCustomer(w, r)
 	if !ok {
 		return
@@ -231,6 +245,9 @@ func (h *BnplHandler) CancelLoan(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *BnplHandler) Disburse(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	loanID, ok := parsePathUUID(w, r, "id")
 	if !ok {
 		return
@@ -252,6 +269,9 @@ func (h *BnplHandler) Disburse(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *BnplHandler) RepayInstallment(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	loanID, ok := parsePathUUID(w, r, "id")
 	if !ok {
 		return
@@ -288,6 +308,9 @@ func (h *BnplHandler) RepayInstallment(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *BnplHandler) MarkOverdue(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	loanID, ok := parsePathUUID(w, r, "id")
 	if !ok {
 		return

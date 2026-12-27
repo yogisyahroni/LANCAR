@@ -409,6 +409,35 @@ hanya untuk audit. Kesimpulannya tetap sama, tetapi jalurnya harus lewat membaca
 
 ---
 
+## Ronde berjalan — celah metode BNPL dan akar masalah di generator kontrak
+
+Rute BNPL punya cacat yang sama dengan dompet, dan test merah membuktikannya lebih dulu: `GET` diterima
+400 pada keenam endpoint mutasi, dan **`POST` diterima pada `GetLoan`** — padahal handler itu murni
+pembacaan.
+
+Ketujuh handler kini dijaga: enam mutasi POST, `GetLoan` GET. Arah metode `GetLoan` saya verifikasi dari
+tiga sumber independen sebelum mengubahnya: isi handler (`bnpl_handler.go:168-192`, mengambil view lalu
+membalas 200 tanpa mutasi), test yang sudah ada (`bnpl_handler_test.go:66,81` memanggilnya dengan GET),
+dan `docs/task-evidence/PARITY-2026-005.md:221` yang mencatat `GET /api/v1/bnpl/loans/{id}`.
+
+**Akar masalahnya bukan handler, melainkan generator.** `scripts/api/generate_payment_openapi.py:106-119`
+menyimpulkan metode dari guard di body handler; tanpa guard ia menulis `post` + `x-method-source:
+unverified`. Itulah sebabnya kontrak mencatat POST untuk endpoint pembacaan. Menyunting JSON hasil
+bangkitan akan hilang pada regenerasi berikutnya, jadi sumbernya yang diperbaiki: guard di handler, dan
+pola `requireMethod(w, r, http.MethodX)` ditambahkan ke generator (sebelumnya hanya
+`r.Method != http.MethodX` yang dikenali, sehingga penjagaan lewat helper bersama tetap akan tercatat
+`unverified`).
+
+Hasil regenerasi: metode terverifikasi **8 → 20 dari 31**, seluruh rute BNPL `handler-guard`,
+`GET /api/v1/bnpl/loans/{id}` benar. Bukti: `go build` exit 0, `go vet ./...` exit 0, `go test ./...`
+payment-service 8 paket ok termasuk gerbang kontrak.
+
+**Belum diklaim:** sebelas operasi kontrak masih bersumber `unverified` (endpoint internal
+`/api/internal/payment/*` dan `/api/internal/wallet/*`); gerbang kontrak tetap hanya menegakkan path,
+bukan metode; `wallet_handler.go` masih 656 baris.
+
+---
+
 ## Catatan lingkungan
 
 - `AGENTS.md` diubah pemilik dan **belum di-commit** saat ronde ini dimulai. Saya tidak menyentuhnya

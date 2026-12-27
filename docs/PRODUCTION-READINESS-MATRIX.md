@@ -170,10 +170,19 @@ dipasang pada lima rute dompet **dan** `requireMethod` dijaga di dalam `TopUp`, 
 `docs/bug-sweep/BUG-PAYMENT-METHOD-NOT-ENFORCED.md` — 4 subtest merah → hijau, kontrol `POST` tidak
 ikut ditolak, `go test ./...` payment-service 8 paket ok, `go vet` exit 0.
 
-**Yang belum ditutup dan tidak diklaim:** rute BNPL (`/api/v1/bnpl/*`, `/api/internal/bnpl/*`) dan
-endpoint internal (`/api/internal/payment/*`, `/api/internal/wallet/*`) masih menerima metode apa pun;
-gerbang kontrak hanya menegakkan path, bukan metode; `wallet_handler.go` kini 656 baris (di atas 650,
-tetapi gerbang line budget hanya mencakup `backend/order-service`).
+**Yang belum ditutup dan tidak diklaim:** endpoint internal (`/api/internal/payment/*`,
+`/api/internal/wallet/*`) masih menerima metode apa pun — sebelas operasi kontrak masih bersumber
+`unverified`; gerbang kontrak hanya menegakkan path, bukan metode; `wallet_handler.go` 656 baris (di atas
+650, tetapi gerbang line budget hanya mencakup `backend/order-service`).
+
+**BNPL ikut ditutup, dan akar masalahnya ada di generator (2026-12-27).** Test merah menunjukkan `GET`
+diterima 400 pada keenam endpoint mutasi BNPL dan `POST` diterima pada `GetLoan`. Ketujuh handler kini
+dijaga; `GetLoan` memakai GET karena murni pembacaan — arahnya diverifikasi dari isi handler, test yang
+sudah ada (`bnpl_handler_test.go:66,81`), dan `PARITY-2026-005.md:221`. Penyebab kontrak mencatat POST
+adalah `scripts/api/generate_payment_openapi.py:106-119` yang menyimpulkan metode dari guard di body
+handler dan jatuh ke `post`/`unverified` bila tidak ada. Sumbernya diperbaiki (guard di handler + pola
+`requireMethod(w, r, http.MethodX)` dikenali generator), lalu kontrak diregenerasi: **metode terverifikasi
+8 → 20 dari 31**, seluruh rute BNPL `handler-guard`, `GET /api/v1/bnpl/loans/{id}` benar.
 
 **Idempotensi SOS dikoreksi 2026-12-27** (`docs/bug-sweep/BUG-SOS-CROSS-WALLET-REFERENCE.md`).
 Penalti korban dan hadiah penolong memakai `reference_id` insiden yang **sama** pada dompet
