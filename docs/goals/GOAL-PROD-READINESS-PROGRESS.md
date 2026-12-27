@@ -688,6 +688,20 @@ menghapus lima baris alih-alih empat (galat build, bukan galat test).
 auth/presign, 2fa/*, health, ready, uploads, agreements). Tiga rute 2FA berstatus **UNKNOWN** — pemanggilnya
 tidak ditemukan, jadi metodenya tidak ditebak. Rincian di `docs/bug-sweep/BUG-AUTH-METHOD-NOT-ENFORCED.md`.
 
+## Flaky `Coverage Gate` — fixtur JWKS Apple (2026-12-27)
+
+Commit `73077a74` membuat `Coverage Gate` merah pada `TestAppleTokenVerifierAcceptsValidES256Token`,
+padahal paket yang saya ubah (`internal/handler`) berbeda dan test itu hijau 20/20 di lokal. Penyebab
+terukur: fixtur mengencode koordinat dengan `big.Int.Bytes()` tanpa padding, dan koordinat P-256 yang
+lebih pendek dari 32 byte muncul pada **399/50.000 kunci (0,798%, 1 dari 125)** sehingga titik
+uncompressed menjadi 64 byte dan ditolak (butuh tepat 65). Pesan galatnya menyesatkan —
+`apple token: unknown key ID` — seolah masalah provider, bukan fixtur.
+
+Perbaikan: helper `jwkCoordinate` (pad 32 byte) dipakai keempat fixtur, plus test baru yang **memaksa**
+kasus koordinat pendek. Merah lebih dulu dengan `len x=31, y=32 sebelum padding`; sesudahnya
+`-count=200` hijau, `go vet` exit 0, enam paket `ok`. Tidak ada kode produksi yang diubah.
+Rincian: `docs/bug-sweep/BUG-APPLE-JWKS-TEST-FLAKY.md`.
+
 ## `auth-service` — batch 2: dua rute lagi (2026-12-27)
 
 Metode dari pemanggil nyata: `GeneratePresignedURL` = **GET**
