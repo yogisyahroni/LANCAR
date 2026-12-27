@@ -305,7 +305,6 @@
   "backend/admin-service/src/websocket.ts": 572,
   "backend/ads-service/internal/handler/ads_handler.go": 598,
   "backend/ads-service/internal/repository/postgres_repository.go": 597,
-  "backend/api-gateway/src/index.ts": 2270,
   "backend/api-gateway/src/routeAuthMatrix.ts": 470,
   "backend/auth-service/cmd/api/main.go": 598,
   "backend/auth-service/internal/domain/partnership_agreement.go": 314,

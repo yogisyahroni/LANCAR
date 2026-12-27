@@ -4,8 +4,19 @@ import path from 'node:path'
 const root = process.cwd()
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
 const checks = []
+const gatewayFiles = () => {
+  const src = 'backend/api-gateway/src'
+  const out = [path.join(src, 'index.ts')]
+  for (const dir of ['app', 'routes']) {
+    const full = path.join(root, src, dir)
+    for (const entry of fs.readdirSync(full).sort()) if (entry.endsWith('.ts')) out.push(path.join(src, dir, entry))
+  }
+  return out
+}
 const mustContain = (file, patterns, label) => {
-  const source = read(file)
+  const source = file === 'backend/api-gateway/src/index.ts'
+    ? gatewayFiles().map((f) => read(f)).join('\n')
+    : read(file)
   for (const pattern of patterns) checks.push({ label: `${label}: ${pattern}`, pass: source.includes(pattern) })
 }
 const mustNotContain = (file, patterns, label) => {

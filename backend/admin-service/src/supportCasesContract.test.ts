@@ -3,6 +3,20 @@ import path from 'path';
 
 describe('GLOB-2026-010 support cases contract', () => {
   const read = (relativePath: string) => fs.readFileSync(path.resolve(__dirname, relativePath), 'utf8');
+  const readGatewaySource = () => {
+    const gatewayRoot = path.resolve(__dirname, '../../../backend/api-gateway/src');
+    const files: string[] = [path.join(gatewayRoot, 'index.ts')];
+    const collect = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) collect(full);
+        else if (entry.name.endsWith('.ts')) files.push(full);
+      }
+    };
+    collect(path.join(gatewayRoot, 'app'));
+    collect(path.join(gatewayRoot, 'routes'));
+    return files.map((file) => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n')).join('\n');
+  };
 
   it('keeps references, append-only timeline and idempotent actions durable', () => {
     const migration = read('../../../database/migrations/20260909000004_support_cases.sql');
@@ -98,7 +112,7 @@ describe('GLOB-2026-010 support cases contract', () => {
 
   it('exposes customer and admin routes without a second support service', () => {
     const routes = read('./routes/support.routes.ts');
-    const gateway = read('../../../backend/api-gateway/src/index.ts');
+    const gateway = readGatewaySource();
     const matrix = read('../../../backend/api-gateway/src/routeAuthMatrix.ts');
     const middleware = read('./middlewares.ts');
     const csrf = read('./middleware/csrfProtection.ts');
