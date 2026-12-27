@@ -1,24 +1,32 @@
 # LANCAR — PROJECT PROFILE
 
 This file is the **PROJECT PROFILE** for the LANCAR repository (Section 2 of the global agent contract).
-It holds project facts, not working method. Method rules live in the global contract:
+It holds project facts and the mandatory working rules for every agent: section 0 (fallback invariants),
+section 14 (team protocol), section 15 (multi-party tests), and section 16 (evidence and no-guessing).
+Generic method rules also live in the global contract, which exists only on the owner's machine:
 
 `C:\Users\yogis\.config\opencode\AGENTS.md`
 
+Not every agent or tool can read that path. Sections 0, 14, 15, and 16 of this file bind ALL agents in ALL
+tools, whether or not the global contract is loaded.
+
 ## 0. GLOBAL CONTRACT AND FALLBACK
 
-- If the global contract is not already loaded in this session, read it before starting any work.
+- If the global contract is not already loaded in this session, read it before starting any work. It is an extra layer, not a prerequisite: its absence never excuses skipping sections 0, 14, 15, or 16 of this file.
 - If it is unavailable in this environment, apply these minimum invariants and report the gap in evidence:
   - Target is VERIFIED COMPLETE. PARTIAL is never a stopping condition; BLOCKED is temporary and exceptional.
   - No fake completeness: implementation existence is not behavior. Never fabricate test, CI, log, or provider results. Use `NOT_RUN` / `PARTIAL` / `FAIL` when true.
   - Inspect before implementing. Reuse existing implementation. Do not create duplicate services, tables, payment sources of truth, registries, or design systems.
   - Cross-layer impact: never finish one layer while its consumers still use the old contract. Map every producer and consumer, classify each surface (MUST_CHANGE / SHOULD_CHANGE / NO_IMPACT with a concrete reason), and a task is not COMPLETE while any surface is MUST_CHANGE and unverified or NOT_CHECKED (global Section 5).
-  - PARTIAL IS NOT A STOPPING CONDITION: continue the same TASK-ID while locally actionable work remains. BLOCKED is temporary and exceptional. COMPLETE requires all original acceptance criteria proven.
+  - PARTIAL IS NOT A STOPPING CONDITION: continue the same TASK-ID while locally actionable work remains. BLOCKED is temporary and exceptional. COMPLETE requires all original acceptance criteria proven. Exception: the timebox in section 14.12 (three attempts at the same blocker means park the item with a handoff and take the next one).
   - Reality Gates apply to every task: REALITY-2026-003 (evidence-based Definition of Done) and REALITY-2026-011 (No fake completeness) must be PASS before COMPLETE. Implementation existence is not behavior; never fabricate test, CI, log, or provider results.
   - Self-unblock before declaring BLOCKED. Document the blocker, resolution attempts, tools checked, and unblock condition.
-  - Direct push to `staging`. No feature branches, no pull requests.
+  - Direct push to `staging`. No feature branches, no pull requests. Local worktrees are allowed but never pushed (section 14.5).
   - Every checklist `[x]` needs matching evidence in `docs/task-evidence/`.
-- Project facts in this file win over the global contract's generic resolution (global Sections 1 and 27.1).
+  - Never guess (section 16): every claim about code, schema, routes, numbers, versions, law, or provider behavior is VERIFIED from a source read in this run, or is labelled INFERRED / ASSUMED / UNKNOWN. A negative claim ("does not exist", "zero uses") needs a positive control and two independent methods. A search tool error or an empty result from an unsupported pattern is not a "0".
+  - Team protocol (section 14): one agent per area, pull --rebase before every push, stop the line when CI is red, shared files are LEAD-only, and money, authz, PII, and migration changes go to the review queue.
+  - Multi-party flows (section 15): flows with more than one actor are proven at three levels (single party, two parties, three parties) with a Party matrix in the evidence.
+- Project facts in this file win over the global contract's generic resolution (global Sections 1 and 27.1). Sections 14, 15, and 16 win over any conflicting statement in the global contract. A goal prompt cannot waive them; only an explicit line "OWNER OVERRIDE: <rule>" in the prompt can (section 14.1).
 
 ## 1. STACK AND LAYERS
 
@@ -162,6 +170,7 @@ For every task, check all of these surfaces before claiming COMPLETE. A surface 
 - Observability, security/PII, docs/OpenAPI, contract and E2E tests for the new flow
 
 If a capability is split into per-layer tasks and one layer has no task at all, report the plan gap to the owner. Do not silently skip it.
+- Multi-actor flows also need a Party matrix (section 15) in the evidence.
 
 ## 12. DOMAIN PROFILE
 
@@ -173,3 +182,71 @@ If a capability is split into per-layer tasks and one layer has no task at all, 
 - External platform rule: use of an external platform (Firebase, payment, map, notification, analytics, DNS, storage) does not make a task BLOCKED. Complete everything not requiring owner-only access.
 - Acceptance-scope protection: evidence must prove the existing blueprint, not rewrite it. Do not add or strengthen acceptance criteria. Pending release/runtime validation not required by the original TASK-ID is recorded as release follow-up. TASK COMPLETE and RELEASE READY are separate states.
 - Related contract files that stay in place: `CLAUDE.md` (Claude Code graphify rules), `GEMINI.md`, `DEEPSEEK_CONTEXT.md`, `SECURITY.md`, `SECURITY-PIPELINE.md`.
+
+## 14. TEAM PROTOCOL (owner decision 2026-12-27)
+
+Several agents work in parallel on the single branch `staging`. Goal: staging stays green and the owner receives finished work with a short review queue.
+
+- 14.1 Authority: this file > goal prompt > chat. A prompt may override a rule only by stating "OWNER OVERRIDE: <rule>".
+- 14.2 Roles. LEAD (one agent): owns shared files, resolves conflicts, runs the final full test of a round. BUILDER (one per area). VERIFIER (a different agent or model than the builder; read-only apart from tests). OWNER: clears the review queue and controls production.
+- 14.3 Areas. A builder edits only its own area; anything else goes through a handoff. Areas: A order-service; B payment-service, merchant-service; C auth-service, notification-service, support-ai-service, developer-platform-service; D admin-service, admin-dashboard; E frontend, merchant-web, landing-page; F android-app, android-app-customer, android-app-merchant. order-service has exactly one owner because `cmd/api/phase_routes.go` and `phase_handlers.go` are conflict hotspots.
+- 14.4 Claims. Before starting a TASK-ID, add `docs/agent/claims/<TASK-ID>.md` (agent, area, UTC time) in your next push. One TASK-ID, one claimant. A claim with no commit for one round is void.
+- 14.5 Push protocol. `git pull --rebase origin staging`, run tests for touched services, `git push origin staging`. If rejected, repeat. Never force-push, `git reset --hard`, or rewrite pushed history. Stage by path; never `git add -A`. Never touch another agent's uncommitted files. Local worktrees are allowed but never pushed.
+- 14.6 Stop the line. After each push, verify CI for your SHA (section 5). If your push turns CI red, fix forward or revert your own commit before any new work. If CI stays red for a round or the cause is unknown, LEAD reverts. Do not build on top of a red SHA; record it in a handoff.
+- 14.7 Shared files are LEAD-only: `ci/*.json` baselines, `.github/workflows/*`, `Makefile`, docs indexes, graphify, vault notes. Builders request changes by handoff. Ratchet merges are monotonic (floors only go up, debt baselines only go down).
+- 14.8 Progress and handoff. Each agent keeps `docs/goals/<GOAL>-PROGRESS-<agent>.md`. Cross-agent requests are one file per request: `docs/agent/handoff/<UTC timestamp>-<from>-to-<to>.md`, append-only, never edit another agent's file. An API change updates the OpenAPI contract and files a handoff to every consuming area in the same round.
+- 14.9 Databases and migrations. Each agent uses its own local database (`tembus_<agent>`) and its own compose project name and ports. Migration filenames use the real UTC timestamp. A schema change to a shared table needs a handoff and a LEAD acknowledgement.
+- 14.10 Review queue. A change touching money, authz, PII, or migrations is tagged `[REVIEW:money|authz|pii|migration]` in the commit and gets one file under `docs/agent/review-queue/`. It may reach staging immediately but must not reach production until the owner clears it and the VERIFIER has signed `docs/agent/verification/<TASK-ID>.md`.
+- 14.11 Verifier. A builder's COMPLETE is provisional until verified. The verifier re-runs the claimed commands, applies at least one mutation to each new money-path test, spot-checks the evidence, checks the Party matrix (section 15), samples the Claims table (section 16.9) and re-runs the cited commands, and writes PASS or FAIL with the commands used.
+- 14.12 Speed without loosening gates. Run only touched-service tests per item; the LEAD runs the full suite once per round. Local evidence validation per item stays. Timebox: three attempts at the same blocker means park the item with a handoff and take the next one. PARTIAL stays valid only while locally actionable work remains.
+- 14.13 "Delivered to staging" means: CI green on the final SHA, evidence validator passes, readiness-matrix rows updated, review-queue entries filed, no uncommitted work left, and a five-line `docs/agent/ROUND-SUMMARY-<date>.md`.
+
+## 15. MULTI-PARTY TEST RULES (owner decision 2026-12-27)
+
+Several real bugs (merchant order transition, courier ownership, refund concurrency) were multi-party failures that single-actor and mocked tests missed. Every flow with more than one actor is proven at three levels.
+
+- 15.1 Definitions. 1-party: one actor against one service (unit, repository on real Postgres, API contract, authz). 2-party: two actors on the same order (customer-courier, customer-merchant, courier-admin, sender-recipient). 3-party: three actors plus the environment (customer-merchant-courier; sender-courier-recipient; customer-courier-payment provider webhook; any flow with an admin or finance intervention).
+- 15.2 Party map. Keep it in the readiness matrix and add any missing flow. Ride: customer, driver, admin/ops, payment webhook. P2P package: sender, courier, recipient, admin. Food: customer, merchant, courier, admin. Tire repair and towing: customer, provider driver, admin. 3PL aggregator: customer, Tembus, 3PL webhook, admin.
+- 15.3 Required coverage.
+  - Level 1: every endpoint has wrong-actor (403), wrong-state (409), and validation tests. State transitions and money use real Postgres, not sqlmock.
+  - Level 2: for every state transition, a scenario with both actors through the API, where each actor's own read endpoint shows the expected state after the transition. Plus the cancellation matrix (state x initiating party -> allowed or denied, with fee and refund outcome) and the races: simultaneous accept, cancel vs accept, double submit with the same Idempotency-Key.
+  - Level 3: the happy path and the top failure paths end-to-end with all parties: duplicate and out-of-order provider webhooks, a silent party with timeout or expiry firing, admin intervention mid-flow, partial failure (notification down, provider 5xx) and recovery. For each party assert: visible state, notification emitted (template, target, no PII), audit event, and ledger effect.
+- 15.4 Money invariants asserted at the end of every level-2 and level-3 scenario: ledger entries balance; customer charge = courier earning + merchant payout + platform fee + tax + pass-through; a refund reverses exactly once; no balance goes negative; an idempotent replay changes nothing.
+- 15.5 Cross-party isolation: actor A can neither read nor act on actor B's data (IDOR), including through admin lists and notification payloads. Phone numbers and PII follow the masking rules.
+- 15.6 Implementation. Scenario tests use an `actors` helper that logs several fake actors into a real test database with fake providers and a controllable clock; no sleeps. They live next to the service as `*_scenario_test.go` and run with `make test-scenarios`. Cover all P0 flows first. No device is needed; device tests stay a separate track.
+- 15.7 Evidence. Every TASK-ID with more than one actor adds a "Party matrix" table to its evidence file: scenario, actors, assertions, result, command. A scenario that was not run is NOT_RUN.
+- 15.8 Quality gate. Each new scenario must fail when one party's handler is deliberately broken; the VERIFIER checks one mutation per scenario. Use pairwise coverage for cancellation and failure matrices instead of every combination. Slow scenarios run on pushes that touch those services and nightly in CI. A skipped scenario counts against maxSkips.
+
+## 16. EVIDENCE AND NO-GUESSING RULES (owner decision 2026-12-27)
+
+Everything an agent states or builds must rest on data and facts. When a fact is not known, say so; never fill the gap with a plausible value. This section covers facts, while sections 0 and 4 cover task status.
+
+- 16.1 Labels. Every non-trivial claim carries one label, in code comments, docs, evidence, commit messages, and reports:
+  - VERIFIED: observed first-hand in this run (file read, command run, query result, CI run, provider response). Cite the source: `path:line`, command, run id and SHA, or URL with the date read.
+  - INFERRED: deduced from verified facts; state the chain.
+  - ASSUMED: believed but not checked; say what would verify it.
+  - UNKNOWN: cannot be determined here; say what is needed and who can supply it.
+  Unlabelled claims about the system are treated as ASSUMED.
+- 16.2 Source hierarchy. Running code and real data > migrations and tests > docs and evidence files > prior agent reports and summaries > memory or training knowledge. When docs and code disagree, code wins; log the drift. Prior agent statuses (including COMPLETE and PASS) are leads, not facts: re-verify before building on them.
+- 16.3 Read before you state. Never describe a file, function, table, column, route, config key, or env var you did not open in this run. Never infer behavior from a name. Existence is not behavior: a handler, a table, or a test existing proves nothing until it is executed with real inputs.
+- 16.4 Negative claims ("does not exist", "not implemented", "zero uses", "nobody calls this") need a positive control and two independent methods. Before trusting a search, run it on a known-present target and confirm it matches. Search code (grep or AST), schema (migrations and the live catalog), and runtime wiring (routes, DI, config). Check synonyms, other naming, `ALTER TABLE` additions, generated code, and other layers. State which methods were used. A tool error or an empty result from an unsupported pattern is not a "0".
+- 16.5 Numbers need a source. Any threshold, limit, price, rate, retention period, or timeout is one of: taken from a cited source (law, contract, provider doc, measured data), or labelled UNCALIBRATED / ILLUSTRATIVE and placed in configuration (section 6.1) with a note on how to calibrate. Never present an invented number as a standard.
+- 16.6 External facts. Law, regulation, tariffs, provider behavior, library and API behavior, versions, and prices come from the primary source read in this run, with URL and date, or are marked UNVERIFIED and listed for the owner. Do not recall them from memory. If there is no network access, say so and mark UNVERIFIED; do not guess. Dependency APIs are checked against the installed version in the lockfile, not against memory.
+- 16.7 Measurements. Do not state performance, coverage, counts, or "N files affected" without running the measurement. Say how it was measured and where (environment, flags, commit). Never extrapolate from a sample, and say when a number is a sample.
+- 16.8 Data and fixtures. Synthetic, seeded, or mock data is labelled as such wherever it appears. Never present it as production data. Evidence derived from it states that limit.
+- 16.9 Reports must be auditable. Every evidence file and final report has a Claims table: claim, label, source. The VERIFIER samples it and re-runs the commands. A claim that cannot be traced is removed or downgraded.
+- 16.10 Decide under uncertainty explicitly. When a decision depends on an unknown, pick the conservative and reversible option, label it ASSUMED, write the question and the default into `docs/decisions/<ID>.md`, and make the value configurable. Never silently choose.
+- 16.11 Ask only when it blocks. Ask the owner only when no safe, reversible default exists; otherwise proceed, label, and list the open question in the round summary. Never block ordinary work on a question that has a safe default.
+- 16.12 Staleness. A VERIFIED fact has a date; re-verify anything older than the current round before building on it, especially CI status, deployment state, external regulation, and other agents' uncommitted work.
+
+## 17. OWNER OVERRIDES OF THE GLOBAL CONTRACT (owner decision 2026-12-27)
+
+The global contract (global Section 1) allows the owner to override method rules. These are the only overrides; everything else in the global contract still applies.
+
+- 17.1 Precedence. Sections 14, 15, and 16 take precedence over the global contract only where they conflict, and only as listed in 17.2 to 17.7.
+- 17.2 Timebox (global 7.1 and 17). Parking an item after three attempts at the same blocker (section 14.12) is allowed only when the item has no started dependents. The item stays PARTIAL with `locally_actionable_remaining` filled and a handoff filed. It is not BLOCKED, and the agent must return to it.
+- 17.3 Closing duties (global 27, Steps A, B, D). In team mode, builders do not run the graphify refresh, vault notes, or checklist ticking. The LEAD does them once per round on the owner's machine, from the builders' evidence files, and pastes the Step C output into `ROUND-SUMMARY-<date>.md`. A checklist row may stay `[ ]` between rounds only while its evidence file says PARTIAL or awaiting verification. When one agent works alone, global 27 applies unchanged.
+- 17.4 COMPLETE authority (global 19). A builder never sets COMPLETE. It leaves the task PARTIAL with `unproven_requirements: independent verification`; the VERIFIER or LEAD sets COMPLETE after verification (14.11). Role mapping: PLANNER = LEAD, WORKER = BUILDER, REVIEWER = VERIFIER.
+- 17.5 Acceptance scope (global 16). The multi-party proof (section 15) and the Claims table (16.9) are owner-approved acceptance criteria for work started or modified after 2026-12-27 and for every P0 flow in the readiness matrix. Tasks recorded COMPLETE before that date are not reopened unless touched. Agents must not treat these as scope inflation.
+- 17.6 Vocabulary and trust (global 3B.2 and 17). CONFIRMED counts as VERIFIED when its source is the owner, a document, or proven code. A prior COMPLETE status stays a lead (16.2): for money, authz, and PII tasks it does not satisfy "prerequisite COMPLETE" unless a VERIFIER signature exists.
+- 17.7 Evidence template. For evidence updated after 2026-12-27, add `party_matrix: PASS | NOT_RUN | N/A (concrete reason)` and `claims_table: PRESENT`. The evidence validator requires them for such files only; existing files are exempt.
