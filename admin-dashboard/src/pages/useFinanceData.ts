@@ -56,6 +56,23 @@ import { id as localeId } from 'date-fns/locale'
 import { useState } from 'react'
 import { ConfirmPayoutModal, type PayoutReviewAction } from '../components/ConfirmPayoutModal'
 
+// Idempotency jalur uang: kunci diturunkan dari PAYLOAD, bukan dari waktu.
+// Retry aksi yang sama karena itu memutar ulang respons tersimpan, bukan
+// menerapkan efeknya dua kali. Payload juga tidak boleh mengandung timestamp:
+// middleware menolak 409 bila kunci sama datang dengan body berbeda
+// (backend/admin-service/src/middleware/idempotencyRequirement.ts:175).
+const stableHash = (input: string): string => {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0')
+}
+
+const requestKey = (scope: string, payload: unknown): string =>
+  `admin.finance.${scope}.${stableHash(JSON.stringify(payload ?? null))}`
+
 const COLORS = ['var(--color-primary-light)', 'var(--color-primary)', 'var(--color-success)', 'var(--color-accent)'];
 
 const activePayoutStatuses = ['requested', 'risk_screening', 'approved_auto', 'risk_hold', 'manual_review', 'under_review', 'approved', 'processing'];
@@ -234,7 +251,9 @@ export function useFinanceData() {
 
   const updatePayoutAccountMutation = useMutation({
     mutationFn: async ({ id, status, reason }: { id: string; status: string; reason: string }) => {
-      await api.patch(`/admin/finance/payout-accounts/${id}`, { status, reason });
+      await api.patch(`/admin/finance/payout-accounts/${id}`, { status, reason }, {
+        headers: { 'X-Idempotency-Key': requestKey('payout_account_status', { id, status, reason }) }
+      });
     },
     onSuccess: () => {
       toast.success('Status rekening pencairan diperbarui');
@@ -250,7 +269,9 @@ export function useFinanceData() {
       await api.patch(`/admin/finance/payout-requests/${id}`, {
         status,
         reason,
-        reference: `LCR-PAYOUT-${Date.now()}`
+        reference: `LCR-PAYOUT-${id}-${status}`
+      }, {
+        headers: { 'X-Idempotency-Key': requestKey('payout_request_status', { id, status, reason }) }
       });
     },
     onSuccess: () => {
@@ -265,7 +286,9 @@ export function useFinanceData() {
 
   const payoutReviewActionMutation = useMutation({
     mutationFn: async ({ id, action, reason }: { id: string; action: string; reason: string }) => {
-      const res = await api.post(`/admin/finance/payout-requests/${id}/review-action`, { action, reason });
+      const res = await api.post(`/admin/finance/payout-requests/${id}/review-action`, { action, reason }, {
+        headers: { 'X-Idempotency-Key': requestKey('payout_review_action', { id, action, reason }) }
+      });
       return res.data?.data;
     },
     onSuccess: () => {
@@ -284,7 +307,7 @@ export function useFinanceData() {
   const dispatchApprovedPayoutsMutation = useMutation({
     mutationFn: async (totpCode: string) => {
       const res = await api.post('/admin/finance/payouts/dispatch-approved', {}, {
-        headers: { 'x-totp-code': totpCode }
+        headers: { 'x-totp-code': totpCode, 'X-Idempotency-Key': requestKey('payout_dispatch', {}) }
       });
       return res.data?.data;
     },
@@ -302,7 +325,7 @@ export function useFinanceData() {
   const reconcilePayoutsMutation = useMutation({
     mutationFn: async (totpCode: string) => {
       const res = await api.post('/admin/finance/payouts/reconcile', {}, {
-        headers: { 'x-totp-code': totpCode }
+        headers: { 'x-totp-code': totpCode, 'X-Idempotency-Key': requestKey('payout_reconcile', {}) }
       });
       return res.data?.data;
     },
@@ -319,8 +342,10 @@ export function useFinanceData() {
     mutationFn: async (id: string) => {
       await api.patch(`/admin/finance/payouts/${id}`, { 
         status: 'completed',
-        reference: `RE-ADMIN-${Date.now()}`,
+        reference: `RE-ADMIN-${id}`,
         reason: 'Manual release via dashboard'
+      }, {
+        headers: { 'X-Idempotency-Key': requestKey('payout_release', { id }) }
       });
     },
     onSuccess: () => {
@@ -335,7 +360,9 @@ export function useFinanceData() {
 
   const batchReleaseMutation = useMutation({
     mutationFn: async () => {
-      const res = await api.post('/admin/finance/payouts/batch-release');
+      const res = await api.post('/admin/finance/payouts/batch-release', {}, {
+        headers: { 'X-Idempotency-Key': requestKey('payout_batch_release', {}) }
+      });
       return res.data;
     },
     onSuccess: (data) => {
@@ -365,7 +392,9 @@ export function useFinanceData() {
 
   const runReconciliationMutation = useMutation({
     mutationFn: async () => {
-      const res = await api.post('/admin/finance/wallet-reconciliation/run', {});
+      const res = await api.post('/admin/finance/wallet-reconciliation/run', {}, {
+        headers: { 'X-Idempotency-Key': requestKey('wallet_reconciliation_run', {}) }
+      });
       return res.data;
     },
     onSuccess: () => {
@@ -434,7 +463,10 @@ export function useFinanceData() {
   const lockPeriodMutation = useMutation({
     mutationFn: async ({ period, totpCode }: { period: string; totpCode?: string }) => {
       const res = await api.post('/admin/finance/closing/lock', { period, totpCode }, {
-        headers: totpCode ? { 'x-totp-code': totpCode } : {}
+        headers: {
+          ...(totpCode ? { 'x-totp-code': totpCode } : {}),
+          'X-Idempotency-Key': requestKey('closing_lock', { period })
+        }
       });
       return res.data;
     },
@@ -453,6 +485,8 @@ export function useFinanceData() {
       await api.post('/admin/finance/emergency-fund/top-up', { 
         amount,
         reason: 'Manual top-up via treasury dashboard'
+      }, {
+        headers: { 'X-Idempotency-Key': requestKey('emergency_fund_top_up', { amount }) }
       });
     },
     onSuccess: () => {
