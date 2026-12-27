@@ -75,6 +75,93 @@ per butir, push per ronde. Berkas ini mencatat deviasi dari cadence yang lebih k
 
 ---
 
+## Ronde berjalan — pembacaan referensi wallet ber-scope (commit `4b478bda`)
+
+**Terkirim ke `staging`**, `origin/staging == HEAD == 4b478bda`. Isi: tujuh berkas (+437/−48) —
+`wallet_service.go`, tiga berkas test, dan tiga dokumen bukti/matriks/review-queue.
+
+Sembilan jalur uang kini membaca referensi dengan scope dompet: empat titik SOS, `CreateTopUp`,
+`depositReplay`, `ProcessTip`, `RefundTip`, `DeductFromHold`. Yang ronde ini tambahkan empat terakhir.
+
+Bukti dijalankan, bukan diklaim:
+
+| Bukti | Hasil |
+|---|---|
+| `go build ./...` | exit 0 |
+| `go vet ./internal/...` | exit 0 |
+| `go test ./... -count=1` | 8 paket `ok` |
+| Mutasi deposit (lookup dikembalikan tanpa scope) | FAIL `deposit sah ditolak karena reference milik dompet lain: reference_id deposit sudah dipakai untuk permintaan yang berbeda`, lalu `ok` |
+| Mutasi tip/hold/refund (ketiganya sekaligus, `scoped lookups left: 6`) | **tiga** test FAIL bersamaan dengan pesan saldo asli, lalu 8 paket `ok` |
+
+**Catatan metode yang penting dan jangan hilang:** fake `depositRepo` yang lama mengembalikan
+`ErrNoRows` pada lookup pertama tanpa peduli dompet, sehingga uji mutasi **tetap hijau** walau scope
+dilepas (`mutant_exit=0`). Hijau itu tidak membuktikan apa pun. Yang membuat mutan merah adalah fake
+khusus yang meniru salah-baca lintas dompet. Hal sama berlaku untuk tip/hold: sebelum ronde ini satu-
+satunya test yang menyentuhnya hanya menolak referensi kosong, jadi tidak ada yang akan merah.
+
+Mutasi pertama untuk tip/hold juga **gagal membuktikan apa pun** karena dua dari tiga string pengganti
+tidak cocok indentasi — hanya satu titik yang benar-benar berubah (`scoped lookups left: 8`, mestinya
+6). Saya ulang dengan target satu baris yang unik, dan itulah hasil yang dicatat.
+
+**Sisa dan tidak diklaim:** dua pemanggil masih memakai lookup tanpa scope —
+`HandleTopUpCallback` (`:1291`) dan `HandleDisbursementCallback` (`:1366`). Keduanya webhook provider
+yang hanya menerima `referenceID` dan belum tahu dompetnya, jadi butuh desain berbeda (lookup yang
+mengembalikan dompet lalu pemiliknya diperiksa), dan itu belum dikerjakan. Skenario level 2/3 terhadap
+PostgreSQL dan `EXPLAIN` untuk query `UNION ALL` tetap `NOT_RUN`.
+
+**CI untuk `4b478bda`:** **MERAH** pada `CI/CD Staging` → job `Repository Gates`:
+
+```
+FAIL 705 > 650: internal/service/sos_service.go
+order-service line budget exceeded (limit 650). Split the file by responsibility.
+```
+
+Tiga gate lain hijau (Security Scan, Coverage Gate, Task Evidence Gate). Penyebabnya sah: berkas itu
+memang 705 baris menurut hitungan mentah, dan pembengkakannya berasal dari rangkaian commit SOS authz
+saya sendiri (`801423ea`, `b70dcf90`). Catatan metode: `Measure-Object -Line` melaporkan 626 untuk
+berkas yang sama — angka itu yang membuat saya sempat mengira gerbangnya keliru. Alat ukurnya yang
+salah, bukan gerbangnya. Selain itu `[System.IO.File]::ReadAllLines('relatif')` membaca relatif
+terhadap direktori proses .NET, bukan `Set-Location` PowerShell, sehingga sempat menghasilkan nol.
+Untuk berkas, pakai path absolut dan bandingkan dengan `wc -l`-style raw count.
+
+**Perbaikan gate (commit terpisah):** blok push notification FCM (`sos_service.go:639-705`) dipindah ke
+`internal/service/sos_push_notification.go`. Hasil terukur: `sos_service.go` 705 → 637 baris, tidak ada
+berkas order-service lain di atas 650 (terbesar berikutnya `refund_service.go` 634), `go build ./...`
+exit 0, dan seluruh paket order-service `ok`.
+
+---
+
+## Ronde berjalan — webhook provider menolak referensi ambigu
+
+**Bug uang baru, ditemukan dari sisa pemanggil `4b478bda`.** Callback webhook hanya menerima
+`reference_id` dari provider, lalu memakai baris hasil lookup untuk **memindahkan saldo**
+(`UpdateBalance(tx.WalletID, …)`). Lookup lamanya mencari `reference_id` saja dengan `LIMIT 1`, jadi
+bila satu referensi tercatat di dua dompet ia memilih salah satunya tanpa memberi tahu pemanggil.
+Referensi top-up dibentuk dari kunci idempotensi kiriman klien, dan index uniknya hanya
+`(wallet_id, type, reference_id)`.
+
+Bukti merah sebelum perbaikan:
+
+```
+--- FAIL: TestTopUpCallbackRefusesAmbiguousReference
+    webhook_callback_ambiguity_test.go:119: webhook memproses referensi ambigu tanpa galat;
+    saldo dompet A=0 B=75000
+```
+
+Perbaikan: `GetTransactionsByReferenceID` mengembalikan **semua** baris, dan
+`resolveWebhookTransaction` menolak memproses bila hasilnya nol atau lebih dari satu dompet. Kedua
+callback memakainya. Uji mutasi — penolakan diganti menebak baris pertama — membuat **dua** test merah
+(`A=50000` untuk top-up, `A=52500` untuk disbursement), lalu 8 paket `ok` setelah dipulihkan. Mutan
+pertama tidak terbukti (`MUTATION_NOT_APPLIED`, here-string PowerShell tidak cocok line ending) dan
+saya ulang dengan target satu baris.
+
+**Yang tetap terbuka:** tidak ada endpoint admin untuk memilih dompet yang benar saat referensi ambigu
+ditemukan di produksi; pencegahan di hulu (kunci idempotensi per dompet) mengubah perilaku replay
+klien dan belum diputuskan pemilik; `EXPLAIN` untuk query `UNION ALL` baru belum dijalankan
+(`INFERRED`); provider Xendit sungguhan `NOT_RUN` (butuh kunci pemilik).
+
+---
+
 ## Catatan lingkungan
 
 - `AGENTS.md` diubah pemilik dan **belum di-commit** saat ronde ini dimulai. Saya tidak menyentuhnya

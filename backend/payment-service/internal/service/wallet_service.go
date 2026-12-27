@@ -1278,6 +1278,40 @@ func (s *walletService) ReconcileWallet(ctx context.Context, userID uuid.UUID, w
 	return s.repo.ReconcileWalletLedger(ctx, wallet.ID, walletType)
 }
 
+// resolveWebhookTransaction mencari transaksi yang dimaksud webhook provider.
+//
+// Webhook hanya menerima reference_id dari Xendit; ia tidak tahu dompet mana
+// yang dimaksud. Karena index unik transaksi wallet adalah
+// (wallet_id, type, reference_id), satu referensi boleh sah tercatat di lebih
+// dari satu dompet — dan referensi top-up bahkan dibentuk dari kunci
+// idempotensi yang dikirim klien, sehingga dua pengguna berbeda bisa
+// menghasilkan referensi identik.
+//
+// Callback ini memakai baris yang ditemukan untuk MEMINDAHKAN saldo, jadi
+// memilih satu baris secara acak berarti mengkredit atau mengembalikan dana ke
+// dompet orang lain. Fungsi ini karena itu menolak memproses referensi ambigu;
+// lebih baik webhook gagal dan ditinjau daripada uang masuk ke dompet salah.
+func (s *walletService) resolveWebhookTransaction(ctx context.Context, referenceID string) (*domain.WalletTransaction, error) {
+	if strings.TrimSpace(referenceID) == "" {
+		return nil, errors.New("webhook reference_id is empty")
+	}
+
+	candidates, err := s.repo.GetTransactionsByReferenceID(ctx, referenceID)
+	if err != nil {
+		return nil, fmt.Errorf("lookup transactions for %s: %w", referenceID, err)
+	}
+	switch len(candidates) {
+	case 0:
+		return nil, fmt.Errorf("transaction not found: %s", referenceID)
+	case 1:
+		return candidates[0], nil
+	default:
+		// Jangan menebak. Sebutkan jumlahnya supaya operator bisa menelusuri
+		// referensi mana yang bertabrakan, tanpa mencetak isi transaksi.
+		return nil, fmt.Errorf("ambiguous reference %s: tercatat di %d dompet, perlu tinjauan manual", referenceID, len(candidates))
+	}
+}
+
 // HandleTopUpCallback handles the webhook from Xendit when an invoice is PAID.
 func (s *walletService) HandleTopUpCallback(ctx context.Context, referenceID string) error {
 	if s.flagReader != nil {
@@ -1288,9 +1322,9 @@ func (s *walletService) HandleTopUpCallback(ctx context.Context, referenceID str
 	}
 
 	// 1. Get the original PENDING transaction
-	tx, err := s.repo.GetTransactionByReferenceID(ctx, referenceID)
+	tx, err := s.resolveWebhookTransaction(ctx, referenceID)
 	if err != nil {
-		return fmt.Errorf("transaction not found: %w", err)
+		return err
 	}
 
 	if tx.Type != domain.TypeDeposit {
@@ -1363,9 +1397,9 @@ func (s *walletService) HandleDisbursementCallback(ctx context.Context, referenc
 		}
 	}
 
-	tx, err := s.repo.GetTransactionByReferenceID(ctx, referenceID)
+	tx, err := s.resolveWebhookTransaction(ctx, referenceID)
 	if err != nil {
-		return fmt.Errorf("transaction not found: %w", err)
+		return err
 	}
 
 	if tx.Type != domain.TypeWithdrawal {

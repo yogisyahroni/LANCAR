@@ -115,6 +115,17 @@ type WalletRepository interface {
 	// menangani referensi tersebut, yang merupakan jawaban normal bagi pemanggil
 	// idempoten. Galat hanya dikembalikan bila query gagal.
 	GetTransactionByReferenceIDScoped(ctx context.Context, walletID uuid.UUID, referenceID string) (*WalletTransaction, error)
+	// GetTransactionsByReferenceID mengembalikan SEMUA baris untuk sebuah
+	// referensi, bukan baris pertama yang kebetulan terbaca.
+	//
+	// Dipakai webhook provider, yang hanya menerima reference_id dan tidak tahu
+	// dompetnya. Bila referensi itu ternyata tercatat di lebih dari satu dompet,
+	// pemanggil harus menolak memproses — pada callback top-up dan disbursement
+	// baris tersebut dipakai untuk memindahkan saldo, jadi memilih satu baris
+	// secara acak berarti mengkredit atau mengembalikan dana ke dompet orang lain.
+	//
+	// Daftar kosong bukan galat: referensi itu belum pernah dicatat.
+	GetTransactionsByReferenceID(ctx context.Context, referenceID string) ([]*WalletTransaction, error)
 	IsRefundProcessed(ctx context.Context, referenceID string) (bool, error)
 
 	// HasActiveSOS mengecek apakah ada SOS incident aktif (belum resolve) untuk user ini.

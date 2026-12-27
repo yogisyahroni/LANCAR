@@ -434,6 +434,45 @@ func (r *postgresWalletRepository) GetTransactionByReferenceIDScoped(ctx context
 	return &tx, nil
 }
 
+// GetTransactionsByReferenceID mengembalikan SEMUA baris untuk sebuah referensi.
+//
+// Versi di bawahnya mencari dengan reference_id saja lalu LIMIT 1, sehingga ia
+// diam-diam memilih satu dompet saat referensi yang sama tercatat di beberapa.
+// Webhook provider memakai baris itu untuk memindahkan saldo, jadi menebak di
+// sini berarti mengkredit dompet orang lain. Daftar lengkap membuat pemanggil
+// bisa melihat ambiguitasnya dan menolak, alih-alih menebak.
+func (r *postgresWalletRepository) GetTransactionsByReferenceID(ctx context.Context, referenceID string) ([]*domain.WalletTransaction, error) {
+	if referenceID == "" {
+		return nil, errors.New("reference_id cannot be empty")
+	}
+
+	query := `SELECT ` + walletTransactionColumns + `
+	          FROM customer_wallet_transactions WHERE reference_id = $1
+	          UNION ALL
+	          SELECT ` + walletTransactionColumns + `
+	          FROM courier_wallet_transactions WHERE reference_id = $1`
+
+	rows, err := r.queryContext(ctx, false, query, referenceID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	var txs []*domain.WalletTransaction
+	for rows.Next() {
+		var tx domain.WalletTransaction
+		if err := scanWalletTransaction(rows, &tx); err != nil {
+			return nil, err
+		}
+		txs = append(txs, &tx)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return txs, nil
+}
+
 func (r *postgresWalletRepository) GetTransactionByReferenceID(ctx context.Context, referenceID string) (*domain.WalletTransaction, error) {
 	if referenceID == "" {
 		return nil, errors.New("reference_id cannot be empty")

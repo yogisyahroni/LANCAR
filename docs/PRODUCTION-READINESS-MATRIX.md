@@ -222,10 +222,35 @@ memecah argumen pada path ber-spasi sehingga `psql` tidak pernah jalan.
 `wallet_id` + `reference_id` pada kedua tabel sekaligus) **sudah ada dan terbukti** lewat tiga test
 plus uji mutasi, dan **sembilan jalur uang sudah memakainya** — empat titik SOS (pre-check maupun replay
 setelah `23505` pada penalti dan hadiah), `CreateTopUp`, `depositReplay`, `ProcessTip`, `RefundTip`, dan
-`DeductFromHold` (`docs/bug-sweep/BUG-WALLET-TX-LOOKUP-SCOPE.md`). Yang **belum** adalah **dua
-pemanggil** `HandleTopUpCallback` dan `HandleDisbursementCallback`; keduanya webhook provider yang
-hanya menerima `referenceID` dan belum tahu dompetnya, jadi butuh desain berbeda.
-Skenario multi-pihak SOS level 2/3 masih `NOT_RUN`.
+`DeductFromHold` (`docs/bug-sweep/BUG-WALLET-TX-LOOKUP-SCOPE.md`). Dua pemanggil webhook provider
+(`HandleTopUpCallback`, `HandleDisbursementCallback`) tidak bisa memakai lookup ber-scope karena dompetnya
+belum diketahui; keduanya ditutup lewat jalur berbeda — lihat bagian "Referensi ambigu di webhook" di
+bawah. Skenario multi-pihak SOS level 2/3 masih `NOT_RUN`.
+
+### Referensi ambigu di webhook provider — keadaan terukur (2026-12-27)
+
+Callback webhook hanya menerima `reference_id` dari provider, lalu memakai baris hasil bacaan untuk
+**memindahkan saldo** (`UpdateBalance(tx.WalletID, …)`). Lookup lamanya mencari dengan `reference_id`
+saja dan `LIMIT 1`, jadi bila satu referensi tercatat di dua dompet ia memilih salah satunya tanpa
+memberi tahu pemanggil. Dampaknya bukan "operasi dilewati": dompet yang tidak berhak bertambah.
+
+Referensi top-up dibentuk dari kunci idempotensi kiriman klien (`TOPUP-<key>`), sementara index uniknya
+hanya `(wallet_id, type, reference_id)` — dua pengguna berbeda bisa menghasilkan referensi identik.
+Penarikan menyertakan milidetik sehingga lebih kecil kemungkinan tabrakan, tetapi disaring dengan
+penjagaan yang sama.
+
+Perbaikan: `GetTransactionsByReferenceID` mengembalikan **semua** baris, dan
+`resolveWebhookTransaction` menolak memproses bila hasilnya nol atau lebih dari satu dompet
+(`ambiguous reference <ref>: tercatat di N dompet, perlu tinjauan manual`). Bukti: sebelum perbaikan
+test merah mencatat `saldo dompet A=0 B=75000`; sesudahnya tiga test hijau (dua ambigu + satu kontrol
+positif referensi tunggal), dan mutan `candidates[0]` membuat kedua test ambigu merah lagi
+(`docs/bug-sweep/BUG-WEBHOOK-AMBIGUOUS-REFERENCE.md`).
+
+**Yang tetap terbuka dan tidak diklaim:** tidak ada endpoint admin untuk memilih dompet yang benar saat
+referensi ambigu ditemukan di produksi — penyelesaiannya masih manual. Pencegahan di hulu (menurunkan
+kunci idempotensi per dompet) mengubah perilaku replay klien dan belum diputuskan pemilik. Query
+`UNION ALL` baru belum diukur dengan `EXPLAIN` terhadap PostgreSQL sungguhan (`INFERRED`), dan provider
+Xendit sungguhan tidak diuji (`NOT_RUN`, butuh kunci pemilik).
 
 ### Invarian ledger seimbang — keadaan terukur (2026-12-26)
 
