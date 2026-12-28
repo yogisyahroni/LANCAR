@@ -262,6 +262,10 @@ export function staleQuarantineKeys(doc, service, undocumentedKeys) {
 }
 
 function main() {
+  // Mode mesin untuk `scripts/readiness-matrix.py`. Tanpa ini matriks akan
+  // menyalin angka dari tabel teks, dan salinan yang tidak dibangun ulang cepat
+  // atau lambat menyimpang dari gerbangnya.
+  const asJson = process.argv.includes('--json');
   const baseline = existsSync(BASELINE)
     ? JSON.parse(readFileSync(BASELINE, 'utf8'))
     : {};
@@ -344,6 +348,8 @@ function main() {
       _undocumented: counted,
       _phantom: phantom,
       _allowed: allowed,
+      _quarantine: quarantine.size,
+      _contract: svc.contract,
     });
 
     if (stale && !failure) {
@@ -360,12 +366,50 @@ function main() {
         `mengizinkan ${allowed.undocumented}. Contoh: ` +
         counted.slice(0, 3).map((r) => `${r.method} ${r.path}`).join(', ');
     }
-    if (!over && counted.length < allowed.undocumented) {
+    if (!over && counted.length < allowed.undocumented && !asJson) {
       console.log(
         `TIGHTEN ${svc.name}: drift turun ${allowed.undocumented} -> ${counted.length}. ` +
         `Turunkan baseline agar ratchet tidak longgar.`,
       );
     }
+  }
+
+  if (asJson) {
+    // Payload ringkas dan stabil: kunci diurutkan, tanpa objek rute mentah.
+    const payload = {
+      generatedBy: 'scripts/openapi_route_drift.mjs --json',
+      services: report
+        .slice()
+        .sort((a, b) => String(a.service).localeCompare(String(b.service)))
+        .map((r) => {
+          const counted = r._undocumented || [];
+          const allowed = r._allowed || { undocumented: 0 };
+          return {
+            service: r.service,
+            status: r.status,
+            // Jalur kontrak ikut dikirim supaya `scripts/readiness-matrix.py`
+            // tidak memelihara daftar kedua yang bisa menyimpang dari gate.
+            contract: r._contract || null,
+            contractExists: r._contract ? existsSync(path.join(ROOT, r._contract)) : false,
+            routes: r.routes ?? null,
+            infra: r.infra ?? null,
+            undocumented: counted.length,
+            allowed: allowed.undocumented,
+            quarantine: r._quarantine || 0,
+            undocumentedRoutes: counted
+              .map((x) => `${x.method} ${x.path}`)
+              .sort(),
+            phantom: (r._phantom || []).length,
+            phantomRoutes: (r._phantom || [])
+              .map((x) => `${x.method} ${x.path}`)
+              .sort(),
+          };
+        }),
+      failure: failure || null,
+    };
+    console.log(JSON.stringify(payload, null, 2));
+    if (failure) process.exitCode = 1;
+    return;
   }
 
   console.log('');

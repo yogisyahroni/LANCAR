@@ -1,14 +1,55 @@
 # PRODUCTION READINESS MATRIX — LANCAR
 
-Status: **FASE 0, pengukuran pertama.** Kolom yang belum diperiksa ditulis `NOT_CHECKED`,
-bukan dikosongkan dan bukan diberi tanda aman. Matriks ini adalah alat kerja, bukan sertifikat.
+Status: **alat kerja, bukan sertifikat.** Kolom yang belum diperiksa ditulis `NOT_CHECKED`,
+bukan dikosongkan dan bukan diberi tanda aman.
 
-**Tanggal pengukuran:** 2026-12-26
-**Branch:** `staging` (HEAD `96c0f2bb`)
-**Sumber angka:** `scripts/authz-route-inventory.sh` (heuristik, lihat peringatan di bawah),
-hitungan panggilan klien, dan pembacaan spec yang ada di repo.
+Berkas ini dibangkitkan oleh `scripts/readiness-matrix.py`. Bagian di antara penanda
+`BEGIN GENERATED` dan `END GENERATED` ditulis ulang setiap kali; bagian sesudahnya adalah
+temuan tangan dari `docs/readiness-matrix-preserved.md`.
 
 ---
+<!-- BEGIN GENERATED: rute, kontrak, antrean review — jangan disunting tangan. -->
+
+**Tanggal pengukuran:** 2026-12-28 (UTC)
+**Branch:** `staging` (HEAD `881a5d6f`)
+**Sumber angka:** `scripts/openapi_route_drift.mjs --json` (rute dan kontrak), glob spec di bawah, dan `docs/agent/review-queue/*.md`. Jalankan `python scripts/readiness-matrix.py` untuk membangun ulang bagian ini.
+
+## Rute dan kontrak per layanan (terukur)
+
+| Service | Rute | Infra | Tanpa kontrak | Izin | Karantina | Kontrak yatim | Status | Spec |
+|---|---|---|---|---|---|---|---|---|
+| admin-service | 693 | 1 | 0 | 0 | 0 | 0 | OK | `docs/api/admin-service.openapi.json` |
+| auth-service | 50 | 5 | 37 | 37 | 0 | 0 | OK | `backend/auth-service/internal/handler/docs/swagger.json` |
+| order-service | 210 | 4 | 173 | 173 | 25 | 0 | OK | `backend/order-service/internal/handler/docs/swagger.json` |
+| payment-service | 31 | 2 | 0 | 0 | 0 | 0 | OK | `docs/api/payment-service.openapi.json` |
+
+Layanan yang belum punya gerbang drift (tidak muncul di gate, jadi rutenya belum terukur) dan spec yang ada di luar gerbang:
+
+| Spec | Keadaan |
+|---|---|
+| developer-platform | ADA (`docs/developer/openapi.yaml`) |
+| ride (order-service) | ADA (`docs/ride-hailing/openapi.yaml`) |
+
+## Antrean review (terukur)
+
+Jumlah entri: **26**.
+
+| Tag | Entri |
+|---|---|
+| `authz` | 14 |
+| `migration` | 1 |
+| `money` | 12 |
+| `pii` | 4 |
+
+Rincian per entri ada di `docs/agent/REVIEW-DIGEST.md` (dibangkitkan skrip yang sama).
+
+<!-- END GENERATED -->
+
+<!-- HAND-MAINTAINED. Jangan dihapus oleh scripts/readiness-matrix.py. -->
+
+Bagian ini berisi temuan tangan (verifikasi manual, koreksi, keadaan terukur per topik,
+party matrix, checklist) yang TIDAK dapat dibangkitkan dari inventaris otomatis. Skrip
+`scripts/readiness-matrix.py` hanya mengganti bagian terukur di atasnya.
 
 ## Peringatan tentang angka rute
 
@@ -20,25 +61,6 @@ ia berarti skrip tidak menemukan pola guard yang dikenalnya. Setiap baris GATED 
 uang, identitas, atau keselamatan wajib diverifikasi tangan sebelum dilaporkan sebagai celah.
 
 ---
-
-## Rute dan gerbang (heuristik, perlu verifikasi)
-
-| Service | Rute | Terdeteksi ber-gate | Catatan |
-|---|---|---|---|
-| order-service | 184 | 166 | 18 sisanya perlu diperiksa tangan; banyak yang memang rute publik (tracking, katalog) |
-| merchant-service | 85 | **0** | **Prioritas verifikasi**: 85 rute dengan nol pola guard dikenali. Kemungkinan besar pola guard-nya berbeda, tetapi ini juga bentuk persis dari temuan palsu yang dulu terjadi |
-| auth-service | 50 | 16 | sisanya endpoint publik (OTP, login) yang wajar |
-| payment-service | 31 | 11 | rute internal memakai `RequireInternalAPIKey` di dalam handler |
-| integration-gateway | 20 | 16 | |
-| ads-service | 19 | 0 | perlu verifikasi |
-| search-service | 11 | 0 | kandidat publik, perlu verifikasi |
-| notification-service | 5 | 0 | perlu verifikasi |
-| developer-platform-service | 4 | 0 | memakai kuota per klien, bukan pola guard yang dikenali skrip |
-| support-ai-service | 3 | 0 | perlu verifikasi |
-| routing-service | 2 | 0 | perlu verifikasi |
-
-**Tindakan Fase 2:** verifikasi tangan pada `merchant-service`, `ads-service`, `notification-service`,
-`support-ai-service`, `routing-service` sebelum menyimpulkan ada atau tidaknya authz.
 
 ### Hasil verifikasi tangan `merchant-service` — BUKAN celah (koreksi)
 
@@ -65,33 +87,6 @@ deploy** (statusnya `UNVERIFIED`), dan grep di ronde ini mengonfirmasi `merchant
 memverifikasi tanda tangan internal — berbeda dari `ads-service` (`internal/auth/gateway.go:79`)
 dan `search-service` (`internal/auth/gateway.go:53`) yang memakai `X-Internal-Auth-TS` + HMAC.
 Selisih antar-service inilah pekerjaan Fase 2, bukan "85 rute tanpa auth".
-
----
-
-## Kontrak API (OpenAPI)
-
-| Service | Spec | Keadaan |
-|---|---|---|
-| auth-service | `backend/auth-service/internal/handler/docs/swagger.yaml` | ADA (dibangkitkan dari anotasi) |
-| order-service | `backend/order-service/internal/handler/docs/swagger.yaml` | ADA (dibangkitkan) |
-| developer-platform-service | `docs/developer/openapi.yaml` | ADA (ditulis tangan) |
-| ride (order-service) | `docs/ride-hailing/openapi.yaml` | ADA (ditulis tangan) |
-| payment-service | `docs/api/payment-service.openapi.json` | **ADA** (dibangkitkan dari registrasi rute; gerbang `internal/contract/openapi_contract_test.go`) |
-| merchant-service | — | **BELUM** |
-| integration-gateway | — | **BELUM** |
-| routing, notification, search, ads, support-ai, datalake | — | **BELUM** |
-| admin-service (TypeScript) | `docs/api/admin-service.openapi.json` | **ADA** (dibangkitkan dari router; gerbang `src/apiContract.test.ts`) — *koreksi: sebelumnya tabel ini menulis BELUM, itu salah* |
-| api-gateway (TypeScript) | — | **BELUM** |
-
-Gerbang yang membandingkan handler dengan spec: **ADA untuk dua service** —
-`admin-service` (`apiContract.test.ts`, dua arah terhadap router yang benar-benar dipasang) dan
-`payment-service` (`openapi_contract_test.go`, dua arah terhadap registrasi rute; terbukti menangkap
-drift lewat uji mutasi). Tiga service lain (`auth`, `order`, `developer`, ride) punya spec tetapi
-**belum** punya gerbang yang setara — spec-nya bisa menyimpang tanpa ada yang tahu.
-
-Batas cakupan gerbang `payment-service` yang harus dibaca sebelum menganggapnya selesai: ia mengunci
-**himpunan path** (31 path). Metode ditandai per operasi lewat `x-method-source` — 8 operasi
-`handler-guard`, 23 `unverified`. Memperluas gerbang ke metode adalah pekerjaan terpisah.
 
 ---
 
