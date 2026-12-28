@@ -49,30 +49,30 @@ var moneyRoutes = []string{
 // (lapis 1) dan TIDAK memeriksa kunci internal sendiri. Daftar ini bukan izin
 // permanen: ia memaksa setiap rute baru untuk diputuskan secara sadar.
 var gatewayReliant = map[string]string{
-	"/api/v1/internal/food/membership/":                                     "gateway gate",
-	"/api/v1/internal/food/orders/{order_id}/substitution":                  "gateway gate",
-	"/api/v1/internal/orders/matching":                                      "gateway gate",
-	"/api/v1/internal/orders/retry-matching":                                "gateway gate",
-	"/api/v1/internal/orders/merchant-cancel":                               "gateway gate",
-	"/api/v1/internal/push/order-cancelled":                                 "gateway gate",
-	"/api/v1/internal/push/order-updated":                                   "gateway gate",
-	"/api/v1/internal/notifications/merchant-accepted":                      "gateway gate",
-	"/api/v1/internal/communications/events":                                "gateway gate",
-	"/api/v1/internal/communications/deliveries/{id}/receipt":               "gateway gate",
-	"/api/v1/internal/communications/deliveries/{id}/replay":                "gateway gate",
-	"/api/v1/internal/aggregator/handoffs":                                  "gateway gate",
-	"/api/v1/internal/aggregator/handoffs/provider-acceptance":              "gateway gate",
-	"/api/v1/internal/delivery/webhook":                                     "gateway gate",
-	"/api/v1/internal/delivery/tracking-poll-targets":                       "gateway gate",
-	"/api/v1/internal/merchant-settlements":                                 "gateway gate",
-	"/api/v1/internal/settlements/chargeback":                               "gateway gate",
-	"/api/v1/internal/orders/food-settlement":                               "gateway gate",
-	"/api/v1/internal/aggregator-finance/invoices":                          "gateway gate",
-	"/api/v1/internal/aggregator-finance/invoices/reconcile/":               "gateway gate",
-	"/api/v1/internal/aggregator-finance/invoices/approve/":                 "gateway gate",
-	"/api/v1/internal/aggregator-finance/policies":                          "gateway gate",
-	"/api/v1/internal/aggregator-finance/claims":                            "gateway gate",
-	"/api/v1/internal/aggregator-finance/claims/resolve/":                   "gateway gate",
+	"/api/v1/internal/food/membership/":                        "gateway gate",
+	"/api/v1/internal/food/orders/{order_id}/substitution":     "gateway gate",
+	"/api/v1/internal/orders/matching":                         "gateway gate",
+	"/api/v1/internal/orders/retry-matching":                   "gateway gate",
+	"/api/v1/internal/orders/merchant-cancel":                  "gateway gate",
+	"/api/v1/internal/push/order-cancelled":                    "gateway gate",
+	"/api/v1/internal/push/order-updated":                      "gateway gate",
+	"/api/v1/internal/notifications/merchant-accepted":         "gateway gate",
+	"/api/v1/internal/communications/events":                   "gateway gate",
+	"/api/v1/internal/communications/deliveries/{id}/receipt":  "gateway gate",
+	"/api/v1/internal/communications/deliveries/{id}/replay":   "gateway gate",
+	"/api/v1/internal/aggregator/handoffs":                     "gateway gate",
+	"/api/v1/internal/aggregator/handoffs/provider-acceptance": "gateway gate",
+	"/api/v1/internal/delivery/webhook":                        "gateway gate",
+	"/api/v1/internal/delivery/tracking-poll-targets":          "gateway gate",
+	"/api/v1/internal/merchant-settlements":                    "gateway gate",
+	"/api/v1/internal/settlements/chargeback":                  "gateway gate",
+	"/api/v1/internal/orders/food-settlement":                  "gateway gate",
+	"/api/v1/internal/aggregator-finance/invoices":             "gateway gate",
+	"/api/v1/internal/aggregator-finance/invoices/reconcile/":  "gateway gate",
+	"/api/v1/internal/aggregator-finance/invoices/approve/":    "gateway gate",
+	"/api/v1/internal/aggregator-finance/policies":             "gateway gate",
+	"/api/v1/internal/aggregator-finance/claims":               "gateway gate",
+	"/api/v1/internal/aggregator-finance/claims/resolve/":      "gateway gate",
 }
 
 var internalRoute = regexp.MustCompile(`mux\.HandleFunc\("(/api/v1/internal/[^"]+)"`)
@@ -80,6 +80,7 @@ var internalRoute = regexp.MustCompile(`mux\.HandleFunc\("(/api/v1/internal/[^"]
 // Handler bisa didaftarkan dua cara, dan keduanya sah:
 //   - langsung:  ... , h.HandlerName(w, r))
 //   - method value: ... , a.sub.HandlerName)
+//
 // Bentuk kedua yang dipakai rute refund reconcile; menuntut bentuk pertama saja
 // membuat test melaporkan rute ber-guard sebagai celah.
 var handlerCall = regexp.MustCompile(`\w+\.(?:[A-Za-z_]\w*\.)*([A-Z]\w*)\((?:w, r)?\)`)
@@ -125,7 +126,7 @@ func handlerGuards(t *testing.T) map[string]bool {
 }
 
 type internalRouteRow struct {
-	path       string
+	path        string
 	selfGuarded bool
 }
 
@@ -133,35 +134,41 @@ type internalRouteRow struct {
 // sendiri (lapis 2), baik di baris rute maupun di dalam handler.
 func scanInternalRoutes(t *testing.T) []internalRouteRow {
 	t.Helper()
-	raw, err := os.ReadFile("phase_routes.go")
-	if err != nil {
-		t.Fatalf("phase_routes.go tidak terbaca: %v", err)
-	}
-	lines := strings.Split(string(raw), "\n")
 	guarded := handlerGuards(t)
 
 	rows := make([]internalRouteRow, 0, 32)
-	for i, line := range lines {
-		m := internalRoute.FindStringSubmatch(line)
-		if m == nil {
-			continue
+	// Dipindai per berkas, bukan atas teks gabungan: jendela 10 baris di bawah
+	// tidak boleh melintasi batas berkas, karena guard milik rute di ujung satu
+	// berkas bisa "dipinjam" dari awal berkas berikutnya dan gerbangnya jadi
+	// lebih longgar dari seharusnya.
+	for _, file := range routeSourceFiles(t) {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatalf("%s tidak terbaca: %v", file, err)
 		}
-		routePath := m[1]
-		windowEnd := min(i+10, len(lines))
-		window := strings.Join(lines[i:windowEnd], "\n")
-		selfGuarded := strings.Contains(window, "RequireInternalAPIKey")
+		lines := strings.Split(string(raw), "\n")
+		for i, line := range lines {
+			m := internalRoute.FindStringSubmatch(line)
+			if m == nil {
+				continue
+			}
+			routePath := m[1]
+			windowEnd := min(i+10, len(lines))
+			window := strings.Join(lines[i:windowEnd], "\n")
+			selfGuarded := strings.Contains(window, "RequireInternalAPIKey")
 
-		if !selfGuarded {
-			if call := handlerCall.FindStringSubmatch(window); call != nil {
-				selfGuarded = guarded[call[1]]
+			if !selfGuarded {
+				if call := handlerCall.FindStringSubmatch(window); call != nil {
+					selfGuarded = guarded[call[1]]
+				}
 			}
-		}
-		if !selfGuarded {
-			if value := handlerValue.FindStringSubmatch(line); value != nil {
-				selfGuarded = guarded[value[1]]
+			if !selfGuarded {
+				if value := handlerValue.FindStringSubmatch(line); value != nil {
+					selfGuarded = guarded[value[1]]
+				}
 			}
+			rows = append(rows, internalRouteRow{path: routePath, selfGuarded: selfGuarded})
 		}
-		rows = append(rows, internalRouteRow{path: routePath, selfGuarded: selfGuarded})
 	}
 	return rows
 }
@@ -249,20 +256,17 @@ func TestEveryInternalRouteIsClassified(t *testing.T) {
 
 // Entri daftar yang basi membuat gerbang longgar tanpa ketahuan.
 func TestGatewayReliantHasNoStaleEntries(t *testing.T) {
-	raw, err := os.ReadFile("phase_routes.go")
-	if err != nil {
-		t.Fatalf("phase_routes.go tidak terbaca: %v", err)
-	}
-	source := string(raw)
+	source := routeSourceText(t)
 	for routePath, reason := range gatewayReliant {
 		if !strings.Contains(source, `"`+routePath+`"`) {
-			t.Errorf("entri basi untuk %q: rute tidak ada di phase_routes.go", routePath)
+			t.Errorf("entri basi untuk %q: rute tidak ada di berkas phase_routes*.go mana pun", routePath)
 		}
 		if strings.TrimSpace(reason) == "" {
 			t.Errorf("entri %q tidak menyebut alasan", routePath)
 		}
 	}
 }
+
 // gatewaySources membaca semua berkas .ts di bawah src gateway secara rekursif.
 // Path tidak boleh dipatok ke satu berkas: LB-002 memindahkan isi index.ts ke
 // app/ dan routes/, dan test yang mematok path langsung melaporkan gerbang

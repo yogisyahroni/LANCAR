@@ -125,11 +125,13 @@ func TestSosRoutesAreRoleGuarded(t *testing.T) {
 
 // Daftar peran di test ini harus sama dengan yang dipakai rute.
 func TestSosCourierRoleListMatchesRoutes(t *testing.T) {
-	text, err := os.ReadFile(filepath.Join("..", "..", "cmd", "api", "phase_routes.go"))
-	if err != nil {
-		t.Fatalf("baca phase_routes.go: %v", err)
-	}
-	if !strings.Contains(string(text), `"courier"`) {
+	// Dibaca dari SEMUA berkas phase_routes*.go, bukan satu: sejak LB-012 blok
+	// route SOS tidak lagi berada di phase_routes.go, dan test yang mematok satu
+	// berkas akan gagal hanya karena pemindahan — bukan karena peran courier
+	// benar-benar hilang. readRouteSources dipakai bersama dengan
+	// admin_money_authz_test.go supaya tidak ada pembaca kedua yang menyimpang.
+	text := readRouteSources(t)
+	if !strings.Contains(text, `"courier"`) {
 		t.Fatalf("rute SOS tidak menyebut peran courier")
 	}
 }
