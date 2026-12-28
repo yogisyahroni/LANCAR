@@ -12,6 +12,7 @@
 | WP-00 | PARTIAL | matriks + digest + README + indeks terbangun; `f4494b05`; CI hijau; menunggu VERIFIER |
 | WP-01 | PARTIAL | tiga rute identitas kurir ke auth-service (dua lapis); `b1bce902`; CI hijau; menunggu VERIFIER |
 | WP-02 | PARTIAL | skrip keterjangkauan 722 panggilan + gate CI ratchet; 484 TERJANGKAU / 34 TIDAK_TERJANGKAU / 204 UNKNOWN; menunggu perbaikan rute dan VERIFIER |
+| WP-03 | PARTIAL | flag `resi_bulk_zip` default mati + `docs/decisions/RESI-BULK.md`; menunggu keputusan pemilik |
 
 ## Yang sudah berjalan dan buktinya
 

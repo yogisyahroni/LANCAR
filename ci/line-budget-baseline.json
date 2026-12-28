@@ -488,7 +488,7 @@
   "frontend/src/app/(portal)/products/page.tsx": 674,
   "frontend/src/app/(portal)/profil/page.tsx": 1073,
   "frontend/src/app/(portal)/resi/[id]/page.tsx": 686,
-  "frontend/src/app/(portal)/resi/page.tsx": 552,
+  "frontend/src/app/(portal)/resi/page.tsx": 551,
   "frontend/src/app/(portal)/voucher/page.tsx": 370,
   "frontend/src/app/cek-resi/page.tsx": 442,
   "frontend/src/components/DisputeChat.tsx": 393,

@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { CustomerPageSkeleton } from '@/components/ui/Skeleton';
 import { FocusTrap } from '@/components/a11y/FocusTrap';
 import { clientLog } from '@/lib/clientLogger';
+import { useFeatureFlag } from '@/hooks/useFeatureFlag';
 import { useNotificationStore } from '@/store/useNotificationStore';
 import { 
   Search, 
@@ -76,6 +77,8 @@ export default function ResiPage() {
   
   // ZIP Download Polling Simulation
   const [isDownloadingZip, setIsDownloadingZip] = useState(false);
+  // WP-03: rute bulk resi belum punya backend; default mati sampai pemilik memutuskan.
+  const { enabled: resiBulkZipEnabled } = useFeatureFlag('resi_bulk_zip', false);
   const [zipProgress, setZipProgress] = useState(0);
   const [isZipFinished, setIsZipFinished] = useState(false);
 
@@ -142,6 +145,7 @@ export default function ResiPage() {
 
   // Trigger backend ZIP generation and poll for completion
   const handleDownloadZip = async () => {
+    if (!resiBulkZipEnabled) return;
     if (selectedOrderIds.length === 0) {
       addNotification({ title: 'Gagal', message: 'Silakan pilih resi terlebih dahulu.', type: 'error' });
       return;
@@ -200,6 +204,7 @@ export default function ResiPage() {
 
   // Trigger actual file download from backend-generated ZIP
   const executeZipDownload = async () => {
+    if (!resiBulkZipEnabled) return;
     try {
       const res = await api.get('/auth/web/orders/resi/bulk/download', {
         params: { order_ids: selectedOrderIds.join(',') },
@@ -224,13 +229,7 @@ export default function ResiPage() {
     }
   };
 
-  const formatIDR = (val: number) => {
-    return new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      maximumFractionDigits: 0,
-    }).format(val);
-  };
+  const formatIDR = (val: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(val);
 
   if (loading) {
     return <CustomerPageSkeleton />;
@@ -262,7 +261,7 @@ export default function ResiPage() {
         </div>
 
         {/* Bulk action ZIP download */}
-        {selectedOrderIds.length > 0 && (
+        {resiBulkZipEnabled && selectedOrderIds.length > 0 && (
           <motion.button
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
