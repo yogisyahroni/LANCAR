@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 )
 
 // NewEnvRegistry registers every provider whose credentials are present in the
@@ -47,6 +48,12 @@ func NewEnvRegistry() (*Registry, error) {
 			return nil, err
 		}
 		adapters = append(adapters, adapter)
+	}
+	// Setiap acquirer berjalan di belakang adapter yang sama: timeout per
+	// percobaan, retry terbatas untuk lookup, dan circuit breaker bersama.
+	// Create tetap satu percobaan karena timeout berarti hasilnya tidak pasti.
+	for i, adapter := range adapters {
+		adapters[i] = NewResilientAdapter(adapter, 10*time.Second, 2, 5, 30*time.Second)
 	}
 	if len(adapters) == 0 {
 		return nil, fmt.Errorf("no payment provider credentials are configured")

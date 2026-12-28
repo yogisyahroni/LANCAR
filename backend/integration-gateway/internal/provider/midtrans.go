@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"tembus/integration-gateway/internal/domain"
@@ -18,14 +19,28 @@ type MidtransProvider struct {
 	irisKey    string
 	env        string
 	httpClient *http.Client
+	cb         *CircuitBreaker
 }
 
 func NewMidtransProvider() *MidtransProvider {
+	fail, succ, to := getCircuitBreakerConfig("MIDTRANS")
 	return &MidtransProvider{
 		serverKey:  os.Getenv("MIDTRANS_SERVER_KEY"),
 		irisKey:    os.Getenv("MIDTRANS_IRIS_API_KEY"),
 		env:        os.Getenv("MIDTRANS_ENV"), // "production" or "sandbox"
 		httpClient: &http.Client{Timeout: 15 * time.Second},
+		cb:         NewCircuitBreaker("midtrans_api", fail, succ, to),
+	}
+}
+
+func (m *MidtransProvider) breakerOutcome(err error, statusCode int) {
+	if err != nil || statusCode >= 500 {
+		m.cb.RecordFailure()
+	} else {
+		m.cb.RecordSuccess()
+	}
+	if m.cb.State() == "open" {
+		slog.Warn("provider_circuit_open", "provider", "midtrans", "breaker", "midtrans_api", "state", m.cb.State())
 	}
 }
 
@@ -79,11 +94,16 @@ func (m *MidtransProvider) CreateInvoice(ctx context.Context, req domain.Invoice
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(m.serverKey+":")))
 
+	if err := m.cb.Allow(); err != nil {
+		return nil, fmt.Errorf("midtrans snap circuit open: %w", err)
+	}
 	resp, err := m.httpClient.Do(httpReq)
 	if err != nil {
+		m.breakerOutcome(err, 0)
 		return nil, fmt.Errorf("midtrans snap request failed: %w", err)
 	}
 	defer resp.Body.Close()
+	m.breakerOutcome(nil, resp.StatusCode)
 
 	var snap struct {
 		Token       string `json:"token"`
@@ -153,11 +173,16 @@ func (m *MidtransProvider) CreateDisbursement(ctx context.Context, req domain.Di
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("X-Idempotency-Key", req.ReferenceID)
 
+	if err := m.cb.Allow(); err != nil {
+		return nil, fmt.Errorf("midtrans iris circuit open: %w", err)
+	}
 	resp, err := m.httpClient.Do(httpReq)
 	if err != nil {
+		m.breakerOutcome(err, 0)
 		return nil, err
 	}
 	defer resp.Body.Close()
+	m.breakerOutcome(nil, resp.StatusCode)
 
 	if resp.StatusCode >= 400 {
 		var errResp map[string]any

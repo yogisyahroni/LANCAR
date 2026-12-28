@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -18,12 +19,26 @@ import (
 type XenditProvider struct {
 	secretKey  string
 	httpClient *http.Client
+	cb         *CircuitBreaker
 }
 
 func NewXenditProvider() *XenditProvider {
+	fail, succ, to := getCircuitBreakerConfig("XENDIT")
 	return &XenditProvider{
 		secretKey:  os.Getenv("XENDIT_SECRET_KEY"),
 		httpClient: &http.Client{Timeout: 15 * time.Second},
+		cb:         NewCircuitBreaker("xendit_api", fail, succ, to),
+	}
+}
+
+func (x *XenditProvider) breakerOutcome(err error, statusCode int) {
+	if err != nil || statusCode >= 500 {
+		x.cb.RecordFailure()
+	} else {
+		x.cb.RecordSuccess()
+	}
+	if x.cb.State() == "open" {
+		slog.Warn("provider_circuit_open", "provider", "xendit", "breaker", "xendit_api", "state", x.cb.State())
 	}
 }
 
@@ -56,11 +71,16 @@ func (x *XenditProvider) CreateInvoice(ctx context.Context, req domain.InvoiceRe
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(x.secretKey+":")))
 
+	if err := x.cb.Allow(); err != nil {
+		return nil, fmt.Errorf("xendit create invoice circuit open: %w", err)
+	}
 	resp, err := x.httpClient.Do(httpReq)
 	if err != nil {
+		x.breakerOutcome(err, 0)
 		return nil, fmt.Errorf("xendit create invoice request failed: %w", err)
 	}
 	defer resp.Body.Close()
+	x.breakerOutcome(nil, resp.StatusCode)
 
 	var data struct {
 		ID         string `json:"id"`
@@ -112,11 +132,16 @@ func (x *XenditProvider) CreateDisbursement(ctx context.Context, req domain.Disb
 	httpReq.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(x.secretKey+":")))
 	httpReq.Header.Set("X-Idempotency-Key", req.ReferenceID)
 
+	if err := x.cb.Allow(); err != nil {
+		return nil, fmt.Errorf("xendit disbursement circuit open: %w", err)
+	}
 	resp, err := x.httpClient.Do(httpReq)
 	if err != nil {
+		x.breakerOutcome(err, 0)
 		return nil, fmt.Errorf("xendit disbursement request failed: %w", err)
 	}
 	defer resp.Body.Close()
+	x.breakerOutcome(nil, resp.StatusCode)
 
 	var data struct {
 		ID        string `json:"id"`
@@ -155,11 +180,16 @@ func (x *XenditProvider) QueryDisbursement(ctx context.Context, referenceID stri
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(x.secretKey+":")))
+	if err := x.cb.Allow(); err != nil {
+		return nil, fmt.Errorf("xendit disbursement query circuit open: %w", err)
+	}
 	resp, err := x.httpClient.Do(req)
 	if err != nil {
+		x.breakerOutcome(err, 0)
 		return nil, fmt.Errorf("xendit disbursement query failed: %w", err)
 	}
 	defer resp.Body.Close()
+	x.breakerOutcome(nil, resp.StatusCode)
 	var data struct {
 		ID         string `json:"id"`
 		ExternalID string `json:"external_id"`

@@ -60,16 +60,28 @@ func createInvoiceViaGateway(ctx context.Context, orderID string, grossAmountIDR
 		req.Header.Set("X-Payment-Provider", "midtrans")
 	}
 
+	if err := gatewayBreaker.Allow(); err != nil {
+		return invoiceResponse{}, fmt.Errorf("payment gateway circuit open, invoice skipped: %w", err)
+	}
 	client := &http.Client{Timeout: 15 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
+		recordGatewayOutcome(err)
 		return invoiceResponse{}, fmt.Errorf("payment gateway request failed: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return invoiceResponse{}, fmt.Errorf("payment gateway rejected with status %d", resp.StatusCode)
+		statusErr := fmt.Errorf("payment gateway rejected with status %d", resp.StatusCode)
+		if resp.StatusCode >= 500 {
+			recordGatewayOutcome(statusErr)
+		} else {
+			// 4xx adalah penolakan permintaan, bukan gateway sakit.
+			recordGatewayOutcome(nil)
+		}
+		return invoiceResponse{}, statusErr
 	}
+	recordGatewayOutcome(nil)
 
 	var result invoiceResponse
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {

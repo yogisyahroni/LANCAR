@@ -84,3 +84,27 @@ func TestResilientAdapterRecoversUnknownCreateByLookupWithoutSecondCreate(t *tes
 		t.Fatalf("missing reference must fail closed, got %v", err)
 	}
 }
+
+// A provider that recovers must become usable again without a deploy: after the
+// open window the breaker admits probe calls, and two successful lookups close
+// it. This proves the half-open path on the adapter that wraps every acquirer.
+func TestResilientAdapterHalfOpenRecoversAfterOpenWindow(t *testing.T) {
+	stub := &resilientStub{lookupErr: errors.New("provider outage")}
+	adapter := NewResilientAdapter(stub, time.Second, 1, 1, 10*time.Millisecond)
+	if _, err := adapter.Lookup(context.Background(), "ref-1"); err == nil {
+		t.Fatal("expected first failure")
+	}
+	if _, err := adapter.Lookup(context.Background(), "ref-1"); !errors.Is(err, ErrCircuitOpen) {
+		t.Fatalf("expected open circuit, got %v", err)
+	}
+	stub.lookupErr = nil
+	time.Sleep(20 * time.Millisecond)
+	for i := 0; i < 2; i++ {
+		if _, err := adapter.Lookup(context.Background(), "ref-1"); err != nil {
+			t.Fatalf("recovery probe %d failed: %v", i, err)
+		}
+	}
+	if _, err := adapter.Lookup(context.Background(), "ref-1"); err != nil {
+		t.Fatalf("expected closed circuit after probes, got %v", err)
+	}
+}

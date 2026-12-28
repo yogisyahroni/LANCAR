@@ -3,17 +3,94 @@ package infrastructure
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
+	"log/slog"
+	"net"
 	"net/http"
 	"net/smtp"
 	"os"
 	"time"
 
 	"tembus/merchant-service/internal/domain"
+	"tembus/pkg/resilience"
 )
+
+const staffSMTPTimeout = 10 * time.Second
+
+// staffSMTPBreaker guards the invite-email SMTP hop so an unreachable mail
+// server cannot stall every staff invite until the OS TCP timeout.
+var staffSMTPBreaker = resilience.NewCircuitBreaker(resilience.BreakerOptions{
+	Name:             "smtp_staff_invite",
+	FailureThreshold: 5,
+	SuccessThreshold: 2,
+	OpenTimeout:      30 * time.Second,
+})
+
+func recordStaffSMTPOutcome(err error) {
+	if err != nil {
+		staffSMTPBreaker.RecordFailure()
+	} else {
+		staffSMTPBreaker.RecordSuccess()
+	}
+	if staffSMTPBreaker.State() == "open" {
+		slog.Warn("provider_circuit_open", "provider", "smtp", "breaker", staffSMTPBreaker.Name(), "state", staffSMTPBreaker.State())
+	}
+}
+
+// staffSMTPSender is the testing seam; production uses the timeout-bounded
+// dialer below because net/smtp.SendMail has no timeout of its own.
+var staffSMTPSender = sendStaffSMTPWithTimeout
+
+func sendStaffSMTPWithTimeout(host, port, user, pass, from string, to []string, msg []byte) error {
+	conn, err := net.DialTimeout("tcp", host+":"+port, staffSMTPTimeout)
+	if err != nil {
+		return fmt.Errorf("smtp dial: %w", err)
+	}
+	_ = conn.SetDeadline(time.Now().Add(staffSMTPTimeout))
+	c, err := smtp.NewClient(conn, host)
+	if err != nil {
+		_ = conn.Close()
+		return fmt.Errorf("smtp client: %w", err)
+	}
+	defer func() { _ = c.Close() }()
+	if ok, _ := c.Extension("STARTTLS"); ok {
+		if err := c.StartTLS(&tls.Config{ServerName: host}); err != nil {
+			return fmt.Errorf("smtp starttls: %w", err)
+		}
+	}
+	if user != "" {
+		if err := c.Auth(smtp.PlainAuth("", user, pass, host)); err != nil {
+			return fmt.Errorf("smtp auth: %w", err)
+		}
+	}
+	if err := c.Mail(from); err != nil {
+		return fmt.Errorf("smtp mail: %w", err)
+	}
+	for _, rcpt := range to {
+		if err := c.Rcpt(rcpt); err != nil {
+			return fmt.Errorf("smtp rcpt: %w", err)
+		}
+	}
+	w, err := c.Data()
+	if err != nil {
+		return fmt.Errorf("smtp data: %w", err)
+	}
+	if _, err := w.Write(msg); err != nil {
+		return fmt.Errorf("smtp write: %w", err)
+	}
+	if err := w.Close(); err != nil {
+		return fmt.Errorf("smtp close: %w", err)
+	}
+	return c.Quit()
+}
+
+// errInviteEmailSkipped marks the explicit fallback when the breaker is open.
+var errInviteEmailSkipped = errors.New("invite email skipped: smtp circuit open")
 
 // staffNotifierImpl — implementasi domain.StaffNotifier.
 // Kirim email via SMTP + WA via integration-gateway.
@@ -65,14 +142,16 @@ Gunakan token ini di aplikasi TEMBUS Merchant (menu Staff -> Terima Undangan) un
 
 - Tim TEMBUS`, staffName, merchantName, token)
 
-	// Simple SMTP send
-	auth := smtp.PlainAuth("", n.emailUser, n.emailPass, n.emailHost)
+	if err := staffSMTPBreaker.Allow(); err != nil {
+		return fmt.Errorf("%w: %v", errInviteEmailSkipped, err)
+	}
 	to := []string{email}
 	msg := []byte("To: " + email + "\r\n" +
 		"Subject: " + subject + "\r\n" +
 		"\r\n" + body + "\r\n")
 
-	err := smtp.SendMail(n.emailHost+":"+n.emailPort, auth, n.emailFrom, to, msg)
+	err := staffSMTPSender(n.emailHost, n.emailPort, n.emailUser, n.emailPass, n.emailFrom, to, msg)
+	recordStaffSMTPOutcome(err)
 	if err != nil {
 		log.Printf("[StaffInvite] EMAIL FAILED to=%s err=%v", email, err)
 		return fmt.Errorf("kirim email gagal: %w", err)

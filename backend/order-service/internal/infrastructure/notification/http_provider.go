@@ -122,15 +122,25 @@ func (p *HTTPDeliveryProvider) Deliver(ctx context.Context, notificationID uuid.
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 
+	if allowErr := breakerForChannel(channel).Allow(); allowErr != nil {
+		// Fallback eksplisit: kanal ini dilewati cepat saat vendor sedang mati.
+		// Worker di lapisan atas tetap menandai percobaan gagal dan mengulang
+		// nanti, jadi pesan tidak hilang, hanya tidak membebani vendor.
+		return fmt.Errorf("notification_provider_%s_circuit_open: %w", channel, allowErr)
+	}
 	resp, err := p.httpClient.Do(req)
 	if err != nil {
+		recordDeliveryOutcome(channel, err)
 		return fmt.Errorf("notification_provider_delivery_failed: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return fmt.Errorf("notification_provider_rejected_%s_status_%d", channel, resp.StatusCode)
+		statusErr := fmt.Errorf("notification_provider_rejected_%s_status_%d", channel, resp.StatusCode)
+		recordDeliveryOutcome(channel, statusErr)
+		return statusErr
 	}
+	recordDeliveryOutcome(channel, nil)
 
 	return nil
 }

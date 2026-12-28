@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
+	"log/slog"
 	"time"
+
+	"tembus/pkg/resilience"
 )
 
 var ErrCircuitOpen = errors.New("payment provider circuit is open")
@@ -16,14 +18,10 @@ var ErrProviderReferenceRequired = errors.New("provider reference is required fo
 // finite timeout, bounded retry, and circuit state without pretending that a
 // retry is safe after an irreversible provider mutation.
 type ResilientAdapter struct {
-	next         Adapter
-	timeout      time.Duration
-	maxAttempts  int
-	failureLimit int
-	openFor      time.Duration
-	mu           sync.Mutex
-	failures     int
-	openUntil    time.Time
+	next        Adapter
+	timeout     time.Duration
+	maxAttempts int
+	breaker     *resilience.CircuitBreaker
 }
 
 func NewResilientAdapter(next Adapter, timeout time.Duration, maxAttempts, failureLimit int, openFor time.Duration) *ResilientAdapter {
@@ -39,29 +37,37 @@ func NewResilientAdapter(next Adapter, timeout time.Duration, maxAttempts, failu
 	if openFor <= 0 {
 		openFor = 30 * time.Second
 	}
-	return &ResilientAdapter{next: next, timeout: timeout, maxAttempts: maxAttempts, failureLimit: failureLimit, openFor: openFor}
+	breakerName := "payment_provider"
+	if next != nil && next.Name() != "" {
+		breakerName = "payment_provider_" + next.Name()
+	}
+	return &ResilientAdapter{
+		next:        next,
+		timeout:     timeout,
+		maxAttempts: maxAttempts,
+		breaker: resilience.NewCircuitBreaker(resilience.BreakerOptions{
+			Name:             breakerName,
+			FailureThreshold: failureLimit,
+			SuccessThreshold: 2,
+			OpenTimeout:      openFor,
+		}),
+	}
 }
 
 func (a *ResilientAdapter) Name() string                      { return a.next.Name() }
 func (a *ResilientAdapter) Capabilities() map[Capability]bool { return a.next.Capabilities() }
 
-func (a *ResilientAdapter) allowed() bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return time.Now().After(a.openUntil)
-}
-
+// record feeds the canonical circuit breaker and logs the breach once the
+// provider is judged unhealthy, so operators can tell a provider outage from a
+// caller error.
 func (a *ResilientAdapter) record(err error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
 	if err == nil {
-		a.failures = 0
+		a.breaker.RecordSuccess()
 		return
 	}
-	a.failures++
-	if a.failures >= a.failureLimit {
-		a.openUntil = time.Now().Add(a.openFor)
-		a.failures = 0
+	a.breaker.RecordFailure()
+	if a.breaker.State() == "open" {
+		slog.Warn("provider_circuit_open", "provider", a.breaker.Name(), "state", a.breaker.State())
 	}
 }
 
@@ -72,8 +78,8 @@ func (a *ResilientAdapter) call(ctx context.Context, operation string, maxAttemp
 	if maxAttempts < 1 {
 		maxAttempts = 1
 	}
-	if !a.allowed() {
-		return ErrCircuitOpen
+	if err := a.breaker.Allow(); err != nil {
+		return fmt.Errorf("%w: %v", ErrCircuitOpen, err)
 	}
 	var last error
 	for attempt := 0; attempt < maxAttempts; attempt++ {

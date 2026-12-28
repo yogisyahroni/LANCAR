@@ -79,8 +79,12 @@ func (s *DisbursementService) CreatePayout(ctx context.Context, referenceID stri
 		req.Header.Set("X-Payment-Provider", "midtrans")
 	}
 
+	if err := gatewayBreaker.Allow(); err != nil {
+		return fmt.Errorf("payment gateway circuit open, payout skipped: %w", err)
+	}
 	resp, err := s.httpClient.Do(req)
 	if err != nil {
+		recordGatewayOutcome(err)
 		return fmt.Errorf("payment gateway request failed: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
@@ -88,8 +92,15 @@ func (s *DisbursementService) CreatePayout(ctx context.Context, referenceID stri
 	if resp.StatusCode >= 400 {
 		var errResp map[string]any
 		_ = json.NewDecoder(resp.Body).Decode(&errResp)
-		return fmt.Errorf("payment gateway error: %v", errResp)
+		statusErr := fmt.Errorf("payment gateway error: %v", errResp)
+		if resp.StatusCode >= 500 {
+			recordGatewayOutcome(statusErr)
+		} else {
+			recordGatewayOutcome(nil)
+		}
+		return statusErr
 	}
+	recordGatewayOutcome(nil)
 
 	return nil
 }

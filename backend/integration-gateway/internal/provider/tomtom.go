@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -16,6 +17,7 @@ type TomTomProvider struct {
 	apiKey     string
 	baseURL    string
 	httpClient *http.Client
+	cb         *CircuitBreaker
 }
 
 func (p *TomTomProvider) Name() string {
@@ -58,13 +60,29 @@ func NewTomTomProvider() (*TomTomProvider, error) {
 		}
 	}
 
+	fail, succ, cbTimeout := getCircuitBreakerConfig("TOMTOM")
 	return &TomTomProvider{
 		apiKey:  strings.TrimSpace(apiKey),
 		baseURL: baseURL,
 		httpClient: &http.Client{
 			Timeout: timeout,
 		},
+		cb: NewCircuitBreaker("tomtom_routing", fail, succ, cbTimeout),
 	}, nil
+}
+
+// breakerOutcome translates one upstream attempt into breaker state. Only
+// transport errors and 5xx mean the provider itself is unhealthy; a 4xx is a
+// caller problem and must not open the circuit.
+func (p *TomTomProvider) breakerOutcome(err error, statusCode int) {
+	if err != nil || statusCode >= 500 {
+		p.cb.RecordFailure()
+	} else {
+		p.cb.RecordSuccess()
+	}
+	if p.cb.State() == "open" {
+		slog.Warn("provider_circuit_open", "provider", "tomtom", "breaker", "tomtom_routing", "state", p.cb.State())
+	}
 }
 
 func (p *TomTomProvider) GetDistanceMatrix(ctx context.Context, originLat, originLng, destLat, destLng float64, useTraffic bool) (float64, float64, string, string, error) {
@@ -88,6 +106,9 @@ func (p *TomTomProvider) GetDistanceMatrix(ctx context.Context, originLat, origi
 	query.Set("language", "id-ID")
 	requestURL.RawQuery = query.Encode()
 
+	if err := p.cb.Allow(); err != nil {
+		return 0, 0, "", "", fmt.Errorf("tomtom routing circuit open: %w", err)
+	}
 	resp, err := doHTTPWithRetry(ctx, p.httpClient, func() (*http.Request, error) {
 		httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL.String(), nil)
 		if err != nil {
@@ -98,9 +119,11 @@ func (p *TomTomProvider) GetDistanceMatrix(ctx context.Context, originLat, origi
 		return httpReq, nil
 	})
 	if err != nil {
+		p.breakerOutcome(err, 0)
 		return 0, 0, "", "", fmt.Errorf("tomtom routing request failed: %w", err)
 	}
 	defer resp.Body.Close()
+	p.breakerOutcome(nil, resp.StatusCode)
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return 0, 0, "", "", fmt.Errorf("tomtom routing api error: status %d", resp.StatusCode)
@@ -158,6 +181,9 @@ func (p *TomTomProvider) OptimizeWaypoints(ctx context.Context, origin domain.Wa
 	query.Set("computeBestOrder", "true")
 	requestURL.RawQuery = query.Encode()
 
+	if err := p.cb.Allow(); err != nil {
+		return nil, fmt.Errorf("tomtom optimize circuit open: %w", err)
+	}
 	resp, err := doHTTPWithRetry(ctx, p.httpClient, func() (*http.Request, error) {
 		httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL.String(), nil)
 		if err != nil {
@@ -168,9 +194,11 @@ func (p *TomTomProvider) OptimizeWaypoints(ctx context.Context, origin domain.Wa
 		return httpReq, nil
 	})
 	if err != nil {
+		p.breakerOutcome(err, 0)
 		return nil, fmt.Errorf("tomtom optimize request failed: %w", err)
 	}
 	defer resp.Body.Close()
+	p.breakerOutcome(nil, resp.StatusCode)
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("tomtom optimize api error: status %d", resp.StatusCode)

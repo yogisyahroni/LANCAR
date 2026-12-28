@@ -89,11 +89,14 @@ require (
 
 require (
 	tembus/pkg/logger v0.0.0
+	tembus/pkg/resilience v0.0.0
 	tembus/pkg/sentry v0.0.0
 	tembus/pkg/testdb v0.0.0
 )
 
 replace tembus/pkg/logger => ../pkg/logger
+
+replace tembus/pkg/resilience => ../pkg/resilience
 
 replace tembus/pkg/sentry => ../pkg/sentry
 
