@@ -56,11 +56,33 @@ var handlerEnforced = map[string]string{
 	"/api/internal/wallet/tip/refund":      "wallet_handler.go:353 requireMethod(MethodPost) di TipRefund",
 }
 
-// Rute infrastruktur yang memang tidak butuh penegakan metode.
+// Rute infrastruktur yang tetap tidak butuh penegakan metode di lapisan rute.
+// `/health` sudah tidak ada di sini: probe container memakai GET
+// (Dockerfile:62, docker-compose.yml:908) sehingga kini dijaga RequireMethod.
+// `/webhooks/{provider}` juga sudah dijaga RequireMethod di main.go:228 —
+// sebelumnya entri ini mengklaim metodenya divalidasi saat verifikasi
+// signature, klaim yang dibantah webhook_method_test.go.
 var infraRoutes = map[string]string{
-	"/health":   "probe infrastruktur",
-	"/swagger/": "dokumentasi",
-	"/webhooks/{provider}": "webhook provider; metode divalidasi saat verifikasi signature",
+	"/swagger/": "pembungkus pustaka swagger; bukan operasi bisnis",
+}
+
+// TestHealthRouteEnforcesGet mengunci penjagaan /health. Hanya GET yang sah:
+// Dockerfile:62 dan docker-compose.yml:908 memanggilnya dengan `wget -qO-`.
+func TestHealthRouteEnforcesGet(t *testing.T) {
+	source, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatalf("main.go tidak terbaca: %v", err)
+	}
+	for _, line := range strings.Split(string(source), "\n") {
+		if !strings.Contains(line, `mux.HandleFunc("/health"`) {
+			continue
+		}
+		if !strings.Contains(line, "middleware.RequireMethod(http.MethodGet,") {
+			t.Fatalf("/health belum dijaga GET: %s", strings.TrimSpace(line))
+		}
+		return
+	}
+	t.Fatal("pendaftaran /health tidak ditemukan di main.go")
 }
 
 var handleFunc = regexp.MustCompile(`mux\.HandleFunc\("([^"]+)"`)

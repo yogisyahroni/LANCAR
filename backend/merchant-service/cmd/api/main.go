@@ -184,7 +184,7 @@ func main() {
 	mux.HandleFunc("/api/v1/merchant/resume", withAudit(h.Resume))
 	mux.HandleFunc("/api/v1/merchant/busy", withAudit(h.Busy))
 	mux.HandleFunc("/api/v1/merchant/operating-state/{id}/override", withAudit(h.OverrideOperatingState))
-	mux.HandleFunc("/api/v1/merchant/food-docs", withAudit(h.UpdateFoodDocs))
+	mux.HandleFunc("/api/v1/merchant/food-docs", withAudit(handler.AllowMethod(http.MethodPut, h.UpdateFoodDocs)))
 	mux.HandleFunc("/api/v1/merchant/operating-hours", withAudit(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
@@ -195,13 +195,13 @@ func main() {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
 	}))
-	mux.HandleFunc("/api/v1/merchant/operating-hours/closures", withAudit(h.CreateSpecialClosure))
-	mux.HandleFunc("/api/v1/merchant/operating-hours/closures/{id}", withAudit(h.DeleteSpecialClosure))
+	mux.HandleFunc("/api/v1/merchant/operating-hours/closures", withAudit(handler.AllowMethod(http.MethodPost, h.CreateSpecialClosure)))
+	mux.HandleFunc("/api/v1/merchant/operating-hours/closures/{id}", withAudit(handler.AllowMethod(http.MethodDelete, h.DeleteSpecialClosure)))
 
 	// FB-110: upload foto menu (multipart → URL publik)
-	mux.HandleFunc("/api/v1/merchant/menu/upload", withAudit(h.UploadMenuItemPhoto))
+	mux.HandleFunc("/api/v1/merchant/menu/upload", withAudit(handler.AllowMethod(http.MethodPost, h.UploadMenuItemPhoto)))
 	// FB-045: upload dokumen registrasi generic (KTP/foto toko/rekening)
-	mux.HandleFunc("/api/v1/merchant/upload", withAudit(h.UploadMerchantDoc))
+	mux.HandleFunc("/api/v1/merchant/upload", withAudit(handler.AllowMethod(http.MethodPost, h.UploadMerchantDoc)))
 
 	// Menu CRUD (FOOD-BIKE-018)
 	mux.HandleFunc("/api/v1/merchant/menu-categories", withAudit(func(w http.ResponseWriter, r *http.Request) {
@@ -251,7 +251,7 @@ func main() {
 		}
 	}))
 	mux.HandleFunc("/api/v1/merchant/menu/{id}/availability", withAudit(h.SetMenuItemAvailability))
-	mux.HandleFunc("/api/v1/merchant/menu/{id}/inventory", withAudit(h.UpdateMenuInventory))
+	mux.HandleFunc("/api/v1/merchant/menu/{id}/inventory", withAudit(handler.AllowMethod(http.MethodPut, h.UpdateMenuInventory)))
 
 	// FB-108: varian menu — GET lihat, PUT replace atomik (hapus+insert).
 	mux.HandleFunc("/api/v1/merchant/menu/{id}/variants", withAudit(func(w http.ResponseWriter, r *http.Request) {
@@ -343,7 +343,7 @@ func main() {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
 	}))
-	mux.HandleFunc("/api/v1/merchant/ads/performance", withAudit(adsH.Performance))
+	mux.HandleFunc("/api/v1/merchant/ads/performance", withAudit(handler.AllowMethod(http.MethodGet, adsH.Performance)))
 	mux.HandleFunc("/api/v1/merchant/ads/{id}/active", withAudit(adsH.SetActive))
 	// MERCH-2026-006: versioned operational quality score and appeal/review path.
 	mux.HandleFunc("/api/v1/merchant/quality-score", withAudit(h.GetQualityScore))
@@ -401,7 +401,7 @@ func main() {
 		}
 	}))
 	// Staff accept invite (token): /merchant/staff/accept
-	mux.HandleFunc("/api/v1/merchant/staff/accept", withAudit(staffH.AcceptInvite))
+	mux.HandleFunc("/api/v1/merchant/staff/accept", withAudit(handler.AllowMethod(http.MethodPost, staffH.AcceptInvite)))
 	// Owner update role/status: /merchant/staff/{id}/{staffId}
 	mux.HandleFunc("/api/v1/merchant/staff/{id}/{staffId}", withAudit(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
@@ -416,10 +416,7 @@ func main() {
 	}))
 
 	// Health Check
-	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("OK"))
-	})
+	mux.HandleFunc("/health", handler.AllowMethod(http.MethodGet, handler.HealthOK))
 
 	// Swagger (non-production)
 	if strings.ToLower(os.Getenv("SWAGGER_ENABLED")) != "false" || !isProductionRuntime() {

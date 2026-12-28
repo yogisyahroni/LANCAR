@@ -79,18 +79,20 @@ func main() {
 	)
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
+	// Kedua probe dijaga GET: pemanggil nyatanya `wget -qO-` di Dockerfile:18
+	// dan docker-compose.yml:867.
+	mux.HandleFunc("/health", platform.RequireMethod(http.MethodGet, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = w.Write([]byte("OK"))
-	})
-	mux.HandleFunc("/ready", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("/ready", platform.RequireMethod(http.MethodGet, func(w http.ResponseWriter, r *http.Request) {
 		if err := db.PingContext(r.Context()); err != nil {
 			http.Error(w, "NOT READY", http.StatusServiceUnavailable)
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = w.Write([]byte("READY"))
-	})
+	}))
 	mux.Handle("/api/v1/developer/", handler)
 	mux.Handle("/internal/developer/clients", handler)
 

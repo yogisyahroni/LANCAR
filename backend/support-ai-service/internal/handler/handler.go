@@ -34,8 +34,7 @@ type messageRequest struct {
 
 // SendMessage runs one customer message through triage.
 func (h *Handler) SendMessage(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "ERR_METHOD_NOT_ALLOWED", "method not allowed")
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	customerID, ok := customerFromHeader(w, r)
@@ -73,8 +72,7 @@ func (h *Handler) SendMessage(w http.ResponseWriter, r *http.Request) {
 
 // GetConversation returns the audit trail of one conversation owned by the caller.
 func (h *Handler) GetConversation(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, "ERR_METHOD_NOT_ALLOWED", "method not allowed")
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	customerID, ok := customerFromHeader(w, r)
@@ -95,8 +93,12 @@ func (h *Handler) GetConversation(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, view)
 }
 
-// Health is the container health probe.
-func Health(w http.ResponseWriter, _ *http.Request) {
+// Health is the container health probe. Probe container memakai GET
+// (Dockerfile:38, docker-compose.yml:704), jadi hanya GET yang dilayani.
+func Health(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodGet) {
+		return
+	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte("OK"))
 }

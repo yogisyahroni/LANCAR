@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -39,16 +40,33 @@ func (s *walletService) ProcessPayment(ctx context.Context, userID uuid.UUID, am
 		return errors.New("payment amount must be greater than zero")
 	}
 
-	// SECURITY 2026 — Idempotency Guard: Cegah double-debit jika order event dikirim ulang
-	if orderID != "" {
-		alreadyPaid, err := s.repo.IsRefundProcessed(ctx, orderID) // proxy check via reference_id
-		if err == nil && alreadyPaid {
+	// Idempotency is not optional on a money path. The previous guard only ran
+	// when orderID was non-empty AND asked IsRefundProcessed, which searches for
+	// REFUND rows — a second ProcessPayment for the same order found no refund
+	// and debited the wallet again. An empty orderID skipped the check entirely.
+	// The replay question must be scoped to the payer's wallet and look for this
+	// transaction, following DeductFromHold/Deposit.
+	orderID = strings.TrimSpace(orderID)
+	if orderID == "" {
+		return ErrMoneyReferenceRequired
+	}
+
+	walletRef, err := s.repo.GetByUserID(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("check payment wallet: %w", err)
+	}
+	if walletRef != nil {
+		existing, lookupErr := s.repo.GetTransactionByReferenceIDScoped(ctx, walletRef.ID, orderID)
+		if lookupErr != nil && !errors.Is(lookupErr, sql.ErrNoRows) {
+			return fmt.Errorf("check payment idempotency: %w", lookupErr)
+		}
+		if existing != nil {
 			slog.Warn("process_payment_idempotent_skip — already processed", "order_id", orderID)
 			return nil
 		}
 	}
 
-	err := s.repo.WithTx(ctx, func(txCtx context.Context) error {
+	err = s.repo.WithTx(ctx, func(txCtx context.Context) error {
 		wallet, err := s.GetBalance(txCtx, userID)
 		if err != nil {
 			return err
@@ -99,6 +117,17 @@ func (s *walletService) ProcessPayment(ctx context.Context, userID uuid.UUID, am
 		return nil
 	})
 
+	// Losing a concurrent race on the ledger idempotency key means the winner
+	// already debited this order. Report idempotent success instead of a raw
+	// unique violation, matching Deposit and the SOS paths.
+	if err != nil && isUniqueViolation(err) && walletRef != nil {
+		existing, lookupErr := s.repo.GetTransactionByReferenceIDScoped(ctx, walletRef.ID, orderID)
+		if lookupErr == nil && existing != nil {
+			slog.Info("process_payment_replay_after_conflict", "order_id", orderID)
+			return nil
+		}
+	}
+
 	return err
 }
 
@@ -118,12 +147,21 @@ func (s *walletService) Refund(ctx context.Context, userID uuid.UUID, amount int
 		return errors.New("refund amount must be greater than zero")
 	}
 
-	processed, err := s.repo.IsRefundProcessed(ctx, orderID)
+	// Scope the replay check to the recipient wallet. The old IsRefundProcessed
+	// looked at both wallet tables via the replica, so a row owned by another
+	// wallet (or a stale replica) could answer for this user.
+	walletRef, err := s.repo.GetByUserID(ctx, userID)
 	if err != nil {
-		return fmt.Errorf("failed to check refund idempotency: %w", err)
+		return fmt.Errorf("check refund wallet: %w", err)
 	}
-	if processed {
-		return nil // Idempotent success: refund already credited
+	if walletRef != nil {
+		existing, lookupErr := s.repo.GetTransactionByReferenceIDScoped(ctx, walletRef.ID, orderID)
+		if lookupErr != nil && !errors.Is(lookupErr, sql.ErrNoRows) {
+			return fmt.Errorf("failed to check refund idempotency: %w", lookupErr)
+		}
+		if existing != nil {
+			return nil // Idempotent success: refund already credited
+		}
 	}
 
 	err = s.repo.WithTx(ctx, func(txCtx context.Context) error {
@@ -174,6 +212,16 @@ func (s *walletService) Refund(ctx context.Context, userID uuid.UUID, amount int
 
 		return nil
 	})
+
+	// Concurrent refund with the same order reference: the loser hit the unique
+	// ledger key after the winner credited. Treat an identical replay as success.
+	if err != nil && isUniqueViolation(err) && walletRef != nil {
+		existing, lookupErr := s.repo.GetTransactionByReferenceIDScoped(ctx, walletRef.ID, orderID)
+		if lookupErr == nil && existing != nil {
+			slog.Info("refund_replay_after_conflict", "order_id", orderID)
+			return nil
+		}
+	}
 
 	return err
 }

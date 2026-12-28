@@ -106,7 +106,9 @@ func (a *app) phaseOrderRoutes() {
 	a.mux.HandleFunc("/api/v1/orders/detail", middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.orderHandler.GetOrder))))
 	a.mux.HandleFunc("/api/v1/orders/reorder-info", middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.orderHandler.ReorderCheck))))
 	a.mux.HandleFunc("/api/v1/orders/bulk", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "order.bulk_create", middleware.LimitOrderCreation(a.rdb)(middleware.ValidateBody(domain.CreateBulkOrderRequest{})(a.orderHandler.CreateBulkOrder))))))
-	a.mux.HandleFunc("/api/v1/orders/poll", middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.orderHandler.PollOrderUpdates))))
+	// WP-10: metode ditegakkan di lapisan rute; kontrak OpenAPI handler
+	// (internal/handler/docs/swagger.json) mencatat GET untuk /orders/poll.
+	a.mux.HandleFunc("/api/v1/orders/poll", middleware.RequireMethod(http.MethodGet, middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.orderHandler.PollOrderUpdates)))))
 	a.mux.HandleFunc("/api/v1/orders/retry-matching", middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.orderHandler.RetryMatching))))
 	a.mux.HandleFunc("/api/v1/meeting-points/suggest", middleware.BaseChain(middleware.AuthMiddleware(a.orderHandler.SuggestMeetingPoints)))
 
@@ -114,7 +116,9 @@ func (a *app) phaseOrderRoutes() {
 	a.mux.HandleFunc("/api/v1/orders/{id}/chats", middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.chatHandler.HandleChats))))
 	a.mux.HandleFunc("/api/v1/orders/{id}/conversation", middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.chatHandler.HandleChats))))
 	a.mux.HandleFunc("/api/v1/orders/{id}/conversation/read", middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.chatHandler.HandleChats))))
-	a.mux.HandleFunc("/api/v1/orders/{id}/chats/report", middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.chatHandler.ReportChat))))
+	// WP-10: metode ditegakkan di lapisan rute; kontrak
+	// docs/ride-hailing/openapi.yaml:/orders/{id}/chats/report mencatat POST.
+	a.mux.HandleFunc("/api/v1/orders/{id}/chats/report", middleware.RequireMethod(http.MethodPost, middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.chatHandler.ReportChat)))))
 
 	// FB-077: Tips driver — semua service (parcel/tambal/towing/food)
 	a.mux.HandleFunc("/api/v1/orders/{id}/tips", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "tip.create", middleware.LimitByIP(a.rdb)(a.tipHandler.CreateTip)))))

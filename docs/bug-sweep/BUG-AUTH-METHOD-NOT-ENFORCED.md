@@ -1,6 +1,6 @@
 # BUG-AUTH-METHOD-NOT-ENFORCED — rute auth menerima metode HTTP apa pun
 
-Status: **PARTIAL** — 10 rute ditutup dan diuji (batch 1 + batch 2); 24 rute lain masih terbuka.
+Status: **PARTIAL** — 20 rute ditutup dan diuji (batch 1, 2, 3); rute lain masih terbuka/UNKNOWN.
 Tanggal temuan: 2026-12-27. Service: `backend/auth-service`.
 
 ## Ringkasan
@@ -121,3 +121,35 @@ mana pun, jadi sengaja tidak ditegakkan. Statusnya UNKNOWN, bukan "selesai".
 gateway-nya sudah diperbaiki (`BUG-GATEWAY-COURIER-IDENTITY-UNROUTED.md`): rute itu kini
 terjangkau, tetapi handler-nya masih menerima metode apa pun. Routing dan penegakan metode adalah
 dua cacat berbeda yang harus ditutup sendiri-sendiri.
+
+## Batch 3 — 10 rute admin, kurir, dan token (2026-12-28)
+
+Metode diambil dari pemanggil/kontrak nyata (dibaca 2026-12-28), dirangkum di
+`internal/handler/auth_method_guard_batch3_test.go`:
+
+| Handler | Metode | Sumber |
+|---|---|---|
+| `RefreshToken` (auth/refresh) | POST | android-app-merchant `TEMBUSApiService.kt:59`; swagger.json |
+| `Logout` (auth/logout) | POST | swagger.json `/auth/logout [post]` |
+| `Complete2FALogin` (auth/2fa/complete) | POST | `backend/api-gateway/src/routeAuthMatrix.ts:66` |
+| `Register` (auth/register) | POST | swagger.json `/auth/register [post]` |
+| `RegisterCourier` (couriers/register) | POST | swagger.json |
+| `UploadCourierDocument` (couriers/documents) | POST | swagger.json |
+| `VerifyLiveness` (couriers/verify-liveness) | POST | auth_handler_verification_image_test.go:37; android-app `TEMBUSApiService.kt:332` |
+| `VerifyKTP` (couriers/verify-ktp) | POST | swagger.json |
+| `GetAuditLogs` (admin/audit-logs) | GET | admin-dashboard `AuditLogs.tsx:33` + docs/api/admin-service.openapi.json |
+| `ListCouriers` (admin/couriers) | GET | admin-dashboard `Couriers.tsx:267` + docs/api/admin-service.openapi.json |
+
+Ditambah `/uploads/`: GET dan HEAD saja (`RequireUploadMethod`, sama dengan `routeAuthMatrix` gateway).
+
+Penegak dipasang di lapisan rute (`cmd/api/main.go` lewat `handler.RequireMethod`) karena
+`auth_handler.go` sudah di atas 300 baris. `RequireMethod` menjawab 405 dengan header `Allow`.
+Bukti: `cd backend/auth-service && go test ./internal/handler/ -run TestAuthRouteMethodGuardsBatch3 -count=1`
+dan `go test ./... -count=1` hijau (2026-12-28).
+
+### Masih terbuka (UNKNOWN, tidak ditebak)
+
+Tidak ada pemanggil terverifikasi ditemukan untuk: `users/me`, `users/me/photo`, `couriers/me`,
+`admin/users`, `admin/users/role`, `admin/couriers/{verify,suspend,zones}`, `auth/2fa/{setup,verify}`.
+Rute ini sengaja belum diberi guard metode. Angka "24 rute terbuka" di dokumen sebelumnya belum
+berkurang otomatis oleh batch 3; sepuluh rute di atas sebelumnya termasuk di dalamnya (sisa 14).

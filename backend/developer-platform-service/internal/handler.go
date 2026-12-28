@@ -120,7 +120,7 @@ func (h *Handler) dispatchPublic(w http.ResponseWriter, r *http.Request, client 
 		h.handleWebhooks(w, r, client, parts[1:])
 		return
 	}
-	writeError(w, http.StatusMethodNotAllowed, "ERR_METHOD_NOT_ALLOWED", "Method not allowed", client.ClientID)
+	writeMethodNotAllowed(w, r, client.ClientID)
 }
 
 func (h *Handler) handleQuote(w http.ResponseWriter, r *http.Request, client Client) {
@@ -383,7 +383,7 @@ func (h *Handler) handleWebhooks(w http.ResponseWriter, r *http.Request, client 
 		})
 		return
 	}
-	writeError(w, http.StatusMethodNotAllowed, "ERR_METHOD_NOT_ALLOWED", "Method not allowed", client.ClientID)
+	writeMethodNotAllowed(w, r, client.ClientID)
 }
 
 func (h *Handler) executeIdempotent(w http.ResponseWriter, r *http.Request, client Client, operation string, body []byte, run func(string) (int, []byte)) {
@@ -419,8 +419,8 @@ func (h *Handler) executeIdempotent(w http.ResponseWriter, r *http.Request, clie
 }
 
 func (h *Handler) handleProvisionClient(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost || h.internalKey == "" || !constantTimeEqual(r.Header.Get("X-Internal-Api-Key"), h.internalKey) {
-		writeError(w, http.StatusUnauthorized, "ERR_INTERNAL_UNAUTHORIZED", "Internal authorization required", "")
+	// Metode diperiksa lebih dulu (405 + Allow), baru kunci internal (401).
+	if !h.authorizeProvision(w, r) {
 		return
 	}
 	body, err := readBody(r)

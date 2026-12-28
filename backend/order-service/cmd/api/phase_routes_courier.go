@@ -45,11 +45,12 @@ func (a *app) phaseCourierRoutes() {
 	a.mux.HandleFunc("/api/v1/device-tokens/unregister", middleware.BaseChain(middleware.AuthMiddleware(a.deviceTokenHandler.Unregister)))
 
 	// Tambal Ban & Towing Routes
-	a.mux.HandleFunc("/api/v1/customer/nearby-couriers", middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.GetNearbyCouriers)))
+	// WP-10: metode ditegakkan di lapisan rute (sumber metode: docs/bug-sweep/ORDER-METHOD-GUARDS.md).
+	a.mux.HandleFunc("/api/v1/customer/nearby-couriers", middleware.RequireMethod(http.MethodGet, middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.GetNearbyCouriers))))
 	// UI/UX tambal ban: home + detail teknisi + search (design Stitch → implementasi end-to-end)
-	a.mux.HandleFunc("/api/v1/customer/tambal-ban/home", middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.GetTambalBanHome)))
-	a.mux.HandleFunc("/api/v1/customer/couriers/", middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.GetCourierDetail)))
-	a.mux.HandleFunc("/api/v1/customer/tambal-ban/search", middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.SearchTambalBanCouriers)))
+	a.mux.HandleFunc("/api/v1/customer/tambal-ban/home", middleware.RequireMethod(http.MethodGet, middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.GetTambalBanHome))))
+	a.mux.HandleFunc("/api/v1/customer/couriers/", middleware.RequireMethod(http.MethodGet, middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.GetCourierDetail))))
+	a.mux.HandleFunc("/api/v1/customer/tambal-ban/search", middleware.RequireMethod(http.MethodGet, middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.SearchTambalBanCouriers))))
 	a.mux.HandleFunc("/api/v1/order/settlement", middleware.BaseChain(middleware.AuthMiddleware(a.roadsideSettlementHandler.Calculate)))
 	a.mux.HandleFunc("/api/v1/admin/roadside/settlements/finalize", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminMoneyRoles...)(middleware.RequireIdempotencyKey(a.writeDB, "roadside.settlement.finalize", a.roadsideSettlementHandler.Finalize)))))
 	a.mux.HandleFunc("/api/v1/customer/roadside/adjustments/collect", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "roadside.adjustment.collect", a.roadsideCollectionHandler.Start))))
@@ -67,17 +68,17 @@ func (a *app) phaseCourierRoutes() {
 	})))
 
 	// FOOD-BIKE-029: driver set radius jangkauan food delivery (dropdown 1-20 km)
-	a.mux.HandleFunc("/api/v1/courier/radius", middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.UpdateRadius)))
+	a.mux.HandleFunc("/api/v1/courier/radius", middleware.RequireMethod(http.MethodPut, middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.UpdateRadius))))
 
 	a.mux.HandleFunc("/api/v1/customer/service-report/tambal-ban", middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.GetCustomerTambalBanReport)))
 	a.mux.HandleFunc("/api/v1/customer/service-report/towing", middleware.BaseChain(middleware.AuthMiddleware(a.roadsideCustomerReportHandler.GetTowingReport)))
-	a.mux.HandleFunc("/api/v1/courier/service-report/tambal-ban", middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.CreateTambalBanReport)))
+	a.mux.HandleFunc("/api/v1/courier/service-report/tambal-ban", middleware.RequireMethod(http.MethodPost, middleware.BaseChain(middleware.AuthMiddleware(a.tambalBanHandler.CreateTambalBanReport))))
 	// TIRE-2026-003: structured on-site adjustment. Proposal/decision are protected twice:
 	// shared HTTP idempotency plus domain-level idempotency persisted with the adjustment transaction.
 	a.mux.HandleFunc("/api/v1/courier/service-adjustments", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "service_adjustment.propose", a.serviceAdjustmentHandler.Propose))))
 	a.mux.HandleFunc("/api/v1/customer/service-adjustments", middleware.BaseChain(middleware.AuthMiddleware(a.serviceAdjustmentHandler.ListForOrder)))
 	a.mux.HandleFunc("/api/v1/customer/service-adjustments/decision", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "service_adjustment.decision", a.serviceAdjustmentHandler.Decide))))
-	a.mux.HandleFunc("/api/v1/courier/service-report/towing", middleware.BaseChain(middleware.AuthMiddleware(a.towingHandler.CreateTowingReport)))
+	a.mux.HandleFunc("/api/v1/courier/service-report/towing", middleware.RequireMethod(http.MethodPost, middleware.BaseChain(middleware.AuthMiddleware(a.towingHandler.CreateTowingReport))))
 	a.mux.HandleFunc("/api/v1/courier/towing/damage-claims", middleware.BaseChain(middleware.AuthMiddleware(a.towingClaimHandler.SubmitClaim)))
 	a.mux.HandleFunc("/api/v1/admin/towing/damage-claims/{id}/decision", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminMoneyRoles...)(a.towingClaimHandler.DecideClaim))))
 	a.mux.HandleFunc("/api/v1/admin/towing/damage-claims/{id}/reconcile", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminMoneyRoles...)(a.towingClaimHandler.ReconcileCompensation))))
@@ -85,9 +86,9 @@ func (a *app) phaseCourierRoutes() {
 	// Santunan kematian insiden. Tiga rute, semuanya peran keuangan karena
 	// memindahkan uang: melihat santunan satu insiden, menandai dana dicairkan,
 	// dan menandai sudah diterima (wajib bukti).
-	a.mux.HandleFunc("/api/v1/admin/incidents/{id}/benefits", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminMoneyRoles...)(a.incidentBenefitHandler.ListByIncident))))
-	a.mux.HandleFunc("/api/v1/admin/incidents/benefits/{id}/disburse", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminMoneyRoles...)(a.incidentBenefitHandler.MarkDisbursed))))
-	a.mux.HandleFunc("/api/v1/admin/incidents/benefits/{id}/receive", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminMoneyRoles...)(a.incidentBenefitHandler.MarkReceived))))
+	a.mux.HandleFunc("/api/v1/admin/incidents/{id}/benefits", middleware.RequireMethod(http.MethodGet, middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminMoneyRoles...)(a.incidentBenefitHandler.ListByIncident)))))
+	a.mux.HandleFunc("/api/v1/admin/incidents/benefits/{id}/disburse", middleware.RequireMethod(http.MethodPost, middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminMoneyRoles...)(a.incidentBenefitHandler.MarkDisbursed)))))
+	a.mux.HandleFunc("/api/v1/admin/incidents/benefits/{id}/receive", middleware.RequireMethod(http.MethodPost, middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminMoneyRoles...)(a.incidentBenefitHandler.MarkReceived)))))
 
 	// Pelaporan insiden keselamatan. Operasional, bukan perpindahan uang: peran
 	// ops/cs boleh mencatat insiden. Santunan yang lahir dari insiden tetap

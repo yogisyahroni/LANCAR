@@ -13,6 +13,7 @@
 | WP-01 | PARTIAL | tiga rute identitas kurir ke auth-service (dua lapis); `b1bce902`; CI hijau; menunggu VERIFIER |
 | WP-02 | PARTIAL | skrip keterjangkauan 722 panggilan + gate CI ratchet; 484 TERJANGKAU / 34 TIDAK_TERJANGKAU / 204 UNKNOWN; menunggu perbaikan rute dan VERIFIER |
 | WP-03 | PARTIAL | flag `resi_bulk_zip` default mati + `docs/decisions/RESI-BULK.md`; menunggu keputusan pemilik |
+| WP-10 | PARTIAL | 10 service build+test PASS; auth 10 rute batch 3, order 14, merchant 9, notification, devplat, support-ai, payment, ads/search/gateway; [REVIEW:authz]; menunggu VERIFIER |
 
 ## Yang sudah berjalan dan buktinya
 

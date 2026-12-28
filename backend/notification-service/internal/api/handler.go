@@ -130,10 +130,22 @@ func (h *Handler) requireInternalKey(w http.ResponseWriter, r *http.Request) boo
 	return true
 }
 
+// requireMethod menegakkan satu metode per rute dan menyertakan header Allow
+// (RFC 9110 §15.5.6) supaya klien tahu metode apa yang sah, bukan menebak dari
+// badan 405. Metode yang diizinkan harus berasal dari kontrak atau pemanggil
+// nyata, bukan tebakan.
+func requireMethod(w http.ResponseWriter, r *http.Request, method string) bool {
+	if r.Method != method {
+		w.Header().Set("Allow", method)
+		writeError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", method+" required")
+		return false
+	}
+	return true
+}
+
 // EnqueueNotification implements POST /internal/v1/notifications.
 func (h *Handler) EnqueueNotification(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	if !h.requireInternalKey(w, r) {
@@ -167,8 +179,7 @@ func (h *Handler) EnqueueNotification(w http.ResponseWriter, r *http.Request) {
 
 // ListNotifications implements GET /v1/notifications?user_id=&limit=.
 func (h *Handler) ListNotifications(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "GET required")
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	if !h.requireInternalKey(w, r) {
@@ -210,8 +221,7 @@ func (h *Handler) ListNotifications(w http.ResponseWriter, r *http.Request) {
 
 // MarkNotificationRead implements POST /v1/notifications/{id}/read. Idempotent.
 func (h *Handler) MarkNotificationRead(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	if !h.requireInternalKey(w, r) {
@@ -239,7 +249,12 @@ func (h *Handler) MarkNotificationRead(w http.ResponseWriter, r *http.Request) {
 // so the contract.yaml surface and the router stay in parity (enforced by
 // TestRouterMatchesContract).
 func (h *Handler) Register(mux *http.ServeMux) {
-	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
+	// /health: GET saja. Pemanggil terverifikasi = probe compose
+	// (docker-compose.yml:1217 → main.go --healthcheck, http.Get).
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		if !requireMethod(w, r, http.MethodGet) {
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok","service":"notification-service"}`))
 	})

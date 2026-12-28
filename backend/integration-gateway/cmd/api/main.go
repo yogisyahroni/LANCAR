@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"log"
 	"net/http"
 	"os"
@@ -14,7 +13,6 @@ import (
 
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
-	"tembus/integration-gateway/internal/authz"
 	"tembus/integration-gateway/internal/domain"
 	"tembus/integration-gateway/internal/handler"
 	"tembus/integration-gateway/internal/provider"
@@ -119,70 +117,22 @@ func main() {
 	// ─────────────────────────────────────────────
 	// Handlers & Router Setup
 	// ─────────────────────────────────────────────
-	mux := http.NewServeMux()
-
-	// Middleware for Internal API Key (authentication between microservices).
-	//
-	// Gagal-tertutup: kunci yang tidak dikonfigurasi menolak melayani rute
-	// internal, bukan membukanya. Lihat internal/authz untuk alasannya dan untuk
-	// test yang mengunci perilakunya.
 	internalKey := os.Getenv("INTERNAL_API_KEY")
-	authMiddleware := func(next http.Handler) http.Handler {
-		return authz.InternalKeyMiddleware(internalKey, next)
-	}
-
 	otpHandler := handler.NewOTPHandler(otpProv)
 	paymentHandler := handler.NewPaymentHandler()
 	mapsHandler := handler.NewMapsHandler(mapsProv)
 	logisticsHandler := handler.NewLogisticsHandler(logisticsRegistry)
 	posHandler := handler.NewPOSHandler(posRegistry, posRepo)
 	trackingWebhookHandler := handler.NewTrackingWebhookHandler()
-
-	// Routes
-	mux.Handle("/api/internal/otp/send-wa", authMiddleware(http.HandlerFunc(otpHandler.SendWA)))
-	mux.Handle("/api/internal/otp/send-sms", authMiddleware(http.HandlerFunc(otpHandler.SendSMS)))
-
-	mux.Handle("/api/internal/payment/invoice", authMiddleware(http.HandlerFunc(paymentHandler.CreateInvoice)))
-	mux.Handle("/api/internal/payment/disburse", authMiddleware(http.HandlerFunc(paymentHandler.CreateDisbursement)))
-	mux.Handle("/api/internal/payment/disburse/", authMiddleware(http.HandlerFunc(paymentHandler.QueryDisbursement)))
-
-	mux.Handle("/api/internal/maps/distance-matrix", authMiddleware(http.HandlerFunc(mapsHandler.GetDistanceMatrix)))
-	mux.Handle("/api/internal/maps/optimize-waypoints", authMiddleware(http.HandlerFunc(mapsHandler.OptimizeWaypoints)))
-	mux.Handle("/api/internal/maps/providers", authMiddleware(http.HandlerFunc(mapsHandler.ProviderDiagnostics)))
-
-	mux.Handle("/api/internal/logistics/create-order", authMiddleware(http.HandlerFunc(logisticsHandler.CreateOrder)))
-	mux.Handle("/api/internal/logistics/tariff", authMiddleware(http.HandlerFunc(logisticsHandler.CheckTariff)))
-	mux.Handle("/api/internal/logistics/providers", authMiddleware(http.HandlerFunc(logisticsHandler.ListProviders)))
-
-	// POS/KDS integration boundary. The gateway owns delivery/reconciliation
-	// state; order-service remains the only authority that accepts a customer
-	// order into preparing.
-	mux.Handle("/api/internal/pos/orders", authMiddleware(http.HandlerFunc(posHandler.ReceiveOrder)))
-	mux.Handle("/api/internal/pos/catalog", authMiddleware(http.HandlerFunc(posHandler.SyncCatalog)))
-	mux.Handle("/api/internal/pos/inventory", authMiddleware(http.HandlerFunc(posHandler.SyncInventory)))
-	mux.Handle("/api/internal/pos/health", authMiddleware(http.HandlerFunc(posHandler.Health)))
-	mux.Handle("/api/internal/pos/reconciliation", authMiddleware(http.HandlerFunc(posHandler.Reconciliation)))
-
-	// Webhook dari 3PL eksternal (verifikasi signature di dalam handler)
-	mux.HandleFunc("/api/v1/logistics/webhook", trackingWebhookHandler.HandleProviderWebhook)
-	mux.HandleFunc("/api/v1/logistics/webhook/", trackingWebhookHandler.HandleProviderWebhook)
-
-	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		// net/http ResponseWriter.Write mengembalikan (int, error). Keduanya
-		// dibuang eksplisit: health probe tidak punya jalur pemulihan, dan
-		// pengabaian yang terlihat lebih jujur daripada galat yang hilang.
-		_, _ = w.Write([]byte("OK"))
-	})
-	mux.HandleFunc("/ready", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		ready := logisticsRegistry.Validate() == nil
-		if !ready {
-			w.WriteHeader(http.StatusServiceUnavailable)
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"ready": ready, "providers": logisticsRegistry.Diagnostics(),
-		})
+	mux := newMux(routeHandlers{
+		internalKey:       internalKey,
+		otp:               otpHandler,
+		payment:           paymentHandler,
+		maps:              mapsHandler,
+		logistics:         logisticsHandler,
+		pos:               posHandler,
+		tracking:          trackingWebhookHandler,
+		logisticsRegistry: logisticsRegistry,
 	})
 
 	// ─────────────────────────────────────────────

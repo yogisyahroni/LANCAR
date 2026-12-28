@@ -29,7 +29,8 @@ func (a *app) phaseAdminRoutes() {
 	a.mux.HandleFunc("/api/v1/admin/communications/templates", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.communicationHandler.Templates))))
 	a.mux.HandleFunc("/api/v1/admin/communications/templates/protected-draft", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.communicationHandler.CreateProtectedDraft))))
 	a.mux.HandleFunc("/api/v1/admin/communications/templates/approve", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.communicationHandler.ApproveTemplate))))
-	a.mux.HandleFunc("/api/v1/admin/communications/delivery-health", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.communicationHandler.DeliveryHealth))))
+	// Metode ditegakkan di lapisan rute (WP-10); lihat docs/bug-sweep/ORDER-METHOD-GUARDS.md.
+	a.mux.HandleFunc("/api/v1/admin/communications/delivery-health", middleware.RequireMethod(http.MethodGet, middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(a.communicationHandler.DeliveryHealth)))))
 	a.mux.HandleFunc("/api/v1/admin/sla/dashboard", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireRoles(adminOperatorRoles...)(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			a.slaHandler.GetDashboard(w, r)

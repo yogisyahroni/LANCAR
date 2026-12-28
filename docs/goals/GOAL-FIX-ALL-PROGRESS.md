@@ -21,7 +21,8 @@ Berkas progres per agent ada di `docs/goals/GOAL-FIX-ALL-PROGRESS-<agent>.md`. B
 | WP-01 | Routing gateway rute identitas kurir | P0 | PARTIAL (menunggu VERIFIER) | `docs/task-evidence/WP-01.md`, `b1bce902` |
 | WP-02 | Keterjangkauan semua rute klien | P0 | PARTIAL (34 rute, 204 UNKNOWN) | `docs/task-evidence/WP-02.md` |
 | WP-03 | Keputusan resi massal | P1 | PARTIAL (flag off, menunggu pemilik) | `docs/task-evidence/WP-03.md`, `docs/decisions/RESI-BULK.md` |
-| WP-10 … WP-16 | Keamanan dan integritas backend | P0 | TODO | — |
+| WP-10 | Penegakan metode HTTP di semua rute | P0 | PARTIAL (auth sisa, gerbang baseline belum) | `docs/task-evidence/WP-10.md` |
+| WP-11 … WP-16 | Keamanan dan integritas backend | P0 | TODO | — |
 | WP-20 … WP-26 | Kontrak, front-end, Android | P1 | TODO | — |
 | WP-30 … WP-33 | Pengujian dan performa | P1 | TODO | — |
 | WP-40 … WP-46 | Operasional dan rilis | P1 | TODO | — |

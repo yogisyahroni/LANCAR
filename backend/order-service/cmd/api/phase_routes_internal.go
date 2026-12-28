@@ -77,7 +77,9 @@ func (a *app) phaseInternalRoutes() {
 	// PART V: canonical semantic communication event and provider-neutral
 	// delivery receipts. Producers submit an event/template reference; this
 	// service owns idempotency and the notification inbox projection.
-	a.mux.HandleFunc("/api/v1/internal/communications/events", a.communicationHandler.CreateEvent)
+	// WP-10: metode ditegakkan di lapisan rute; pemanggil: admin-service
+	// support-case-notification-worker.ts (POST).
+	a.mux.HandleFunc("/api/v1/internal/communications/events", middleware.RequireMethod(http.MethodPost, a.communicationHandler.CreateEvent))
 	a.mux.HandleFunc("/api/v1/internal/communications/deliveries/{id}/receipt", a.communicationHandler.Receipt)
 	a.mux.HandleFunc("/api/v1/internal/communications/deliveries/{id}/replay", a.communicationHandler.ReplayDelivery)
 	a.mux.HandleFunc("/api/v1/communications/preferences", middleware.BaseChain(middleware.AuthMiddleware(a.communicationHandler.Preference)))

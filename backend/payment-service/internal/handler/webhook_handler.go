@@ -45,6 +45,9 @@ func signatureHeader(r *http.Request, providerName string) string {
 // mutated, and every provider is dispatched through the same canonical path so
 // a new acquirer cannot bypass the state machine.
 func (h *WebhookHandler) Webhook(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
 	providerName := strings.ToLower(strings.TrimSpace(r.PathValue("provider")))
 	correlationID := middleware.GetCorrelationID(r.Context())
 

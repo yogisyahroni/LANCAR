@@ -225,13 +225,13 @@ func main() {
 	mux.HandleFunc("/api/internal/wallet/tip/refund", middleware.BaseChain(h.TipRefund)) // FB-083
 
 	// Webhooks
-	mux.HandleFunc("/webhooks/{provider}", middleware.BaseChain(wh.Webhook))
+	mux.HandleFunc("/webhooks/{provider}", middleware.RequireMethod(http.MethodPost, middleware.BaseChain(wh.Webhook)))
 
-	// Health Check
-	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+	// Health Check — probe container memakai GET (Dockerfile:62, compose:908).
+	mux.HandleFunc("/health", middleware.RequireMethod(http.MethodGet, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("OK"))
-	})
+	}))
 
 	// LAUNCH-5: Swagger UI (enabled via SWAGGER_ENABLED=true env, default: non-production only)
 	if strings.ToLower(os.Getenv("SWAGGER_ENABLED")) != "false" || !isProductionRuntime() {

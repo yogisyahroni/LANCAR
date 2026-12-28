@@ -323,7 +323,7 @@
   "backend/integration-gateway/internal/provider/jne_adapter.go": 334,
   "backend/integration-gateway/internal/provider/jnt_adapter.go": 376,
   "backend/integration-gateway/internal/repository/postgres_pos_repository.go": 456,
-  "backend/merchant-service/cmd/api/main.go": 445,
+  "backend/merchant-service/cmd/api/main.go": 442,
   "backend/merchant-service/internal/domain/report.go": 313,
   "backend/merchant-service/internal/handler/merchant_menu_handler.go": 600,
   "backend/merchant-service/internal/handler/merchant_order_handler.go": 895,

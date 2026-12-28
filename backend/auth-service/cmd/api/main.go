@@ -439,18 +439,18 @@ func main() {
 	// 20 req / 60s per IP
 	// ─────────────────────────────────────────────
 	mux.HandleFunc("/api/v1/auth/refresh",
-		middleware.AuthRateLimitedChain(rdb, h.RefreshToken))
+		middleware.AuthRateLimitedChain(rdb, handler.RequireMethod(http.MethodPost, h.RefreshToken)))
 
 	mux.HandleFunc("/api/v1/auth/logout",
-		middleware.AuthRateLimitedChain(rdb, h.Logout))
+		middleware.AuthRateLimitedChain(rdb, handler.RequireMethod(http.MethodPost, h.Logout)))
 
 	mux.HandleFunc("/api/v1/auth/2fa/complete",
-		middleware.AuthRateLimitedChain(rdb, h.Complete2FALogin))
+		middleware.AuthRateLimitedChain(rdb, handler.RequireMethod(http.MethodPost, h.Complete2FALogin)))
 
 	// ─────────────────────────────────────────────
 	// API v1 — User Endpoints (requires JWT auth)
 	// ─────────────────────────────────────────────
-	mux.HandleFunc("/api/v1/auth/register", middleware.AuthChain(h.Register))
+	mux.HandleFunc("/api/v1/auth/register", middleware.AuthChain(handler.RequireMethod(http.MethodPost, h.Register)))
 	mux.HandleFunc("/api/v1/auth/pin/set", middleware.AuthChain(h.SetPIN))
 	mux.HandleFunc("/api/v1/auth/2fa/setup", middleware.AuthChain(h.Setup2FA))
 	mux.HandleFunc("/api/v1/auth/2fa/verify", middleware.AuthChain(h.Verify2FA))
@@ -466,11 +466,11 @@ func main() {
 	// ─────────────────────────────────────────────
 	// API v1 — Courier Endpoints (requires JWT auth)
 	// ─────────────────────────────────────────────
-	mux.HandleFunc("/api/v1/couriers/register", middleware.MobileAuthIntegrityChain(repo, repo, h.RegisterCourier))
-	mux.HandleFunc("/api/v1/couriers/documents", middleware.MobileAuthIntegrityChain(repo, repo, h.UploadCourierDocument))
+	mux.HandleFunc("/api/v1/couriers/register", middleware.MobileAuthIntegrityChain(repo, repo, handler.RequireMethod(http.MethodPost, h.RegisterCourier)))
+	mux.HandleFunc("/api/v1/couriers/documents", middleware.MobileAuthIntegrityChain(repo, repo, handler.RequireMethod(http.MethodPost, h.UploadCourierDocument)))
 	mux.HandleFunc("/api/v1/couriers/me", middleware.MobileAuthIntegrityChain(repo, repo, h.GetCourierProfile))
-	mux.HandleFunc("/api/v1/couriers/verify-liveness", middleware.MobileAuthIntegrityChain(repo, repo, h.VerifyLiveness))
-	mux.HandleFunc("/api/v1/couriers/verify-ktp", middleware.MobileAuthIntegrityChain(repo, repo, h.VerifyKTP))
+	mux.HandleFunc("/api/v1/couriers/verify-liveness", middleware.MobileAuthIntegrityChain(repo, repo, handler.RequireMethod(http.MethodPost, h.VerifyLiveness)))
+	mux.HandleFunc("/api/v1/couriers/verify-ktp", middleware.MobileAuthIntegrityChain(repo, repo, handler.RequireMethod(http.MethodPost, h.VerifyKTP)))
 	mux.HandleFunc("/api/v1/couriers/local-security-log", middleware.MobileAuthIntegrityChain(repo, repo, h.LogLocalSecurity))
 
 	// ─────────────────────────────────────────────
@@ -478,8 +478,8 @@ func main() {
 	// ─────────────────────────────────────────────
 	mux.HandleFunc("/api/v1/admin/users", middleware.Permission2FAChain(domain.PermManageUsers, h.CreateAdminUser))
 	mux.HandleFunc("/api/v1/admin/users/role", middleware.Permission2FAChain(domain.PermManageUsers, h.UpdateUserRole))
-	mux.HandleFunc("/api/v1/admin/audit-logs", middleware.Permission2FAChain(domain.PermViewAuditLogs, h.GetAuditLogs))
-	mux.HandleFunc("/api/v1/admin/couriers", middleware.PermissionChain(domain.PermManageCouriers, h.ListCouriers))
+	mux.HandleFunc("/api/v1/admin/audit-logs", middleware.Permission2FAChain(domain.PermViewAuditLogs, handler.RequireMethod(http.MethodGet, h.GetAuditLogs)))
+	mux.HandleFunc("/api/v1/admin/couriers", middleware.PermissionChain(domain.PermManageCouriers, handler.RequireMethod(http.MethodGet, h.ListCouriers)))
 	mux.HandleFunc("/api/v1/admin/couriers/verify", middleware.Permission2FAChain(domain.PermManageCouriers, h.VerifyCourier))
 	mux.HandleFunc("/api/v1/admin/couriers/suspend", middleware.Permission2FAChain(domain.PermManageCouriers, h.SuspendCourier))
 	mux.HandleFunc("/api/v1/admin/couriers/zones", middleware.Permission2FAChain(domain.PermManageCouriers, h.AssignCourierZone))
@@ -506,7 +506,7 @@ func main() {
 	// Static Files (only if not using S3)
 	if storageDriver != "s3" {
 		uploadFileServer := http.StripPrefix("/uploads/", http.FileServer(http.Dir(uploadPath)))
-		mux.HandleFunc("/uploads/", middleware.AuthChain(func(w http.ResponseWriter, r *http.Request) {
+		mux.HandleFunc("/uploads/", middleware.AuthChain(handler.RequireUploadMethod(func(w http.ResponseWriter, r *http.Request) {
 			storageKey := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/uploads/"), "/")
 			if strings.HasPrefix(storageKey, "courier-documents/") {
 				userID := middleware.GetUserIDFromContext(r.Context())
@@ -524,7 +524,7 @@ func main() {
 			w.Header().Set("Cache-Control", "private, no-store")
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			uploadFileServer.ServeHTTP(w, r)
-		}))
+		})))
 	}
 
 	// ─────────────────────────────────────────────

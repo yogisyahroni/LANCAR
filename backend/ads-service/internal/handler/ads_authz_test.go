@@ -88,12 +88,12 @@ func TestAdminActorRejectsInvalidIdentity(t *testing.T) {
 	}
 }
 
-// Rute admin billing di main.go harus terdaftar; kalau pendaftarannya dihapus,
+// Rute admin billing di routes.go harus terdaftar; kalau pendaftarannya dihapus,
 // test ini menunjuk berkas yang berubah agar penjaga tidak hilang diam-diam.
 func TestAdminBillingRouteIsRegistered(t *testing.T) {
-	raw, err := os.ReadFile("../../cmd/api/main.go")
+	raw, err := os.ReadFile("../../cmd/api/routes.go")
 	if err != nil {
-		t.Fatalf("baca main.go: %v", err)
+		t.Fatalf("baca routes.go: %v", err)
 	}
 	src := string(raw)
 	for _, route := range []string{
