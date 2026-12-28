@@ -1,0 +1,37 @@
+{
+  "_comment": [
+    "Karantina kontrak OpenAPI: rute tanpa kontrak yang diakui NAMANYA, bukan lewat angka.",
+    "Baseline ratchet tetap angka dan hanya boleh turun (AGENTS.md 14.7). Rute di sini",
+    "dikeluarkan dari hitungan undocumented dan wajib menyusut; entri yang rutenya tidak",
+    "ada lagi, atau yang sudah punya kontrak, membuat gate GAGAL.",
+    "file /api/v1/admin/... sengaja dicatat per method: metode sama pada path sama tetap satu",
+    "entri karena gate men-dedupe rute sebelum menghitung."
+  ],
+  "order-service": {
+    "ANY /api/v1/admin/analytics/dashboard": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "ANY /api/v1/admin/analytics/refresh": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "ANY /api/v1/admin/analytics/reports": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "ANY /api/v1/admin/communications/delivery-health": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "ANY /api/v1/admin/communications/templates": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "ANY /api/v1/admin/communications/templates/approve": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "ANY /api/v1/admin/communications/templates/protected-draft": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "ANY /api/v1/admin/meeting-points": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "ANY /api/v1/admin/notifications/templates": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "ANY /api/v1/admin/payouts/trigger": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "ANY /api/v1/admin/pricing/config": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "ANY /api/v1/admin/pricing/simulate": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "ANY /api/v1/admin/refunds/process": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "ANY /api/v1/admin/sla/dashboard": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "GET /api/v1/admin/ride/ledger-separation": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "GET /api/v1/admin/ride/orders/{param}/audio/playback": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "GET /api/v1/admin/ride/pricing": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "GET /api/v1/admin/ride/vehicle-catalog": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "POST /api/v1/admin/ride/orders/{param}/audio/incident": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "POST /api/v1/admin/ride/vehicle-catalog": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "POST /api/v1/admin/ride/vehicles/{param}/service-class": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "POST /api/v1/admin/ride/vehicles/{param}/verification": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "PUT /api/v1/admin/ride/pricing": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "PUT /api/v1/admin/ride/promo-budget": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol.",
+    "PUT /api/v1/admin/ride/tariff-bands": "Sudah ada sebelum LB-012 dan tidak pernah terbaca gate: phase_routes_admin.go dipisah lebih dulu, sementara gate hanya membaca satu berkas. Debt ini harus menyusut sampai nol."
+  }
+}

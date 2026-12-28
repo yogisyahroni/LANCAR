@@ -23,6 +23,7 @@ import path from 'node:path';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASELINE = path.join(ROOT, 'scripts', 'openapi-route-drift-baseline.json');
+const QUARANTINE = path.join(ROOT, 'scripts', 'openapi-route-drift-quarantine.json');
 
 // entry: berkas registrasi rute. contract: berkas kontrak (JSON, paling mudah
 // dibaca tanpa dependensi tambahan). basePath: prefix kontrak bila paths-nya
@@ -36,7 +37,21 @@ const SERVICES = [
   },
   {
     name: 'order-service',
-    entry: 'backend/order-service/cmd/api/phase_routes.go',
+    // LB-012: phase_routes.go kini hanya rangka pemanggilan. 503 baris
+    // pendaftaran rute tinggal di phase_routes_*.go dan dipanggil berurutan oleh
+    // berkas itu, jadi keenam modulnya ikut dibaca di sini. Membaca barrel saja
+    // membuat gate melihat 1 rute dari 173 dan melaporkan delapan kontrak yatim
+    // yang sebenarnya punya handler — route-nya hanya berpindah berkas.
+    entries: [
+      'backend/order-service/cmd/api/phase_routes.go',
+      'backend/order-service/cmd/api/phase_routes_public.go',
+      'backend/order-service/cmd/api/phase_routes_orders.go',
+      'backend/order-service/cmd/api/phase_routes_courier.go',
+      'backend/order-service/cmd/api/phase_routes_internal.go',
+      'backend/order-service/cmd/api/phase_routes_tracking.go',
+      'backend/order-service/cmd/api/phase_routes_finance.go',
+      'backend/order-service/cmd/api/phase_routes_admin.go',
+    ],
     contract: 'backend/order-service/internal/handler/docs/swagger.json',
     lang: 'go',
   },
@@ -223,9 +238,35 @@ export function classify({ undocumentedCount, phantomCount, phantomRoutes, allow
   return 'OK';
 }
 
+// Karantina bernama untuk rute tanpa kontrak.
+//
+// Baseline ratchet adalah ANGKA dan hanya boleh turun (AGENTS.md 14.7), jadi
+// drift yang baru terlihat tidak boleh "diselesaikan" dengan menaikkan izin.
+// Rute yang diakui sebagai debt dicatat NAMANYA di sini, dikeluarkan dari
+// hitungan, dan wajib menyusut sampai nol.
+//
+// Kuncinya `METHOD /path` karena gate men-dedupe rute sebelum menghitung:
+// path yang sama didaftarkan dua kali tetap satu drift.
+export function quarantineFor(doc, service) {
+  const entries = (doc && doc[service]) || {};
+  return new Set(
+    Object.keys(entries).filter((k) => !k.startsWith('_') && String(entries[k] || '').trim() !== ''),
+  );
+}
+
+// Entri yang tidak lagi cocok dengan rute mana pun berarti karantina sudah basi:
+// rutenya dihapus, diganti nama, atau sudah punya kontrak. Membiarkannya berarti
+// gerbang longgar tanpa ketahuan, jadi ini kegagalan, bukan catatan.
+export function staleQuarantineKeys(doc, service, undocumentedKeys) {
+  return [...quarantineFor(doc, service)].filter((k) => !undocumentedKeys.has(k));
+}
+
 function main() {
   const baseline = existsSync(BASELINE)
     ? JSON.parse(readFileSync(BASELINE, 'utf8'))
+    : {};
+  const quarantineDoc = existsSync(QUARANTINE)
+    ? JSON.parse(readFileSync(QUARANTINE, 'utf8'))
     : {};
 
   const report = [];
@@ -243,9 +284,13 @@ function main() {
       continue;
     }
 
+    // Kedua bahasa membaca SELURUH berkas yang terdaftar. Sebelumnya cabang Go
+    // hanya membaca presentEntries[0], sehingga daftar berkas untuk layanan Go
+    // diabaikan diam-diam — rute yang dipindah ke berkas kedua dan seterusnya
+    // lenyap dari hitungan dan muncul sebagai "kontrak tanpa handler".
     const routes = svc.lang === 'ts'
       ? extractTsRoutes(presentEntries.map((f) => path.join(ROOT, f)))
-      : extractGoRoutes(path.join(ROOT, presentEntries[0]));
+      : presentEntries.flatMap((f) => extractGoRoutes(path.join(ROOT, f)));
 
     // Kontrol positif. Gerbang yang mengekstrak nol rute akan melaporkan 0
     // drift untuk semua service dan tampak sempurna. Nol rute BUKAN hasil yang
@@ -270,39 +315,54 @@ function main() {
 
     const allowed = baseline[svc.name] || { undocumented: 0, phantom: 0 };
     const phantomRoutes = phantom.map((p) => `${p.method} ${p.path}`);
+    // Rute yang diakui sebagai debt dikeluarkan dari hitungan, tetapi HANYA yang
+    // tercatat namanya. Entri yang tidak lagi cocok membuat gate gagal, supaya
+    // karantina tidak berubah menjadi tempat sampah.
+    const quarantine = quarantineFor(quarantineDoc, svc.name);
+    const undocumentedKeys = new Set(undocumented.map((r) => `${r.method} ${r.path}`));
+    const staleKeys = staleQuarantineKeys(quarantineDoc, svc.name, undocumentedKeys);
+    const counted = undocumented.filter((r) => !quarantine.has(`${r.method} ${r.path}`));
+
     const verdict = classify({
-      undocumentedCount: undocumented.length,
+      undocumentedCount: counted.length,
       phantomCount: phantom.length,
       phantomRoutes,
       allowed,
     });
-    const over = undocumented.length > allowed.undocumented;
+    const over = counted.length > allowed.undocumented;
     const badPhantom = phantom.length > 0;
+    const stale = staleKeys.length > 0;
 
     report.push({
       service: svc.name,
-      status: verdict === 'FAIL' ? 'DRIFT' : verdict,
+      status: verdict === 'FAIL' || stale ? 'DRIFT' : verdict,
       routes: routes.length,
       infra: infraRoutes.length,
-      undocumented: `${undocumented.length} (izin ${allowed.undocumented})`,
+      undocumented: `${counted.length} (izin ${allowed.undocumented})` +
+        (quarantine.size ? ` +${quarantine.size} karantina` : ''),
       phantom: `${phantom.length}`,
-      _undocumented: undocumented,
+      _undocumented: counted,
       _phantom: phantom,
       _allowed: allowed,
     });
 
+    if (stale && !failure) {
+      failure = `${svc.name}: ${staleKeys.length} entri karantina basi — ` +
+        staleKeys.slice(0, 3).join(', ') +
+        '. Rutenya tidak ada lagi, berganti nama, atau sudah punya kontrak; hapus entrinya.';
+    }
     if (badPhantom && !failure) {
       failure = `${svc.name}: ${phantom.length} rute kontrak tanpa handler — ` +
         phantom.slice(0, 3).map((p) => `${p.method} ${p.path}`).join(', ');
     }
     if (over && !failure) {
-      failure = `${svc.name}: ${undocumented.length} rute handler tanpa kontrak, baseline hanya ` +
+      failure = `${svc.name}: ${counted.length} rute handler tanpa kontrak, baseline hanya ` +
         `mengizinkan ${allowed.undocumented}. Contoh: ` +
-        undocumented.slice(0, 3).map((r) => `${r.method} ${r.path}`).join(', ');
+        counted.slice(0, 3).map((r) => `${r.method} ${r.path}`).join(', ');
     }
-    if (!over && undocumented.length < allowed.undocumented) {
+    if (!over && counted.length < allowed.undocumented) {
       console.log(
-        `TIGHTEN ${svc.name}: drift turun ${allowed.undocumented} -> ${undocumented.length}. ` +
+        `TIGHTEN ${svc.name}: drift turun ${allowed.undocumented} -> ${counted.length}. ` +
         `Turunkan baseline agar ratchet tidak longgar.`,
       );
     }
