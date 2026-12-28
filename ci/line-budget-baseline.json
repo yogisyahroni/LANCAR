@@ -513,5 +513,5 @@
   "merchant-web/src/pages/Register.tsx": 516,
   "merchant-web/src/pages/Settings.tsx": 411,
   "scripts/mobile/validate_mobile_static_contracts.py": 382,
-  "scripts/tasks/validate_task_evidence.py": 392
+  "scripts/tasks/validate_task_evidence.py": 364
 }

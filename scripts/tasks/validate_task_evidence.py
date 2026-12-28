@@ -25,7 +25,18 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from evidence_contract import (  # noqa: E402
+    EMPTY_SENTINELS,
+    has_meaningful_value,
+    normalized,
+    parse_frontmatter,
+    strip_optional_quotes,
+    validate_freshness_fields,
+)
 
 DEFAULT_MASTER = "task-food-marketplace-parity-2026.md"
 DEFAULT_EVIDENCE_DIR = "docs/task-evidence"
@@ -66,8 +77,6 @@ REQUIRED_BODY_HEADINGS = (
     "## Reality Gate Evaluation",
     "## Unproven / Remaining",
 )
-
-EMPTY_SENTINELS = {"", "NONE", "N/A", "NOT_RUN", "TODO", "TBD", "-"}
 
 
 @dataclass
@@ -117,54 +126,6 @@ def parse_master(path: Path) -> Dict[str, TaskProgress]:
     return tasks
 
 
-def strip_optional_quotes(value: str) -> str:
-    value = value.strip()
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
-        return value[1:-1].strip()
-    return value
-
-
-def parse_frontmatter(path: Path) -> Tuple[Dict[str, str], str]:
-    text = path.read_text(encoding="utf-8")
-    lines = text.splitlines()
-
-    if not lines or lines[0].strip() != "---":
-        raise ValueError("Evidence file must begin with YAML-like frontmatter delimiter '---'.")
-
-    end = None
-    for i in range(1, len(lines)):
-        if lines[i].strip() == "---":
-            end = i
-            break
-    if end is None:
-        raise ValueError("Evidence frontmatter is missing its closing '---' delimiter.")
-
-    data: Dict[str, str] = {}
-    for line in lines[1:end]:
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        if ":" not in line:
-            raise ValueError(f"Invalid frontmatter line: {line!r}")
-        key, value = line.split(":", 1)
-        key = key.strip().lower()
-        value = strip_optional_quotes(value)
-        if not key:
-            raise ValueError(f"Invalid empty frontmatter key in line: {line!r}")
-        data[key] = value
-
-    body = "\n".join(lines[end + 1 :])
-    return data, body
-
-
-def normalized(value: str) -> str:
-    return value.strip().upper()
-
-
-def has_meaningful_value(value: str) -> bool:
-    return normalized(value) not in EMPTY_SENTINELS
-
-
 def validate_evidence(
     task: TaskProgress, evidence_path: Path, errors: List[str], warnings: List[str]
 ) -> None:
@@ -205,6 +166,9 @@ def validate_evidence(
         errors.append(
             f"{task.task_id}: updated_at must be YYYY-MM-DD, got {meta['updated_at']!r}"
         )
+
+    # AGENTS.md 17.7: fresh evidence must carry party_matrix + claims_table.
+    validate_freshness_fields(meta, task.task_id, errors)
 
     dependency_chain_blocked = normalized(meta["dependency_chain_blocked"])
     if dependency_chain_blocked not in {"TRUE", "FALSE"}:
@@ -370,6 +334,14 @@ def main() -> int:
             warnings.append(
                 f"{path}: evidence file does not match a TASK-ID heading in the master task"
             )
+            # 17.7 visibility for evidence outside the master-task gate scope.
+            try:
+                untracked_meta, _ = parse_frontmatter(path)
+            except Exception:
+                untracked_meta = {}
+            freshness_errors: List[str] = []
+            validate_freshness_fields(untracked_meta, str(path), freshness_errors)
+            warnings.extend(freshness_errors)
 
     print(
         f"Task evidence scan: {len(tasks)} task sections, "

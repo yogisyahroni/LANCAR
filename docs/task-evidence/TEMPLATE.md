@@ -39,6 +39,11 @@ verification_after_unblock: NONE
 dependency_chain_blocked: false
 next_eligible_task: NONE
 
+# AGENTS.md 17.7: required when updated_at is 2026-12-27 or later.
+# party_matrix must be PASS, NOT_RUN, or N/A with a concrete reason in the value.
+party_matrix: "N/A — <concrete reason why no multi-actor flow or state transition is touched>"
+claims_table: PRESENT
+
 updated_at: YYYY-MM-DD
 ---
 
@@ -491,6 +496,16 @@ Pending release validation that is NOT an original acceptance criterion does not
 ---
 
 ## Notes / N/A Justification
+
+### AGENTS.md 17.7 fields (evidence updated on/after 2026-12-27)
+
+`scripts/tasks/validate_task_evidence.py` enforces both fields for any evidence file whose
+`updated_at` is `2026-12-27` or later; older evidence is exempt.
+
+- `party_matrix: PASS | NOT_RUN | N/A (<concrete reason>)` — `N/A` without a concrete reason is
+  rejected, because a missing reason is indistinguishable from a skipped check.
+- `claims_table: PRESENT` — the evidence body must contain the auditable Claims table required by
+  AGENTS.md 16.9 (claim, label, source).
 
 For every verification field marked `N/A`, explain the actual technical reason.
 
