@@ -108,7 +108,10 @@ export function registerCommerceRoutes(app: Express, deps: GatewayDeps) {
   // these paths. Express runs app.use in registration order, so this must come
   // first or the request never reaches its handler.
   app.use(createProxyMiddleware({
-    pathFilter: (pathname: string) => pathname === '/api/v1/couriers/verify-liveness' || pathname === '/api/v1/couriers/verify-ktp' || pathname === '/api/v1/couriers/local-security-log',
+    // register/documents/me added for the same reason as verify-*: auth-service
+    // registers them (main.go:469-471) and order-service does not. Exact match
+    // keeps '/api/v1/couriers/me/performance' and '/me/earnings' on order-service.
+    pathFilter: (pathname: string) => pathname === '/api/v1/couriers/verify-liveness' || pathname === '/api/v1/couriers/verify-ktp' || pathname === '/api/v1/couriers/local-security-log' || pathname === '/api/v1/couriers/register' || pathname === '/api/v1/couriers/documents' || pathname === '/api/v1/couriers/me',
     target: AUTH_SERVICE_URL,
     changeOrigin: true,
     on: {

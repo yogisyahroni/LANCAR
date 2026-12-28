@@ -1,80 +1,99 @@
+// Enam rute identitas/KYC kurir didaftarkan auth-service
+// (backend/auth-service/cmd/api/main.go:469-474). Blok gateway '/api/v1/couriers'
+// adalah milik order-service dan TIDAK mendaftarkan keenam path itu, sehingga
+// rute yang tidak disebut lebih dulu akan 404 lewat gateway meski handler-nya
+// ada. policies.find() first-match-wins (src/resilience/directProxy.ts:43) dan
+// Express menjalankan app.use sesuai urutan registrasi, jadi KEDUA lapis harus
+// menyebut keenam rute sebelum blok lebar.
+//
+// Kenapa tiap lapis dipotong sendiri: versi pertama test ini memakai
+// `source.slice(0, broadCourierProxy)` untuk lapis proxy, yang masih memuat teks
+// lapis policy. Akibatnya menghapus rute dari proxy TIDAK memerahkan test — ia
+// lulus karena teks dari berkas lain. Mutasi menemukannya; pemotongan per penanda
+// di bawah ini yang memperbaikinya.
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 
 const { readGatewaySource } = require('./gatewaySource');
 const source = readGatewaySource();
 
-// Courier identity/KYC routes are owned by auth-service
-// (backend/auth-service/cmd/api/main.go:472-473), but the broad
-// '/api/v1/couriers' proxy claims the whole prefix for order-service.
-// order-service does not register these paths, so without an explicit,
-// earlier claim the request never reaches its handler.
-//
-// Both selection points are first-match-wins:
-//   - Express runs app.use in registration order;
-//   - createDirectProxyResilienceMiddleware uses policies.find()
-//     (src/resilience/directProxy.ts:43).
-// So the specific claim must be declared BEFORE the broad one at both points.
+// Daftar ini HARUS mengikuti pendaftaran nyata di auth-service. Kalau auth
+// menambah rute identitas, tambahkan di sini dan di kedua lapis gateway.
+const AUTH_IDENTITY_ROUTES = [
+  '/api/v1/couriers/register',
+  '/api/v1/couriers/documents',
+  '/api/v1/couriers/me',
+  '/api/v1/couriers/verify-liveness',
+  '/api/v1/couriers/verify-ktp',
+  '/api/v1/couriers/local-security-log',
+];
 
-const identityProxy = source.indexOf("logProxyForward('courier_identity'");
-assert.ok(
-  identityProxy >= 0,
-  'gateway must proxy the courier identity paths to auth-service',
-);
+// Rute order-service yang berbagi awalan '/api/v1/couriers/me'. Kalau aturan
+// identitas memakai startsWith alih-alih '===', keduanya terserobot.
+const ORDER_SERVICE_ME_ROUTES = [
+  '/api/v1/couriers/me/performance',
+  '/api/v1/couriers/me/earnings',
+];
 
-const identityFilter = source.indexOf("pathname === '/api/v1/couriers/verify-liveness'");
-const identityKtp = source.indexOf("pathname === '/api/v1/couriers/verify-ktp'");
-assert.ok(identityFilter >= 0, 'identity proxy filter must claim verify-liveness');
-assert.ok(identityKtp > identityFilter, 'identity proxy filter must claim verify-ktp');
+function layer(startMarker, endMarker) {
+  const start = source.indexOf(startMarker);
+  assert.ok(start >= 0, `gateway kehilangan penanda awal lapis: ${startMarker}`);
+  const end = source.indexOf(endMarker, start);
+  assert.ok(end > start, `gateway kehilangan penanda akhir lapis setelah ${startMarker}: ${endMarker}`);
+  return { start, text: source.slice(start, end) };
+}
 
-// local-security-log is the third courier identity path owned by auth-service
-// (backend/auth-service/cmd/api/main.go:474) AND actually called by the courier
-// app (android-app/.../TEMBUSApiService.kt:169, @POST). Unlike register,
-// documents and me, it has a verified caller on top of a verified handler, so
-// leaving it on order-service breaks a real client call.
-const identityLocalSecurity = source.indexOf(
-  "pathname === '/api/v1/couriers/local-security-log'",
-);
-assert.ok(
-  identityLocalSecurity > 0,
-  'identity proxy filter must claim couriers/local-security-log',
-);
-
-const broadCourierProxy = source.indexOf("logProxyForward('couriers', req, ORDER_SERVICE_URL)");
-assert.ok(
-  broadCourierProxy >= 0,
-  'gateway must still proxy the remaining courier paths to order-service',
-);
-assert.ok(
-  identityProxy < broadCourierProxy,
-  'courier identity proxy must be registered before the broad /api/v1/couriers proxy',
-);
-
-// The resilience policy table must also claim it before the broad entry,
-// otherwise the bulkhead/breaker of the wrong service is applied.
-const identityPolicy = source.indexOf(
+// Lapis 1 — kebijakan resiliensi (policies.find first-match-wins).
+const policyLayer = layer(
   "matches: (path) => path === '/api/v1/couriers/verify-liveness'",
-);
-assert.ok(identityPolicy >= 0, 'resilience table must have a courier identity policy');
-
-// The policy is a single-line expression; every identity path must be named on
-// it, otherwise the wrong bulkhead/breaker matrix is applied to that route even
-// if the proxy itself is routed correctly.
-const identityPolicyLine = source.slice(
-  identityPolicy,
-  source.indexOf('\n', identityPolicy),
-);
-assert.ok(
-  identityPolicyLine.includes("'/api/v1/couriers/local-security-log'"),
-  'resilience policy must claim couriers/local-security-log',
+  "serviceName: 'auth-service', breaker: authBreaker",
 );
 
-const broadCourierPolicy = source.indexOf("matches: (path) => path.startsWith('/api/v1/couriers'),");
-assert.ok(broadCourierPolicy >= 0, 'broad /api/v1/couriers policy must still exist');
-assert.ok(
-  identityPolicy < broadCourierPolicy,
-  'courier identity policy must precede the broad /api/v1/couriers policy',
+// Lapis 2 — proxy HTTP (Express app.use, urutan registrasi).
+const proxyLayer = layer(
+  "pathFilter: (pathname: string) => pathname === '/api/v1/couriers/verify-liveness'",
+  'target: AUTH_SERVICE_URL',
 );
+
+// Kedua lapis harus mendahului blok '/api/v1/couriers' yang lebar.
+const broadCourierPolicy = source.indexOf("matches: (path) => path.startsWith('/api/v1/couriers')");
+assert.ok(broadCourierPolicy >= 0, 'gateway kehilangan blok lebar /api/v1/couriers (policy)');
+assert.ok(
+  policyLayer.start < broadCourierPolicy,
+  'policy identitas kurir harus mendahului blok lebar /api/v1/couriers (first-match-wins)',
+);
+
+const broadCourierProxy = source.indexOf("pathFilter: '/api/v1/couriers'");
+assert.ok(broadCourierProxy >= 0, 'gateway kehilangan proxy lebar /api/v1/couriers');
+assert.ok(
+  proxyLayer.start < broadCourierProxy,
+  'proxy identitas kurir harus didaftarkan sebelum proxy lebar /api/v1/couriers',
+);
+
+for (const [name, iso] of [['policy', policyLayer], ['proxy', proxyLayer]]) {
+  const missing = AUTH_IDENTITY_ROUTES.filter((route) => !iso.text.includes(route));
+  assert.deepEqual(
+    missing,
+    [],
+    `rute identitas kurir berikut tidak dipetakan pada lapis ${name}, sehingga 404 lewat gateway: ` +
+      missing.join(', '),
+  );
+
+  // Pencocokan harus persis. startsWith('/api/v1/couriers/me') akan menyerobot
+  // rute order-service di bawah ini.
+  assert.ok(
+    iso.text.includes("=== '/api/v1/couriers/me'"),
+    `lapis ${name} harus mencocokkan '/api/v1/couriers/me' secara persis ('===')`,
+  );
+  assert.ok(
+    !iso.text.includes("startsWith('/api/v1/couriers/me')"),
+    `lapis ${name} memakai startsWith untuk '/api/v1/couriers/me' — itu menyerobot rute order-service`,
+  );
+  for (const owned of ORDER_SERVICE_ME_ROUTES) {
+    assert.ok(
+      !iso.text.includes(owned),
+      `lapis ${name} menyebut rute order-service ${owned}; rute itu tidak boleh dialihkan ke auth-service`,
+    );
+  }
+}
 
 console.log('courier identity routing contract passed');

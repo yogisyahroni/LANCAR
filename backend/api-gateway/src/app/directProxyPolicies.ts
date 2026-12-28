@@ -61,7 +61,12 @@ const directProxyPolicies: DirectProxyPolicy[] = [
     // local-security-log added at main.go:474 — it has a verified courier-app
     // caller (android-app/.../TEMBUSApiService.kt:169, @POST), so leaving it on
     // order-service breaks a real call.
-    matches: (path) => path === '/api/v1/couriers/verify-liveness' || path === '/api/v1/couriers/verify-ktp' || path === '/api/v1/couriers/local-security-log',
+    //
+    // register, documents, and me (main.go:469-471) were still falling through
+    // to the broad block below. They are exact-matched rather than prefixed on
+    // purpose: '/api/v1/couriers/me/performance' and '/me/earnings' are
+    // order-service routes and a prefix match would swallow them.
+    matches: (path) => path === '/api/v1/couriers/verify-liveness' || path === '/api/v1/couriers/verify-ktp' || path === '/api/v1/couriers/local-security-log' || path === '/api/v1/couriers/register' || path === '/api/v1/couriers/documents' || path === '/api/v1/couriers/me',
     serviceName: 'auth-service', breaker: authBreaker,
     bulkhead: authBulkhead, observeResponse: true,
   },
