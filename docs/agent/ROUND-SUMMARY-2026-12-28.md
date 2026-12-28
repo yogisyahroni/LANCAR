@@ -87,7 +87,77 @@ Staging` success. Validator evidence lulus lokal.
 2. `docker build` yang semula `NOT_RUN` (daemon mati, lalu timeout 300s) sudah dijalankan ulang dan
    exit 0. Bukti lama diperbarui, bukan dibiarkan berdiri.
 
-**Masih terbuka, di luar goal ini:** `AGENTS.md` milik agent lain, dan
-`backend/order-service/cmd/api/internal_route_auth_guard_test.go` (test penjaga yang sudah hijau 4/4
-tetapi belum di-commit) beserta temuan `?is_admin=true` pada `HandleListSettlements` — keduanya
-menunggu keputusan pemilik, bukan bagian dari line budget.
+  **Masih terbuka, di luar goal ini:** `AGENTS.md` milik agent lain, dan
+  `backend/order-service/cmd/api/internal_route_auth_guard_test.go` (test penjaga yang sudah hijau 4/4
+  tetapi belum di-commit) beserta temuan `?is_admin=true` pada `HandleListSettlements` — keduanya
+  menunggu keputusan pemilik, bukan bagian dari line budget.
+
+## 7. Ronde 6 — Gelombang 2 lanjutan (LB-009, LB-011, LB-012) + dua cacat gate
+
+### Apa yang selesai
+
+| Task | Berkas sumber | Hasil | Baseline | Commit |
+|---|---|---|---|---|
+| LB-009 | `merchant_handler.go` 547 | 5 berkas · 130/131/107/179/35 | 519 → 518 | di ronde sebelumnya; verifikasi `8c90493e` |
+| LB-011 | `admin.routes.ts` 476 | barrel 25 + 5 modul · 103/122/112/124/35 | 518 → 517 | `eb84a24e` |
+| LB-012 | `phase_routes.go` 585 | 83 + 6 modul · 111/126/102/84/54/101 | 516 → 515 | `d750cb75` |
+
+Baseline akhir: **515 baselined**, `OK: 3196 tracked code files within budget`. Tiga path sumber asli
+(`merchant_handler.go`, `admin.routes.ts`, `phase_routes.go`) tidak lagi tercatat di baseline.
+`phase_handlers.go` (302) **belum** disentuh dan tetap tercatat — itu LB-013, belum dimulai.
+
+### Bukti yang dijalankan
+
+- **LB-011**: 451 baris registrasi identik & berurutan terhadap `git show HEAD:` (skrip membandingkan
+  setiap baris dan berhenti pada perbedaan pertama); `tsc --noEmit` exit 0 nol galat; `npm test`
+  904 lulus / 3 dilewati / 168 suite.
+- **LB-012**: 503 baris route identik & berurutan; deklarasi paket 4 → 4 (hilang 0, tambah 0);
+  `go build`/`go vet` exit 0; `go test -timeout 5m ./...` (perintah resmi `Makefile:121`) exit 0 dengan
+  16 paket ok / 0 gagal; `gofmt -l` kosong.
+- **LB-009**: verifier menulis `docs/agent/verification/LB-009.md` verdict PASS dan mereproduksi sendiri
+  deklarasi 23=23, badan identik, build/vet/test, gate, plus satu mutasi nyata.
+- **CI**: `fb42e245` dan `12012728` keduanya `CI/CD Staging` success dengan `Repository Gates` success,
+  nol job gagal. `Repo` bersih sesudah setiap push.
+
+### Dua cacat gate yang ditemukan, bukan ditutupi
+
+1. `scripts/openapi_route_drift.mjs` menyimpan daftar berkas rute secara hardcoded per layanan. Setelah
+   LB-011 dan LB-012 memindahkan rute, gate melaporkan `434` lalu `8` rute "kontrak tanpa handler" —
+   padahal handler-nya hanya berpindah berkas. Diperbaiki di `fb42e245` (admin) dan `12012728` (Go).
+2. Lebih dalam: cabang Go di gate memakai `extractGoRoutes(presentEntries[0])`, sehingga daftar `entries`
+   layanan Go **diabaikan diam-diam** — cacat yang membuat 26 rute `phase_routes_admin.go` tak pernah
+   terukur sejak berkas itu dipisah. Kini keduanya membaca seluruh berkas terdaftar.
+
+### Debt yang diakui bernama, bukan lewat angka
+
+26 rute `phase_routes_admin.go` (25 unik) masuk
+`scripts/openapi-route-drift-quarantine.json`. Baseline **tidak dinaikkan** (173 tetap 173) karena
+`AGENTS.md` §14.7 melarang debt baseline naik. Tiga aturan karantina diuji: hanya entri beralasan yang
+mengizinkan, entri basi memerahkan gate, dan rute di luar karantina tetap dihitung.
+**Mutasi:** membuang satu entri → `174 > 173` GAGAL exit 1; dipulihkan → OK exit 0.
+
+### Kesalahan saya sendiri di ronde ini
+
+- Skrip pemecah LB-012 membuang blok variabel peran (baris 21-42) sehingga `phase_routes_admin.go`
+  menunjuk simbol tak ada — ditangkap `go build`, bukan asumsi.
+- Detektor import memakai pencocokan substring (`"os" in body`), bukan batas kata; tiga berkas hasil
+  salah menandai import terpakai/tidak.
+- Empat test penjaga membaca `phase_routes.go` sebagai satu berkas dan kehilangan route setelah
+  pemindahan; dua di antaranya sudah memakai pola glob yang benar di repo ini, jadi disamakan.
+- Tambalan pertama membuat `internal_route_auth_guard_test.go` 336 baris dan gate menolaknya
+  (`NEW 336 > 300`); helper dipisah, gate **tidak** dilonggarkan.
+- Berkas review-queue LB-011 tertinggal meski commit-nya sudah bertag `[REVIEW:authz]`; ditulis di ronde
+  ini.
+
+### Yang tidak dijalankan, dan alasannya
+
+- **Verifikasi independen LB-011 dan LB-012: NOT_RUN.** Keduanya masih `PARTIAL` dengan
+  `unproven_requirements` yang menyebutnya; §17.4 melarang builder menetapkan COMPLETE.
+- **`docker build` untuk kedua SHA: NOT_RUN** (bukan prasyarat pemecahan; diminta ke verifier di evidence).
+
+### Menunggu pemilik
+
+Review queue kini memuat 25 entri, sembilan di antaranya dari Gelombang 2 ini: `LB-002`…`LB-009` dan
+`LB-012`, plus `LB-011` yang baru ditulis. Menurut §14.10 agent tidak berwenang mencabutnya; yang bisa
+saya siapkan adalah lembar keputusan berisi ringkasan tiap entri agar pemilik dapat memutuskan sekali
+duduk.
