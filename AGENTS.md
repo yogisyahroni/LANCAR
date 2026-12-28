@@ -118,6 +118,18 @@ nothing in the rules said which is correct — so the wrong one kept winning by 
    and the client/mobile copy that displays it. Shipping the backend key alone is a half feature, not
    a configurable parameter — say so in the evidence as PARTIAL with the missing surface named.
 
+### 6.2 Oversized files (ratchet, then pay down)
+
+- Before acting, read the existing `check-line-budget` gate. Extend it; do not add a second one.
+- New code files: maximum 300 lines.
+- Existing files above 300 lines are recorded in a baseline with their current line count. They may shrink, never grow. Only the LEAD edits the baseline (14.7).
+- Never split a file as a side effect of feature or bug work. If a change would grow an oversized file, put the new logic in a focused module.
+- Splitting is its own owner-approved task: one file per task, one claimant, separate commit.
+- A split is a pure move: no behavior change, no renamed public contracts, no cleanup.
+- Before splitting, confirm tests cover the behavior. If they do not, add characterization tests first. Run the same tests before and after.
+- Priority: files that are both large and frequently changed. Leave large files that rarely change.
+- Money, authz, PII, and state-machine files also go to the review queue (14.10).
+
 ## 7. ENVIRONMENTS
 
 - Local: `make dev` (docker-compose.yml). The agent may start, stop, migrate, and reset local containers.
