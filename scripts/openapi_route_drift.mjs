@@ -57,7 +57,16 @@ const SERVICES = [
       'backend/admin-service/src/routes/courier.routes.ts',
       'backend/admin-service/src/routes/notification.routes.ts',
       'backend/admin-service/src/routes/order.routes.ts',
+      // LB-011: admin.routes.ts kini barrel. Rutenya tinggal di ./adminRoutes/*
+      // dan didaftarkan berurutan oleh barrel, jadi kelima modul itu ikut dibaca
+      // di sini — tanpa itu gate ini melaporkan seluruh rute admin sebagai
+      // "kontrak tanpa handler" padahal handler-nya hanya berpindah berkas.
       'backend/admin-service/src/routes/admin.routes.ts',
+      'backend/admin-service/src/routes/adminRoutes/riskPaymentCrm.ts',
+      'backend/admin-service/src/routes/adminRoutes/courierMarketHr.ts',
+      'backend/admin-service/src/routes/adminRoutes/courierMerchantFinance.ts',
+      'backend/admin-service/src/routes/adminRoutes/financeAnalytics.ts',
+      'backend/admin-service/src/routes/adminRoutes/broadcastContent.ts',
       'backend/admin-service/src/routes/public.routes.ts',
       'backend/admin-service/src/routes/support.routes.ts',
     ],
