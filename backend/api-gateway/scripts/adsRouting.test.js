@@ -2,7 +2,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+const { readGatewaySource } = require('./gatewaySource');
+const source = readGatewaySource();
 
 const adsPolicy = source.indexOf("pathname.startsWith('/api/v1/admin/ads')");
 const adminPolicy = source.indexOf("pathFilter: '/api/v1/admin'");

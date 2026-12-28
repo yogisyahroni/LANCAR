@@ -2,7 +2,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+const { readGatewaySource } = require('./gatewaySource');
+const source = readGatewaySource();
 
 // Courier identity/KYC routes are owned by auth-service
 // (backend/auth-service/cmd/api/main.go:472-473), but the broad

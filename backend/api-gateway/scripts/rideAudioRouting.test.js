@@ -2,7 +2,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+const { readGatewaySource } = require('./gatewaySource');
+const source = readGatewaySource();
 
 // F8 safety audio lives on order-service, but the courier endpoints sit inside
 // the /api/v1/courier/orders prefix that the admin-service proxy claims. Both

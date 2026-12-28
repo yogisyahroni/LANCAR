@@ -2,7 +2,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+const { readGatewaySource } = require('./gatewaySource');
+const source = readGatewaySource();
 const reputationPolicy = source.indexOf("path.startsWith('/api/v1/reputation') || path.startsWith('/api/v1/merchant/reputation')");
 const merchantPolicy = source.indexOf("matches: (path) => path.startsWith('/api/v1/merchant')");
 

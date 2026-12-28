@@ -16,7 +16,8 @@ const {
 const readSource = (relativePath) =>
   fs.readFileSync(path.join(__dirname, '..', relativePath), 'utf8').replace(/\r\n/g, '\n');
 
-const source = readSource(path.join('src', 'index.ts'));
+const { readGatewaySource } = require('./gatewaySource');
+const source = readGatewaySource();
 const csrfSource = readSource(path.join('src', 'middleware', 'csrf.ts'));
 
 const assertPolicy = (method, route, requirement, id) => {
