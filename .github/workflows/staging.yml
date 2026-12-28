@@ -60,6 +60,14 @@ jobs:
           node --test scripts/openapi_route_drift_basepath.test.mjs
       - name: Fail when a handler route drifts from its OpenAPI contract
         run: node scripts/openapi_route_drift.mjs
+      # Penjaga semantik skrip keterjangkauan rute. Ia TIDAK butuh
+      # backend/api-gateway/dist: pemindaian penuh yang butuh artefak build
+      # berjalan di job route-reachability di bawah, yang membangun gateway
+      # lebih dulu. Tanpa test ini, tiga cacat pengukuran pernah lolos diam-diam
+      # (model rewrite gateway belum ada, pola HandleFunc terlalu sempit, dan
+      # klasifikasi belum memisahkan dua kelas kegagalan).
+      - name: Route reachability guard tests
+        run: node --test scripts/route_reachability.test.mjs
       - name: Fail when a tracked code file exceeds its line budget
         shell: bash
         run: bash scripts/check-line-budget.sh
@@ -90,6 +98,33 @@ jobs:
           sudo install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
           gitleaks version
           bash scripts/check-secret-scan.sh
+
+  # Gerbang keterjangkauan rute. Beda dari guard semantik di repo-gates: langkah
+  # ini memindai SELURUH panggilan klien terhadap kebijakan proxy gateway, dan
+  # skripnya membaca `dist/app/directProxyPolicies.js` HASIL BUILD. Karena itu
+  # gateway harus dibangun dulu di job ini — tanpa build, satu-satunya kegagalan
+  # yang mungkin adalah "dist tidak ada", yaitu gerbang merah karena artefak,
+  # bukan karena rute yang tidak terjangkau.
+  route-reachability:
+    name: Route Reachability
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      # Semantik skrip diuji lebih dulu di sini juga, supaya kegagalan klasifikasi
+      # tidak pernah disalahartikan sebagai temuan rute.
+      - name: Route reachability guard tests
+        run: node --test scripts/route_reachability.test.mjs
+      - name: Build api-gateway (sumber directProxyPolicies)
+        working-directory: ./backend/api-gateway
+        run: |
+          npm ci
+          npm run build
+      - name: Fail when a client call has no path to a registering service
+        run: node scripts/route_reachability.mjs --check
 
   design-system-contract:
     name: LANCAR Design System Contract

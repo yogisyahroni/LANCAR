@@ -156,7 +156,7 @@ check-line-budget: ## Fail jika file kode baru > 300 baris atau file baseline be
 # ("'true' is not recognized"), sehingga target ini merah karena sebab yang bukan
 # kode. Pemeriksaan yang benar-benar tersedia adalah `tsc --noEmit` — sama dengan
 # yang dipakai target `check-lint` — jadi itu yang dijalankan.
-lint: check-line-budget check-test-coverage check-lint-coverage ## Jalankan semua linter
+lint: check-line-budget check-test-coverage check-lint-coverage check-route-reachability-guard ## Jalankan semua linter
 	@echo "→ Go lint (auth-service)..."
 	cd backend/auth-service && go vet ./...
 	@echo "→ Go lint (ads-service)..."
@@ -206,6 +206,19 @@ pre-push: ## Jalankan semua validasi pre-push (lengkap)
 	@echo "  PRE-PUSH VALIDATION"
 	@echo "═══════════════════════════════════════════"
 	@scripts/pre-push-check.sh
+
+check-route-reachability-guard: ## Penjaga semantik scripts/route_reachability.mjs (tanpa build)
+	@echo "→ penjaga keterjangkauan rute (semantik rewrite + klasifikasi)..."
+	@node --test scripts/route_reachability.test.mjs
+
+# Target ini BUTUH `backend/api-gateway/dist` karena skrip membaca kebijakan
+# proxy hasil build — bukan menyalin daftar service sendiri. Membangunnya lebih
+# dulu, dan berhenti dengan pesan jelas bila build gagal, supaya gerbang tidak
+# merah karena alasan yang salah (artefak belum ada, bukan rute tak terjangkau).
+check-route-reachability: check-route-reachability-guard ## Gagal bila ada panggilan klien tanpa jalur ke service pendaftar
+	@echo "→ keterjangkauan rute (gateway vs pendaftaran service)..."
+	@cd backend/api-gateway && (test -d dist || npm run build)
+	@node scripts/route_reachability.mjs --check
 
 check-lint: ## Cepat: errcheck seluruh layanan Go + migration + tsc (gagal keras, bukan vacuous)
 	@bash scripts/check-lint.sh
