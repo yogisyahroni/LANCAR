@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { readAdminRoutesSource } from './testSourceRoutes';
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 const read = (relativePath: string) => fs.readFileSync(path.resolve(ROOT, relativePath), 'utf8');
@@ -27,7 +28,7 @@ describe('PART W-X/AE-AF platform hardening contracts', () => {
   it('keeps loyalty mutations on an internal authenticated, idempotent ledger boundary', () => {
     const controller = read('backend/admin-service/src/controllers/loyalty.controller.ts');
     const routes = read('backend/admin-service/src/routes.ts');
-    const adminRoutes = read('backend/admin-service/src/routes/admin.routes.ts');
+    const adminRoutes = readAdminRoutesSource();
     expect(controller).toContain('timingSafeEqual');
     expect(controller).toContain('ON CONFLICT (idempotency_key) DO NOTHING');
     expect(controller).toContain('loyalty_ledger_entries');
@@ -47,7 +48,7 @@ describe('PART W-X/AE-AF platform hardening contracts', () => {
 
   it('keeps safety evidence private and auditable on download', () => {
     const controller = read('backend/admin-service/src/controllers/safety.controller.ts');
-    const routes = read('backend/admin-service/src/routes/admin.routes.ts');
+    const routes = readAdminRoutesSource();
     expect(controller).toContain('resolvePrivateUploadPath');
     expect(controller).toContain("safety.evidence.downloaded");
     expect(controller).toContain('must fail closed');
@@ -97,7 +98,7 @@ describe('PART W-X/AE-AF platform hardening contracts', () => {
   it('routes high-impact payment config mutations through maker-checker approval', () => {
     const controller = read('backend/admin-service/src/controllers/paymentConfigApproval.controller.ts');
     const operations = read('backend/admin-service/src/controllers/platformOperations.controller.ts');
-    const routes = read('backend/admin-service/src/routes/admin.routes.ts');
+    const routes = readAdminRoutesSource();
     const migration = read('database/migrations/20260912000010_payment_config_approvals.sql');
     expect(controller).toContain('MAKER_CHECKER_REQUIRED');
     expect(controller).toContain('payment_config_change_events');
@@ -132,7 +133,7 @@ describe('PART W-X/AE-AF platform hardening contracts', () => {
   it('keeps CRM campaign preview, metrics, accounting lineage and Experiment exposure separate', () => {
     const migration = read('database/migrations/20260913000001_crm_campaign_accounting_experiments.sql');
     const service = read('backend/admin-service/src/services/crmCampaign.service.ts');
-    const routes = read('backend/admin-service/src/routes/admin.routes.ts');
+    const routes = readAdminRoutesSource();
     expect(migration).toContain('merchant_agreement_version');
     expect(migration).toContain('promo_subsidy_minor');
     expect(migration).toContain('ads_spend_minor');
@@ -148,7 +149,7 @@ describe('PART W-X/AE-AF platform hardening contracts', () => {
   it('keeps CRM per-order subsidy reservation and reconciliation on the order truth boundary', () => {
     const accounting = read('backend/admin-service/src/services/crmAccounting.service.ts');
     const controller = read('backend/admin-service/src/controllers/crmAccounting.controller.ts');
-    const routes = read('backend/admin-service/src/routes/admin.routes.ts');
+    const routes = readAdminRoutesSource();
     expect(accounting).toContain('orders.promo_subsidy_minor');
     expect(accounting).toContain('crm_reconciliation_exceptions');
     expect(accounting).toContain('ON CONFLICT (campaign_id, order_id) DO NOTHING');
@@ -175,7 +176,7 @@ describe('PART W-X/AE-AF platform hardening contracts', () => {
   it('keeps reputation analytics market/service scoped and out of protected attributes', () => {
     const analytics = read('backend/admin-service/src/services/reputationAnalytics.ts');
     const controller = read('backend/admin-service/src/controllers/reputation.controller.ts');
-    const routes = read('backend/admin-service/src/routes/admin.routes.ts');
+    const routes = readAdminRoutesSource();
     expect(analytics).toContain('PROTECTED_ATTRIBUTE_NAMES');
     expect(analytics).toContain('human_review_required');
     expect(controller).toContain('buildReputationAnalytics');

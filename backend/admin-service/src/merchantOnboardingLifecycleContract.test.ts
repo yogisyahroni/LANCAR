@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { readAdminRoutesSource } from './testSourceRoutes';
 
 describe('MERCH-2026-001 onboarding lifecycle contract', () => {
   const migration = fs.readFileSync(
@@ -7,7 +8,7 @@ describe('MERCH-2026-001 onboarding lifecycle contract', () => {
     'utf8',
   );
   const controller = fs.readFileSync(path.resolve(__dirname, 'controllers/merchants.controller.ts'), 'utf8');
-  const routes = fs.readFileSync(path.resolve(__dirname, 'routes/admin.routes.ts'), 'utf8');
+  const routes = readAdminRoutesSource();
   // LB-004 split merchant_service.go by responsibility; read the whole package.
   const merchantServiceDir = path.resolve(__dirname, '../../merchant-service/internal/service');
   const merchantService = fs

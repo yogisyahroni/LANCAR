@@ -267,7 +267,6 @@
   "backend/admin-service/src/onDemandCourierProof.e2e.test.ts": 564,
   "backend/admin-service/src/onDemandRealtime.e2e.test.ts": 701,
   "backend/admin-service/src/routes.test.ts": 689,
-  "backend/admin-service/src/routes/admin.routes.ts": 476,
   "backend/admin-service/src/security/bruteForceProtection.test.ts": 322,
   "backend/admin-service/src/security/bruteForceProtection.ts": 366,
   "backend/admin-service/src/security/uploadSecurity.ts": 331,

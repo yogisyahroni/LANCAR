@@ -1,11 +1,12 @@
 import fs from 'fs';
 import path from 'path';
+import { readAdminRoutesSource } from './testSourceRoutes';
 
 const read = (relative: string) => fs.readFileSync(path.resolve(__dirname, relative), 'utf8');
 
 describe('MWEB-PORTAL-P0-004 catalog moderation contract', () => {
   it('keeps moderation decisions in the admin route with step-up and idempotency', () => {
-    const routes = read('routes/admin.routes.ts');
+    const routes = readAdminRoutesSource();
     expect(routes).toContain("'/admin/catalog/moderation'");
     expect(routes).toContain("requireTotp, requireIdempotencyKey('admin.catalog.moderation.review')");
   });

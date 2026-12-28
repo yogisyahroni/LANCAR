@@ -1,10 +1,11 @@
 import fs from 'fs';
 import path from 'path';
+import { readAdminRoutesSource } from './testSourceRoutes';
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 const read = (relativePath: string) => fs.readFileSync(path.resolve(ROOT, relativePath), 'utf8');
 
-const adminRoutes = read('backend/admin-service/src/routes/admin.routes.ts');
+const adminRoutes = readAdminRoutesSource();
 
 const MUTATION = /^adminRoutes\.(post|patch|put|delete)\(\s*['"]([^'"]+)['"]/;
 

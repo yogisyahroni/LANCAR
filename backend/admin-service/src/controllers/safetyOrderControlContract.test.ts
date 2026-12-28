@@ -1,9 +1,10 @@
 import fs from 'fs';
 import path from 'path';
+import { readAdminRoutesSource } from '../testSourceRoutes';
 
 describe('SAFE-2026-003 safety order control contract', () => {
   const controller = fs.readFileSync(path.resolve(__dirname, 'safety.controller.ts'), 'utf8');
-  const routes = fs.readFileSync(path.resolve(__dirname, '../routes/admin.routes.ts'), 'utf8');
+  const routes = readAdminRoutesSource();
   const courierStatus = fs.readFileSync(path.resolve(__dirname, 'courier/courierAccount.controller.ts'), 'utf8');
   const migration = fs.readFileSync(
     path.resolve(__dirname, '../../../../database/migrations/20260912000016_safety_order_controls.sql'),

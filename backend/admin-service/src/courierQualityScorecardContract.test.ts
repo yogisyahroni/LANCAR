@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { readAdminRoutesSource } from './testSourceRoutes';
 
 const read = (relativePath: string) => fs.readFileSync(path.resolve(__dirname, relativePath), 'utf8');
 
@@ -22,7 +23,7 @@ describe('COURIER-2026-008 quality scorecard contract', () => {
     const scorecard = read('services/courierQualityScorecard.ts');
     const controller = read('controllers/courier/courierRouting.controller.ts');
     const routes = read('routes/courier.routes.ts');
-    const adminRoutes = read('routes/admin.routes.ts');
+    const adminRoutes = readAdminRoutesSource();
     const migration = fs.readFileSync(
       path.resolve(__dirname, '../../../database/migrations/20260908000007_courier_quality_scorecard_appeals.sql'),
       'utf8',

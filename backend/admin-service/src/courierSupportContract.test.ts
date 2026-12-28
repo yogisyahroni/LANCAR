@@ -1,12 +1,13 @@
 import fs from 'fs';
 import path from 'path';
+import { readAdminRoutesSource } from './testSourceRoutes';
 
 const read = (relativePath: string) => fs.readFileSync(path.join(__dirname, relativePath), 'utf8');
 
 describe('courier support integration contract', () => {
   it('wires mobile context, structured safety reporting, and admin queue surfaces', () => {
     const courierRoutes = read('routes/courier.routes.ts');
-    const adminRoutes = read('routes/admin.routes.ts');
+    const adminRoutes = readAdminRoutesSource();
     const controller = read('controllers/courier/courierSafety.controller.ts');
 
     expect(courierRoutes).toContain("get('/api/v1/courier/orders/:orderId/support'");

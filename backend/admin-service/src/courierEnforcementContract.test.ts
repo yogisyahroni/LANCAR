@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { readAdminRoutesSource } from './testSourceRoutes';
 
 describe('COURIER-2026-009 enforcement contract', () => {
   const migration = fs.readFileSync(
@@ -9,7 +10,7 @@ describe('COURIER-2026-009 enforcement contract', () => {
   const controller = fs.readFileSync(path.resolve(__dirname, 'controllers/courier/courierEnforcement.controller.ts'), 'utf8');
   const profileController = fs.readFileSync(path.resolve(__dirname, 'controllers/courier/courierProfile.controller.ts'), 'utf8');
   const courierRoutes = fs.readFileSync(path.resolve(__dirname, 'routes/courier.routes.ts'), 'utf8');
-  const adminRoutes = fs.readFileSync(path.resolve(__dirname, 'routes/admin.routes.ts'), 'utf8');
+  const adminRoutes = readAdminRoutesSource();
   const profileModel = fs.readFileSync(
     path.resolve(__dirname, '../../../android-app/app/src/main/java/com/tembus/courier/data/model/AuthModels.kt'),
     'utf8',

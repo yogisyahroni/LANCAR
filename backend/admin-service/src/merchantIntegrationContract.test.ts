@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { readAdminRoutesSource } from './testSourceRoutes';
 
 describe('MERCH-2026-009 POS/KDS integration contract', () => {
   const read = (relativePath: string) => fs.readFileSync(path.resolve(__dirname, relativePath), 'utf8');
@@ -32,7 +33,7 @@ describe('MERCH-2026-009 POS/KDS integration contract', () => {
     read('../../../backend/merchant-service/internal/handler/merchant_order_handler.go'),
   ].join('\n');
     const adminController = read('./controllers/merchantIntegration.controller.ts');
-    const adminRoutes = read('./routes/admin.routes.ts');
+    const adminRoutes = readAdminRoutesSource();
 
     expect(merchantMain).toContain('merchant/integrations/pos');
     expect(merchantHandler).toContain('GetPOSIntegrationStatus');

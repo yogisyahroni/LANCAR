@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { readAdminRoutesSource } from './testSourceRoutes';
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 const read = (relativePath: string) => fs.readFileSync(path.resolve(ROOT, relativePath), 'utf8');
@@ -75,7 +76,7 @@ function routeLine(source: string, method: string, route: string): string {
 }
 
 describe('authorization on admin money routes', () => {
-  const adminRoutes = read('backend/admin-service/src/routes/admin.routes.ts');
+  const adminRoutes = readAdminRoutesSource();
 
   it.each(MONEY_ROUTES)('membatasi $method $route ke peran pemegang uang ($why)', ({ method, route }) => {
     const line = routeLine(adminRoutes, method, route);

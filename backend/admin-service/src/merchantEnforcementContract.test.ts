@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { readAdminRoutesSource } from './testSourceRoutes';
 
 describe('MERCH-2026-008 merchant enforcement contract', () => {
   const migration = fs.readFileSync(
@@ -7,7 +8,7 @@ describe('MERCH-2026-008 merchant enforcement contract', () => {
     'utf8',
   );
   const controller = fs.readFileSync(path.resolve(__dirname, 'controllers/merchantEnforcement.controller.ts'), 'utf8');
-  const routes = fs.readFileSync(path.resolve(__dirname, 'routes/admin.routes.ts'), 'utf8');
+  const routes = readAdminRoutesSource();
 
   it('keeps scope, safe-order, audit, and appeal invariants in the database contract', () => {
     expect(migration).toContain("CHECK (scope IN ('merchant', 'branch', 'item', 'ads'))");

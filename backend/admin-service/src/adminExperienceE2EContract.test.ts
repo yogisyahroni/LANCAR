@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { readAdminRoutesSource } from './testSourceRoutes';
 
 jest.mock('./db', () => ({
   db: { connect: jest.fn() },
@@ -212,7 +213,7 @@ describe('ADMEXP-2026-019 Admin-to-App acceptance contract', () => {
   });
 
   it('protects publish, rollback and kill-switch endpoints from unauthorized direct calls', () => {
-    const routes = read('./routes/admin.routes.ts');
+    const routes = readAdminRoutesSource();
     expect(routes).toContain("requireExperienceAccess(EXPERIENCE_PERMISSIONS.publish");
     expect(routes).toContain("requireExperienceAccess(EXPERIENCE_PERMISSIONS.rollback");
     expect(routes).toContain("requireExperienceAccess(EXPERIENCE_PERMISSIONS.killSwitchExecute");

@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { readAdminRoutesSource } from './testSourceRoutes';
 
 describe('MERCH-2026-010 merchant lifecycle release gate contract', () => {
   const read = (relativePath: string) => fs.readFileSync(path.resolve(__dirname, relativePath), 'utf8');
@@ -34,7 +35,7 @@ describe('MERCH-2026-010 merchant lifecycle release gate contract', () => {
     .map((file) => read(`../../order-service/internal/repository/${file}`))
     .join('\n');
   const merchantEnforcementController = read('./controllers/merchantEnforcement.controller.ts');
-  const routes = read('./routes/admin.routes.ts');
+  const routes = readAdminRoutesSource();
 
   it('keeps onboarding, branch access and catalog ownership in durable server-side boundaries', () => {
     expect(onboardingMigration).toContain('transition_merchant_onboarding');
