@@ -338,7 +338,6 @@
   "backend/merchant-service/internal/repository/postgres_report_repository.go": 942,
   "backend/merchant-service/internal/service/dashboard_service.go": 321,
   "backend/merchant-service/internal/service/food_docs_service_test.go": 332,
-  "backend/merchant-service/internal/service/merchant_menu_service.go": 1179,
   "backend/merchant-service/internal/service/report_service.go": 509,
   "backend/merchant-service/internal/service/report_service_test.go": 330,
   "backend/merchant-service/internal/service/staff_service.go": 315,
