@@ -17,8 +17,8 @@ Berkas progres per agent ada di `docs/goals/GOAL-FIX-ALL-PROGRESS-<agent>.md`. B
 
 | WP | Judul | Prioritas | Status | Bukti |
 |---|---|---|---|---|
-| WP-00 | Baseline dan proses | P0 | IN_PROGRESS | `docs/task-evidence/WP-00.md` |
-| WP-01 | Routing gateway rute identitas kurir | P0 | TODO | — |
+| WP-00 | Baseline dan proses | P0 | PARTIAL (menunggu VERIFIER) | `docs/task-evidence/WP-00.md`, `f4494b05` |
+| WP-01 | Routing gateway rute identitas kurir | P0 | PARTIAL (menunggu VERIFIER) | `docs/task-evidence/WP-01.md`, `b1bce902` |
 | WP-02 | Keterjangkauan semua rute klien | P0 | TODO | — |
 | WP-03 | Keputusan resi massal | P1 | TODO | — |
 | WP-10 … WP-16 | Keamanan dan integritas backend | P0 | TODO | — |
@@ -42,6 +42,14 @@ pemilik dicatat).
 Bagian tangan matriks disimpan di `docs/readiness-matrix-preserved.md` dan **tidak** dapat
 dibangkitkan; skrip berhenti bila penanda wajibnya hilang, supaya temuan manual tidak terhapus.
 
+## Entri review yang bertambah dari W0
+
+| Task | Tag | Ringkas |
+|---|---|---|
+| WP-01 | `[REVIEW:authz]` | tiga rute identitas kurir dipindahkan ke auth-service di dua lapis gateway |
+
+Pemilik membersihkannya lewat `docs/agent/REVIEW-DIGEST.md` setelah VERIFIER menandatangani.
+
 ## Tindakan pemilik (di luar tugas agent)
 
 1. Server staging dan secret `STAGING_SSH_*`, atau `make staging-local`.
@@ -51,4 +59,3 @@ dibangkitkan; skrip berhenti bila penanda wajibnya hilang, supaya temuan manual 
 5. Tinjauan hukum: perjanjian kemitraan, batas 8%, BPJS/asuransi, izin dompet, DPIA/PDP, KBLI/PSE.
 6. Kunci provider dan formulir toko aplikasi.
 7. Persetujuan aktivasi refund otomatis dan kalibrasi ambang.
-

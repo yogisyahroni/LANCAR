@@ -3,13 +3,14 @@
 - goal: GOAL FIX-ALL READINESS
 - agent: lead (LEAD)
 - mulai: 2026-12-28 (Asia/Jakarta)
-- ronde terakhir: 4
+- ronde terakhir: 8
 
 ## Status paket kerja
 
 | WP | Status | Ringkas |
 |---|---|---|
-| WP-00 | IN_PROGRESS | perkakas proses dan matriks terbangun; sisa: salinan objektif + evidence |
+| WP-00 | PARTIAL | matriks + digest + README + indeks terbangun; `f4494b05`; CI hijau; menunggu VERIFIER |
+| WP-01 | PARTIAL | tiga rute identitas kurir ke auth-service (dua lapis); `b1bce902`; CI hijau; menunggu VERIFIER |
 
 ## Yang sudah berjalan dan buktinya
 
@@ -32,10 +33,19 @@
   `readiness-matrix.py` tidak bisa mengimpornya (`ModuleNotFoundError`). Diperbaiki dengan nama
   ber-garis bawah.
 - Verifikasi field JSON lewat `python -c "..."` ditolak PowerShell; diganti dengan berkas skrip.
+- Grep sempit melaporkan **nol** pemanggil `verify-ktp` di Android; kontrol positif membuktikan
+  polanya yang salah (484 kemunculan "couriers" ada di `android-app`). Angka nol nyaris dipakai
+  untuk membenarkan premis goal.
+- Test penjaga WP-01 versi pertama **hampa** untuk lapis proxy — tetap hijau saat rute dihapus dari
+  sana, karena potongan sumbernya masih memuat teks lapis policy. Ditemukan oleh mutasi, bukan oleh
+  membaca ulang kode. Setelah pemotongan per lapis, dua mutasi terpisah sama-sama memerah.
+- Pencarian test gateway sempat tercemar `node_modules` sehingga menyimpulkan "tidak ada test";
+  harness sebenarnya di `scripts/*.test.js`.
 
 ## Berikutnya
 
-1. Salin objektif goal ke `docs/goals/GOAL-FIX-ALL-READINESS.md` dan tulis evidence `WP-00`.
-2. WP-01 (P0): buktikan di stack lokal apakah rute identitas kurir terjangkau lewat gateway.
-3. WP-02 (P0): skrip keterjangkauan rute klien + gerbang CI.
-
+1. WP-02 (P0): skrip keterjangkauan seluruh panggilan klien (gateway + nginx + registrasi rute
+   service) beserta gerbang CI yang hanya boleh turun — ini yang menutup kelas bugnya permanen,
+   bukan satu perbaikan.
+2. WP-03 (P1): keputusan resi massal (`docs/decisions/RESI-BULK.md`).
+3. VERIFIER: tanda tangan `WP-00`, `WP-01`.
