@@ -52,3 +52,34 @@
    bukan satu perbaikan.
 2. WP-03 (P1): keputusan resi massal (`docs/decisions/RESI-BULK.md`).
 3. VERIFIER: tanda tangan `WP-00`, `WP-01`.
+
+## Gitleaks: `[allowlist]` tunggal membuat entri `regexes` tidak pernah berlaku (2026-12-29)
+
+**VERIFIED** — CI `Repository Gates` pada `63d94cd0` menandai tiga `generic-api-key` di
+`scripts/test_config_doctor.py:25,27,46`. Berkas itu berasal dari `fb363252` (WP-41), bukan dari
+commit WP-02.
+
+- Isi barisnya: `SECRET_ZENZIVA`/`SECRET_VERIHUBS`/`MAPS_CREDENTIAL_ENCRYPTION_KEY` berisi nilai sintetis
+  (`TOPSECRET_*_KEY_*`, `MapsEncryptionKey0123456789abcdef`). **ASSUMED bukan kredensial** —
+  ketiganya ditanam fixture test WP-41 dan tidak dibaca layanan mana pun.
+- Positive control (gitleaks 8.30.1, `gitleaks dir` pada satu berkas tanpa config): tepat **3**
+  temuan, jadi pemindai memang membaca berkas itu.
+- Akar masalah: `.gitleaks.toml` memakai **satu** `[allowlist]` yang memuat `paths` **dan**
+  `regexes`. Gitleaks menggabungkan kunci dalam satu blok sebagai AND, sehingga seluruh entri
+  regex triase (20 temuan 2026-12-19) praktis tidak pernah aktif — bukan hanya fixture baru.
+- Perbaikan: blok dipecah menjadi `[[allowlists]]` pertama (`paths` + regex lama) dan
+  `[[allowlists]]` kedua (tiga nilai fixture). Diukur atas seluruh riwayat (`gitleaks git`,
+  `--log-opts=HEAD`, 2825 commit): temuan fixture **3 → 0**; tiga temuan sah sisa
+  (`docs/bug-sweep/BUG-AUD009.md:166`, `google_tx_persistence_test.go:51,78`) tetap terdeteksi,
+  membuktikan pemindai tidak dimatikan. Ketiganya sisa history lama dan bukan kredensial: baris
+  `BUG-AUD009.md:166` justru dokumentasi yang menyebut `JWT_SECRET` sebagai nilai fixture lewat
+  `t.Setenv`, dan pada HEAD baris 51/78 hanya memanggil `setTestJWTSecret(t)`.
+
+### Dua kegagalan CI yang bukan akibat commit ini (dicatat, bukan ditutup)
+
+- `Repository Gates` dan `Auth Service Test` sudah gagal identik pada SHA sebelumnya `95243c1e`
+  (run `52363707577`), jadi keduanya mendahului WP-02. Diff `95243c1e..HEAD` menyentuh 12 berkas
+  gateway/skrip/docs dan **tidak satu pun** berkas Go, `go.mod`, atau `go.sum`.
+- `Auth Service Test` gagal pada `tembus/pkg/resilience v0.0.0: missing ziphash: open hash: no such
+  file or directory` — masalah cache modul Go di runner, bukan kode repo. **UNKNOWN** apakah
+  berulang; perlu diamati pada run berikutnya sebelum diklaim flaky.

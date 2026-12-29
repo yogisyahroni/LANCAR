@@ -3,7 +3,12 @@ title = "LANCAR secret scanning policy"
 [extend]
 useDefault = true
 
-[allowlist]
+# Bentuk `[[allowlists]]` (array of tables) dipakai, bukan `[allowlist]`.
+# Diverifikasi 2026-12-29 dengan gitleaks 8.30.1 atas seluruh riwayat:
+# dengan satu blok tunggal yang memuat `paths` DAN `regexes`, entri regex
+# tidak menekan temuan fixture sama sekali (3 tetap muncul). Dengan blok
+# terpisah, temuan fixture menjadi 0 sementara temuan sah tetap terdeteksi.
+[[allowlists]]
 description = "Only generated build output and local tool caches are excluded; source, workflows, compose and evidence remain scanned."
 paths = [
   '''(^|/)node_modules/''',
@@ -72,4 +77,20 @@ regexes = [
   # Pola dikunci pada nama field + UUID contoh ini saja, sehingga handover_token
   # sungguhan di berkas lain tetap tertangkap.
   '''handover_token":"273315e3-3795-4225-aa80-fabe5f05ca21'''
+]
+
+# Blok terpisah khusus nilai non-rahasia hasil triase. Wajib terpisah dari
+# blok `paths` di atas: digabung dalam satu blok, entri ini tidak berlaku.
+[[allowlists]]
+description = "Nilai sintetis fixture test yang sudah dibaca barisnya dan dipastikan bukan kredensial."
+regexTarget = "match"
+regexes = [
+  # Triase 2026-12-29 — fixture `scripts/test_config_doctor.py` dari commit
+  # fb363252 (WP-41). Ketiga nilai ditanam test itu untuk membuktikan skrip
+  # config-doctor tidak pernah mencetak nilai rahasia; tidak dipakai layanan
+  # mana pun. Dipersempit ke nilai persis ini supaya kunci asli dengan awalan
+  # sama tetap tertangkap pemindai.
+  '''TOPSECRET_ZENZIVA_KEY_778899aabb''',
+  '''TOPSECRET_VERIHUBS_KEY_abc12345''',
+  '''MapsEncryptionKey0123456789abcdef'''
 ]
