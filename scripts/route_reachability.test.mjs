@@ -142,3 +142,86 @@ test('kanari ratchet: baseline yang menyusut juga gagal (ratchet tidak longgar)'
 test('kanari ratchet: baseline hilang gagal, bukan lolos diam-diam', () => {
   assert.equal(checkAgainstBaseline(['a GET /x'], path.join(tmpdir(), 'rr-tidak-ada.json')), 1);
 });
+
+// ---- WP-21: ekstraksi instance axios terpusat, template literal, multi-baris,
+// dan konstanta modul. Empat jebakan di docs/bug-sweep/FE-BE-API-DRIFT.md.
+import { extractCallsFromText } from './lib/route-reachability/extract.mjs';
+
+test('ekstraksi: instance axios terpusat api/client/axios tertangkap', () => {
+  const text = [
+    "api.get('/admin/orders')",
+    "client.post('/auth/web/orders', payload)",
+    "axios.get(`\${apiBaseUrl}/auth/web/me`)",
+  ].join('\n');
+  const { calls } = extractCallsFromText(text, { base: '/api/v1' });
+  const keys = calls.map((c) => `${c.method} ${c.routePath}`).sort();
+  assert.deepEqual(keys, [
+    'GET /api/v1/admin/orders',
+    'GET /api/v1/auth/web/me',
+    'POST /api/v1/auth/web/orders',
+  ]);
+});
+
+test('ekstraksi: template literal dinamis dan panggilan multi-baris tertangkap', () => {
+  const text = [
+    'api.patch(`/admin/incidents/${id}/state`, { status })',
+    'api.post(',
+    "  `/merchant/orders/${orderId}/accept`, ",
+    '  { force: true },',
+    ')',
+  ].join('\n');
+  const { calls } = extractCallsFromText(text, { base: '/api/v1' });
+  const keys = calls.map((c) => `${c.method} ${c.routePath}`).sort();
+  assert.deepEqual(keys, [
+    'PATCH /api/v1/admin/incidents/{}/state',
+    'POST /api/v1/merchant/orders/{}/accept',
+  ]);
+});
+
+test('ekstraksi: konstanta modul diresolusi, argumen dinamis dilaporkan', () => {
+  const text = [
+    "const FLAGS = '/auth/web/feature-flags';",
+    'api.get(FLAGS)',
+    'api.post(action.endpoint, payload)',
+  ].join('\n');
+  const { calls, unresolved } = extractCallsFromText(text, { base: '/api/v1' });
+  assert.deepEqual(
+    calls.map((c) => `${c.method} ${c.routePath}`),
+    ['GET /api/v1/auth/web/feature-flags'],
+  );
+  assert.equal(unresolved.length, 1);
+  assert.equal(unresolved[0].expr, 'action.endpoint');
+});
+
+test('kecocokan: segmen {param} klien cocok dengan aksi literal yang terdaftar', () => {
+  // wildcard di segmen aksi: /api/v1/admin/promos/{param}/{param}
+  const reg = { 'admin-service': new Set(['/admin/promos/{param}/approve']) };
+  assert.equal(registeredIn(reg, 'admin-service', '/api/v1/admin/promos/{param}/{param}'), true);
+  assert.equal(registeredIn(reg, 'admin-service', '/api/v1/admin/promos/{param}/tidak-ada'), false);
+});
+
+test('kecocokan: rute subtree (berakhiran /) melayani segmen lebih dalam', () => {
+  const reg = { 'auth-service': new Set(['/api/v1/admin/agreements', '/api/v1/admin/agreements/*']) };
+  assert.equal(registeredIn(reg, 'auth-service', '/api/v1/admin/agreements/{param}'), true);
+});
+
+// ---- fetch: metode di argumen kedua (jebakan (b) palsu: semua fetch dianggap GET)
+import { extractFetchFromText } from './lib/route-reachability/extract.mjs';
+
+test('fetch: metode dibaca dari argumen kedua, default GET, multi-baris, non-api dilewati', () => {
+  const text = [
+    "fetch('/api/v1/tracking/public?resi=1')",
+    'fetch(`/api/v1/admin/experience/upload`, {',
+    "  method: 'POST',",
+    '  body: formData,',
+    '})',
+    'fetch(`${customerApiUrl}/api/v1/public/location-requests/${token}`, { method: "POST" })',
+    "fetch('https://nominatim.openstreetmap.org/reverse?format=json')",
+  ].join('\n');
+  const keys = extractFetchFromText(text).map((c) => `${c.method} ${c.routePath}`);
+  assert.deepEqual(keys, [
+    'GET /api/v1/tracking/public',
+    'POST /api/v1/admin/experience/upload',
+    'POST /api/v1/public/location-requests/{}',
+  ]);
+});

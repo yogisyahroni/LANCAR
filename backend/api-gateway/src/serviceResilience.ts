@@ -105,7 +105,15 @@ const isOrderAdminProxyPath = (path: string) =>
   // admin-service, where the routes do not exist — the console would get a 404
   // for a feature that was implemented and tested.
   path.startsWith('/api/v1/admin/ride') ||
-  path.startsWith('/api/v1/admin/search');
+  path.startsWith('/api/v1/admin/search') ||
+  // Safety-incident console (WP-02): order-service mendaftarkan
+  // /api/v1/admin/incidents, /{id}/state, /{id}/benefits,
+  // /benefits/{id}/disburse, dan /benefits/{id}/receive (cmd/api). Tanpa entri
+  // ini catch-all /api/v1/admin di atas mengirim console insiden ke
+  // admin-service yang tidak punya rutenya, sehingga admin-dashboard menerima
+  // 404 pada aksi yang menyentuh uang santunan. Sumber: pemindaian
+  // route_reachability (admin-dashboard -> /api/v1/admin/incidents/*).
+  path.startsWith('/api/v1/admin/incidents');
 
 export {
   isOrderAdminProxyPath,

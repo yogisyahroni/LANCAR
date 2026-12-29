@@ -17,6 +17,11 @@ export const SERVICE_SOURCES = {
   'auth-service': ['backend/auth-service/cmd/api'],
   'payment-service': ['backend/payment-service/cmd/api'],
   'admin-service': ['backend/admin-service/src/routes'],
+  // WP-02: ads-service owns the whole '/api/v1/ads' + '/api/v1/admin/ads'
+  // surface (backend/ads-service/cmd/api/routes.go:86-107). Without it these
+  // calls are reported UNKNOWN, which reads as "not measured" rather than
+  // "reachable" — the same false calm the gate exists to prevent.
+  'ads-service': ['backend/ads-service/cmd/api'],
 };
 
 const ROUTE_LITERAL = [
@@ -93,7 +98,14 @@ export function registeredPaths() {
         for (const re of ROUTE_LITERAL) {
           re.lastIndex = 0;
           let m;
-          while ((m = re.exec(text)) !== null) set.add(normalize(stripMethod(m[1])));
+          while ((m = re.exec(text)) !== null) {
+            const raw = stripMethod(m[1]);
+            const norm = normalize(raw);
+            set.add(norm);
+            // Go 1.22: pola berakhiran '/' adalah pencocokan subtree
+            // (`GET /api/v1/admin/agreements/` melayani `/.../agreements/{id}`).
+            if (raw.endsWith('/') && norm !== '/') set.add(norm + '/*');
+          }
         }
       }
     }
@@ -107,10 +119,45 @@ export function registeredPaths() {
 // berbeda jauh:
 //   - gateway salah arah  : handler-nya ADA, hanya di service lain
 //   - backend belum ada   : tidak ada service yang mendaftarkannya
+// Cocokkan segment demi segment. Segmen `{param}` dari sisi klien cocok dengan
+// segmen literal apa pun: klien yang menulis `/admin/promos/${id}/${action}`
+// memang mengirim nilai dinamis (approve/reject/pause) yang tidak bisa
+// diketahui secara statis. Tanpa ini, sembilan panggilan dinamis tampak
+// "tidak terjangkau" hanya karena pola teksnya lebih umum daripada rute
+// terdaftar (jebakan yang sama dengan A6-A9 di FE-BE-API-DRIFT.md).
+function segmentsMatch(clientPath, registeredPath) {
+  const a = clientPath.split('/');
+  const b = registeredPath.split('/');
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] === b[i]) continue;
+    if (a[i] === '{param}' || b[i] === '{param}') continue;
+    return false;
+  }
+  return true;
+}
+
 export function registeredIn(registered, service, routePath) {
   const set = registered[service];
   if (!set) return false;
-  return set.has(normalize(upstreamPath(service, routePath)));
+  const want = normalize(upstreamPath(service, routePath));
+  if (set.has(want)) return true;
+  for (const candidate of set) {
+    if (candidate.endsWith('/*')) {
+      const base = candidate.slice(0, -2);
+      if (want === base || want.startsWith(base + '/')) return true;
+      continue;
+    }
+    // Placeholder boleh muncul di SISI MANA PUN. Versi sebelumnya hanya
+    // mencocokkan bila path klien memuat '{param}', sehingga pendaftar
+    // ber-wildcard seperti '/api/v1/ads/{event}' (ads-service
+    // cmd/api/routes.go:60) tidak pernah cocok dengan '/api/v1/ads/clicks' dan
+    // panggilan yang benar-benar dilayani dilaporkan TIDAK_TERJANGKAU. Positif
+    // palsu seperti itu membuat gerbang diabaikan, jadi harus ditutup.
+    if (!want.includes('{param}') && !candidate.includes('{param}')) continue;
+    if (segmentsMatch(want, candidate)) return true;
+  }
+  return false;
 }
 
 // Klasifikasi satu panggilan klien. Dipisah agar bisa diuji tanpa menyentuh

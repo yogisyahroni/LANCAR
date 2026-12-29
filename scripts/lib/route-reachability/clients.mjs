@@ -1,18 +1,23 @@
 // Pengumpulan path yang benar-benar dipanggil klien.
 //
-// Tiga pola dipakai karena ketiganya ada di repo (AGENTS.md 16.4: satu metode
-// pernah salah di sini):
-//   - instance axios: `api.get('/path')`, dengan baseURL menempel di instance
-//   - `fetch('/api/...')` polos
-//   - anotasi Retrofit `@GET("path")` di Kotlin
+// Pola yang dipakai (AGENTS.md 16.4: satu metode pernah salah di sini):
+//   - instance axios terpusat: `api.get('/path')`, `client.post(...)`,
+//     `axios.get(...)`, dengan baseURL menempel di instance;
+//   - `fetch('/api/...')` polos;
+//   - anotasi Retrofit `@GET("path")` di Kotlin.
+//
+// Detail parsing (template literal, multi-baris, konstanta modul, instance
+// terpusat) hidup di extract.mjs supaya bisa diuji tanpa menyentuh repo.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './paths.mjs';
 import { walk } from './walk.mjs';
+import { extractCallsFromText, extractFetchFromText } from './extract.mjs';
 
 // baseURL tiap klien web, dibaca dari sumber (bukan ditebak): instance axios
 // menempelkan baseURL, sehingga literal '/admin/orders' berarti
-// '/api/v1/admin/orders' di jaringan.
+// '/api/v1/admin/orders' di jaringan. Nilai ini cocok dengan default
+// VITE_API_URL di docker-compose.yml:1060 (`.../api/v1`).
 const WEB_CLIENTS = [
   { name: 'frontend (customer web)', dir: 'frontend/src', base: '/api/v1' },
   { name: 'admin-dashboard', dir: 'admin-dashboard/src', base: '/api/v1' },
@@ -27,8 +32,6 @@ const ANDROID_CLIENTS = [
   { name: 'android-app-merchant', dir: 'android-app-merchant' },
 ];
 
-const AX = /\bapi\.(get|post|put|patch|delete)\(\s*['"`](\/[^'"`$]*)/g;
-const FETCH = /\bfetch\(\s*['"`](\/api\/[^'"`$]*)/g;
 const RETROFIT = /@(GET|POST|PUT|PATCH|DELETE)\(\s*"([^"]+)"/g;
 
 function push(map, client, method, routePath, source) {
@@ -36,6 +39,8 @@ function push(map, client, method, routePath, source) {
   if (!map.has(key)) map.set(key, { client, method, routePath, sources: new Set() });
   map.get(key).sources.add(source);
 }
+
+const unresolvedByClient = new Map();
 
 export function collect() {
   const calls = new Map();
@@ -45,15 +50,15 @@ export function collect() {
       const text = readFileSync(file, 'utf8');
       const rel = path.relative(ROOT, file).replace(/\\/g, '/');
 
-      for (const m of text.matchAll(AX)) {
-        const p = m[2].split('?')[0];
-        if (!p || p === '/') continue;
-        push(calls, client.name, m[1].toUpperCase(), p.startsWith('/api/') ? p : client.base + p, rel);
+      const { calls: found, unresolved } = extractCallsFromText(text, { base: client.base });
+      for (const c of found) push(calls, client.name, c.method, c.routePath, rel);
+      for (const f of extractFetchFromText(text)) {
+        push(calls, client.name, f.method, f.routePath, rel);
       }
-      for (const m of text.matchAll(FETCH)) {
-        const p = m[1].split('?')[0];
-        if (!p || p === '/') continue;
-        push(calls, client.name, 'GET', p, rel);
+      if (unresolved.length > 0) {
+        const list = unresolvedByClient.get(client.name) || [];
+        for (const u of unresolved) list.push({ ...u, source: rel });
+        unresolvedByClient.set(client.name, list);
       }
     }
   }
@@ -71,4 +76,12 @@ export function collect() {
   }
 
   return calls;
+}
+
+// Argumen panggilan yang tidak bisa diketahui secara statis (mis. path dari
+// server). Dilaporkan agar tidak dihitung sebagai "nol panggilan".
+export function collectUnresolved() {
+  return [...unresolvedByClient.entries()].flatMap(([client, list]) =>
+    list.map((u) => ({ client, ...u })),
+  );
 }

@@ -37,6 +37,48 @@ import { createDirectProxyResilienceMiddleware, DirectProxyPolicy } from '../res
 const directProxyPolicies: DirectProxyPolicy[] = [
   // These proxy blocks already signal breaker failures in their own callbacks;
   // this policy adds the missing open gate and bounded concurrency only.
+  // WP-02: precise ownership overrides. policies.find() is first-match-wins
+  // (src/resilience/directProxy.ts:43), so every entry here must precede the
+  // broader block it corrects. Each pairing was verified against the service
+  // that actually registers the path; see docs/bug-sweep/ROUTE-REACHABILITY.md.
+  {
+    // Registered by admin-service (src/routes/courier.routes.ts:58,
+    // src/routes/order.routes.ts:27 and :63), but the broad '/api/v1/orders/'
+    // and '/api/v1/courier/service-report' entry below sends them to
+    // order-service, which registers none of them — the calls 404.
+    matches: (path) =>
+      path === '/api/v1/courier/service-report/proof' ||
+      path === '/api/v1/orders/pod/upload' ||
+      path === '/api/v1/customer/tambal-ban/materials',
+    serviceName: 'admin-service', breaker: adminBreaker,
+    bulkhead: new Bulkhead(resolveBulkheadLimit('admin-service')), observeResponse: true,
+  },
+  {
+    // Registered by order-service (cmd/api/phase_routes_courier.go:60-78); the
+    // '/api/v1/courier/' block further down claims the whole prefix for
+    // admin-service.
+    matches: (path) =>
+      path === '/api/v1/courier/availability-state' ||
+      path === '/api/v1/courier/radius' ||
+      path === '/api/v1/courier/service-adjustments',
+    serviceName: 'order-service', breaker: orderBreaker,
+    bulkhead: new Bulkhead(resolveBulkheadLimit('order-service')), observeResponse: true,
+  },
+  {
+    // Merchant portal sign-in is auth-service (cmd/api/main.go:390); the
+    // '/api/v1/auth/merchant' prefix block below would swallow the whole
+    // '/api/v1/auth/merchant-portal/...' family and send it to admin-service.
+    matches: (path) => path.startsWith('/api/v1/auth/merchant-portal/'),
+    serviceName: 'auth-service', breaker: authBreaker,
+    bulkhead: authBulkhead, observeResponse: true,
+  },
+  {
+    // Tariff lookup is order-service (cmd/api/phase_routes_finance.go:94); the
+    // '/api/v1/logistics' block below sends that whole prefix to admin-service.
+    matches: (path) => path === '/api/v1/logistics/tariff',
+    serviceName: 'order-service', breaker: orderBreaker,
+    bulkhead: new Bulkhead(resolveBulkheadLimit('order-service')), observeResponse: true,
+  },
   {
     matches: (path) => path.startsWith('/api/v1/developer'),
     serviceName: 'developer-platform-service', breaker: developerPlatformBreaker,
@@ -143,6 +185,25 @@ const directProxyPolicies: DirectProxyPolicy[] = [
     bulkhead: authBulkhead, observeResponse: true,
   },
   {
+    // Ads console is owned by ads-service (WP-02). This block MUST stay above
+    // the broad /api/v1/admin catch-all: policies are first-match-wins, so while
+    // it sat below, /api/v1/admin/ads/* was forwarded to admin-service, which
+    // registers none of those routes, and the console got 404s.
+    matches: (path) => path.startsWith('/api/v1/ads') || path.startsWith('/api/v1/merchant/ads') || path.startsWith('/api/v1/admin/ads'),
+    serviceName: 'ads-service', breaker: adsBreaker,
+    bulkhead: adsBulkhead, observeResponse: true,
+  },
+  {
+    // Safety-incident console is owned by order-service (WP-02). The catch-all
+    // below deliberately skips these paths via isOrderAdminProxyPath, so
+    // without this entry they match no policy at all and the proxy returns the
+    // "no upstream" body instead of reaching the service that registers them.
+    // Must come before the broad /api/v1/admin catch-all below.
+    matches: (path) => path.startsWith('/api/v1/admin/incidents'),
+    serviceName: 'order-service', breaker: orderBreaker,
+    bulkhead: new Bulkhead(resolveBulkheadLimit('order-service')), observeResponse: true,
+  },
+  {
     matches: (path) => path.startsWith('/api/v1/admin') && !isOrderAdminProxyPath(path),
     serviceName: 'admin-service', breaker: adminBreaker,
     bulkhead: new Bulkhead(resolveBulkheadLimit('admin-service')), observeResponse: true,
@@ -176,11 +237,6 @@ const directProxyPolicies: DirectProxyPolicy[] = [
     matches: (path) => path.startsWith('/api/v1/communications') || path.startsWith('/api/v1/admin/communications'),
     serviceName: 'order-service', breaker: orderBreaker,
     bulkhead: new Bulkhead(resolveBulkheadLimit('order-service')), observeResponse: true,
-  },
-  {
-    matches: (path) => path.startsWith('/api/v1/ads') || path.startsWith('/api/v1/merchant/ads') || path.startsWith('/api/v1/admin/ads'),
-    serviceName: 'ads-service', breaker: adsBreaker,
-    bulkhead: adsBulkhead, observeResponse: true,
   },
   {
     matches: (path) => path.startsWith('/api/v1/merchant'),
