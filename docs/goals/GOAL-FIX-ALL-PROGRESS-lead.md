@@ -3,7 +3,7 @@
 - goal: GOAL FIX-ALL READINESS
 - agent: lead (LEAD)
 - mulai: 2026-12-28 (Asia/Jakarta)
-- ronde terakhir: 8
+- ronde terakhir: 9
 
 ## Status paket kerja
 
@@ -11,7 +11,7 @@
 |---|---|---|
 | WP-00 | PARTIAL | matriks + digest + README + indeks terbangun; `f4494b05`; CI hijau; menunggu VERIFIER |
 | WP-01 | PARTIAL | tiga rute identitas kurir ke auth-service (dua lapis); `b1bce902`; CI hijau; menunggu VERIFIER |
-| WP-02 | PARTIAL | skrip keterjangkauan 722 panggilan + gate CI ratchet; 484 TERJANGKAU / 34 TIDAK_TERJANGKAU / 204 UNKNOWN; menunggu perbaikan rute dan VERIFIER |
+| WP-02 | PARTIAL | gate CI ratchet + koreksi tujuan proxy gateway; `edcca314`; 777 unik → 569 TERJANGKAU / 4 TIDAK_TERJANGKAU / 204 UNKNOWN; sisa 4: tiga resi/bulk tanpa backend (WP-03) + satu conversation/read merchant; menunggu VERIFIER |
 | WP-03 | PARTIAL | flag `resi_bulk_zip` default mati + `docs/decisions/RESI-BULK.md`; menunggu keputusan pemilik |
 | WP-10 | PARTIAL | 10 service build+test PASS; auth 10 rute batch 3, order 14, merchant 9, notification, devplat, support-ai, payment, ads/search/gateway; [REVIEW:authz]; menunggu VERIFIER |
 
