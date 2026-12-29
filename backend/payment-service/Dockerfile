@@ -16,6 +16,7 @@ COPY payment-service/go.mod payment-service/go.sum ./
 # backend-root build context the service `replace` directives point at.
 COPY pkg/logger /app/pkg/logger
 COPY pkg/sentry /app/pkg/sentry
+COPY pkg/resilience /app/pkg/resilience
 RUN go mod download
 
 # Copy source
