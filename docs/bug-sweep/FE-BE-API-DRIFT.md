@@ -360,6 +360,53 @@ commit message.
 
 ---
 
+## WP-21 audit lanjutan kategori (b), (c), (d) — 2026-12-30
+
+### (b) Metode/body — VERIFIED, belum ada hitungan drift P0/P1
+
+Pencarian terkontrol pada tiga klien menemukan operasi mutasi berikut sebagai sampel audit,
+tetapi tidak cukup untuk menyatakan kecocokan schema tanpa kontrak backend per service:
+
+| Klien | Bukti metode/body | Status |
+|---|---|---|
+| admin-dashboard | `src/components/ActiveOrdersTable.tsx:819,833,851` mengirim POST dengan body berbeda per aksi | `NOT_CHECKED` terhadap schema backend |
+| merchant-web | `src/pages/Orders.tsx:74,84,94,104,132,151` mengirim POST order; body reject/cancel/substitution terpisah | `NOT_CHECKED` terhadap schema backend |
+| customer-web | `src/app/(portal)/resi/page.tsx:160` mengirim POST bulk-resi | `DRIFT P1` karena path tidak terdaftar (A4; bukan schema-only) |
+
+Kontrol positif menunjukkan ekstraksi menangkap mutasi: 188 panggilan `api.post/put/patch/delete`
+di `admin-dashboard/src`, 38 di `merchant-web/src`, dan 58 di `frontend/src` (hasil `grep` pada
+2026-12-30). Tidak ada klaim persentase body cocok; kontrak admin yang ada hanya membuktikan
+router/spec sinkron (`backend/admin-service/src/apiContract.test.ts:42-55`), bukan validasi payload
+runtime. **P0 drift kategori (b): 0 terbukti; P1: 1 path drift A4, body drift NOT_CHECKED.**
+
+### (c) Rute terdaftar tanpa pemakai — VERIFIED sebagai kandidat, bukan penghapusan
+
+Angka sebelumnya tetap: `admin-service` memiliki 569 rute, dengan 364 panggilan admin-web dan
+205 tanpa pemanggil terdeteksi (`FE-BE-API-DRIFT.md:160-164`). Dua rute auth admin tanpa pemakai
+tetap C1 dan sudah diverifikasi dengan kontrol positif (`:174-179`). Karena inventaris Android
+belum dicocokkan per rute, kandidat tidak boleh dihapus. **P0: 0; P1: 0 terbukti sebagai bug**;
+205 adalah `UNKNOWN/candidate`, bukan drift.
+
+### (d) Rute dipakai tanpa kontrak OpenAPI — VERIFIED
+
+Kontrak sudah ada untuk admin-service dan payment-service (dokumen + gerbang dua arah), tetapi
+belum ada kontrak ter-commit untuk merchant-service, integration-gateway, notification-service,
+search-service, ads-service, support-ai-service, routing-service, serta permukaan api-gateway
+yang dilihat klien (`FE-BE-API-DRIFT.md:200-226`). Merchant-service memiliki 85 rute, hanya 35
+beranotasi dan 50 tanpa anotasi; anti-basi membuktikan 35 anotasi stale=0, namun tidak membuktikan
+kelengkapan (`FE-BE-API-DRIFT.md:272-301`). **P0: 0; P1: kontrak hilang pada service-service di
+atas, severity P1 untuk permukaan yang dipakai web; belum ada hitungan endpoint unik yang aman
+tanpa generator kontrak.**
+
+### Claims table
+
+| Claim | Label | Source |
+|---|---|---|
+| Web mutasi terdeteksi pada tiga klien | VERIFIED | grep `api.(post|put|patch|delete)` 2026-12-30; citations above |
+| A4 bulk-resi remains a P1 path drift | VERIFIED | `frontend/src/app/(portal)/resi/page.tsx:160`; section (a) |
+| 205 admin routes are candidates, not proven dead | VERIFIED | this file `:160-196`; Android cross-check pending |
+| Missing contracts remain for listed services | VERIFIED | this file `:200-226`, `:272-301` |
+
 ## Langkah berikut (urutan yang saya ambil)
 
 Keadaan butir 1–4 per 2026-12-27, supaya daftar ini tidak menyuruh pekerjaan yang sudah selesai:
