@@ -10,8 +10,8 @@ temuan tangan dari `docs/readiness-matrix-preserved.md`.
 ---
 <!-- BEGIN GENERATED: rute, kontrak, antrean review — jangan disunting tangan. -->
 
-**Tanggal pengukuran:** 2026-12-28 (UTC)
-**Branch:** `staging` (HEAD `881a5d6f`)
+**Tanggal pengukuran:** 2026-12-29 (UTC)
+**Branch:** `staging` (HEAD `99a84f80`)
 **Sumber angka:** `scripts/openapi_route_drift.mjs --json` (rute dan kontrak), glob spec di bawah, dan `docs/agent/review-queue/*.md`. Jalankan `python scripts/readiness-matrix.py` untuk membangun ulang bagian ini.
 
 ## Rute dan kontrak per layanan (terukur)
@@ -32,13 +32,13 @@ Layanan yang belum punya gerbang drift (tidak muncul di gate, jadi rutenya belum
 
 ## Antrean review (terukur)
 
-Jumlah entri: **26**.
+Jumlah entri: **29**.
 
 | Tag | Entri |
 |---|---|
-| `authz` | 14 |
+| `authz` | 16 |
 | `migration` | 1 |
-| `money` | 12 |
+| `money` | 13 |
 | `pii` | 4 |
 
 Rincian per entri ada di `docs/agent/REVIEW-DIGEST.md` (dibangkitkan skrip yang sama).
