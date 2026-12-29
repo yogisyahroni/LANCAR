@@ -11,7 +11,7 @@ temuan tangan dari `docs/readiness-matrix-preserved.md`.
 <!-- BEGIN GENERATED: rute, kontrak, antrean review — jangan disunting tangan. -->
 
 **Tanggal pengukuran:** 2026-12-29 (UTC)
-**Branch:** `staging` (HEAD `99a84f80`)
+**Branch:** `staging` (HEAD `8c3e247c`)
 **Sumber angka:** `scripts/openapi_route_drift.mjs --json` (rute dan kontrak), glob spec di bawah, dan `docs/agent/review-queue/*.md`. Jalankan `python scripts/readiness-matrix.py` untuk membangun ulang bagian ini.
 
 ## Rute dan kontrak per layanan (terukur)
