@@ -451,7 +451,7 @@ func main() {
 	// API v1 — User Endpoints (requires JWT auth)
 	// ─────────────────────────────────────────────
 	mux.HandleFunc("/api/v1/auth/register", middleware.AuthChain(handler.RequireMethod(http.MethodPost, h.Register)))
-	mux.HandleFunc("/api/v1/auth/pin/set", middleware.AuthChain(h.SetPIN))
+	mux.HandleFunc("/api/v1/auth/pin/set", middleware.AuthChain(handler.RequireMethod(http.MethodPost, h.SetPIN)))
 	mux.HandleFunc("/api/v1/auth/2fa/setup", middleware.AuthChain(h.Setup2FA))
 	mux.HandleFunc("/api/v1/auth/2fa/verify", middleware.AuthChain(h.Verify2FA))
 	mux.HandleFunc("/api/v1/users/me", middleware.AuthChain(h.GetMe))
@@ -461,7 +461,7 @@ func main() {
 	// ─────────────────────────────────────────────
 	// API v1 — Storage Endpoints (requires JWT auth)
 	// ─────────────────────────────────────────────
-	mux.HandleFunc("/api/v1/auth/presign", middleware.AuthChain(s3PresignHandler.GeneratePresignedURL))
+	mux.HandleFunc("/api/v1/auth/presign", middleware.AuthChain(handler.RequireMethod(http.MethodGet, s3PresignHandler.GeneratePresignedURL)))
 
 	// ─────────────────────────────────────────────
 	// API v1 — Courier Endpoints (requires JWT auth)

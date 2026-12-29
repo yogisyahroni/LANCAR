@@ -57,6 +57,8 @@ func TestAuthRouteMethodGuardsBatch3(t *testing.T) {
 		{"VerifyKTP", http.MethodPost, h.VerifyKTP, http.MethodGet, "/api/v1/couriers/verify-ktp"},
 		{"GetAuditLogs", http.MethodGet, h.GetAuditLogs, http.MethodPost, "/api/v1/admin/audit-logs"},
 		{"ListCouriers", http.MethodGet, h.ListCouriers, http.MethodPost, "/api/v1/admin/couriers"},
+		{"SetPIN", http.MethodPost, h.SetPIN, http.MethodGet, "/api/v1/auth/pin/set"},
+		{"Presign", http.MethodGet, func(w http.ResponseWriter, r *http.Request) {}, http.MethodPost, "/api/v1/auth/presign"},
 	}
 
 	for _, tc := range cases {
@@ -144,6 +146,8 @@ func TestMethodGuardsWiredInMain(t *testing.T) {
 		`"/api/v1/couriers/verify-ktp"`,
 		`"/api/v1/admin/audit-logs"`,
 		`"/api/v1/admin/couriers"`,
+		`"/api/v1/auth/pin/set"`,
+		`"/api/v1/auth/presign"`,
 	}
 	for _, route := range wired {
 		idx := strings.Index(src, "mux.HandleFunc("+route+",")
