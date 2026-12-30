@@ -47,5 +47,22 @@ export function registerPaymentRoutes(app: Express, deps: GatewayDeps) {
     }
   }));
 
+  // Public DOKU Checkout notifications handled by Payment Service.
+  app.use('/api/v1/payments/doku', providerWebhookLimiter);
+  app.use(createProxyMiddleware({
+    pathFilter: '/api/v1/payments/doku',
+    target: PAYMENT_SERVICE_URL,
+    changeOrigin: true,
+    pathRewrite: {
+      '^/api/v1/payments/doku': '/webhooks/doku'
+    },
+    on: {
+      proxyReq: (proxyReq: any, req: any) => {
+        logProxyForward('payment_doku_webhook', req, PAYMENT_SERVICE_URL);
+        prepareProxyRequest(proxyReq, req);
+      }
+    }
+  }));
+
   // Routing Service
 }

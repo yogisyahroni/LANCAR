@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"tembus/integration-gateway/internal/domain"
 	"time"
@@ -21,6 +22,8 @@ import (
 // It is deliberately configuration-driven; credentials are never logged.
 type DokuProvider struct {
 	baseURL, clientID, secret string
+	notificationURL           string
+	paymentMethods            []string
 	client                    *http.Client
 }
 
@@ -37,7 +40,30 @@ func NewDokuProvider() *DokuProvider {
 	if base == "" {
 		base = "https://api-sandbox.doku.com"
 	}
-	return &DokuProvider{baseURL: base, clientID: os.Getenv("DOKU_CLIENT_ID"), secret: os.Getenv("DOKU_SECRET_KEY"), client: &http.Client{Timeout: 15 * time.Second}}
+	return &DokuProvider{
+		baseURL:         base,
+		clientID:        os.Getenv("DOKU_CLIENT_ID"),
+		secret:          os.Getenv("DOKU_SECRET_KEY"),
+		notificationURL: strings.TrimSpace(os.Getenv("DOKU_NOTIFICATION_URL")),
+		paymentMethods:  dokuPaymentMethods(),
+		client:          &http.Client{Timeout: 15 * time.Second},
+	}
+}
+
+// dokuPaymentMethods reads the comma separated channel list. An empty list
+// leaves the choice to the DOKU Dashboard instead of narrowing it silently.
+func dokuPaymentMethods() []string {
+	raw := strings.TrimSpace(os.Getenv("DOKU_PAYMENT_METHODS"))
+	if raw == "" {
+		return nil
+	}
+	methods := make([]string, 0, 4)
+	for _, part := range strings.Split(raw, ",") {
+		if method := strings.ToUpper(strings.TrimSpace(part)); method != "" {
+			methods = append(methods, method)
+		}
+	}
+	return methods
 }
 
 func (d *DokuProvider) configured() error {
@@ -57,7 +83,20 @@ func (d *DokuProvider) CreateInvoice(ctx context.Context, req domain.InvoiceRequ
 	if req.Amount <= 0 {
 		return nil, errors.New("DOKU requires a positive invoice amount")
 	}
-	payload := map[string]any{"order": map[string]any{"invoice_number": req.ReferenceID, "amount": req.Amount}, "payment": map[string]any{"payment_due_date": 60}, "customer": map[string]any{"name": req.CustomerName, "email": req.CustomerEmail}}
+	payment := map[string]any{"payment_due_date": dokuDueDateMinutes()}
+	if len(d.paymentMethods) > 0 {
+		payment["payment_method_types"] = d.paymentMethods
+	}
+	payload := map[string]any{
+		"order":   map[string]any{"invoice_number": req.ReferenceID, "amount": req.Amount},
+		"payment": payment,
+	}
+	if d.notificationURL != "" {
+		// The Dashboard notification page is not writable on every sandbox
+		// account, so the per-request override is what actually delivers the
+		// webhook for this integration.
+		payload["additional_info"] = map[string]any{"override_notification_url": d.notificationURL}
+	}
 	var out dokuCheckoutResponse
 	if err := d.call(ctx, http.MethodPost, "/checkout/v1/payment", payload, &out); err != nil {
 		return nil, err
@@ -66,6 +105,18 @@ func (d *DokuProvider) CreateInvoice(ctx context.Context, req domain.InvoiceRequ
 		return nil, errors.New("doku checkout response did not include response.payment.url")
 	}
 	return &domain.InvoiceResponse{InvoiceURL: out.Response.Payment.URL}, nil
+}
+
+func dokuDueDateMinutes() int {
+	value := strings.TrimSpace(os.Getenv("DOKU_PAYMENT_DUE_MINUTES"))
+	if value == "" {
+		return 60
+	}
+	minutes, err := strconv.Atoi(value)
+	if err != nil || minutes <= 0 {
+		return 60
+	}
+	return minutes
 }
 
 func (d *DokuProvider) CreateDisbursement(context.Context, domain.DisbursementRequest) (*domain.DisbursementResponse, error) {

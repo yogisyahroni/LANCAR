@@ -209,7 +209,10 @@ const directProxyPolicies: DirectProxyPolicy[] = [
     bulkhead: new Bulkhead(resolveBulkheadLimit('admin-service')), observeResponse: true,
   },
   {
-    matches: (path) => path.startsWith('/api/v1/payments/midtrans') || path.startsWith('/api/v1/payments/xendit'),
+    matches: (path) =>
+      path.startsWith('/api/v1/payments/midtrans') ||
+      path.startsWith('/api/v1/payments/xendit') ||
+      path.startsWith('/api/v1/payments/doku'),
     serviceName: 'payment-service', breaker: paymentBreaker,
     bulkhead: new Bulkhead(resolveBulkheadLimit('payment-service')), observeResponse: true,
   },
