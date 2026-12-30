@@ -114,7 +114,11 @@ def marked_region(gate: dict, entries: list[dict]) -> str:
     lines.append("<!-- BEGIN GENERATED: rute, kontrak, antrean review — jangan disunting tangan. -->")
     lines.append("")
     lines.append(f"**Tanggal pengukuran:** {now.strftime('%Y-%m-%d')} (UTC)")
-    lines.append(f"**Branch:** `staging` (HEAD `{head_sha()}`)")
+    # Do not embed HEAD in the generated body: committing the generated matrix
+    # changes HEAD and would make the next --check fail solely because of its
+    # own commit. The commit SHA remains available from the invoking command and
+    # is recorded in the evidence/closure documents.
+    lines.append("**Branch:** `staging`")
     lines.append(
         "**Sumber angka:** `scripts/openapi_route_drift.mjs --json` (rute dan kontrak), "
         "glob spec di bawah, dan `docs/agent/review-queue/*.md`. Jalankan "
