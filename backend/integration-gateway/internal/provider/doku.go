@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -21,6 +22,14 @@ import (
 type DokuProvider struct {
 	baseURL, clientID, secret string
 	client                    *http.Client
+}
+
+type dokuCheckoutResponse struct {
+	Response struct {
+		Payment struct {
+			URL string `json:"url"`
+		} `json:"payment"`
+	} `json:"response"`
 }
 
 func NewDokuProvider() *DokuProvider {
@@ -42,16 +51,19 @@ func (d *DokuProvider) CreateInvoice(ctx context.Context, req domain.InvoiceRequ
 	if err := d.configured(); err != nil {
 		return nil, err
 	}
-	payload := map[string]any{"order": map[string]any{"invoice_number": req.ReferenceID, "amount": req.Amount, "currency": "IDR"}, "customer": map[string]any{"name": req.CustomerName, "email": req.CustomerEmail}}
-	var out struct {
-		Response struct {
-			Payment struct {
-				URL string `json:"url"`
-			} `json:"payment"`
-		} `json:"response"`
+	if strings.TrimSpace(req.ReferenceID) == "" {
+		return nil, errors.New("DOKU requires invoice reference_id")
 	}
+	if req.Amount <= 0 {
+		return nil, errors.New("DOKU requires a positive invoice amount")
+	}
+	payload := map[string]any{"order": map[string]any{"invoice_number": req.ReferenceID, "amount": req.Amount}, "payment": map[string]any{"payment_due_date": 60}, "customer": map[string]any{"name": req.CustomerName, "email": req.CustomerEmail}}
+	var out dokuCheckoutResponse
 	if err := d.call(ctx, http.MethodPost, "/checkout/v1/payment", payload, &out); err != nil {
 		return nil, err
+	}
+	if strings.TrimSpace(out.Response.Payment.URL) == "" {
+		return nil, errors.New("doku checkout response did not include response.payment.url")
 	}
 	return &domain.InvoiceResponse{InvoiceURL: out.Response.Payment.URL}, nil
 }
@@ -68,7 +80,11 @@ func (d *DokuProvider) call(ctx context.Context, method, path string, payload an
 	requestID := fmt.Sprintf("%d", time.Now().UnixNano())
 	timestamp := time.Now().UTC().Format(time.RFC3339)
 	digest := sha256.Sum256(body)
-	component := d.clientID + ":" + requestID + ":" + timestamp + ":" + path + ":" + base64.StdEncoding.EncodeToString(digest[:])
+	component := "Client-Id:" + d.clientID + "\n" +
+		"Request-Id:" + requestID + "\n" +
+		"Request-Timestamp:" + timestamp + "\n" +
+		"Request-Target:" + path + "\n" +
+		"Digest:" + base64.StdEncoding.EncodeToString(digest[:])
 	mac := hmac.New(sha256.New, []byte(d.secret))
 	_, _ = mac.Write([]byte(component))
 	req, err := http.NewRequestWithContext(ctx, method, d.baseURL+path, bytes.NewReader(body))
@@ -86,7 +102,10 @@ func (d *DokuProvider) call(ctx context.Context, method, path string, payload an
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("doku rejected request with status %d", resp.StatusCode)
+		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		// DOKU error bodies are useful for sandbox contract debugging, but do not
+		// include request credentials or signed headers in this message.
+		return fmt.Errorf("doku rejected request with status %d: %s", resp.StatusCode, strings.TrimSpace(string(errBody)))
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }
