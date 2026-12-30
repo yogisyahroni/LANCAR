@@ -1,6 +1,6 @@
 # REVIEW DIGEST — antrean review LANCAR
 
-Dibangkitkan `scripts/review-digest.py` pada 2026-12-29 (UTC). **Jangan disunting tangan.**
+Dibangkitkan `scripts/review-digest.py` pada 2026-12-30 (UTC). **Jangan disunting tangan.**
 
 Antrean ini berisi perubahan yang sudah boleh berada di `staging` tetapi **belum boleh ke
 produksi** sampai pemilik membersihkannya (`AGENTS.md` §14.10). Agent tidak berwenang
