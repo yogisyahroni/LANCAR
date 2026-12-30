@@ -28,11 +28,11 @@ type PaymentProvider interface {
 }
 
 type InvoiceRequest struct {
-	ReferenceID   string
-	Amount        int64
-	Description   string
-	CustomerName  string
-	CustomerEmail string
+	ReferenceID   string `json:"reference_id"`
+	Amount        int64  `json:"amount"`
+	Description   string `json:"description"`
+	CustomerName  string `json:"customer_name"`
+	CustomerEmail string `json:"customer_email"`
 }
 
 type InvoiceResponse struct {
