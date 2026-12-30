@@ -30,7 +30,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     -ldflags="-s -w -extldflags '-static'" \
     -trimpath \
     -o /bin/integration-gateway \
-    ./cmd/api/main.go
+    ./cmd/api
 
 # Stage 2: Final (minimal attack surface)
 FROM alpine:3.22
