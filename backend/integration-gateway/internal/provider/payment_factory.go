@@ -11,6 +11,7 @@ import (
 var (
 	midtransProv domain.PaymentProvider
 	xenditProv   domain.PaymentProvider
+	dokuProv     domain.PaymentProvider
 	once         sync.Once
 )
 
@@ -18,6 +19,7 @@ func initProviders() {
 	once.Do(func() {
 		midtransProv = NewMidtransProvider()
 		xenditProv = NewXenditProvider()
+		dokuProv = NewDokuProvider()
 	})
 }
 
@@ -34,6 +36,8 @@ func GetPaymentProvider(providerName string) (domain.PaymentProvider, error) {
 		return midtransProv, nil
 	case "xendit":
 		return xenditProv, nil
+	case "doku":
+		return dokuProv, nil
 	default:
 		// Silently selecting an acquirer would charge through a provider the
 		// caller never asked for, so an unknown name is an error.
