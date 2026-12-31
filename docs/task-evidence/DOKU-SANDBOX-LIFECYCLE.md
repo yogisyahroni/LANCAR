@@ -47,6 +47,15 @@ HMAC-SHA256 base64, prefixed `HMACSHA256=`.
 INFERRED: QRIS is not enabled for this merchant's Checkout product even though
 `Settings > QRIS` shows `Active`; the two settings are separate surfaces.
 
+Official DOKU QRIS documentation clarifies the root cause: **QRIS is not
+supported in DOKU Sandbox**. QRIS registration, credentials, and transaction
+simulation are production-only. Therefore a QRIS sandbox test cannot be made to
+pass by changing the Checkout payload or by using the MCP server; the merchant
+must activate/verify QRIS in the live environment before testing it.
+
+Source read 2026-12-31:
+https://docs.doku.com/get-started/manage-business/manage-payment-methods/qris.md
+
 ## 3. Webhook signature verification
 
 Unsigned and forged signatures must be rejected; a correctly signed body must be
@@ -113,5 +122,8 @@ Checkout VA/QRIS transaction in this sandbox account is eligible.
 - Real DOKU-delivered payment notification (`SUCCESS`).
 - `EXPIRED` transition.
 - Refund execution.
+
+QRIS Sandbox test: NOT_APPLICABLE (official DOKU documentation says QRIS is not
+supported in Sandbox). QRIS production test remains OWNER_REQUIRED.
 
 These require a completed eligible transaction on the DOKU side.
