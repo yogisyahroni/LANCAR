@@ -8,7 +8,7 @@
 # The gauge shapes mirror what the admin-service cost observability worker
 # publishes: tembus_finops_* labelled by environment (and window for spend).
 rule_files:
-  - ../prometheus-rules.yaml
+  - ../../deploy/prometheus-rules.yaml
 
 evaluation_interval: 1m
 

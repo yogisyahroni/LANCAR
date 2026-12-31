@@ -11,9 +11,9 @@ groups:
         data:
           - refId: A
             relativeTimeRange: { from: 300, to: 0 }
-            datasourceUid: prometheus
+            datasourceUid: tembus-prometheus
             model:
-              expr: 'histogram_quantile(0.95, sum(rate(http_server_duration_seconds_bucket[5m])) by (le, http_route))'
+              expr: 'histogram_quantile(0.95, sum by (le, http_route) (rate(tembus_http_server_request_duration_seconds_bucket[5m])))'
               instant: true
           - refId: B
             relativeTimeRange: { from: 300, to: 0 }
@@ -37,9 +37,9 @@ groups:
         data:
           - refId: A
             relativeTimeRange: { from: 300, to: 0 }
-            datasourceUid: prometheus
+            datasourceUid: tembus-prometheus
             model:
-              expr: 'sum(rate(http_server_duration_seconds_count{http_status_code=~"5.."}[5m])) by (http_route) / sum(rate(http_server_duration_seconds_count[5m])) by (http_route)'
+              expr: 'sum by (http_route) (rate(tembus_http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m])) / sum by (http_route) (rate(tembus_http_server_request_duration_seconds_count[5m]))'
               instant: true
           - refId: B
             relativeTimeRange: { from: 300, to: 0 }
@@ -63,9 +63,9 @@ groups:
         data:
           - refId: A
             relativeTimeRange: { from: 3600, to: 0 }
-            datasourceUid: prometheus
+            datasourceUid: tembus-prometheus
             model:
-              expr: '(1 - (sum(rate(http_server_duration_seconds_count{http_status_code!~"5.."}[1h])) / sum(rate(http_server_duration_seconds_count[1h])))) / (1 - 0.999)'
+              expr: '(1 - (sum(rate(tembus_http_server_request_duration_seconds_count{http_response_status_code!~"5.."}[1h])) / sum(rate(tembus_http_server_request_duration_seconds_count[1h])))) / (1 - 0.999)'
               instant: true
           - refId: B
             relativeTimeRange: { from: 3600, to: 0 }

@@ -8,7 +8,7 @@
 # The series mirror what the order-service SLA worker publishes: per
 # zone_id/courier_id on-time buckets plus a per-zone breach counter.
 rule_files:
-  - ../prometheus-rules.yaml
+  - ../../deploy/prometheus-rules.yaml
 
 evaluation_interval: 1m
 

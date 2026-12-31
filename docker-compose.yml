@@ -125,13 +125,19 @@ services:
     image: redis:7-alpine
     container_name: tembus-redis
     restart: unless-stopped
-    command: redis-server --appendonly yes --requirepass "${REDIS_PASSWORD:-}"
+    # Fail closed: an empty password plus a wildcard published port exposes
+    # session/cache data to every host on the network.
+    command: redis-server --appendonly yes --requirepass "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"
+    environment:
+      # Injected so the healthcheck can authenticate without exposing the
+      # secret in the process arguments (`redis-cli -a` warns on argv).
+      REDIS_PASSWORD: "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
       - tembus-redis-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD}\" ping | grep PONG"]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -346,7 +352,7 @@ services:
       # ─── Semua koneksi DB WAJIB via PgBouncer (port 6432) ──────────────
       DATABASE_URL: "postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-1234}@pgbouncer:6432/tembus_session?sslmode=disable&search_path=public"
       READ_DATABASE_URL: "postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-1234}@pgbouncer:6432/tembus_session?sslmode=disable&search_path=public"
-      REDIS_URL: "redis://redis:6379"
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379"
       AUTH_PORT: ${AUTH_PORT:-8081}
       JWT_SECRET: ${JWT_SECRET:-changeme_in_production_min32chars}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-changeme_refresh_min32chars}
@@ -548,6 +554,19 @@ services:
   # ─────────────────────────────────────────────
   # ADMIN SERVICE — Node.js / TypeScript
   # ─────────────────────────────────────────────
+  admin-uploads-init:
+    build:
+      context: ./backend/admin-service
+      dockerfile: Dockerfile
+    container_name: tembus-admin-uploads-init
+    user: "0:0"
+    restart: "no"
+    command: ["sh", "-c", "chown -R 101:102 /app/public/uploads"]
+    volumes:
+      - tembus-admin-uploads:/app/public/uploads
+    networks:
+      - tembus-net
+
   admin-service:
     build:
       context: ./backend/admin-service
@@ -562,10 +581,12 @@ services:
         condition: service_started
       redis:
         condition: service_healthy
+      admin-uploads-init:
+        condition: service_completed_successfully
     environment:
       DATABASE_URL: "${ADMIN_DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-1234}@pgbouncer:6432/${POSTGRES_DB:-tembus}?sslmode=disable&search_path=public}"
       READ_DATABASE_URL: "${ADMIN_READ_DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-1234}@pgbouncer:6432/${POSTGRES_DB:-tembus}?sslmode=disable&search_path=public}"
-      REDIS_URL: "redis://redis:6379"
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379"
       SOCKET_REDIS_ADAPTER_ENABLED: ${SOCKET_REDIS_ADAPTER_ENABLED:-true}
       PG_POOL_MAX: ${ADMIN_PG_POOL_MAX:-20}
       PG_READ_POOL_MAX: ${ADMIN_PG_READ_POOL_MAX:-30}
@@ -729,7 +750,7 @@ services:
     environment:
       DATABASE_URL: "postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-1234}@pgbouncer:6432/tembus_session?sslmode=disable&search_path=public"
       READ_DATABASE_URL: "postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-1234}@pgbouncer:6432/tembus_session?sslmode=disable&search_path=public"
-      REDIS_URL: "redis://redis:6379"
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379"
       ROUTING_PORT: 8082
       ROUTING_SERVICE_PORT: 8082
       ENVIRONMENT: ${ENVIRONMENT:-development}
@@ -773,7 +794,7 @@ services:
     environment:
       DATABASE_URL: "postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-1234}@pgbouncer:6432/tembus_session?sslmode=disable&search_path=public"
       READ_DATABASE_URL: "postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-1234}@pgbouncer:6432/tembus_session?sslmode=disable&search_path=public"
-      REDIS_URL: "redis://redis:6379"
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379"
       ORDER_PORT: ${ORDER_PORT:-8083}
       TRANSACTION_MAX_INFLIGHT: ${TRANSACTION_MAX_INFLIGHT:-64}
       # Defaults match the production-safe ceilings. A load-test window may
@@ -894,7 +915,7 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: "postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-1234}@pgbouncer:6432/tembus_session?sslmode=disable&search_path=public"
-      REDIS_URL: "redis://redis:6379"
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379"
       PAYMENT_PORT: ${PAYMENT_PORT:-8084}
       ENVIRONMENT: ${ENVIRONMENT:-development}
       ACTIVE_PAYMENT_PROVIDER: ${ACTIVE_PAYMENT_PROVIDER:-midtrans}
@@ -928,8 +949,9 @@ services:
     container_name: tembus-redis-ui
     restart: unless-stopped
     environment:
-      REDIS_HOSTS: "local:redis:6379"
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      # redis-commander expects the credential inside the host connection
+      # string; it does not read REDIS_PASSWORD when REDIS_HOSTS is set.
+      REDIS_HOSTS: "local:redis:6379:0:${REDIS_PASSWORD:?REDIS_PASSWORD is required}"
     ports:
       - "8085:8081"
     depends_on:
@@ -991,7 +1013,7 @@ services:
       ML_SERVICE_URL: ${ML_SERVICE_URL:-http://ml-service:8100}
       # Always use the compose-network Redis hostname. The root .env may carry
       # localhost for host-side tools, which is unreachable from this container.
-      REDIS_URL: "redis://redis:6379"
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379"
       # merchant-service di-containerize (tembus-merchant) — alamat internal docker network
       MERCHANT_SERVICE_URL: ${MERCHANT_SERVICE_URL:-http://merchant-service:8085}
       GATEWAY_PORT: 8080

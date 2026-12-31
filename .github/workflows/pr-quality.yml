@@ -236,6 +236,14 @@ jobs:
             --entrypoint promtool \
             prom/prometheus:v3.5.0 \
             check rules /etc/prometheus/rules/prometheus-rules.yaml /etc/prometheus/rules/slo.yaml
+          for test_file in observability/tests/*-rules.test.yml; do
+            docker run --rm \
+              -v "${{ github.workspace }}/observability:/etc/prometheus/tests:ro" \
+              -v "${{ github.workspace }}/deploy/observability:/etc/prometheus/deploy:ro" \
+              --entrypoint promtool \
+              prom/prometheus:v3.5.0 \
+              test rules "/etc/prometheus/tests/tests/$(basename "$test_file")"
+          done
 
   sre-reliability-quality:
     name: SRE Reliability Contract
