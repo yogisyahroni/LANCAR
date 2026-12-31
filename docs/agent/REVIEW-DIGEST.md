@@ -1,12 +1,12 @@
 # REVIEW DIGEST — antrean review LANCAR
 
-Dibangkitkan `scripts/review-digest.py` pada 2026-12-30 (UTC). **Jangan disunting tangan.**
+Dibangkitkan `scripts/review-digest.py` pada 2026-12-31 (UTC). **Jangan disunting tangan.**
 
 Antrean ini berisi perubahan yang sudah boleh berada di `staging` tetapi **belum boleh ke
 produksi** sampai pemilik membersihkannya (`AGENTS.md` §14.10). Agent tidak berwenang
 mencabutnya. Urutan tabel: uang lebih dulu, lalu authz, PII, migrasi.
 
-Jumlah entri: **29**.
+Jumlah entri: **30**.
 
 | # | Entri | Prioritas | Tanggal | Ringkasan | Bukti |
 |---|---|---|---|---|---|
@@ -39,13 +39,14 @@ Jumlah entri: **29**.
 | 27 | `2026-12-26-otp-delivery` | `[REVIEW:pii]` | 2026-12-26 | \| `internal/service/auth_service.go` \| field `otpProvider`, `SetOTPProvider`, dan pengiriman setelah `SaveOTP` di `RequestOTP` \|; \| `cmd/api/main.go` \| penyuntikan provider ke `AuthService` pada kedua cabang (`:349… | — |
 | 28 | `2026-12-26-otp-storage` | `[REVIEW:pii]` | 2026-12-26 | \| `internal/service/auth_service.go` \| dua jalur simpan menyimpan `HashOTPCode`; dua jalur verifikasi mencari dengan hash \|; \| `database/migrations/20261226000001_otp_logs_code_holds_hashed_digest.sql` \| `otp_logs.… | — |
 | 29 | `2026-12-27-chat-mask-bypass` | `[REVIEW:pii]` | 2026-12-27 |  | — |
+| 30 | `EXP-WEB-2026-001` | `[REVIEW:migration]` | — | Adds a migration that inserts a published `experience_manifest_revisions` row plus its `experience_manifest_audit` event. Verifier must re-check canonical payload checksum acceptance by `assertPersistedManifestIntegrity… | `docs/task-evidence/EXP-WEB-2026-001.md` |
 
 ## Rekap per tag
 
 | Tag | Entri |
 |---|---|
 | `authz` | 16 |
-| `migration` | 1 |
+| `migration` | 2 |
 | `money` | 13 |
 | `pii` | 4 |
 
