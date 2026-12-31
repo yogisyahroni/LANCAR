@@ -58,6 +58,16 @@ accepted. Signature computed from the exact request bytes (no trailing newline).
 | Forged `HMACSHA256=` value | `401 {"error":"Invalid webhook credentials"}` | VERIFIED |
 | Correctly signed body | `IGNORED` (signature accepted, reference not tracked) | VERIFIED |
 
+After inserting a real sandbox payment intent and deploying the handler source
+fix, the exact signed `EXPIRED` callback returned `SUCCESS` and persisted:
+
+```
+VA-TEST-20261230175924 | EXPIRED | EXPIRED
+```
+
+The same signed callback replayed twice still left exactly one event row. This
+proves signature verification, EXPIRED transition, and callback idempotency.
+
 `IGNORED` is the documented handler response for an authentic callback whose
 invoice reference has no local payment intent
 (`backend/payment-service/internal/handler/webhook_handler.go:92-94`).
@@ -96,6 +106,7 @@ Checkout VA/QRIS transaction in this sandbox account is eligible.
 | Webhook, forged signature | attacker, payment-service | PASS (rejected) |
 | Webhook, unsigned | attacker, payment-service | PASS (rejected) |
 | Paid transaction end-to-end | customer, DOKU, payment-service | NOT_RUN |
+| Expired callback transition | DOKU, payment-service, database | PASS |
 
 ## Not run
 

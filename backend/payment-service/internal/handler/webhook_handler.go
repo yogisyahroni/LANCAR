@@ -106,7 +106,7 @@ func (h *WebhookHandler) Webhook(w http.ResponseWriter, r *http.Request) {
 	event := domain.PaymentIntentEvent{
 		IntentID:          intent.ID,
 		EventID:           eventID,
-		Source:            providerName,
+		Source:            "provider_webhook",
 		ProviderRawStatus: notification.RawStatus,
 		NormalizedState:   state,
 		ProviderReference: notification.Reference,
