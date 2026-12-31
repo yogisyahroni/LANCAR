@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"tembus/payment-service/internal/featureflags"
 	"time"
 
@@ -27,11 +28,11 @@ func createInvoiceViaGateway(ctx context.Context, orderID string, grossAmountIDR
 	internalAPIKey := os.Getenv("INTERNAL_API_KEY")
 
 	payload := map[string]any{
-		"ReferenceID":   orderID,
-		"Amount":        float64(grossAmountIDR),
-		"Description":   "wallet_topup",
-		"CustomerName":  userID.String(),
-		"CustomerEmail": "",
+		"reference_id":   orderID,
+		"amount":         grossAmountIDR,
+		"description":    "wallet_topup",
+		"customer_name":  userID.String(),
+		"customer_email": "",
 	}
 
 	body, err := json.Marshal(payload)
@@ -48,8 +49,11 @@ func createInvoiceViaGateway(ctx context.Context, orderID string, grossAmountIDR
 		req.Header.Set("X-Internal-Api-Key", internalAPIKey)
 	}
 
-	// Check Feature Flag for Payment Provider
-	if flagReader != nil {
+	// Explicit runtime provider wins. Feature flags remain a compatibility
+	// fallback for deployments that still route only Midtrans/Xendit.
+	if configured := strings.ToLower(strings.TrimSpace(os.Getenv("ACTIVE_PAYMENT_PROVIDER"))); configured != "" {
+		req.Header.Set("X-Payment-Provider", configured)
+	} else if flagReader != nil {
 		flag, err := flagReader.GetFlag(ctx, "payment_provider_xendit")
 		if err == nil && flag != nil && flag.IsEnabled {
 			req.Header.Set("X-Payment-Provider", "xendit")
@@ -88,8 +92,8 @@ func createInvoiceViaGateway(ctx context.Context, orderID string, grossAmountIDR
 		return invoiceResponse{}, fmt.Errorf("failed to parse gateway response: %w", err)
 	}
 
-	if result.Token == "" {
-		return invoiceResponse{}, errors.New("gateway response did not include token")
+	if result.Token == "" && result.InvoiceURL == "" {
+		return invoiceResponse{}, errors.New("gateway response did not include token or invoice URL")
 	}
 
 	return result, nil

@@ -897,6 +897,7 @@ services:
       REDIS_URL: "redis://redis:6379"
       PAYMENT_PORT: ${PAYMENT_PORT:-8084}
       ENVIRONMENT: ${ENVIRONMENT:-development}
+      ACTIVE_PAYMENT_PROVIDER: ${ACTIVE_PAYMENT_PROVIDER:-midtrans}
       INTERNAL_PAYMENT_API_KEY: ${INTERNAL_PAYMENT_API_KEY:-${INTERNAL_API_KEY:?INTERNAL_API_KEY must be supplied by the deployment secret manager}}
       # Acquirer credentials. A provider with no credentials stays unregistered,
       # so it can neither route a payment nor accept a webhook it cannot verify.
