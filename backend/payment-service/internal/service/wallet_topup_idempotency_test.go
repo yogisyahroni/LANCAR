@@ -44,3 +44,24 @@ func TestTopUpSessionFromTransactionRejectsMissingProviderData(t *testing.T) {
 		t.Fatal("expected missing provider data to fail closed")
 	}
 }
+
+func TestTopUpSessionFromTransactionAcceptsInvoiceUrlOnlyForDoku(t *testing.T) {
+	tx := &domain.WalletTransaction{
+		Type:        domain.TypeDeposit,
+		Amount:      20_000,
+		Fee:         0,
+		ReferenceID: "TOPUP-doku-url-only",
+		Metadata: map[string]any{
+			"invoice_url":    "https://staging.doku.com/checkout-link-v2/example",
+			"total_paid_idr": float64(20_000),
+		},
+	}
+
+	session, err := topUpSessionFromTransaction(tx)
+	if err != nil {
+		t.Fatalf("DOku URL-only replay must be accepted: %v", err)
+	}
+	if session.SnapToken != "" || session.InvoiceURL == "" || session.Total != 20_000 {
+		t.Fatalf("unexpected DOKU replay session: %+v", session)
+	}
+}

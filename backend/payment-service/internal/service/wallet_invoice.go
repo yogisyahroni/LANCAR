@@ -18,6 +18,7 @@ import (
 type invoiceResponse struct {
 	Token      string `json:"Token"`
 	InvoiceURL string `json:"InvoiceURL"`
+	Provider   string `json:"-"`
 }
 
 func createInvoiceViaGateway(ctx context.Context, orderID string, grossAmountIDR int64, userID uuid.UUID, flagReader featureflags.FlagReader) (invoiceResponse, error) {
@@ -57,11 +58,14 @@ func createInvoiceViaGateway(ctx context.Context, orderID string, grossAmountIDR
 
 	// Explicit runtime provider wins. Feature flags remain a compatibility
 	// fallback for deployments that still route only Midtrans/Xendit.
+	provider := "midtrans"
 	if configured := strings.ToLower(strings.TrimSpace(os.Getenv("ACTIVE_PAYMENT_PROVIDER"))); configured != "" {
+		provider = configured
 		req.Header.Set("X-Payment-Provider", configured)
 	} else if flagReader != nil {
 		flag, err := flagReader.GetFlag(ctx, "payment_provider_xendit")
 		if err == nil && flag != nil && flag.IsEnabled {
+			provider = "xendit"
 			req.Header.Set("X-Payment-Provider", "xendit")
 		} else {
 			req.Header.Set("X-Payment-Provider", "midtrans")
@@ -101,6 +105,7 @@ func createInvoiceViaGateway(ctx context.Context, orderID string, grossAmountIDR
 	if result.Token == "" && result.InvoiceURL == "" {
 		return invoiceResponse{}, errors.New("gateway response did not include token or invoice URL")
 	}
+	result.Provider = provider
 
 	return result, nil
 }

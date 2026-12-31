@@ -94,7 +94,7 @@ export default function WalletWidget({ isCollapsed }: WalletWidgetProps) {
     setIsSubmitting(true);
     try {
       const result = await topUp(numAmount);
-      if (window.snap) {
+      if (result.snap_token && window.snap) {
         window.snap.pay(result.snap_token, {
           onSuccess: function() {
             showNotification('success', 'Top up saldo berhasil ditambahkan!');
@@ -113,6 +113,8 @@ export default function WalletWidget({ isCollapsed }: WalletWidgetProps) {
             clientLog.debug('Snap popup closed');
           }
         });
+      } else if (result.invoice_url) {
+        window.location.assign(result.invoice_url);
       } else {
         showNotification('error', 'Payment Gateway belum siap. Silakan coba beberapa saat lagi.');
       }

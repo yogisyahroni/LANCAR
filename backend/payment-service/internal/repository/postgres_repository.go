@@ -337,8 +337,8 @@ func (r *postgresWalletRepository) CreateTransaction(ctx context.Context, tx *do
 
 	query := `INSERT INTO ` + table + ` (wallet_id, type, amount, fee, status, reference_id, metadata) 
 	          VALUES ($1, $2, $3, $4, $5, $6, $7) 
-	          ON CONFLICT (wallet_id, type, reference_id)
-	          WHERE reference_id IS NOT NULL AND reference_id <> ''
+	          ON CONFLICT (reference_id)
+          WHERE type = 'DEPOSIT' AND reference_id LIKE 'TOPUP-%'
 	          DO NOTHING
 	          RETURNING id, created_at, updated_at`
 

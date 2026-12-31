@@ -8,7 +8,10 @@ interface WalletState {
   isLoading: boolean;
   error: string | null;
   fetchBalance: () => Promise<void>;
-  topUp: (amount: number, idempotencyKey?: string) => Promise<{ snap_token: string }>;
+  topUp: (amount: number, idempotencyKey?: string) => Promise<{
+    snap_token?: string;
+    invoice_url?: string;
+  }>;
   withdraw: (details: { 
     amount: number; 
     bank_name?: string; 

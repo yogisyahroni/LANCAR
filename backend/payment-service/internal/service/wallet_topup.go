@@ -89,7 +89,7 @@ func (s *walletService) CreateTopUp(ctx context.Context, userID uuid.UUID, amoun
 		Metadata: map[string]any{
 			"source":          "wallet_topup",
 			"total_paid_idr":  totalAmountIDR,
-			"provider":        "midtrans_snap",
+			"provider":        invoice.Provider,
 			"idempotency_key": idempotencyKey,
 			"snap_token":      invoice.Token,
 			"invoice_url":     invoice.InvoiceURL,
@@ -116,7 +116,7 @@ func topUpSessionFromTransaction(tx *domain.WalletTransaction) (domain.TopUpSess
 	}
 	snapToken, _ := tx.Metadata["snap_token"].(string)
 	invoiceURL, _ := tx.Metadata["invoice_url"].(string)
-	if snapToken == "" || invoiceURL == "" {
+	if snapToken == "" && invoiceURL == "" {
 		return domain.TopUpSession{}, errors.New("existing top up session is missing provider invoice data")
 	}
 	total, _ := tx.Metadata["total_paid_idr"].(float64)
