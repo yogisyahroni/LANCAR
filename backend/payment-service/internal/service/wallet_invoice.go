@@ -25,7 +25,13 @@ func createInvoiceViaGateway(ctx context.Context, orderID string, grossAmountIDR
 	if gatewayURL == "" {
 		gatewayURL = "http://integration-gateway:8085"
 	}
-	internalAPIKey := os.Getenv("INTERNAL_API_KEY")
+	// The integration gateway authenticates internal calls with INTERNAL_API_KEY.
+	// Older deployments only set INTERNAL_PAYMENT_API_KEY, so accept it as a
+	// fallback instead of sending an empty header and receiving 401.
+	internalAPIKey := strings.TrimSpace(os.Getenv("INTERNAL_API_KEY"))
+	if internalAPIKey == "" {
+		internalAPIKey = strings.TrimSpace(os.Getenv("INTERNAL_PAYMENT_API_KEY"))
+	}
 
 	payload := map[string]any{
 		"reference_id":   orderID,
