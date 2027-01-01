@@ -84,3 +84,25 @@ PAYMENT-CALLBACK-EXCEPTIONS - Exception durable untuk callback pembayaran abnorm
 PAYMENT-INTENT-EXPIRY-WORKER - Expiry worker dan TTL configurable untuk payment intent (2027-01-01).md 1/1/2027 10:27:19 PM
 00 [em dash removed] Index.md                                                                                          1/1/2027 10:27:27 PM
 ```
+
+## Penutup PAYMENT-DISBURSEMENT-CALLBACK-SAFETY
+
+1. Commit kode `aad691b9d0b024c3888084b4c33233271c381045`, commit evidence `38e56a3fb6647e916f298abdb0a77582214b3bc8`, dan commit fix coverage `022893e37d6823c71cc2bf205b194fec1e9fd508` sudah di `origin/staging`.
+2. CI SHA `022893e37d6823c71cc2bf205b194fec1e9fd508`: `CI/CD Staging` 53165059900 success (38 success, 3 skipped, 0 failure), `Coverage Gate` 53165060028 success, `Task Evidence Gate` 53165059948 success, `Security Scan Pipeline` 53165059970 success. Job skipped di CI/CD Staging: `Authenticated Core Part A Contract`, `API Regression (k6)`, `E2E Browser Validation`.
+3. Catatan kegagalan yang diperbaiki: Coverage Gate pada SHA `38e56a3f` gagal karena group critical `disbursement` 89.33% di bawah floor 92.8%; fix `022893e3` menambah 4 test error path di `wallet_disbursement_error_path_test.go` dan pengukuran lokal group menjadi 142/150 statement (94.67%).
+4. Verifikasi lokal: test payment-service dengan PostgreSQL lokal `tests pass=346 fail=0 test_skips=0` (4 package tanpa test file); 5 skenario PostgreSQL disbursement PASS dua kali; 12 test unit disbursement/internal auto-disbursement PASS; test dispatch handler PASS; `go vet` exit 0; errcheck `0 issues`; line budget exit 0 `OK: 3262 tracked code files within budget (515 baselined)`; validator evidence exit 0; review digest exit 0; `git diff --check` exit 0.
+5. Status item tetap PARTIAL menunggu tanda tangan VERIFIER di `docs/agent/verification/PAYMENT-DISBURSEMENT-CALLBACK-SAFETY.md` dan clearance owner untuk `[REVIEW:money]` di `docs/agent/review-queue/2027-01-01-payment-disbursement-callback-safety.md`. Tidak ada migrasi atau perubahan schema bersama sehingga tidak perlu ack migrasi LEAD. Batasan: goroutine `Withdraw` penuh dengan gateway httptest belum diuji E2E; live Xendit sandbox dan metrik/alert konflik tetap release follow-up.
+6. Penutup graphify/vault: graphify update `Rebuilt: 23905 nodes, 42258 edges, 1880 communities`; export 1880 note ke `03 Resources\Graphify\LANCAR`; vault note `PAYMENT-DISBURSEMENT-CALLBACK-SAFETY - Callback disbursement idempoten dan aman (2027-01-01).md`; baris indeks proyek ditambahkan. Handoff ke VERIFIER dan LEAD dibuat.
+
+Bukti Step C:
+
+```text
+FullName      : E:\antigraviti google\SUDAH DEPLOY\LANCAR\.engram\graph.json
+Length        : 34302901
+LastWriteTime : 1/1/2027 11:38:17 PM
+
+PAYMENT-DISBURSEMENT-CALLBACK-SAFETY - Callback disbursement idempoten dan aman (2027-01-01).md        1/1/2027 11:38:35 PM
+00 [em dash removed] Index.md                                                                          1/1/2027 11:38:40 PM
+PAYMENT-INTENT-EXPIRY-WORKER - Expiry worker dan TTL configurable untuk payment intent (2027-01-01).md 1/1/2027 10:27:19 PM
+PAYMENT-CALLBACK-EXCEPTIONS - Exception durable untuk callback pembayaran abnormal (2027-01-01).md   1/1/2027 9:45:51 PM
+```
