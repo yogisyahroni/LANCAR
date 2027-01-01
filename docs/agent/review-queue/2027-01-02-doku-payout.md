@@ -28,5 +28,8 @@
   Kirimdoku HTTP 400 `BS02` karena partner/brand belum terdaftar di Kirim DOKU.
   Aktivasi butuh DOKU Sales/Integration (KD SNAP partner onboarding, approval ASPI);
   runbook ada di `docs/runbooks/doku-kirim-payout.md`. Worker rekonsiliasi pending dan
-  sumber phone beneficiary per user masih terbuka. Independen verifier belum menandatangani.
+  sumber phone beneficiary per user masih terbuka. VERIFIER independen sudah menandatangani
+  PASS untuk kode lokal di `docs/agent/verification/DOKU-PAYOUT.md` (termasuk 4 mutasi
+  jalur uang dan addendum test branch pending `a4eaacc7`); clearance owner belum diberikan,
+  entri ini tetap di review queue sampai pemilik mencabutnya.
 - evidence: docs/task-evidence/DOKU-PAYOUT.md
