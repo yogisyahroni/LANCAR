@@ -26,7 +26,8 @@ const server = app.listen(0, async () => {
     assert.strictEqual(payload.isBuffer, true);
     assert.strictEqual(payload.length, Buffer.byteLength(smallBody));
 
-    const huge = Buffer.alloc(PAYMENT_WEBHOOK_BODY_LIMIT_BYTES + 1, 0x61);
+    assert.strictEqual(PAYMENT_WEBHOOK_BODY_LIMIT_BYTES, 1024 * 1024);
+    const huge = Buffer.alloc(1024 * 1024 + 1, 0x61);
     const hugeResponse = await fetch(url, { method: 'POST', body: huge });
     assert.strictEqual(hugeResponse.status, 413);
 
