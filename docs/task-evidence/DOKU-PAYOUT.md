@@ -87,7 +87,9 @@ updated_at: 2027-01-02
 - `python scripts/test_config_doctor.py`: `all config_doctor tests passed` (exit 0), includes new payout optional field test.
 - `gofmt -l` on all 19 changed/untracked Go files: empty (clean).
 - `git diff --check`: only CRLF normalization warning for `.env.production.example`; no whitespace errors.
-- `python scripts/tasks/validate_task_evidence.py`: see delivery note after edit.
+- `python scripts/tasks/validate_task_evidence.py`: `TASK EVIDENCE GATE PASSED` (exit 0; warnings for pre-existing WP-50/51/60).
+- `python scripts/review_digest.py --check`: awalnya gagal karena entri `2027-01-02-doku-payout` belum masuk digest; regenerasi `python scripts/review_digest.py` lalu `--check` exit 0 (`tidak berubah`).
+- Push `413939b74de33428eea14b6d2100a16f7e0f13a5` ke `origin/staging`; CI SHA tersebut: `CI/CD Staging` 53184906527 success, `Coverage Gate` 53184906503 success, `Task Evidence Gate` 53184906460 success, `Security Scan Pipeline` 53184906344 success.
 - Live DOKU sandbox B2B token and payout: NOT_RUN (private key/sender identity absent).
 
 ## Cross-Layer Impact Map
@@ -147,7 +149,7 @@ Change type: BEHAVIORAL (payout status contract adds pending; consumers no longe
 | Line budget remains within baseline without editing baseline | VERIFIED | `bash scripts/check-line-budget.sh` -> `OK: 3263 tracked code files within budget (515 baselined).` |
 | Live DOKU B2B/payout sandbox works | NOT_RUN | No RSA private key/sender identity available in workspace; not executed |
 | Pending payout reconciliation worker/callback exists | UNKNOWN | Not implemented in this work package; recorded as release follow-up |
-| CI for pushed SHA | NOT_RUN | Recorded in round summary after push |
+| CI for pushed SHA `413939b74de33428eea14b6d2100a16f7e0f13a5` | VERIFIED | All 4 workflows completed success on 2027-01-02: CI/CD Staging 53184906527, Coverage Gate 53184906503, Task Evidence Gate 53184906460, Security Scan Pipeline 53184906344 |
 
 ## Reality Gate Evaluation
 
