@@ -77,13 +77,16 @@ func (a *DokuAdapter) VerifyWebhook(_ context.Context, request WebhookRequest) e
 }
 
 func dokuSignatureComponent(clientID, requestID, timestamp, target, digestB64 string) string {
-	return strings.Join([]string{
+	lines := []string{
 		"Client-Id:" + clientID,
 		"Request-Id:" + requestID,
 		"Request-Timestamp:" + timestamp,
 		"Request-Target:" + target,
-		"Digest:" + digestB64,
-	}, "\n")
+	}
+	if digestB64 != "" {
+		lines = append(lines, "Digest:"+digestB64)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func signDokuComponent(secretKey, component string) string {

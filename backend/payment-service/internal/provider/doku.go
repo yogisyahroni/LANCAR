@@ -83,7 +83,7 @@ func (a *DokuAdapter) Capabilities() map[Capability]bool {
 	return map[Capability]bool{
 		CapabilityCreate:     true,
 		CapabilityAuthorize:  true,
-		CapabilityRefund:     true,
+		CapabilityRefund:     false,
 		CapabilityWebhook:    true,
 		CapabilityChargeback: true,
 	}
@@ -116,10 +116,6 @@ type dokuResult struct {
 	Transaction struct {
 		Status string `json:"status"`
 	} `json:"transaction"`
-	Refund struct {
-		RefundID string `json:"refund_id"`
-		Status   string `json:"status"`
-	} `json:"refund"`
 }
 
 type dokuEnvelope struct {
@@ -183,43 +179,21 @@ func (a *DokuAdapter) Lookup(ctx context.Context, providerReference string) (Pay
 	}, nil
 }
 
-func (a *DokuAdapter) Refund(ctx context.Context, request RefundRequest) (RefundResponse, error) {
-	if !Supports(a, CapabilityRefund) {
-		return RefundResponse{}, ErrCapabilityUnsupported
-	}
-	if strings.TrimSpace(request.ProviderReference) == "" {
-		return RefundResponse{}, ErrProviderReferenceRequired
-	}
-	if strings.TrimSpace(request.IdempotencyKey) == "" {
-		return RefundResponse{}, ErrProviderIdempotencyRequired
-	}
-	body := map[string]any{
-		"invoice_number": request.ProviderReference,
-		"amount":         request.AmountMinor,
-		"currency":       strings.ToUpper(request.Currency),
-		"refund_id":      request.IdempotencyKey,
-	}
-	var result dokuEnvelope
-	if err := a.call(ctx, http.MethodPost, "/orders/v1/refunds", body, &result); err != nil {
-		return RefundResponse{}, err
-	}
-	picked := result.pick()
-	return RefundResponse{
-		ProviderReference: firstNonEmpty(picked.Refund.RefundID, request.ProviderReference),
-		RawStatus:         picked.Refund.Status,
-		RawPayload:        mustJSON(result),
-	}, nil
+func (a *DokuAdapter) Refund(context.Context, RefundRequest) (RefundResponse, error) {
+	// shortcut: DOKU Refund Service needs customer and destination fields not
+	// on RefundRequest yet; enable with that contract design.
+	return RefundResponse{}, ErrCapabilityUnsupported
 }
 
 func (a *DokuAdapter) call(ctx context.Context, method, path string, body any, out any) error {
 	requestID := strings.ReplaceAll(newProviderRequestID(), "-", "")
 	timestamp := a.now().Format(time.RFC3339)
-	digestSource := []byte{}
+	digestB64 := ""
 	if body != nil {
-		digestSource = mustJSON(body)
+		digest := sha256.Sum256(mustJSON(body))
+		digestB64 = base64.StdEncoding.EncodeToString(digest[:])
 	}
-	digest := sha256.Sum256(digestSource)
-	component := dokuSignatureComponent(a.clientID, requestID, timestamp, path, base64.StdEncoding.EncodeToString(digest[:]))
+	component := dokuSignatureComponent(a.clientID, requestID, timestamp, path, digestB64)
 	headers := map[string]string{
 		"Client-Id":         a.clientID,
 		"Request-Id":        requestID,

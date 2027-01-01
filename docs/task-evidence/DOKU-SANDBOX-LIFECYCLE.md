@@ -5,7 +5,7 @@ status: PARTIAL
 reality_2026_003: PARTIAL
 reality_2026_011: PASS
 
-implementation_ref: "staging working tree DOKU hardening (provider/doku_webhook.go, provider/registry_env.go, service/wallet_topup_webhook.go, repository/postgres_wallet_webhook_events.go, database/migrations/20270101000001_wallet_webhook_events.sql, api-gateway paymentWebhookGuard.ts, scripts/config_doctor.py, cmd/api/main.go); prior DOKU commits 0569439 f797d4e c8cbdfa 03f66c3 fea34f5 df10f2f 29195a7 2be2053 253cdfe"
+implementation_ref: "staging DOKU hardening (payment-service provider/doku.go status signing and refund capability, provider/doku_webhook.go, provider/registry_env.go, service/wallet_topup_webhook.go, repository/postgres_wallet_webhook_events.go, database/migrations/20270101000001_wallet_webhook_events.sql, api-gateway paymentWebhookGuard.ts, scripts/config_doctor.py, cmd/api/main.go); prior DOKU commits 0569439 f797d4e c8cbdfa 03f66c3 fea34f5 df10f2f 29195a7 2be2053 253cdfe; 2027-01-02 live sandbox probe fix"
 
 tests: PASS
 integration: PASS
@@ -18,23 +18,23 @@ rollback_recovery: PASS
 task_scope_external_proof_required: true
 external_runtime_validation: NOT_RUN
 release_readiness: NOT_RUN
-release_followups: "Live DOKU sandbox SUCCESS notification end-to-end, QRIS production activation/test, production key separation check, status/refund eligibility for Checkout VA/QRIS remain owner-only checks."
+release_followups: "Live DOKU sandbox SUCCESS notification end-to-end, QRIS production activation/test, production key separation check, and production refund-service contract/execution remain owner-only checks; DOKU Refund capability is disabled in the adapter until a beneficiary/destination contract exists."
 
-unproven_requirements: "independent verification (docs/agent/verification/DOKU-SANDBOX-LIFECYCLE.md not present); live DOKU-delivered SUCCESS/FAILED/EXPIRED notification end-to-end NOT_RUN; QRIS sandbox NOT_RUN because DOKU does not support QRIS in Sandbox; production QRIS, production credentials/key separation and refund execution NOT_RUN (owner-only); staging CI on ee6295e6 still red only on Observability Guard (LEAD-only workflow env missing REDIS_PASSWORD); pre-existing SCA npm advisories for ws/engine.io-client/socket.io-adapter remain unresolved debt (SCA skipped on ee6295e6 path filter; failed on 5cb083e6 before this fix round)"
-known_blockers: "Owner-only DOKU live sandbox transaction and production credentials; staging CI follow-up outside DOKU diff: LEAD-only workflow compose env missing REDIS_PASSWORD after audit commit 20247f87 (docs/agent/handoff/20270101T1106Z-opencode-to-lead-staging-ci.md), plus pre-existing high npm advisories for ws/engine.io-client/socket.io-adapter in frontend, backend/admin-service, admin-dashboard, merchant-web."
-locally_actionable_remaining: "NONE in builder scope after the CI follow-up fix; awaiting VERIFIER independent verification, LEAD action for Makefile test-scenarios and workflow compose env (docs/agent/handoff/20270101T1049Z-opencode-to-lead.md, docs/agent/handoff/20270101T1106Z-opencode-to-lead-staging-ci.md), and owner dependency/production decisions."
-blocker_resolution_attempts: "Fixed DOKU-scoped CI failures and confirmed by CI on ee6295e6: Coverage Gate success (payment-service scenario skip budget fixed via TEMBUS_TEST_DATABASE_URL fallback); Errcheck Ratchet success (integration-gateway doku.go resp.Body.Close checked, local count 37 = baseline 37); Security Scan Pipeline success (SCA skipped on path filter, SCA had failed on 5cb083e6 due to pre-existing npm advisories); Task Evidence Gate success. Verified compose config with REDIS_PASSWORD passes locally; CI workflow files are LEAD-only so fix is handed off. Observed Observability Guard on ee6295e6 log: required variable REDIS_PASSWORD is missing a value. Confirmed no npm lockfile change in DOKU diff; advisories reproduce locally in four apps."
-unblock_condition: "VERIFIER writes PASS in docs/agent/verification/DOKU-SANDBOX-LIFECYCLE.md; LEAD adds make test-scenarios target and adds dummy REDIS_PASSWORD to workflow docker compose config steps; owner/area lead resolves explicit npm ws advisories or accepts recorded security debt; owner runs production QRIS/live notification checks when DOKU production and live sandbox transaction access are available."
+unproven_requirements: "independent verification (docs/agent/verification/DOKU-SANDBOX-LIFECYCLE.md not present); live DOKU-delivered SUCCESS/FAILED/EXPIRED notification end-to-end NOT_RUN; QRIS sandbox NOT_RUN because DOKU does not support QRIS in Sandbox; production QRIS, production credentials/key separation, and production refund execution NOT_RUN (owner-only); DOKU MCP Server endpoint unavailable for agent tooling probe on 2027-01-02"
+known_blockers: "Owner-only DOKU live sandbox SUCCESS notification and production credentials; owner production/live checks; DOKU MCP Server unavailable for agent tooling (sandbox /mcp returns 500, production mcp.doku.com/mcp returns 503 on 2027-01-02) but not required for REST integration"
+locally_actionable_remaining: "NONE in builder scope after the 2027-01-02 live sandbox status-signature and refund-capability fix; awaiting VERIFIER independent verification and owner live/production checks and refund-contract decision."
+blocker_resolution_attempts: "Fixed DOKU-scoped CI failures on ee6295e6; LEAD then resolved shared workflow REDIS_PASSWORD, make test-scenarios, and npm advisories in commit 16037a29 (handoff 20270101T1214Z: all workflows success on that SHA). On 2027-01-02 live DOKU sandbox probe: CreateInvoice succeeded, payment-service Lookup returned 400 when bodyless GET included empty-body Digest; fixed signature component to omit Digest when digest is empty and verified sandbox Lookup returns PENDING. Confirmed official docs do not document POST /orders/v1/refunds; documented Refund Service needs beneficiary/destination fields absent from RefundRequest, so adapter refund is disabled and returns ErrCapabilityUnsupported."
+unblock_condition: "VERIFIER writes PASS in docs/agent/verification/DOKU-SANDBOX-LIFECYCLE.md; owner executes production QRIS/live SUCCESS notification checks and decides the production refund-service contract; owner clears review queue entries."
 owner_action_required: true
-owner_action_summary: "Owner must clear review queue entries 2027-01-01-doku-*.md before production, have LEAD patch workflow REDIS_PASSWORD env, decide the pre-existing npm advisory debt, and execute the numbered production/live checks below; QRIS sandbox is unsupported by DOKU."
-verification_after_unblock: "Rerun payment-service, api-gateway, integration-gateway and config doctor tests; run TestWalletTopUp scenarios twice on real Postgres; run migration Up/Down; execute live DOKU sandbox SUCCESS callback when an eligible transaction exists."
+owner_action_summary: "Owner must clear review queue entries 2027-01-01-doku-*.md and the 2027-01-02 status-signing/refund-capability entry before production, execute the numbered production/live checks below, and decide whether to model DOKU Refund Service beneficiary/destination fields; QRIS sandbox is unsupported by DOKU."
+verification_after_unblock: "Rerun payment-service, api-gateway, integration-gateway and config doctor tests; run TestWalletTopUp scenarios twice on real Postgres; run migration Up/Down; execute live DOKU sandbox SUCCESS callback when an eligible transaction exists; verify live sandbox Lookup status transition after payment simulator."
 dependency_chain_blocked: false
 next_eligible_task: NONE
 
 party_matrix: PASS
 claims_table: PRESENT
 
-updated_at: 2027-01-01
+updated_at: 2027-01-02
 ---
 
 # Evidence - DOKU-SANDBOX-LIFECYCLE
@@ -52,6 +52,7 @@ Scope: DOKU Checkout integration across `integration-gateway`, `payment-service`
 - Public route `/api/v1/payments/doku`: `paymentWebhookGuard` accepts POST only (405 with `Allow: POST` otherwise), enforces raw body limit 1 MiB (413 on overflow), converts to raw `Buffer` forwarded untouched by `prepareProxyRequest`, and sits behind existing `providerWebhookLimiter`. `routeAuthMatrix` payment webhook public rule matches POST only; other methods fall through to `payment-api` JWT auth.
 - Key separation and config: DOKU sandbox and production credentials are separated and rejected when reused. `DOKU_ENV` inferred from `DOKU_BASE_URL` host containing `sandbox`; mismatch fails closed; production requires https URL without `sandbox`, strong secret, https notification URL; config doctor enforces `ACTIVE_PAYMENT_PROVIDER` allowlist and DOKU production rules without printing values; `integration-gateway` `configured()` rejects wrong env/base URL/key reuse; `cmd/api` `validateProductionDoku()` fails production startup when DOKU credentials/config violate separation.
 - Logging: signature rejection logs only correlation id/provider; duplicate/late wallet webhook logs contain provider, reference id, event id, status/amount and never signature, secret, payload, email, or phone. Handler log test proves no `doku-secret`, `HMACSHA256`, signature, email, or phone appears.
+- Live sandbox fix (2027-01-02): bodyless DOKU status GET now omits `Digest` from the signature component (`dokuSignatureComponent` includes Digest only when non-empty); `Lookup` succeeds with live sandbox `PENDING`. DOKU refund capability is disabled (`CapabilityRefund=false`, `Refund` returns `ErrCapabilityUnsupported`) because `POST /orders/v1/refunds` is undocumented and the documented Refund Service needs beneficiary/destination fields not modeled by `RefundRequest`.
 - Multi-party scenario tests on real PostgreSQL (disposable schema per test, dropped on cleanup) cover customer, wallet, DOKU webhook, and admin reconciliation.
 
 ## Files Changed
@@ -64,7 +65,7 @@ Scope: DOKU Checkout integration across `integration-gateway`, `payment-service`
 - Integration gateway: `backend/integration-gateway/internal/provider/{doku.go,doku_provider_test.go}`
 - API gateway: `backend/api-gateway/src/routes/paymentWebhookGuard.ts`, `backend/api-gateway/src/routes/payments.ts`, `backend/api-gateway/src/proxyPipeline.ts`, `backend/api-gateway/src/routeAuthMatrix.ts`, `backend/api-gateway/scripts/{paymentWebhookGuard.test.js,edgeSecurityContract.test.js,routeAuthMatrix.test.js}`, `backend/api-gateway/package.json`
 - Config/docs/frontend: `.env.example`, `.env.production.example`, `docker-compose.yml`, `docker-compose.prod.yml`, `docs/CONFIG-VARIABLES.md`, `scripts/config_doctor.py`, `scripts/config_doctor_checks.py`, `scripts/test_config_doctor.py`, `frontend/src/components/WalletWidget.tsx`
-- Process docs: `docs/agent/claims/DOKU-SANDBOX-LIFECYCLE.md`, `docs/agent/handoff/20270101T1049Z-opencode-to-lead.md`, `docs/agent/handoff/20270101T1049Z-opencode-to-verifier.md`, `docs/agent/handoff/20270101T1106Z-opencode-to-lead-staging-ci.md`, `docs/agent/review-queue/2027-01-01-doku-*.md`, `docs/agent/REVIEW-DIGEST.md`
+- Process docs: `docs/agent/claims/DOKU-SANDBOX-LIFECYCLE.md`, `docs/agent/handoff/20270101T1049Z-opencode-to-lead.md`, `docs/agent/handoff/20270101T1049Z-opencode-to-verifier.md`, `docs/agent/handoff/20270101T1106Z-opencode-to-lead-staging-ci.md`, `docs/agent/review-queue/2027-01-01-doku-*.md`, `docs/agent/review-queue/2027-01-02-doku-status-signing-refund-capability.md`, `docs/agent/REVIEW-DIGEST.md`
 
 ## Commands / Checks Run
 
@@ -95,13 +96,21 @@ Scope: DOKU Checkout integration across `integration-gateway`, `payment-service`
   - `Coverage Gate` run 53129838171: success (`Per-service coverage gate` success); DOKU-scoped skip-budget failure resolved.
   - `Security Scan Pipeline` run 53129838174: success; SCA skipped by changed-path filter (no npm manifest changed), Secret Detection/SAST/Security Gate success.
   - `CI/CD Staging` run 53129838200: 21 success, 8 skipped, 1 failure. Errcheck Ratchet (Linux) success, Payment Service Test (race) success, Migration Test success, Repository Gates success, Admin Dashboard Accessibility success; only `Observability Guard` failure. Failed job log (`gh run view 53129838200 --log-failed`): `error while interpolating services.redis.command: required variable REDIS_PASSWORD is missing a value: REDIS_PASSWORD is required`. Workflow file fix is LEAD-only (handoff above); builder did not edit workflow files.
+- 2027-01-02 builder verification after live-probe fix:
+  - `cd backend/payment-service && go test ./internal/provider/... -count=1`: `ok tembus/payment-service/internal/provider 1.442s`, `ok tembus/payment-service/internal/provider/bnpl 0.576s`.
+  - `cd backend/payment-service && go test ./... -count=1 -json` with local test DB env: `go_test_exit=0 pass=346 fail=0 skip=0 pkg_fail=0`.
+  - `cd backend/payment-service && go vet ./internal/provider/...`: exit 0.
+  - `cd backend/payment-service && golangci-lint run --default=none --enable=errcheck --max-same-issues=0 --max-issues-per-linter=0 ./...`: `0 issues.`
+  - `bash scripts/check-line-budget.sh`: `OK: 3263 tracked code files within budget (515 baselined).`
+  - `git diff --check`: exit 0.
+  - Live DOKU sandbox probe (env loaded from local `.env`, values never printed): `integration-gateway` `CreateInvoice` returned `create_ok ref=PROBE-... host=staging.doku.com has_path_or_token=true`; `payment-service` `DokuAdapter.Create` returned `create_ok ref=PROBE2-... requires_action=true action_host=staging.doku.com raw_len=453`. Before signature fix `Lookup` returned `lookup_error=provider responded Bad Request`; after fix `Lookup` returned `lookup_ok raw_status=PENDING raw_len=226` and raw sandbox status response showed `"status":"PENDING"`. Temporary probe programs were removed after recording results.
 
 ## Cross-Layer Impact Map
 
 | Surface | Decision | State | Evidence / Reason |
 |---|---|---|---|
 | Database | MUST_CHANGE | VERIFIED | migration `20270101000001_wallet_webhook_events.sql` Up/Down + unique constraint tested on disposable Postgres |
-| Backend / API (payment-service) | MUST_CHANGE | VERIFIED | provider/handler/service/repository tests and real-Postgres scenarios pass |
+| Backend / API (payment-service) | MUST_CHANGE | VERIFIED | provider/handler/service/repository tests and real-Postgres scenarios pass; live sandbox create plus Lookup PENDING verified 2027-01-02 |
 | Backend / API (integration-gateway) | MUST_CHANGE | VERIFIED | provider tests pass including DOKU env/base URL/key separation |
 | Backend / API (api-gateway) | MUST_CHANGE | VERIFIED | `npm test` exit 0 incl. payment webhook guard/method/size/rate limit contract |
 | Admin / back-office UI | NO_IMPACT | - | No admin UI change required for DOKU integration; admin reconciliation is verified via SQL assertions in scenarios |
@@ -113,7 +122,7 @@ Scope: DOKU Checkout integration across `integration-gateway`, `payment-service`
 | Security / privacy | MUST_CHANGE | VERIFIED | signature-before-processing, replay window, method/body guard, key separation, no secret/PII in logs |
 | Docs / contracts | MUST_CHANGE | VERIFIED | evidence, review queue entries, claim, handoffs, config variables doc updated |
 | Tests | MUST_CHANGE | VERIFIED | unit, handler, gateway, config doctor, real-Postgres multi-party scenarios |
-| CI / delivery (staging) | SHOULD_CHANGE | PARTIAL | DOKU-scoped CI failures resolved and confirmed on ee6295e6: Coverage Gate success, Errcheck Ratchet success, Security Scan success (SCA skipped by path filter), Task Evidence Gate success; CI/CD Staging still red only for Observability Guard shared workflow `REDIS_PASSWORD` env (LEAD-only workflow handoff); pre-existing npm advisories unresolved but unchanged |
+| CI / delivery (staging) | SHOULD_CHANGE | PARTIAL | DOKU-scoped CI failures resolved on ee6295e6; LEAD resolved shared workflow `REDIS_PASSWORD`, `make test-scenarios`, and npm advisories in commit 16037a29 with all workflows success; new 2027-01-02 builder commit awaits post-push CI verification |
 
 Change type: BEHAVIORAL (webhook verification contract and wallet webhook state machine/migration). Backward compatibility: legacy `HandleTopUpCallback` kept unchanged for existing tests; Xendit PAID routes through `HandleTopUpWebhook`; Midtrans/Xendit `VerifyWebhook` updated to request struct. Rollout order: apply migration first, deploy payment-service, then integration-gateway/api-gateway, then run production config doctor before enabling DOKU in production.
 
@@ -127,13 +136,14 @@ Change type: BEHAVIORAL (webhook verification contract and wallet webhook state 
 | Forged signature and wrong amount rejected | attacker, DOKU webhook, wallet, admin | forged signature returns 401; authentic but wrong amount is acknowledged 200 after one durable `WALLET_TOPUP_AMOUNT_MISMATCH` exception (superseded behavior: see `PAYMENT-CALLBACK-EXCEPTIONS.md`); transaction stays PENDING, balance 0, 0 journals, 0 events | PASS | `go test ./internal/service -run TestWalletTopUpRejectsAttackersAndBadAmountsBeforeCredit -count=1` |
 | Concurrent duplicate callbacks | DOKU (two deliveries), wallet, admin | two concurrent signed SUCCESS callbacks with different event ids both return 200; balance 30_000, COMPLETED, 1 journal, debit=credit=30_000 | PASS | `go test ./internal/service -run TestWalletTopUpConcurrentCallbacksCreditOnce -count=1` |
 | Gateway public route guard | attacker/client, api-gateway | GET returns 405 with `Allow: POST`; small POST body reaches proxy as raw Buffer; body > 1 MiB returns 413; `providerWebhookLimiter` mounted before proxy; route matrix public rule POST only | PASS | `cd backend/api-gateway && npm test` |
-| Live DOKU sandbox SUCCESS notification, QRIS production, refund | customer, DOKU, payment-service, owner | real DOKU-delivered payment callback credits wallet, production QRIS works, refund eligibility confirmed | NOT_RUN | owner-only steps below |
+| Live DOKU sandbox invoice create and status lookup | integration-gateway, payment-service, DOKU sandbox | signed CreateInvoice returns `staging.doku.com` checkout URL; bodyless status GET succeeds with `PENDING`; no secret printed | PASS | local sandbox probe 2027-01-02, temporary cmd removed after run |
+| Live DOKU sandbox SUCCESS notification, QRIS production, refund | customer, DOKU, payment-service, owner | real DOKU-delivered payment callback credits wallet, production QRIS works, refund contract confirmed | NOT_RUN | owner-only steps below; DOKU Refund capability disabled |
 
 ## Money Invariant Checks
 
 - Ledger balanced: asserted in unit test (`CreateJournalWithEntries` returns `ErrLedgerUnbalanced` when debit != credit) and in every scenario reconciliation (`SUM(debit_idr) == SUM(credit_idr)`).
 - Charge equals parts: webhook amount must equal `tx.Amount + tx.Fee`; journal debits cash_main by total paid, credits wallet liability by top-up amount and platform fee revenue by fee.
-- Refund reverses once: no new refund code in this task; provider refund applicability for Checkout VA/QRIS remains UNKNOWN (see below).
+- Refund reverses once: DOKU adapter advertises `CapabilityRefund=false` and returns `ErrCapabilityUnsupported`; no DOKU refund path exists until the documented Refund Service beneficiary/destination contract is modeled.
 - No negative balance: wallet credit only via positive provider amount; no debit in top-up webhook; lock/version check in `UpdateBalance`.
 - Idempotent replay changes nothing: duplicate event id and duplicate terminal/late callbacks re-read state and credit nothing; scenario asserts balance/journals/events unchanged.
 
@@ -153,7 +163,9 @@ Change type: BEHAVIORAL (webhook verification contract and wallet webhook state 
 | No secret, signature, or PII in logs; late/duplicate wallet webhook logs omit payload and PII | VERIFIED | `handler/webhook_doku_wallet_test.go` log capture, `service/wallet_topup_webhook.go:117-139` |
 | Migration creates `wallet_webhook_events` with unique constraint and index; Up and Down succeed on disposable PostgreSQL database | VERIFIED | `psql` + `goose up` exit 0, duplicate `(doku,e1)` rejected with `uq_wallet_webhook_events_provider_event`, `goose down` exit 0, DB dropped |
 | QRIS sandbox returns `400 {"message":["PAYMENT CHANNEL IS INACTIVE"]}`; official DOKU docs state QRIS is not supported in Sandbox | VERIFIED | prior sandbox run recorded in this evidence file (2026-12-31); https://docs.doku.com/get-started/manage-business/manage-payment-methods/qris.md read 2026-12-31 |
-| Live DOKU-delivered SUCCESS notification, QRIS production, refund eligibility for Checkout VA/QRIS | UNKNOWN / NOT_RUN | No live eligible payment completed in this round; refund applicability for Checkout VA/QRIS not documented |
+| DOKU status Lookup signs bodyless GET without `Digest`; live sandbox Lookup returns 200 `PENDING` after fix (before fix 400) | VERIFIED | `backend/payment-service/internal/provider/doku.go`, `doku_webhook.go`, `adapters_test.go`; live sandbox probe transcript in Commands / Checks Run 2027-01-02; `go test ./internal/provider/... -count=1` exit 0 |
+| DOKU refund capability disabled; `POST /orders/v1/refunds` is not documented and Refund Service needs beneficiary/destination fields absent from `RefundRequest` | VERIFIED | `backend/payment-service/internal/provider/doku.go:82-90,182-186`, `adapters_test.go` test `TestDokuAdapterCreateLookupAndRefundUnsupported`; https://docs.doku.com/developers/payout/refund-service/initiate-refund.md read 2027-01-02 |
+| Live DOKU-delivered SUCCESS notification, QRIS production, production refund execution | UNKNOWN / NOT_RUN | No live eligible payment completed in this round; production QRIS and refund-service contract remain owner-only |
 | Signed EXPIRED callback against local handler persisted `VA-TEST-20261230175924` as EXPIRED and replay left one event row (prior manual sandbox check) | VERIFIED (prior round observation, not rerun live this round) | Old evidence section 3 dated 2026-12-31; current round deterministically proves EXPIRED/idempotency behavior on real Postgres via tests |
 | Raw integration-gateway invoice creation has no dedupe by `reference_id` (two checkout URLs observed); wallet top-up dedupe is enforced by `idx_customer_wallet_topup_reference_unique` | VERIFIED | prior duplicate-invoice observation recorded 2026-12-31; index in `database/migrations/20260921000001_wallet_topup_idempotency.sql`; scenario replay test |
 | Payment-service scenario tests run when only shared `TEMBUS_TEST_DATABASE_URL` is set (Coverage Gate harness); skip count is 2, within `maxSkips` 2 | VERIFIED | `TEMBUS_TEST_DATABASE_URL=<local> go test ./... -count=1 -json` with payment env unset: exit 0, skips=2 (two pre-existing repository tests only) |
@@ -161,6 +173,8 @@ Change type: BEHAVIORAL (webhook verification contract and wallet webhook state 
 | CI on SHA 5cb083e6: Task Evidence Gate success; Payment Service Test (race), Migration Test, Frontend Build, Repository Gates success; Errcheck Ratchet, Observability Guard, Coverage Gate, SCA fail | VERIFIED | GitHub Actions runs 53128270962, 53128271130, 53128271044, 53128271006 read 2027-01-01; failure logs quoted under Commands / Checks Run |
 | CI on SHA ee6295e6: Task Evidence Gate success; Coverage Gate success; Security Scan success (SCA skipped); CI/CD Staging 21 success, 8 skipped, only Observability Guard fails on missing REDIS_PASSWORD env in workflow compose step | VERIFIED | GitHub Actions runs 53129838164, 53129838171, 53129838174, 53129838200 read 2027-01-01; failed job log quoted under Commands / Checks Run |
 | SCA high advisories are pre-existing in four npm apps and not introduced by the DOKU diff | VERIFIED | `git diff bb02cb95..HEAD --name-only` has no package-lock/runtime dependency change; local npm audit reports ws/engine.io-client/socket.io-adapter high; prior run 52964767297 skipped SCA; ee6295e6 SCA skipped by changed-path filter |
+| Shared CI blockers resolved by LEAD commit 16037a29: workflow `REDIS_PASSWORD`, `make test-scenarios`, npm advisories; all workflows success on that SHA | VERIFIED | `docs/agent/handoff/20270101T1214Z-lead-to-opencode.md` read 2027-01-02; SHA `16037a290857eac53c099e9d90ae5d3b03fbcd2c`; runs 53134378487, 53134378745, 53134378517, 53134378542 |
+| DOKU MCP Server endpoints unavailable during probe (`api-sandbox.doku.com/doku-mcp-server/mcp` 500, `mcp.doku.com/mcp` 503) | VERIFIED | shell probe 2027-01-02; not required for REST integration, no OpenCode MCP config changed |
 
 ## Reality Gate Evaluation
 
@@ -174,17 +188,21 @@ Change type: BEHAVIORAL (webhook verification contract and wallet webhook state 
 - QRIS: sandbox channel activation fails with `400 {"message":["PAYMENT CHANNEL IS INACTIVE"]}`; DOKU documentation states QRIS is not supported in Sandbox. Production QRIS activation and test are owner-only.
 - Old evidence conflict: the previous file listed `EXPIRED transition` under "Not run" while also recording a signed EXPIRED callback that returned `SUCCESS` and persisted `VA-TEST-20261230175924 | EXPIRED | EXPIRED`. Reconciliation: that manual signed callback against the local handler was observed in the prior round (2026-12-31) and is kept as a prior-round observation; a DOKU-delivered EXPIRED notification and a real DOKU-delivered SUCCESS payment notification were not run live. This round proves the EXPIRED transition, replay idempotency, and late webhook handling deterministically with signed HTTP requests against the handler on real Postgres.
 - Duplicate invoice reference: raw `POST /api/internal/payment/invoice` still returns two checkout URLs for the same reference (no application dedupe at integration-gateway). Wallet top-up is protected by the `TOPUP-%` unique index and idempotent replay, but gateway-level invoice dedupe remains an open follow-up for owner.
-- Status/refund: `GET /orders/v1/status/{invoice_number}` signature omits `Digest`; refund endpoint `POST /cancellation/credit-card/refund` applicability for Checkout VA/QRIS is UNKNOWN.
+- Status/refund: 2027-01-02 live sandbox probe verified `GET /orders/v1/status/{invoice_number}` succeeds when bodyless GET signature omits `Digest`; adapter fixed and Lookup returned `PENDING`. `POST /orders/v1/refunds` is not a documented DOKU endpoint; documented Refund Service (`POST /refund-service/merchant/api/refund`) requires beneficiary/destination fields not modeled, so DOKU refund capability is disabled and returns `ErrCapabilityUnsupported`.
 - Observability: structured logs exist and were checked for secret/PII leakage; metrics and alerts for webhook failures/duplicates remain release follow-up.
 - Top-up fee revenue is now booked in the new `HandleTopUpWebhook` journal; legacy `HandleTopUpCallback` keeps its historical two-entry journal for existing tests.
 
-### Staging CI follow-up (not COMPLETE)
+### Staging CI follow-up (resolved by LEAD)
 
-- DOKU-scoped failures on 5cb083e6 are fixed in commit `ee6295e6` and confirmed by CI on that SHA: Coverage Gate success (payment-service scenario tests fall back to `TEMBUS_TEST_DATABASE_URL`; skips=2 within maxSkips 2), Errcheck Ratchet success (`resp.Body.Close` checked; local 37 = baseline 37), Task Evidence Gate success.
-- Remaining red checks require LEAD/owner action:
-  1. `Observability Guard` (still failing on ee6295e6): workflow `.github/workflows/staging.yml` (also `pr-quality.yml` and `production.yml`) runs `docker compose config --quiet` without `REDIS_PASSWORD`; `20247f87` made that variable required in `docker-compose.yml`. Workflow files are LEAD-only; handoff `docs/agent/handoff/20270101T1106Z-opencode-to-lead-staging-ci.md` asks LEAD to pass a dummy `REDIS_PASSWORD` in those steps.
-  2. `Security Scan Pipeline / SCA`: pre-existing high `ws`/`engine.io-client`/`socket.io-adapter` advisories in `frontend`, `backend/admin-service`, `admin-dashboard`, `merchant-web`. No dependency or lockfile changed in this task; owner/area owner must schedule dependency upgrades or formally record acceptance. On ee6295e6 SCA was skipped by changed-path filter (Security Scan Pipeline success).
-  3. `make test-scenarios` target remains absent from LEAD-only `Makefile` (prior handoff `20270101T1049Z-opencode-to-lead.md`).
+- DOKU-scoped failures on 5cb083e6 were fixed in builder commit `ee6295e6` and confirmed on that SHA: Coverage Gate success, Errcheck Ratchet success, Task Evidence Gate success.
+- Shared blockers were resolved by LEAD in commit `16037a290857eac53c099e9d90ae5d3b03fbcd2c` (`docs/agent/handoff/20270101T1214Z-lead-to-opencode.md`, read 2027-01-02): workflow compose `REDIS_PASSWORD`, `make test-scenarios`, and npm high advisories. CI/CD Staging run 53134378487, Task Evidence Gate run 53134378745, Coverage Gate run 53134378517, Security Scan Pipeline run 53134378542 all success on that SHA.
+- The 2027-01-02 builder commit for DOKU status signing and refund capability must be checked on GitHub Actions after push.
+
+### DOKU MCP Server tooling probe (2027-01-02)
+
+- `POST/GET/OPTIONS https://api-sandbox.doku.com/doku-mcp-server/mcp` returned HTTP 500 `{"error":{"message":"Internal DOKU Server error, please contact our team","type":"api_error"}}`.
+- `https://mcp.doku.com/mcp` returned HTTP 503 `Service Temporarily Unavailable`; `https://api.doku.com/doku-mcp-server/mcp` returned 404; `https://api-sandbox.doku.com/` returned 200.
+- No OpenCode MCP config was changed. DOKU MCP is agent tooling, not required for the backend REST integration; retry when DOKU restores the endpoint.
 
 ### Production / live items NOT_RUN (owner action required)
 
@@ -194,7 +212,7 @@ Owner action steps:
 2. Run the production migration runner so `database/migrations/20270101000001_wallet_webhook_events.sql` is applied before deploying new payment-service code; confirm `wallet_webhook_events` and its unique constraint exist.
 3. Run `python scripts/config_doctor.py` against the production environment file/mode and confirm DOKU checks pass without printing secret values; confirm `validateProductionDoku()` allows startup only when env, https URLs, strong key, and key separation are satisfied.
 4. Create a small real top-up with QRIS and with VIRTUAL_ACCOUNT_BCA in production/live environment, pay it, confirm DOKU delivers a signed SUCCESS callback that returns `SUCCESS`, credits the wallet exactly once, and writes one balanced ledger journal. Replay the callback and confirm one event row and no second credit; send FAILED/EXPIRED or out-of-order status and confirm no credit or resurrection.
-5. Confirm with DOKU support/test the status polling endpoint and refund applicability for Checkout VA/QRIS (`POST /cancellation/credit-card/refund`), and record the verified behavior without secrets or customer PII.
-6. After VERIFIER signs `docs/agent/verification/DOKU-SANDBOX-LIFECYCLE.md` and owner reviews the ten `2027-01-01-doku-*.md` entries, clear the review queue entries. Evidence must remain PARTIAL until independent verification and required live checks are complete.
+5. Confirm production status polling and decide the Refund Service beneficiary/destination contract (`POST /refund-service/merchant/api/refund`) before enabling DOKU refunds; record verified behavior without secrets or customer PII.
+6. After VERIFIER signs `docs/agent/verification/DOKU-SANDBOX-LIFECYCLE.md` and owner reviews the DOKU review queue entries (`2027-01-01-doku-*.md` and `2027-01-02-doku-status-signing-refund-capability.md`), clear the review queue entries. Evidence must remain PARTIAL until independent verification and required live checks are complete.
 
-All ten review-queue entries apply to production gating (`[REVIEW:money]`, `[REVIEW:authz]`, `[REVIEW:migration]`, `[REVIEW:pii]`); staging may carry them, production must wait for owner clearance.
+All DOKU review-queue entries apply to production gating (`[REVIEW:money]`, `[REVIEW:authz]`, `[REVIEW:migration]`, `[REVIEW:pii]`); staging may carry them, production must wait for owner clearance.

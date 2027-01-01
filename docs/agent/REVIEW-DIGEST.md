@@ -6,7 +6,7 @@ Antrean ini berisi perubahan yang sudah boleh berada di `staging` tetapi **belum
 produksi** sampai pemilik membersihkannya (`AGENTS.md` §14.10). Agent tidak berwenang
 mencabutnya. Urutan tabel: uang lebih dulu, lalu authz, PII, migrasi.
 
-Jumlah entri: **43**.
+Jumlah entri: **44**.
 
 | # | Entri | Prioritas | Tanggal | Ringkasan | Bukti |
 |---|---|---|---|---|---|
@@ -30,29 +30,30 @@ Jumlah entri: **43**.
 | 18 | `2027-01-01-payment-callback-exceptions` | `[REVIEW:money]` | 2027-01-01 | Wallet top-up callbacks with missing/mismatched amount or currency, unknown or ambiguous reference, non-deposit target, late success or status conflict are now acknowledged 200 only after a deduped `payment_reconciliati… | `docs/task-evidence/PAYMENT-CALLBACK-EXCEPTIONS.md` |
 | 19 | `2027-01-01-payment-disbursement-callback-safety` | `[REVIEW:money]` | 2027-01-01 | Disbursement callbacks and the auto-disbursement goroutine now share one transactional path: provider event id is recorded once in `wallet_webhook_events`, status moves only `PENDING -> COMPLETED/FAILED` through `Transi… | `docs/task-evidence/PAYMENT-DISBURSEMENT-CALLBACK-SAFETY.md` |
 | 20 | `2027-01-01-payment-intent-expiry-worker` | `[REVIEW:migration]`, `[REVIEW:money]` | 2027-01-01 | `ExpireDue` moves due non-terminal payment intents (`CREATED`, `REQUIRES_ACTION`, `PROCESSING`, `UNKNOWN`) to `EXPIRED` in one statement with `FOR UPDATE SKIP LOCKED`, increments `version`, and inserts the `system-expir… | `docs/task-evidence/PAYMENT-INTENT-EXPIRY-WORKER.md` |
-| 21 | `LB-004` | `[REVIEW:authz]`, `[REVIEW:money]` | — | pure file move inside the merchant service package. merchant_bank.go holds UpdateBankAccount and merchant_authz.go holds the require* guards; verifier must confirm the bodies are byte-identical to the old single file. | `docs/task-evidence/LB-004.md` |
-| 22 | `LB-005` | `[REVIEW:money]` | — | pure file move inside the payment service package. Verifier must confirm the money paths (topup, withdraw, payment, refund, hold, webhook) keep identical bodies. | `docs/task-evidence/LB-005.md` |
-| 23 | `LB-006` | `[REVIEW:money]` | — | pure file move inside the merchant service package. `triggerRefundOnMerchantReject` (kini di `merchant_order_reject.go`) memanggil `/api/v1/internal/refunds/process`, jadi verifier harus memastikan bodi jalur refund dan… | `docs/task-evidence/LB-006.md` |
-| 24 | `LB-008` | `[REVIEW:money]` | — | pure file move inside the merchant service package. Jalur katalog (publikasi dan rollback), import CSV (yang membawa harga menu), dan moderasi ikut berpindah berkas, jadi verifier harus memastikan validasi harga, idempo… | `docs/task-evidence/LB-008.md` |
-| 25 | `WP-02` | `[REVIEW:money]` | — | WP-02 keterjangkauan seluruh rute yang dipanggil klien (`scripts/route_reachability.mjs`, `scripts/lib/route-reachability/*`, policy proxy `backend/api-gateway/src/app/directProxyPolicies.ts` + `src/serviceResilience.ts… | — |
-| 26 | `2026-12-26-pin-recovery-authz` | `[REVIEW:authz]` | 2026-12-26 |  | — |
-| 27 | `2026-12-26-sos-authorization` | `[REVIEW:authz]` | 2026-12-26 | \| `internal/service/sos_service.go` \| `ArriveAtSOS` + `SubmitHelperReport` memeriksa keanggotaan penolong; `MarkAsTampered` memeriksa korban \|; \| `internal/service/sos_authorization_test.go` \| 4 test baru (3 merah… | — |
-| 28 | `2026-12-27-courier-identity-queue` | `[REVIEW:authz]` | 2026-12-27 |  | — |
-| 29 | `2026-12-27-sos-authz` | `[REVIEW:authz]` | 2026-12-27 |  | — |
-| 30 | `2026-12-27-sos-error-contract` | `[REVIEW:authz]` | 2026-12-27 | \| `internal/domain/sos.go` \| 3 sentinel: `ErrSosNotAssignedCourier`, `ErrSosIncidentResolved`, `ErrSosHelperQuotaFull` \|; \| `internal/service/sos_service.go` \| 7 titik mengembalikan sentinel, bukan `errors.New`/`fm… | — |
-| 31 | `2027-01-01-doku-2be2053-internal-auth` | `[REVIEW:authz]` | 2027-01-01 | Sends `X-Internal-Api-Key` using `INTERNAL_API_KEY` with fallback to `INTERNAL_PAYMENT_API_KEY`, and wires `INTERNAL_API_KEY` into the payment-service compose env. Verifier must re-check the header matches the integrati… | `docs/task-evidence/DOKU-SANDBOX-LIFECYCLE.md` |
-| 32 | `LB-002` | `[REVIEW:authz]` | — | middleware and route registration order determines which proxy and auth gate a request hits first. The split moves the same blocks verbatim, but the verifier must re-check the registration order in src/index.ts against… | — |
-| 33 | `LB-003` | `[REVIEW:authz]`, `[REVIEW:pii]` | — | pure file move inside the auth service package. Verifier must confirm no symbol moved out of visibility and the OTP/2FA/identity code is unchanged. | `docs/task-evidence/LB-003.md` |
-| 34 | `LB-007` | `[REVIEW:authz]` | — | pure file move inside the merchant service package. Berkas ini memuat otorisasi portal, sesi perangkat (`CreateDeviceSession`, `AuthorizeDeviceSession`, `RevokeDeviceSession`), dan persetujuan perubahan high-risk (`Crea… | `docs/task-evidence/LB-007.md` |
-| 35 | `LB-009` | `[REVIEW:authz]` | — | pure file move inside the merchant handler package. Berkas ini memuat peta path → permission (`merchantPermissionForRequest`), daftar peran yang boleh mengubah operating state (`isOperatingStateOverrideRole`), dan memak… | `docs/task-evidence/LB-009.md` |
-| 36 | `LB-011` | `[REVIEW:authz]` | — | pure file move di dalam `src/routes/`. Berkas ini memuat seluruh gerbang admin: `adminRoutes.use('/admin', requireAuth, requireRole([...]))` yang melindungi setiap permukaan `/admin`, ditambah `requireRole`, `requireTot… | `docs/task-evidence/LB-011.md` |
-| 37 | `LB-012` | `[REVIEW:authz]` | — | pure file move di dalam paket `main`. Berkas ini memuat seluruh gerbang otorisasi order-service: `RequireRoles(adminMoneyRoles...)` pada rute santunan/keputusan klaim, `RequireRoles(adminOperatorRoles...)` pada insiden… | `docs/task-evidence/LB-012.md` |
-| 38 | `WP-01` | `[REVIEW:authz]` | — | tiga rute identitas/KYC kurir dipindahkan dari order-service ke auth-service di dua lapis gateway: `src/app/directProxyPolicies.ts` (resiliensi, `policies.find` first-match-wins) dan `src/routes/commerce.ts` (proxy Expr… | `docs/task-evidence/WP-01.md` |
-| 39 | `WP-10` | `[REVIEW:authz]` | — | permukaan rute berubah — metode HTTP yang salah kini dijawab 405 + header `Allow` (sebelumnya masuk ke badan handler dan berhenti di 400/401). Menyentuh auth, order, merchant, notification, developer-platform, support-a… | `docs/task-evidence/WP-10.md` |
-| 40 | `2026-12-26-otp-delivery` | `[REVIEW:pii]` | 2026-12-26 | \| `internal/service/auth_service.go` \| field `otpProvider`, `SetOTPProvider`, dan pengiriman setelah `SaveOTP` di `RequestOTP` \|; \| `cmd/api/main.go` \| penyuntikan provider ke `AuthService` pada kedua cabang (`:349… | — |
-| 41 | `2026-12-26-otp-storage` | `[REVIEW:pii]` | 2026-12-26 | \| `internal/service/auth_service.go` \| dua jalur simpan menyimpan `HashOTPCode`; dua jalur verifikasi mencari dengan hash \|; \| `database/migrations/20261226000001_otp_logs_code_holds_hashed_digest.sql` \| `otp_logs.… | — |
-| 42 | `2026-12-27-chat-mask-bypass` | `[REVIEW:pii]` | 2026-12-27 |  | — |
-| 43 | `EXP-WEB-2026-001` | `[REVIEW:migration]` | — | Adds a migration that inserts a published `experience_manifest_revisions` row plus its `experience_manifest_audit` event. Verifier must re-check canonical payload checksum acceptance by `assertPersistedManifestIntegrity… | `docs/task-evidence/EXP-WEB-2026-001.md` |
+| 21 | `2027-01-02-doku-status-signing-refund-capability` | `[REVIEW:money]` | 2027-01-02 | Live DOKU sandbox probe on 2027-01-02 showed `Lookup` (`GET /orders/v1/status/{invoice_number}`) was rejected 400 because the signature component included `Digest` over an empty body; the documented bodyless GET omits D… | `docs/task-evidence/DOKU-SANDBOX-LIFECYCLE.md` |
+| 22 | `LB-004` | `[REVIEW:authz]`, `[REVIEW:money]` | — | pure file move inside the merchant service package. merchant_bank.go holds UpdateBankAccount and merchant_authz.go holds the require* guards; verifier must confirm the bodies are byte-identical to the old single file. | `docs/task-evidence/LB-004.md` |
+| 23 | `LB-005` | `[REVIEW:money]` | — | pure file move inside the payment service package. Verifier must confirm the money paths (topup, withdraw, payment, refund, hold, webhook) keep identical bodies. | `docs/task-evidence/LB-005.md` |
+| 24 | `LB-006` | `[REVIEW:money]` | — | pure file move inside the merchant service package. `triggerRefundOnMerchantReject` (kini di `merchant_order_reject.go`) memanggil `/api/v1/internal/refunds/process`, jadi verifier harus memastikan bodi jalur refund dan… | `docs/task-evidence/LB-006.md` |
+| 25 | `LB-008` | `[REVIEW:money]` | — | pure file move inside the merchant service package. Jalur katalog (publikasi dan rollback), import CSV (yang membawa harga menu), dan moderasi ikut berpindah berkas, jadi verifier harus memastikan validasi harga, idempo… | `docs/task-evidence/LB-008.md` |
+| 26 | `WP-02` | `[REVIEW:money]` | — | WP-02 keterjangkauan seluruh rute yang dipanggil klien (`scripts/route_reachability.mjs`, `scripts/lib/route-reachability/*`, policy proxy `backend/api-gateway/src/app/directProxyPolicies.ts` + `src/serviceResilience.ts… | — |
+| 27 | `2026-12-26-pin-recovery-authz` | `[REVIEW:authz]` | 2026-12-26 |  | — |
+| 28 | `2026-12-26-sos-authorization` | `[REVIEW:authz]` | 2026-12-26 | \| `internal/service/sos_service.go` \| `ArriveAtSOS` + `SubmitHelperReport` memeriksa keanggotaan penolong; `MarkAsTampered` memeriksa korban \|; \| `internal/service/sos_authorization_test.go` \| 4 test baru (3 merah… | — |
+| 29 | `2026-12-27-courier-identity-queue` | `[REVIEW:authz]` | 2026-12-27 |  | — |
+| 30 | `2026-12-27-sos-authz` | `[REVIEW:authz]` | 2026-12-27 |  | — |
+| 31 | `2026-12-27-sos-error-contract` | `[REVIEW:authz]` | 2026-12-27 | \| `internal/domain/sos.go` \| 3 sentinel: `ErrSosNotAssignedCourier`, `ErrSosIncidentResolved`, `ErrSosHelperQuotaFull` \|; \| `internal/service/sos_service.go` \| 7 titik mengembalikan sentinel, bukan `errors.New`/`fm… | — |
+| 32 | `2027-01-01-doku-2be2053-internal-auth` | `[REVIEW:authz]` | 2027-01-01 | Sends `X-Internal-Api-Key` using `INTERNAL_API_KEY` with fallback to `INTERNAL_PAYMENT_API_KEY`, and wires `INTERNAL_API_KEY` into the payment-service compose env. Verifier must re-check the header matches the integrati… | `docs/task-evidence/DOKU-SANDBOX-LIFECYCLE.md` |
+| 33 | `LB-002` | `[REVIEW:authz]` | — | middleware and route registration order determines which proxy and auth gate a request hits first. The split moves the same blocks verbatim, but the verifier must re-check the registration order in src/index.ts against… | — |
+| 34 | `LB-003` | `[REVIEW:authz]`, `[REVIEW:pii]` | — | pure file move inside the auth service package. Verifier must confirm no symbol moved out of visibility and the OTP/2FA/identity code is unchanged. | `docs/task-evidence/LB-003.md` |
+| 35 | `LB-007` | `[REVIEW:authz]` | — | pure file move inside the merchant service package. Berkas ini memuat otorisasi portal, sesi perangkat (`CreateDeviceSession`, `AuthorizeDeviceSession`, `RevokeDeviceSession`), dan persetujuan perubahan high-risk (`Crea… | `docs/task-evidence/LB-007.md` |
+| 36 | `LB-009` | `[REVIEW:authz]` | — | pure file move inside the merchant handler package. Berkas ini memuat peta path → permission (`merchantPermissionForRequest`), daftar peran yang boleh mengubah operating state (`isOperatingStateOverrideRole`), dan memak… | `docs/task-evidence/LB-009.md` |
+| 37 | `LB-011` | `[REVIEW:authz]` | — | pure file move di dalam `src/routes/`. Berkas ini memuat seluruh gerbang admin: `adminRoutes.use('/admin', requireAuth, requireRole([...]))` yang melindungi setiap permukaan `/admin`, ditambah `requireRole`, `requireTot… | `docs/task-evidence/LB-011.md` |
+| 38 | `LB-012` | `[REVIEW:authz]` | — | pure file move di dalam paket `main`. Berkas ini memuat seluruh gerbang otorisasi order-service: `RequireRoles(adminMoneyRoles...)` pada rute santunan/keputusan klaim, `RequireRoles(adminOperatorRoles...)` pada insiden… | `docs/task-evidence/LB-012.md` |
+| 39 | `WP-01` | `[REVIEW:authz]` | — | tiga rute identitas/KYC kurir dipindahkan dari order-service ke auth-service di dua lapis gateway: `src/app/directProxyPolicies.ts` (resiliensi, `policies.find` first-match-wins) dan `src/routes/commerce.ts` (proxy Expr… | `docs/task-evidence/WP-01.md` |
+| 40 | `WP-10` | `[REVIEW:authz]` | — | permukaan rute berubah — metode HTTP yang salah kini dijawab 405 + header `Allow` (sebelumnya masuk ke badan handler dan berhenti di 400/401). Menyentuh auth, order, merchant, notification, developer-platform, support-a… | `docs/task-evidence/WP-10.md` |
+| 41 | `2026-12-26-otp-delivery` | `[REVIEW:pii]` | 2026-12-26 | \| `internal/service/auth_service.go` \| field `otpProvider`, `SetOTPProvider`, dan pengiriman setelah `SaveOTP` di `RequestOTP` \|; \| `cmd/api/main.go` \| penyuntikan provider ke `AuthService` pada kedua cabang (`:349… | — |
+| 42 | `2026-12-26-otp-storage` | `[REVIEW:pii]` | 2026-12-26 | \| `internal/service/auth_service.go` \| dua jalur simpan menyimpan `HashOTPCode`; dua jalur verifikasi mencari dengan hash \|; \| `database/migrations/20261226000001_otp_logs_code_holds_hashed_digest.sql` \| `otp_logs.… | — |
+| 43 | `2026-12-27-chat-mask-bypass` | `[REVIEW:pii]` | 2026-12-27 |  | — |
+| 44 | `EXP-WEB-2026-001` | `[REVIEW:migration]` | — | Adds a migration that inserts a published `experience_manifest_revisions` row plus its `experience_manifest_audit` event. Verifier must re-check canonical payload checksum acceptance by `assertPersistedManifestIntegrity… | `docs/task-evidence/EXP-WEB-2026-001.md` |
 
 ## Rekap per tag
 
@@ -60,7 +61,7 @@ Jumlah entri: **43**.
 |---|---|
 | `authz` | 21 |
 | `migration` | 4 |
-| `money` | 25 |
+| `money` | 26 |
 | `pii` | 5 |
 
 ## Yang diminta dari pemilik

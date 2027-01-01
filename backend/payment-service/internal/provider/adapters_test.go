@@ -28,23 +28,27 @@ func testRequest() PaymentRequest {
 	}
 }
 
-func TestDokuAdapterCreateLookupRefund(t *testing.T) {
-	var createSignature string
+func TestDokuAdapterCreateLookupAndRefundUnsupported(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/checkout/v1/payment":
 			if r.Method != http.MethodPost {
 				t.Errorf("create method = %s", r.Method)
 			}
-			createSignature = r.Header.Get("Signature")
-			if r.Header.Get("Client-Id") != "doku-client" || r.Header.Get("Request-Id") == "" {
-				t.Errorf("missing doku auth headers: %v", r.Header)
-			}
 			_, _ = w.Write([]byte(`{"response":{"payment":{"url":"https://pay.doku/abc","status":"REDIRECT"},"transaction":{"status":"PENDING"}}}`))
 		case "/orders/v1/status/intent-123":
-			_, _ = w.Write([]byte(`{"response":{"transaction":{"status":"SUCCESS"}}}`))
-		case "/orders/v1/refunds":
-			_, _ = w.Write([]byte(`{"response":{"refund":{"refund_id":"refund-1","status":"SUCCEEDED"}}}`))
+			if r.Method != http.MethodGet {
+				t.Errorf("lookup method = %s", r.Method)
+			}
+			body, _ := io.ReadAll(r.Body)
+			if len(body) != 0 {
+				t.Errorf("lookup GET sent a body: %q", body)
+			}
+			component := dokuSignatureComponent(r.Header.Get("Client-Id"), r.Header.Get("Request-Id"), r.Header.Get("Request-Timestamp"), r.URL.Path, "")
+			if want := "HMACSHA256=" + signDokuComponent("doku-secret", component); r.Header.Get("Signature") != want {
+				t.Errorf("lookup signature = %q, want bodyless signature %q", r.Header.Get("Signature"), want)
+			}
+			_, _ = w.Write([]byte(`{"order":{"invoice_number":"intent-123","status":"ORDER_GENERATED"},"transaction":{"status":"PENDING"}}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -55,7 +59,6 @@ func TestDokuAdapterCreateLookupRefund(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new doku adapter: %v", err)
 	}
-
 	created, err := adapter.Create(context.Background(), testRequest())
 	if err != nil {
 		t.Fatalf("create: %v", err)
@@ -63,24 +66,21 @@ func TestDokuAdapterCreateLookupRefund(t *testing.T) {
 	if created.ProviderReference != "intent-123" || !created.RequiresAction || created.ActionURL != "https://pay.doku/abc" {
 		t.Fatalf("unexpected create result: %+v", created)
 	}
-	if !strings.HasPrefix(createSignature, "HMACSHA256=") {
-		t.Fatalf("doku request signature missing prefix: %q", createSignature)
+	if !Supports(adapter, CapabilityCreate) {
+		t.Fatal("doku create capability must stay enabled")
 	}
-
 	looked, err := adapter.Lookup(context.Background(), "intent-123")
 	if err != nil {
 		t.Fatalf("lookup: %v", err)
 	}
-	if looked.RawStatus != "SUCCESS" {
+	if looked.RawStatus != "PENDING" {
 		t.Fatalf("lookup raw status = %q", looked.RawStatus)
 	}
-
-	refunded, err := adapter.Refund(context.Background(), RefundRequest{IntentID: "intent-123", ProviderReference: "intent-123", AmountMinor: 150000, Currency: "IDR", IdempotencyKey: "refund-key"})
-	if err != nil {
-		t.Fatalf("refund: %v", err)
+	if Supports(adapter, CapabilityRefund) {
+		t.Fatal("doku refund capability must stay disabled until its contract is implemented")
 	}
-	if refunded.ProviderReference != "refund-1" || refunded.RawStatus != "SUCCEEDED" {
-		t.Fatalf("unexpected refund: %+v", refunded)
+	if _, err := adapter.Refund(context.Background(), RefundRequest{IntentID: "intent-123", ProviderReference: "intent-123", AmountMinor: 150000, Currency: "IDR", IdempotencyKey: "refund-key"}); err != ErrCapabilityUnsupported {
+		t.Fatalf("doku refund error = %v, want ErrCapabilityUnsupported", err)
 	}
 }
 
