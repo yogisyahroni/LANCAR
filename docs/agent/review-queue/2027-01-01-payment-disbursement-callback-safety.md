@@ -1,0 +1,7 @@
+# Review queue - PAYMENT-DISBURSEMENT-CALLBACK-SAFETY
+
+- task: PAYMENT-DISBURSEMENT-CALLBACK-SAFETY idempotent disbursement callbacks and auto-disbursement finalization
+- tags: [REVIEW:money]
+- reason: Disbursement callbacks and the auto-disbursement goroutine now share one transactional path: provider event id is recorded once in `wallet_webhook_events`, status moves only `PENDING -> COMPLETED/FAILED` through `TransitionTransactionStatus`, FAILED refund restores `tx.Amount + tx.Fee` and writes the `LEDGER-WD-FAIL-<ref>` journal in the same transaction, and terminal conflicts or rejected authentic callbacks are stored in `payment_reconciliation_exceptions` before acknowledging 200. Enforcers to recheck: duplicate event id must be a no-op, a losing transition must never credit/refund, late COMPLETED after FAILED or late FAILED after COMPLETED must not rewrite status or refund twice, exception storage failure must roll back the event row and return 500, auto-disbursement success/reversal must use the same status gate, reversal failure must not mark FAILED without restoring the balance, and logs/metadata must stay free of raw payloads, secrets, and PII.
+- tests: `cd backend/payment-service && TEMBUS_TEST_DATABASE_URL=<local> go test ./... -count=1`; `go test ./internal/service -run TestWalletDisbursement -count=1` (twice); `go test ./internal/service -run 'TestDisbursement|TestWithdraw' -count=1`; `go vet ./...`
+- evidence: docs/task-evidence/PAYMENT-DISBURSEMENT-CALLBACK-SAFETY.md
