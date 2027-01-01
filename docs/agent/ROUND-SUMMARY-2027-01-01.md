@@ -61,3 +61,26 @@ Name                                                                            
 PAYMENT-CALLBACK-EXCEPTIONS - Exception durable untuk callback pembayaran abnormal (2027-01-01).md 1/1/2027 9:45:34 PM
 CI-STAGING-20270101 - Hijaukan CI staging dan dependency npm (2027-01-01).md                      1/1/2027 7:12:59 PM
 ```
+
+## Penutup PAYMENT-INTENT-EXPIRY-WORKER
+
+1. Commit kode `7af076e287cf96efb517f91123002421fe2c9dab`, commit evidence `223c7b37a81781fceb28d12f4487815532b7da78`, dan commit fix errcheck `1d8ba7d91cec8d28dec9f58ac8d705fdbfb07668` sudah di `origin/staging`.
+2. CI SHA `1d8ba7d91cec8d28dec9f58ac8d705fdbfb07668`: `CI/CD Staging` 53156427363 success, `Coverage Gate` 53156427396 success, `Task Evidence Gate` 53156427339 success, `Security Scan Pipeline` 53156427373 success. Job skipped di CI/CD Staging: `Authenticated Core Part A Contract`, `API Regression (k6)`, `E2E Browser Validation`.
+3. Catatan kegagalan yang diperbaiki: CI SHA `223c7b37` gagal di job `Errcheck Ratchet (Linux)` karena `internal/repository/payment_intent_expiry_integration_test.go:180:20: Error return value of locker.Close is not checked`; fix ada di `1d8ba7d9`, errcheck lokal `0 issues`.
+4. Verifikasi lokal: test payment-service dengan PostgreSQL lokal `tests pass=322 skip=2 fail=0`; 4 test integrasi expiry PASS; test worker PASS; test TTL PASS; `go vet` exit 0; goose up/down/up database sementara exit 0; validator evidence exit 0; review digest exit 0; line budget exit 0; `python scripts/test_config_doctor.py` lulus; compose config dev dan prod dengan env dummy exit 0.
+5. Status item tetap PARTIAL menunggu tanda tangan VERIFIER di `docs/agent/verification/PAYMENT-INTENT-EXPIRY-WORKER.md`, ack LEAD untuk migrasi tabel bersama (`docs/agent/handoff/20270101T1455Z-opencode-to-lead.md`), dan clearance owner untuk `[REVIEW:money] [REVIEW:migration]`.
+6. Penutup graphify/vault: graphify update `Rebuilt: 23864 nodes, 42182 edges, 1878 communities`; export 1878 note ke `03 Resources\Graphify\LANCAR`; vault note `PAYMENT-INTENT-EXPIRY-WORKER - Expiry worker dan TTL configurable untuk payment intent (2027-01-01).md`; baris indeks proyek ditambahkan.
+
+Bukti Step C:
+
+```text
+FullName      : E:\antigraviti google\SUDAH DEPLOY\LANCAR\.engram\graph.json
+Length        : 34228478
+LastWriteTime : 1/1/2027 10:26:53 PM
+
+Name                                                                                                   LastWriteTime
+----                                                                                                   -------------
+PAYMENT-CALLBACK-EXCEPTIONS - Exception durable untuk callback pembayaran abnormal (2027-01-01).md     1/1/2027 9:45:50 PM
+PAYMENT-INTENT-EXPIRY-WORKER - Expiry worker dan TTL configurable untuk payment intent (2027-01-01).md 1/1/2027 10:27:19 PM
+00 [em dash removed] Index.md                                                                                          1/1/2027 10:27:27 PM
+```
