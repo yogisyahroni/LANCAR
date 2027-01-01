@@ -230,6 +230,25 @@ def test_doku_distinct_sandbox_key_passes_and_is_not_printed():
             assert secret not in err
 
 
+def test_payment_intent_lifecycle_env_is_range_checked_when_set():
+    for name, bad in (
+        ("PAYMENT_INTENT_TTL_SECONDS", "86401"),
+        ("PAYMENT_INTENT_EXPIRY_INTERVAL_SECONDS", "0"),
+        ("PAYMENT_INTENT_EXPIRY_BATCH", "1001"),
+    ):
+        env = valid_env()
+        env[name] = bad
+        code, out, _ = run_doctor(env)
+        assert code != 0, out
+        assert name in out
+    env = valid_env()
+    env["PAYMENT_INTENT_TTL_SECONDS"] = "900"
+    env["PAYMENT_INTENT_EXPIRY_INTERVAL_SECONDS"] = "30"
+    env["PAYMENT_INTENT_EXPIRY_BATCH"] = "50"
+    code, out, err = run_doctor(env)
+    assert code == 0, out + err
+
+
 def test_json_output_only_names_status_reason():
     code, out, _ = run_doctor(valid_env(), fmt="json")
     assert code == 0

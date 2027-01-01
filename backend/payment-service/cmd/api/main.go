@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"log"
 	"net/http"
@@ -183,6 +184,7 @@ func main() {
 		log.Printf("payment providers unavailable, webhooks will be rejected: %v", err)
 		providerRegistry = provider.NewRegistry()
 	}
+	go service.NewPaymentIntentExpiryWorker(paymentIntentRepo).Run(context.Background())
 	wh := handler.NewWebhookHandler(svc, providerRegistry, paymentIntentRepo)
 	paymentIntentHandler := handler.NewPaymentIntentHandler(paymentIntentRepo)
 	paymentMethodCatalogHandler := handler.NewPaymentMethodCatalogHandler(db)

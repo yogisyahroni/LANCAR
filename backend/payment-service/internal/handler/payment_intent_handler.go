@@ -88,7 +88,7 @@ func (h *PaymentIntentHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now().UTC()
 	requestHash := sha256.Sum256(body)
-	intent, err := h.repo.Create(r.Context(), &domain.PaymentIntent{ID: uuid.New(), OrderID: orderID, CustomerID: userID, MarketCode: strings.ToLower(req.MarketCode), Currency: strings.ToUpper(req.Currency), AmountMinor: req.AmountMinor, Provider: "unassigned", PaymentMethod: strings.ToLower(req.PaymentMethod), State: domain.PaymentIntentCreated, RoutingRuleVersion: "unassigned-2026-09-12", IdempotencyKey: key, RequestHash: fmt.Sprintf("%x", requestHash[:]), ExpiresAt: now.Add(30 * time.Minute), CreatedAt: now, UpdatedAt: now})
+	intent, err := h.repo.Create(r.Context(), &domain.PaymentIntent{ID: uuid.New(), OrderID: orderID, CustomerID: userID, MarketCode: strings.ToLower(req.MarketCode), Currency: strings.ToUpper(req.Currency), AmountMinor: req.AmountMinor, Provider: "unassigned", PaymentMethod: strings.ToLower(req.PaymentMethod), State: domain.PaymentIntentCreated, RoutingRuleVersion: "unassigned-2026-09-12", IdempotencyKey: key, RequestHash: fmt.Sprintf("%x", requestHash[:]), ExpiresAt: now.Add(paymentIntentTTL()), CreatedAt: now, UpdatedAt: now})
 	if err != nil {
 		writePaymentIntentError(w, http.StatusUnprocessableEntity, "ERR_PAYMENT_INTENT_UNAVAILABLE")
 		return

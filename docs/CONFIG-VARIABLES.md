@@ -24,7 +24,7 @@ weak markers (`changeme`, `change_me`, `placeholder`, `example`, `your_`, `your-
 > "Google Maps" category in WP-41 is implemented against the real provider variables
 > `ACTIVE_MAPS_PROVIDER` / `TOMTOM_SERVER_API_KEY`.
 
-## Variable table (41 variables)
+## Variable table (53 variables)
 
 Required = `yes` when the condition is met (always, or when the precondition listed applies).
 
@@ -62,6 +62,9 @@ Required = `yes` when the condition is met (always, or when the precondition lis
 | `DOKU_WEBHOOK_REPLAY_WINDOW_SECONDS` | payment_live | no | integer 1..3600 if set | `backend/payment-service/internal/provider/registry_env.go` |
 | `DOKU_SANDBOX_CLIENT_ID` | payment_live | no | when set, must differ from DOKU_CLIENT_ID | `backend/payment-service/internal/provider/registry_env.go`; `backend/integration-gateway/internal/provider/doku.go` |
 | `DOKU_SANDBOX_SECRET_KEY` | payment_live | no | when set, must differ from DOKU_SECRET_KEY | `backend/payment-service/internal/provider/registry_env.go`; `backend/integration-gateway/internal/provider/doku.go` |
+| `PAYMENT_INTENT_TTL_SECONDS` | payment_live | no | integer 1..86400 if set; fallback 1800 (UNVERIFIED policy) | `backend/payment-service/internal/handler/payment_intent_ttl.go` |
+| `PAYMENT_INTENT_EXPIRY_INTERVAL_SECONDS` | payment_live | no | integer 1..3600 if set; fallback 60 | `backend/payment-service/internal/service/payment_intent_expiry.go` |
+| `PAYMENT_INTENT_EXPIRY_BATCH` | payment_live | no | integer 1..1000 if set; fallback 100 | `backend/payment-service/internal/service/payment_intent_expiry.go` |
 | `INTERNAL_PAYMENT_API_KEY` | payment_live | yes | strong secret >=32 chars, no weak marker | `backend/payment-service/cmd/api/main.go:101,105`; `backend/payment-service/internal/handler/balance_handler.go:34` |
 | `KTP_DRIVER` | kyc | yes | enum: `verihubs` | `backend/auth-service/cmd/api/main.go:275,301` |
 | `LIVENESS_DRIVER` | kyc | yes | enum: `verihubs` | `backend/auth-service/cmd/api/main.go:259` |
@@ -91,11 +94,11 @@ Required = `yes` when the condition is met (always, or when the precondition lis
 | otp_sms | 9 |
 | fcm | 5 |
 | maps | 5 |
-| payment_live | 5 |
+| payment_live | 17 |
 | kyc | 5 |
 | storage_s3 | 10 |
 | jwt_secret | 2 |
-| **Total** | **41** |
+| **Total** | **53** |
 
 ## Not included / open notes
 
