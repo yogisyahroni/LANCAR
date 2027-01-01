@@ -177,7 +177,7 @@ func TestExpireDuePaymentIntentsSkipsRowsLockedByAnotherTransaction(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer locker.Close()
+	defer func() { _ = locker.Close() }()
 	if _, err := locker.ExecContext(ctx, `SET search_path TO `+schema); err != nil {
 		t.Fatal(err)
 	}

@@ -145,6 +145,10 @@ go test ./internal/handler -run 'TestPaymentIntentTTL|TestCreatePaymentIntentUse
 go vet ./...
 -> exit 0
 
+golangci-lint run --default=none --enable=errcheck --max-same-issues=0 --max-issues-per-linter=0 ./...
+-> 0 issues (CI first reported unchecked locker.Close at payment_intent_expiry_integration_test.go:180;
+   fixed to defer func() { _ = locker.Close() }() and targeted repository test re-run 4 PASS)
+
 migration check on fresh temporary PostgreSQL database (local):
 goose -dir database/migrations postgres <temp-db-url> up
 -> exit 0; idx_payment_intents_due_expiry present with predicate on the four states
@@ -182,7 +186,7 @@ git diff --check
 | Env vars are present in examples, composes, config doctor, and config docs; config doctor tests pass | VERIFIED | `.env.example:169-174`, `.env.production.example:110-115`, `docker-compose.yml`, `docker-compose.prod.yml`, `scripts/config_doctor.py:100-102`, `scripts/test_config_doctor.py`; `python scripts/test_config_doctor.py` pass; YAML parse True True |
 | Admin read API and dashboard handle `EXPIRED` without changes; no other consumer requires update | VERIFIED | `backend/admin-service/src/controllers/platformOperations.controller.ts:64-84`; `admin-dashboard/src/pages/PlatformOperations.tsx:59-60`; searches over frontend/merchant-web/landing-page/notification-service and Android models |
 | Full payment-service suite passes on real PostgreSQL with 2 pre-existing env-gated skips | VERIFIED | `go test ./... -count=1 -json` output pass=322 fail=0 skip=2 |
-| Line budget and config doctor tests pass | VERIFIED | `bash scripts/check-line-budget.sh` exit 0; `python scripts/test_config_doctor.py` pass |
+| Line budget, config doctor tests, and payment-service errcheck ratchet pass | VERIFIED | `bash scripts/check-line-budget.sh` exit 0; `python scripts/test_config_doctor.py` pass; `golangci-lint run --default=none --enable=errcheck --max-same-issues=0 --max-issues-per-linter=0 ./...` exit 0 (0 issues) |
 | Independent verification, LEAD shared-table migration acknowledgement, and review-queue clearance | NOT_RUN | No `docs/agent/verification/PAYMENT-INTENT-EXPIRY-WORKER.md`; pending handoffs `20270101T1455Z-opencode-to-lead.md` and `20270101T1455Z-opencode-to-verifier.md` |
 
 ## Reality Gate Evaluation
