@@ -672,6 +672,14 @@ jobs:
           # both suites skipped under -race and the refund/chargeback ledger
           # paths were never exercised concurrently.
           TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL: "postgres://${{ env.CI_POSTGRES_USER }}:${{ env.CI_POSTGRES_PASSWORD }}@localhost:5432/${{ env.CI_POSTGRES_DB }}?sslmode=disable"
+      - name: Run multi-party scenario tests and print skip count
+        env:
+          TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL: "postgres://${{ env.CI_POSTGRES_USER }}:${{ env.CI_POSTGRES_PASSWORD }}@localhost:5432/${{ env.CI_POSTGRES_DB }}?sslmode=disable"
+          GOFLAGS: -json
+        run: |
+          set -euo pipefail
+          make test-scenarios 2>&1 | tee /tmp/scenario-tests.json
+          python3 scripts/ci/go-skip-count.py /tmp/scenario-skip-counts.json payment-service=/tmp/scenario-tests.json
 
   merchant-service:
     name: Merchant Service Test (race)

@@ -3,7 +3,7 @@
 # Shortcuts untuk task development sehari-hari
 # ============================================================
 
-.PHONY: help dev stop down reset migrate seed test lint check-line-budget logs ps shell-db
+.PHONY: help dev stop down reset migrate seed test test-scenarios lint check-line-budget logs ps shell-db
 
 ## ─────────────────────────────────────────────
 ## DEFAULT
@@ -143,6 +143,13 @@ test-admin: ## Test admin-service saja
 
 test-coverage: ## Test dengan coverage report (auth-service)
 	cd backend/auth-service && go test -v -coverprofile=coverage.out ./... && go tool cover -html=coverage.out
+
+test-scenarios: ## Jalankan skenario multi-pihak (butuh TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL)
+	@if [ -z "$$TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL" ]; then \
+		echo "ERROR: TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL belum diset; test skenario butuh PostgreSQL" >&2; \
+		exit 1; \
+	fi
+	cd backend/payment-service && go test -count=1 -timeout 10m -v ./internal/service -run 'TestWalletTopUp'
 
 ## ─────────────────────────────────────────────
 ## LINTING & SECURITY
