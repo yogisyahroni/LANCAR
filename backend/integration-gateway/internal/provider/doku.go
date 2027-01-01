@@ -180,7 +180,7 @@ func (d *DokuProvider) call(ctx context.Context, method, path string, payload an
 	if err != nil {
 		return fmt.Errorf("doku request failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		// DOKU error bodies are useful for sandbox contract debugging, but do not

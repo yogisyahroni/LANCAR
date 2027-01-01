@@ -20,13 +20,13 @@ external_runtime_validation: NOT_RUN
 release_readiness: NOT_RUN
 release_followups: "Live DOKU sandbox SUCCESS notification end-to-end, QRIS production activation/test, production key separation check, status/refund eligibility for Checkout VA/QRIS remain owner-only checks."
 
-unproven_requirements: "independent verification (docs/agent/verification/DOKU-SANDBOX-LIFECYCLE.md not present); live DOKU-delivered SUCCESS/FAILED/EXPIRED notification end-to-end NOT_RUN; QRIS sandbox NOT_RUN because DOKU does not support QRIS in Sandbox; production QRIS, production credentials/key separation and refund execution NOT_RUN (owner-only)"
-known_blockers: "Owner-only DOKU live sandbox transaction and production credentials; none block local builder work."
-locally_actionable_remaining: "NONE in builder scope after this round; awaiting VERIFIER independent verification and LEAD action for Makefile test-scenarios target (docs/agent/handoff/20270101T1049Z-opencode-to-lead.md)"
-blocker_resolution_attempts: "NONE"
-unblock_condition: "VERIFIER writes PASS in docs/agent/verification/DOKU-SANDBOX-LIFECYCLE.md; LEAD adds make test-scenarios target; owner runs production QRIS/live notification checks when DOKU production and live sandbox transaction access are available."
+unproven_requirements: "independent verification (docs/agent/verification/DOKU-SANDBOX-LIFECYCLE.md not present); live DOKU-delivered SUCCESS/FAILED/EXPIRED notification end-to-end NOT_RUN; QRIS sandbox NOT_RUN because DOKU does not support QRIS in Sandbox; production QRIS, production credentials/key separation and refund execution NOT_RUN (owner-only); staging CI red on Observability Guard (LEAD workflow env missing REDIS_PASSWORD) and SCA npm audit high advisories (pre-existing ws/engine.io-client/socket.io-adapter in four npm apps)"
+known_blockers: "Owner-only DOKU live sandbox transaction and production credentials; staging CI follow-up outside DOKU diff: LEAD-only workflow compose env missing REDIS_PASSWORD after audit commit 20247f87 (docs/agent/handoff/20270101T1106Z-opencode-to-lead-staging-ci.md), plus pre-existing high npm advisories for ws/engine.io-client/socket.io-adapter in frontend, backend/admin-service, admin-dashboard, merchant-web."
+locally_actionable_remaining: "NONE in builder scope after the CI follow-up fix; awaiting VERIFIER independent verification, LEAD action for Makefile test-scenarios and workflow compose env (docs/agent/handoff/20270101T1049Z-opencode-to-lead.md, docs/agent/handoff/20270101T1106Z-opencode-to-lead-staging-ci.md), and owner dependency/production decisions."
+blocker_resolution_attempts: "Fixed DOKU-scoped CI failures: payment-service scenario tests now fall back to TEMBUS_TEST_DATABASE_URL (local go test ./... -json exit 0, skips=2 within maxSkips 2); integration-gateway doku.go checks resp.Body.Close so local golangci-lint errcheck count is 37 = baseline 37. Verified compose config with REDIS_PASSWORD passes locally; CI workflow files are LEAD-only so fix is handed off. Confirmed no npm lockfile change in DOKU diff; advisories reproduce locally in four apps."
+unblock_condition: "VERIFIER writes PASS in docs/agent/verification/DOKU-SANDBOX-LIFECYCLE.md; LEAD adds make test-scenarios target and adds dummy REDIS_PASSWORD to workflow docker compose config steps; owner/area lead resolves explicit npm ws advisories or accepts recorded security debt; owner runs production QRIS/live notification checks when DOKU production and live sandbox transaction access are available."
 owner_action_required: true
-owner_action_summary: "Owner must clear review queue entries 2027-01-01-doku-*.md before production and execute the numbered production/live checks below; QRIS sandbox is unsupported by DOKU."
+owner_action_summary: "Owner must clear review queue entries 2027-01-01-doku-*.md before production, have LEAD patch workflow REDIS_PASSWORD env, decide the pre-existing npm advisory debt, and execute the numbered production/live checks below; QRIS sandbox is unsupported by DOKU."
 verification_after_unblock: "Rerun payment-service, api-gateway, integration-gateway and config doctor tests; run TestWalletTopUp scenarios twice on real Postgres; run migration Up/Down; execute live DOKU sandbox SUCCESS callback when an eligible transaction exists."
 dependency_chain_blocked: false
 next_eligible_task: NONE
@@ -64,7 +64,7 @@ Scope: DOKU Checkout integration across `integration-gateway`, `payment-service`
 - Integration gateway: `backend/integration-gateway/internal/provider/{doku.go,doku_provider_test.go}`
 - API gateway: `backend/api-gateway/src/routes/paymentWebhookGuard.ts`, `backend/api-gateway/src/routes/payments.ts`, `backend/api-gateway/src/proxyPipeline.ts`, `backend/api-gateway/src/routeAuthMatrix.ts`, `backend/api-gateway/scripts/{paymentWebhookGuard.test.js,edgeSecurityContract.test.js,routeAuthMatrix.test.js}`, `backend/api-gateway/package.json`
 - Config/docs/frontend: `.env.example`, `.env.production.example`, `docker-compose.yml`, `docker-compose.prod.yml`, `docs/CONFIG-VARIABLES.md`, `scripts/config_doctor.py`, `scripts/config_doctor_checks.py`, `scripts/test_config_doctor.py`, `frontend/src/components/WalletWidget.tsx`
-- Process docs: `docs/agent/claims/DOKU-SANDBOX-LIFECYCLE.md`, `docs/agent/handoff/20270101T1049Z-opencode-to-lead.md`, `docs/agent/handoff/20270101T1049Z-opencode-to-verifier.md`, `docs/agent/review-queue/2027-01-01-doku-*.md`, `docs/agent/REVIEW-DIGEST.md`
+- Process docs: `docs/agent/claims/DOKU-SANDBOX-LIFECYCLE.md`, `docs/agent/handoff/20270101T1049Z-opencode-to-lead.md`, `docs/agent/handoff/20270101T1049Z-opencode-to-verifier.md`, `docs/agent/handoff/20270101T1106Z-opencode-to-lead-staging-ci.md`, `docs/agent/review-queue/2027-01-01-doku-*.md`, `docs/agent/REVIEW-DIGEST.md`
 
 ## Commands / Checks Run
 
@@ -80,6 +80,16 @@ Scope: DOKU Checkout integration across `integration-gateway`, `payment-service`
 - `python scripts/tasks/validate_task_evidence.py`: exit 0, `TASK EVIDENCE GATE PASSED` with warning `evidence file does not match a TASK-ID heading in the master task` (expected for slug `DOKU-SANDBOX-LIFECYCLE`; freshness fields present and parsed with no errors).
 - `python scripts/review_digest.py` -> wrote `docs/agent/REVIEW-DIGEST.md` (40 entries, 10 DOKU entries); `python scripts/review_digest.py --check` -> exit 0 (`tidak berubah`).
 - Final targeted rerun after ledger fee adjustment: `go test ./internal/provider/... ./internal/handler/... ./internal/service/... ./cmd/api -count=1` -> exit 0; `cd backend/integration-gateway && go test ./internal/provider/... -count=1` -> ok; `cd backend/api-gateway && npm run test:payment-webhook` -> `payment webhook guard tests passed`; `python scripts/test_config_doctor.py` -> `all config_doctor tests passed`.
+- CI on pushed SHA `5cb083e662d9da54afc3da0195491e776b42f135` (GitHub Actions read 2027-01-01):
+  - `Task Evidence Gate` run 53128270962: success.
+  - `CI/CD Staging` run 53128271130: success for Repository Gates, Payment Service Test (race), Migration Test, Frontend Build, Admin Dashboard Accessibility, Admin Service Test, Auth Service Test, Merchant Service Test (race), Order Service Test (race), Routing Service Test, Datalake Worker Test, Developer Platform Service Test, Merchant Web Unit Test; failure for Errcheck Ratchet (Linux) and Observability Guard.
+  - `Coverage Gate` run 53128271044: failure, `backend/payment-service | statement | 44.91% | 36.9% | +8.06 | 8/2 | SKIP-FAIL` (only service below floor or missing artifact).
+  - `Security Scan Pipeline` run 53128271006: SAST and Secret Detection success; SCA Scan failure (`High/critical npm audit finding in ./frontend`, `./backend/admin-service`, `./admin-dashboard`, `./merchant-web`); Security Gate failure; IaC/SBOM skipped.
+- CI follow-up fixes in builder scope:
+  - `cd backend/payment-service && TEMBUS_TEST_DATABASE_URL=<local env>` with `TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL` unset: `go test ./... -count=1 -json` exit 0, `skips=2` (only pre-existing repository tests `TestCompensationGuardAgainstStagingPostgres` and `TestPaymentIntentAndRefundIdempotencyAgainstStagingSchema`; all 6 scenario test events executed). Scenario fallback also passed twice consecutively with `-run 'TestWalletTopUp' -count=1`.
+  - `cd backend/integration-gateway && golangci-lint run --default=none --enable=errcheck --max-same-issues=0 --max-issues-per-linter=0 ./...`: 37 findings = baseline `scripts/errcheck-baseline.json` 37 (previously 38 due to `internal/provider/doku.go` unchecked `resp.Body.Close`). `go test ./internal/provider/... -count=1`: `ok tembus/integration-gateway/internal/provider 3.127s`.
+  - `docker compose config --quiet` with CI env plus `REDIS_PASSWORD=ci-only-redis-password`: exit 0. Workflow files remain unchanged (LEAD-only per AGENTS.md 14.7); handoff `docs/agent/handoff/20270101T1106Z-opencode-to-lead-staging-ci.md`.
+  - Local `npm audit --omit=dev --audit-level=high --json` in `frontend`, `backend/admin-service`, `admin-dashboard`, `merchant-web`: high `ws` (and `engine.io-client`/`socket.io-adapter`) advisories; `git diff bb02cb95..HEAD --name-only` shows no package-lock/runtime dependency change from this task.
 
 ## Cross-Layer Impact Map
 
@@ -98,6 +108,7 @@ Scope: DOKU Checkout integration across `integration-gateway`, `payment-service`
 | Security / privacy | MUST_CHANGE | VERIFIED | signature-before-processing, replay window, method/body guard, key separation, no secret/PII in logs |
 | Docs / contracts | MUST_CHANGE | VERIFIED | evidence, review queue entries, claim, handoffs, config variables doc updated |
 | Tests | MUST_CHANGE | VERIFIED | unit, handler, gateway, config doctor, real-Postgres multi-party scenarios |
+| CI / delivery (staging) | SHOULD_CHANGE | PARTIAL | DOKU-scoped CI failures fixed locally (coverage skip fallback, errcheck body close); staging CI on 5cb083e6 still red for shared workflow `REDIS_PASSWORD` env (LEAD handoff) and pre-existing npm advisories (lockfiles unchanged) |
 
 Change type: BEHAVIORAL (webhook verification contract and wallet webhook state machine/migration). Backward compatibility: legacy `HandleTopUpCallback` kept unchanged for existing tests; Xendit PAID routes through `HandleTopUpWebhook`; Midtrans/Xendit `VerifyWebhook` updated to request struct. Rollout order: apply migration first, deploy payment-service, then integration-gateway/api-gateway, then run production config doctor before enabling DOKU in production.
 
@@ -140,6 +151,10 @@ Change type: BEHAVIORAL (webhook verification contract and wallet webhook state 
 | Live DOKU-delivered SUCCESS notification, QRIS production, refund eligibility for Checkout VA/QRIS | UNKNOWN / NOT_RUN | No live eligible payment completed in this round; refund applicability for Checkout VA/QRIS not documented |
 | Signed EXPIRED callback against local handler persisted `VA-TEST-20261230175924` as EXPIRED and replay left one event row (prior manual sandbox check) | VERIFIED (prior round observation, not rerun live this round) | Old evidence section 3 dated 2026-12-31; current round deterministically proves EXPIRED/idempotency behavior on real Postgres via tests |
 | Raw integration-gateway invoice creation has no dedupe by `reference_id` (two checkout URLs observed); wallet top-up dedupe is enforced by `idx_customer_wallet_topup_reference_unique` | VERIFIED | prior duplicate-invoice observation recorded 2026-12-31; index in `database/migrations/20260921000001_wallet_topup_idempotency.sql`; scenario replay test |
+| Payment-service scenario tests run when only shared `TEMBUS_TEST_DATABASE_URL` is set (Coverage Gate harness); skip count is 2, within `maxSkips` 2 | VERIFIED | `TEMBUS_TEST_DATABASE_URL=<local> go test ./... -count=1 -json` with payment env unset: exit 0, skips=2 (two pre-existing repository tests only) |
+| Integration-gateway errcheck count is 37, equal to baseline 37 after checking `resp.Body.Close` | VERIFIED | `golangci-lint run --default=none --enable=errcheck ... ./...` in `backend/integration-gateway`: 37 findings; `scripts/errcheck-baseline.json` integration-gateway 37 |
+| CI on SHA 5cb083e6: Task Evidence Gate success; Payment Service Test (race), Migration Test, Frontend Build, Repository Gates success; Errcheck Ratchet, Observability Guard, Coverage Gate, SCA fail | VERIFIED | GitHub Actions runs 53128270962, 53128271130, 53128271044, 53128271006 read 2027-01-01; failure logs quoted under Commands / Checks Run |
+| SCA high advisories are pre-existing in four npm apps and not introduced by the DOKU diff | VERIFIED | `git diff bb02cb95..HEAD --name-only` has no package-lock/runtime dependency change; local npm audit reports ws/engine.io-client/socket.io-adapter high; prior run 52964767297 skipped SCA |
 
 ## Reality Gate Evaluation
 
@@ -156,6 +171,14 @@ Change type: BEHAVIORAL (webhook verification contract and wallet webhook state 
 - Status/refund: `GET /orders/v1/status/{invoice_number}` signature omits `Digest`; refund endpoint `POST /cancellation/credit-card/refund` applicability for Checkout VA/QRIS is UNKNOWN.
 - Observability: structured logs exist and were checked for secret/PII leakage; metrics and alerts for webhook failures/duplicates remain release follow-up.
 - Top-up fee revenue is now booked in the new `HandleTopUpWebhook` journal; legacy `HandleTopUpCallback` keeps its historical two-entry journal for existing tests.
+
+### Staging CI follow-up (red on 5cb083e6, not COMPLETE)
+
+- DOKU-scoped failures are fixed locally and in follow-up commit: Coverage Gate skip budget (scenario tests fall back to `TEMBUS_TEST_DATABASE_URL`) and integration-gateway errcheck (`resp.Body.Close` checked). They must be re-confirmed by CI on the follow-up SHA.
+- Remaining red checks require LEAD/owner action:
+  1. `Observability Guard`: workflow `.github/workflows/staging.yml` (also `pr-quality.yml` and `production.yml`) runs `docker compose config --quiet` without `REDIS_PASSWORD`; `20247f87` made that variable required in `docker-compose.yml`. Workflow files are LEAD-only; handoff `docs/agent/handoff/20270101T1106Z-opencode-to-lead-staging-ci.md` asks LEAD to pass a dummy `REDIS_PASSWORD` in those steps.
+  2. `Security Scan Pipeline / SCA`: pre-existing high `ws`/`engine.io-client`/`socket.io-adapter` advisories in `frontend`, `backend/admin-service`, `admin-dashboard`, `merchant-web`. No dependency or lockfile changed in this task; owner/area owner must schedule dependency upgrades or formally record acceptance.
+  3. `make test-scenarios` target remains absent from LEAD-only `Makefile` (prior handoff `20270101T1049Z-opencode-to-lead.md`).
 
 ### Production / live items NOT_RUN (owner action required)
 

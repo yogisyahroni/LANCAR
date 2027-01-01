@@ -41,7 +41,12 @@ func newTopUpScenario(t *testing.T) *topUpScenario {
 	t.Helper()
 	dsn := os.Getenv("TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL is not configured")
+		// Coverage Gate wires the shared database through TEMBUS_TEST_DATABASE_URL
+		// for every service; skip counting must not rise when only that is set.
+		dsn = os.Getenv("TEMBUS_TEST_DATABASE_URL")
+	}
+	if dsn == "" {
+		t.Skip("TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL and TEMBUS_TEST_DATABASE_URL are not configured")
 	}
 	s := &topUpScenario{t: t, dsn: dsn, now: time.Now().UTC().Truncate(time.Second)}
 	s.schema = "wallet_scenario_" + strings.ReplaceAll(uuid.NewString(), "-", "")
