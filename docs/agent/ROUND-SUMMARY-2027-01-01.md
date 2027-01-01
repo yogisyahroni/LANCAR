@@ -39,3 +39,25 @@ F8 - Perekaman audio keselamatan ride (2026-12-16).md                     12/16/
 - Tidak ada pengecualian npm; tidak ada keputusan pemilik yang dibutuhkan untuk ronde ini.
 - Item DOKU yang butuh akses pemilik tetap `NOT_RUN` di `docs/task-evidence/DOKU-SANDBOX-LIFECYCLE.md`.
 - `AGENTS.md` yang sudah dirty sebelum ronde, `.agent-teams/`, dan `docs/audits/2026-12-31-verdict/shots/` tidak disentuh.
+
+## Penutup PAYMENT-CALLBACK-EXCEPTIONS
+
+1. Commit kode `a510cdee78c37aa153f525a3003c4174173d7600` dan commit evidence `5db16c06b9a186e6219b44dfbf36222e35e30711` sudah di `origin/staging`.
+2. CI SHA `5db16c06b9a186e6219b44dfbf36222e35e30711`: `CI/CD Staging` 53151756415 success, `Coverage Gate` 53151756342 success, `Task Evidence Gate` 53151756401 success, `Security Scan Pipeline` 53151756485 success.
+3. Verifikasi lokal: test payment-service dengan PostgreSQL lokal `tests pass=305 skip=2 fail=0`; 3 test integrasi exception PASS; `TestWalletTopUp` dua kali PASS; `go vet` exit 0; validator evidence exit 0; review digest exit 0; line budget exit 0.
+4. Status item tetap PARTIAL menunggu tanda tangan VERIFIER di `docs/agent/verification/PAYMENT-CALLBACK-EXCEPTIONS.md` dan clearance owner untuk `[REVIEW:money]`.
+5. Penutup graphify/vault: graphify update `Rebuilt: 23831 nodes, 42131 edges, 1867 communities`; export 1867 note ke `03 Resources\Graphify\LANCAR`; vault note `PAYMENT-CALLBACK-EXCEPTIONS - Exception durable untuk callback pembayaran abnormal (2027-01-01).md`; baris indeks proyek ditambahkan.
+
+Bukti Step C:
+
+```text
+FullName      : E:\antigraviti google\SUDAH DEPLOY\LANCAR\.engram\graph.json
+Length        : 34176761
+LastWriteTime : 1/1/2027 9:45:02 PM
+
+Name                                                                                              LastWriteTime
+----                                                                                              -------------
+00 - Index.md                                                                                     1/1/2027 9:45:38 PM
+PAYMENT-CALLBACK-EXCEPTIONS - Exception durable untuk callback pembayaran abnormal (2027-01-01).md 1/1/2027 9:45:34 PM
+CI-STAGING-20270101 - Hijaukan CI staging dan dependency npm (2027-01-01).md                      1/1/2027 7:12:59 PM
+```
