@@ -217,7 +217,11 @@ jobs:
             validate --config=/etc/otelcol/config.yml
 
       - name: Docker Compose observability config check
-        run: GRAFANA_ADMIN_PASSWORD=ci-only-observability-password docker compose config --quiet
+        run: >-
+          GRAFANA_ADMIN_PASSWORD=ci-only-observability-password
+          INTERNAL_API_KEY=ci-only-internal-api-key
+          REDIS_PASSWORD=ci-only-redis-password
+          docker compose config --quiet
 
       - name: Validate Prometheus configuration and rules
         run: |

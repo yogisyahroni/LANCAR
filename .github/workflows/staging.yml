@@ -812,6 +812,7 @@ jobs:
           GRAFANA_ADMIN_PASSWORD=ci-only-observability-password
           INTERNAL_API_KEY=ci-only-internal-api-key
           INTERNAL_PAYMENT_API_KEY=ci-only-payment-api-key
+          REDIS_PASSWORD=ci-only-redis-password
           docker compose config --quiet
 
   regional-resilience:
