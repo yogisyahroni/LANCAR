@@ -122,7 +122,7 @@ updated_at: 2027-01-02
 | Notifications | MUST_CHANGE | VERIFIED | Pending payout no longer triggers merchant "funds arrived" notification in order-service; test asserts sent == 0. |
 | Config / flags / env | MUST_CHANGE | VERIFIED | `.env.example`, `.env.production.example`, dev compose gateway env, `docs/CONFIG-VARIABLES.md`, config doctor optional checks + test; `docker-compose.prod.yml` has no `integration-gateway` service (`rg -n integration-gateway docker-compose.prod.yml` exit 1) so no prod compose gateway env exists to add. |
 | Observability | MUST_CHANGE | PARTIAL | Structured warn/info logs added for pending payout and pending withdrawal; no dashboard/alert for stuck PROCESSING settlements yet (reconciliation follow-up). |
-| Security / privacy | MUST_CHANGE | VERIFIED | Secret key loaded from env/path without logging; sender KTP/phone only from env/request; tests assert fail-closed and no secret printed; review queue `[REVIEW:pii]`. |
+| Security / privacy | MUST_CHANGE | VERIFIED | Secret key loaded from env/path without logging; sender KTP/phone only from env/request; tests assert fail-closed validation and zero B2B token calls on invalid input; code inspection confirms no secret/PII logging in the payout adapter; review queue `[REVIEW:pii]`. |
 | Docs / contracts | MUST_CHANGE | VERIFIED | Claim, review queue, evidence, config docs, and `docs/runbooks/doku-kirim-payout.md` updated; runbook linked from CONFIG-VARIABLES. |
 | Tests | MUST_CHANGE | VERIFIED | New unit tests for adapter, payment consumer, merchant consumer, config doctor run and pass; verifier rerun pending in this update. |
 | CI / delivery | MUST_CHANGE | PARTIAL | Commit/push and CI read pending after write; recorded in round summary. |
