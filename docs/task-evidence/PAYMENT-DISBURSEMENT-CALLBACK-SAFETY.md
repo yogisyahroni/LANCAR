@@ -69,6 +69,7 @@ Label legend: VERIFIED (observed in this run with source), INFERRED, ASSUMED, UN
 - `backend/payment-service/internal/service/wallet_disbursement_webhook_test.go` (251 lines): unit tests for guarded callbacks, late conflicts, refund journal, courier payable account, rejections, false exception write, status lookup failure, and internal auto-disbursement gate.
 - `backend/payment-service/internal/service/wallet_disbursement_scenario_test.go` (258 lines): real-PostgreSQL handler scenarios for FAILED refund, duplicate/late conflict, concurrent COMPLETED/FAILED race, exception write rollback, unknown reference, wrong transaction type, and courier refund.
 - `backend/payment-service/internal/service/wallet_disbursement_rejection_scenario_test.go` (57 lines): real-PostgreSQL ambiguous reference scenario with two withdrawals sharing one reference.
+- `backend/payment-service/internal/service/wallet_disbursement_error_path_test.go` (95 lines): four unit tests for empty reference rejection, lookup failure rollback, same-target different-event no-op, and late-conflict provider amount capture.
 - `backend/payment-service/internal/service/webhook_callback_ambiguity_test.go` (189 lines): updated disbursement ambiguity unit test to assert durable exception acknowledgement.
 - `backend/payment-service/internal/handler/webhook_doku_wallet_test.go` (151 lines): recording wallet service dispatch test for Xendit COMPLETED/FAILED and 500 propagation.
 - Process: `docs/agent/claims/PAYMENT-DISBURSEMENT-CALLBACK-SAFETY.md`, `docs/agent/review-queue/2027-01-01-payment-disbursement-callback-safety.md`, `docs/agent/REVIEW-DIGEST.md`.
@@ -78,7 +79,7 @@ Label legend: VERIFIED (observed in this run with source), INFERRED, ASSUMED, UN
 | Surface | Decision | State | Evidence / Reason |
 |---|---|---|---|
 | Database | NO_IMPACT | VERIFIED | No migration added. Existing `wallet_webhook_events` migration `20270101000001_wallet_webhook_events.sql:6-19` already provides unique `(provider, event_id)`, and `payment_reconciliation_exceptions` migration `20260912000007_payment_orchestration.sql:139-159` already accepts nullable `intent_id` and generic provider/exception fields. Real-PostgreSQL tests ran on the existing schema. |
-| Backend / API (payment-service) | MUST_CHANGE | VERIFIED | `wallet_disbursement_webhook.go`, `wallet_withdraw.go`, `wallet_service.go`, `wallet_webhook.go`, `webhook_handler.go:145-177`; full payment-service suite pass=342 fail=0 skip=0; 8 targeted unit tests and 5 PostgreSQL scenarios pass. |
+| Backend / API (payment-service) | MUST_CHANGE | VERIFIED | `wallet_disbursement_webhook.go`, `wallet_withdraw.go`, `wallet_service.go`, `wallet_webhook.go`, `webhook_handler.go:145-177`; full payment-service suite pass=346 fail=0 test skip=0; 12 targeted unit tests and 5 PostgreSQL scenarios pass. |
 | Admin service read API | NO_IMPACT | VERIFIED | `backend/admin-service/src/controllers/platformOperations.controller.ts:91-109` lists `payment_reconciliation_exceptions` generically with no exception-type whitelist. New disbursement exception types are returned without code change. |
 | Admin dashboard | NO_IMPACT | VERIFIED | `admin-dashboard/src/pages/PlatformOperations.tsx:61` renders exception fields, type, and state verbatim; no disbursement exception enum or label map exists to update. |
 | Customer web / merchant web / landing page | NO_IMPACT | VERIFIED | Search over `frontend`, `merchant-web`, and `landing-page` for `WALLET_DISBURSEMENT`, `wallet_webhook_events`, and `payment_reconciliation_exceptions` returned no consumer references. No response shape changed for these clients. |
@@ -88,7 +89,7 @@ Label legend: VERIFIED (observed in this run with source), INFERRED, ASSUMED, UN
 | Observability | PARTIAL | - | Structured logs added for duplicate, refunded, completed, late conflict, and rejection exception events with IDs only and no raw payload, secret, or PII (`wallet_disbursement_webhook.go:86-88`, `212-231`). Metrics and alerting for late conflicts and refund failures remain release follow-up. |
 | Security / privacy | MUST_CHANGE | VERIFIED | Webhook signature verification remains in the existing provider adapter and handler path; callback statuses are whitelisted; feature flag disables processing; reference ambiguity fails closed; logs include only provider/reference/event/status identifiers and no bank details or PII; transaction and ledger writes are parameterized and atomic. |
 | Docs / contracts | NO_IMPACT | VERIFIED | `docs/api/payment-service.openapi.json:925-954` documents `/webhooks/{provider}` with generic request/response schemas intentionally until a handler-level contract exists; no documented schema changed. |
-| Tests | MUST_CHANGE | VERIFIED | 8 disbursement/internal unit tests PASS, 5 PostgreSQL scenarios PASS twice, handler dispatch tests PASS, full payment-service suite pass=342 fail=0 skip=0, go vet and errcheck clean. |
+| Tests | MUST_CHANGE | VERIFIED | 12 disbursement/internal unit tests PASS, 5 PostgreSQL scenarios PASS twice, handler dispatch tests PASS, full payment-service suite pass=346 fail=0 test skip=0, disbursement critical coverage group 142/150 statements (94.67%) above floor 92.8%, go vet and errcheck clean. |
 
 change_type: BEHAVIORAL
 
@@ -130,8 +131,16 @@ follow_ups_for_owner: "Clear review-queue entry 2027-01-01-payment-disbursement-
 cd backend/payment-service
 go test ./... -count=1 -json (TEMBUS_TEST_DATABASE_URL=<local PostgreSQL>, TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL=<same>)
 -> go_test_exit=0
--> tests pass=342 fail=0 skip=0
--> failed_tests=[]; failed_packages=[]; skipped_tests=[]
+-> tests pass=346 fail=0 test_skips=0 (4 packages without test files)
+-> failed_tests=[]; failed_packages=[]
+
+go test ./internal/service -run "TestDisbursementRejectsEmptyReference|TestDisbursementLookupFailureReturnsErrorWithoutException|TestDisbursementSameTargetDifferentEventIsNoop|TestDisbursementLateConflictCapturesProviderAmount" -count=1 -v
+-> 4 PASS, ok tembus/payment-service/internal/service 1.325s, exit=0
+
+go test ./... -count=1 -coverprofile=paycov.out -covermode=set (coverage-profile calculation for critical group internal/.*disburs)
+-> disbursement_service.go covered=36 total=38; wallet_disbursement_webhook.go covered=106 total=112
+-> group covered=142 total=150 statements = 94.67% (floor 92.8%)
+-> note: CI Coverage Gate on SHA 38e56a3f measured 89.33% before these four tests were added
 
 go test ./internal/service -run "TestWalletDisbursement" -count=1 -v (run twice)
 -> run 1: 5 PASS, ok tembus/payment-service/internal/service 2.998s, exit=0
@@ -156,7 +165,7 @@ golangci-lint run --default=none --enable=errcheck --max-same-issues=0 --max-iss
 
 cd repo root
 bash scripts/check-line-budget.sh
--> exit 0: OK: 3258 tracked code files within budget (515 baselined).
+-> exit 0: OK: 3262 tracked code files within budget (515 baselined).
 python scripts/review_digest.py --check
 -> docs\agent\REVIEW-DIGEST.md: tidak berubah; exit 0
 git diff --check
@@ -179,7 +188,8 @@ git diff --check
 | Xendit webhook handler routes COMPLETED/FAILED to disbursement callback and returns 500 on service error | VERIFIED | `webhook_handler.go:145-177`; `TestXenditDisbursementCallbackDispatchesAndPropagatesFailure` PASS |
 | Auto-disbursement goroutine uses shared `finalizeDisbursement` with provider `internal`; reversal failure leaves PENDING and logs CRITICAL | VERIFIED (unit path and code inspection) | `wallet_withdraw.go:202-244`; `TestInternalAutoDisbursementSharesCallbackGate` PASS; full `Withdraw` goroutine with httptest gateway NOT_RUN |
 | Admin service and dashboard need no update for new exception types | VERIFIED | `platformOperations.controller.ts:91-109` generic exception listing; `PlatformOperations.tsx:61` generic row rendering; repository searches across web, Android, notification-service returned no consumers |
-| Full payment-service suite passes on real PostgreSQL with no skips | VERIFIED | `go test ./... -count=1 -json` output pass=342 fail=0 skip=0 |
+| Full payment-service suite passes on real PostgreSQL with no test skips | VERIFIED | `go test ./... -count=1 -json` output 346 test passes, 0 test failures, 0 test skips (4 no-test packages) |
+| Disbursement critical coverage group stays above the 92.8% floor | VERIFIED | `go test ./... -count=1 -coverprofile=paycov.out -covermode=set` parsed for `internal/.*disburs`: 142/150 statements = 94.67%; CI failure on 38e56a3f measured 89.33% before the four error-path tests |
 | Line budget, vet, errcheck, review digest, and diff check pass | VERIFIED | `bash scripts/check-line-budget.sh` exit 0; `go vet` exit 0; errcheck 0 issues; `python scripts/review_digest.py --check` exit 0; `git diff --check` exit 0 |
 | Independent verification, owner review clearance, live Xendit sandbox, and conflict metrics | NOT_RUN | No `docs/agent/verification/PAYMENT-DISBURSEMENT-CALLBACK-SAFETY.md` yet; review queue entry pending owner; live provider access is owner-only; no metric code added |
 
