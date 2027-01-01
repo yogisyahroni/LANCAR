@@ -3,120 +3,27 @@
 from __future__ import annotations
 
 import argparse
-import base64
-import binascii
 import json
 import os
-import re
 import sys
 from typing import Callable, Dict, List, Optional, Tuple
-from urllib.parse import urlparse
 
-WEAK = ("changeme", "change_me", "placeholder", "example", "your-secret-key", "your_secret", "your_", "tembus_secret_key_change_me")
-WEAK_URL = ("localhost", "127.0.0.1", "0.0.0.0", "guest:guest", "password_url_encoded", "password_raw", "changeme", "change_me", "placeholder", "example")
+from config_doctor_checks import (
+    api_key,
+    blank as _blank,
+    bucket,
+    check_nonempty,
+    doku_production_url,
+    enum,
+    https_url,
+    int_range,
+    region,
+    sa_b64,
+    sa_json,
+    strong,
+)
+
 Env = Dict[str, str]
-
-
-def _blank(v: Optional[str]) -> bool:
-    return v is None or v.strip() == ""
-
-
-def _weak(v: str, markers: Tuple[str, ...] = WEAK) -> bool:
-    low = v.lower()
-    return any(m in low for m in markers)
-
-
-def check_nonempty(v: str) -> Tuple[bool, str]:
-    if _blank(v):
-        return False, "empty"
-    return (False, "contains placeholder marker") if _weak(v) else (True, "ok")
-
-
-def strong(min_len: int) -> Callable[[str], Tuple[bool, str]]:
-    def f(v: str) -> Tuple[bool, str]:
-        v = v.strip()
-        if len(v) < min_len:
-            return False, f"shorter than {min_len} characters"
-        return (False, "contains placeholder marker") if _weak(v) else (True, "ok")
-
-    return f
-
-
-def enum(allowed: Tuple[str, ...]) -> Callable[[str], Tuple[bool, str]]:
-    def f(v: str) -> Tuple[bool, str]:
-        if v.strip().lower() not in {a.lower() for a in allowed}:
-            return False, "must be one of: " + ", ".join(allowed)
-        return True, "ok"
-
-    return f
-
-
-def https_url(v: str) -> Tuple[bool, str]:
-    v = v.strip()
-    p = urlparse(v)
-    if p.scheme != "https" or not p.netloc:
-        return False, "must be an https URL with a host"
-    return (False, "must not point to localhost, placeholder, or example host") if _weak(v, WEAK_URL) else (True, "ok")
-
-
-def region(v: str) -> Tuple[bool, str]:
-    if re.match(r"^[a-z]{2}(-[a-z0-9]+)+-\d+$", v.strip()):
-        return True, "ok"
-    return False, "must look like an AWS region (e.g. ap-southeast-1)"
-
-
-def bucket(v: str) -> Tuple[bool, str]:
-    v = v.strip()
-    if not re.match(r"^[a-z0-9][a-z0-9.\-]{1,61}[a-z0-9]$", v):
-        return False, "must be a valid S3 bucket name (3-63 chars, lowercase)"
-    return (False, "contains placeholder marker") if _weak(v) else (True, "ok")
-
-
-def int_range(lo: int, hi: int) -> Callable[[str], Tuple[bool, str]]:
-    def f(v: str) -> Tuple[bool, str]:
-        try:
-            n = int(v.strip())
-        except ValueError:
-            return False, "must be an integer"
-        return (True, "ok") if lo <= n <= hi else (False, f"must be between {lo} and {hi}")
-
-    return f
-
-
-def api_key(v: str) -> Tuple[bool, str]:
-    v = v.strip()
-    if len(v) < 8:
-        return False, "shorter than 8 characters"
-    if re.search(r"\s", v):
-        return False, "must not contain whitespace"
-    return (False, "contains placeholder marker") if _weak(v) else (True, "ok")
-
-
-def _sa(raw: str, label: str) -> Tuple[bool, str]:
-    try:
-        parsed = json.loads(raw)
-    except (ValueError, TypeError):
-        return False, f"{label} must be valid JSON"
-    if not isinstance(parsed, dict):
-        return False, f"{label} must be a JSON object"
-    for key in ("project_id", "client_email", "private_key"):
-        if not parsed.get(key):
-            return False, f"{label} missing required field {key}"
-    if not str(parsed["private_key"]).startswith("-----BEGIN"):
-        return False, f"{label} private_key must be a PEM block"
-    return True, "ok"
-
-
-def sa_json(v: str) -> Tuple[bool, str]:
-    return _sa(v.strip(), "service account")
-
-
-def sa_b64(v: str) -> Tuple[bool, str]:
-    try:
-        decoded = base64.b64decode(v.strip(), validate=True).decode("utf-8")
-    except (binascii.Error, ValueError, UnicodeDecodeError):
-        return False, "must be base64-encoded JSON"
-    return _sa(decoded, "decoded service account")
 
 
 def _eq(name: str, expected: str) -> Callable[[Env], bool]:
@@ -133,6 +40,32 @@ def R(name: str, cat: str, check: Callable[[str], Tuple[bool, str]], req: bool =
 OTP_LIVE = _eq("OTP_PROVIDER", "zenziva")
 TOMTOM = _eq("ACTIVE_MAPS_PROVIDER", "tomtom")
 S3 = _eq("STORAGE_DRIVER", "s3")
+MIDTRANS_ACTIVE = _eq("ACTIVE_PAYMENT_PROVIDER", "midtrans")
+DOKU_ACTIVE = _eq("ACTIVE_PAYMENT_PROVIDER", "doku")
+
+
+def _doku_sandbox_key_reused(active: str, sandbox: str) -> Callable[[Env], bool]:
+    def when(env: Env) -> bool:
+        return DOKU_ACTIVE(env) and not _blank(env.get(sandbox, ""))
+
+    return when
+
+
+def _doku_key_differs(active: str, sandbox: str) -> Callable[[Env], Tuple[bool, str]]:
+    def check(env: Env) -> Tuple[bool, str]:
+        if (env.get(active, "") or "").strip() == (env.get(sandbox, "") or "").strip():
+            return False, f"must differ from production variable {active}"
+        return True, "ok"
+
+    return check
+
+
+CrossRule = Tuple[str, str, bool, Callable[[Env], bool], Callable[[Env], Tuple[bool, str]]]
+
+CROSS_RULES: List[CrossRule] = [
+    ("payment_live", "DOKU_SANDBOX_CLIENT_ID", False, _doku_sandbox_key_reused("DOKU_CLIENT_ID", "DOKU_SANDBOX_CLIENT_ID"), _doku_key_differs("DOKU_CLIENT_ID", "DOKU_SANDBOX_CLIENT_ID")),
+    ("payment_live", "DOKU_SANDBOX_SECRET_KEY", False, _doku_sandbox_key_reused("DOKU_SECRET_KEY", "DOKU_SANDBOX_SECRET_KEY"), _doku_key_differs("DOKU_SECRET_KEY", "DOKU_SANDBOX_SECRET_KEY")),
+]
 
 RULES: List[Rule] = [
     R("OTP_PROVIDER", "otp_sms", enum(("zenziva",))),
@@ -154,10 +87,16 @@ RULES: List[Rule] = [
     R("MAPS_CREDENTIAL_ENCRYPTION_KEY", "maps", strong(32)),
     R("TOMTOM_ROUTING_API_URL", "maps", https_url, req=False),
     R("MAPS_PROVIDER_DEFAULT", "maps", enum(("tomtom_maps", "tomtom")), req=False),
-    R("MIDTRANS_ENV", "payment_live", enum(("production",))),
-    R("ACTIVE_PAYMENT_PROVIDER", "payment_live", enum(("midtrans",))),
-    R("MIDTRANS_SERVER_KEY", "payment_live", strong(16)),
-    R("MIDTRANS_CLIENT_KEY", "payment_live", strong(8)),
+    R("ACTIVE_PAYMENT_PROVIDER", "payment_live", enum(("midtrans", "doku"))),
+    R("MIDTRANS_ENV", "payment_live", enum(("production",)), when=MIDTRANS_ACTIVE),
+    R("MIDTRANS_SERVER_KEY", "payment_live", strong(16), when=MIDTRANS_ACTIVE),
+    R("MIDTRANS_CLIENT_KEY", "payment_live", strong(8), when=MIDTRANS_ACTIVE),
+    R("DOKU_ENV", "payment_live", enum(("production",)), when=DOKU_ACTIVE),
+    R("DOKU_BASE_URL", "payment_live", doku_production_url, when=DOKU_ACTIVE),
+    R("DOKU_CLIENT_ID", "payment_live", api_key, when=DOKU_ACTIVE),
+    R("DOKU_SECRET_KEY", "payment_live", strong(16), when=DOKU_ACTIVE),
+    R("DOKU_NOTIFICATION_URL", "payment_live", https_url, when=DOKU_ACTIVE),
+    R("DOKU_WEBHOOK_REPLAY_WINDOW_SECONDS", "payment_live", int_range(1, 3600), req=False, when=DOKU_ACTIVE),
     R("INTERNAL_PAYMENT_API_KEY", "payment_live", strong(32)),
     R("KTP_DRIVER", "kyc", enum(("verihubs",))),
     R("LIVENESS_DRIVER", "kyc", enum(("verihubs",))),
@@ -219,6 +158,11 @@ def evaluate(env: Env) -> List[Dict[str, str]]:
             results.append(_row(cat, name, req, "FAIL", "missing") if req else _row(cat, name, req, "SKIP", "not set"))
             continue
         ok, reason = check(value)
+        results.append(_row(cat, name, req, "PASS" if ok else "FAIL", reason))
+    for cat, name, req, when, check in CROSS_RULES:
+        if not when(env):
+            continue
+        ok, reason = check(env)
         results.append(_row(cat, name, req, "PASS" if ok else "FAIL", reason))
     by_name = {r["variable"]: r for r in results}
     for cat, names, label in ANY_OF_GROUPS:

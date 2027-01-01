@@ -3,6 +3,7 @@ package provider
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -15,6 +16,34 @@ type Notification struct {
 	ExternalID      string
 	RawStatus       string
 	ProviderEventID string
+	// Amount and Currency come from the signed provider payload when present.
+	// They are validated against the stored transaction, never trusted alone.
+	Amount   int64
+	Currency string
+}
+
+// parseNotificationAmount accepts the documented IDR integer or a numeric
+// string; decimals are rejected rather than rounded.
+func parseNotificationAmount(raw json.RawMessage) (int64, error) {
+	text := strings.TrimSpace(string(raw))
+	if text == "" || text == "null" {
+		return 0, nil
+	}
+	if strings.HasPrefix(text, `"`) {
+		var s string
+		if err := json.Unmarshal(raw, &s); err != nil {
+			return 0, err
+		}
+		text = strings.TrimSpace(s)
+		if text == "" {
+			return 0, nil
+		}
+	}
+	value, err := strconv.ParseInt(text, 10, 64)
+	if err != nil || value < 0 {
+		return 0, fmt.Errorf("amount %q is not a whole non-negative IDR value", text)
+	}
+	return value, nil
 }
 
 // ParseNotification reads the documented callback shape of each provider. An
@@ -28,7 +57,9 @@ func ParseNotification(providerName string, payload []byte) (Notification, error
 		TransactionID     string `json:"transaction_id"`
 		ID                string `json:"id"`
 		Order             struct {
-			InvoiceNumber string `json:"invoice_number"`
+			InvoiceNumber string          `json:"invoice_number"`
+			Amount        json.RawMessage `json:"amount"`
+			Currency      string          `json:"currency"`
 		} `json:"order"`
 		Transaction struct {
 			Status            string `json:"status"`
@@ -53,11 +84,17 @@ func ParseNotification(providerName string, payload []byte) (Notification, error
 			RawStatus:  body.Status,
 		}, nil
 	case "doku":
+		amount, err := parseNotificationAmount(body.Order.Amount)
+		if err != nil {
+			return Notification{}, fmt.Errorf("decode doku notification amount: %w", err)
+		}
 		return Notification{
 			Reference:       body.Order.InvoiceNumber,
 			ExternalID:      body.Order.InvoiceNumber,
 			RawStatus:       body.Transaction.Status,
 			ProviderEventID: body.Transaction.OriginalRequestID,
+			Amount:          amount,
+			Currency:        strings.ToUpper(strings.TrimSpace(body.Order.Currency)),
 		}, nil
 	default:
 		return Notification{}, fmt.Errorf("unsupported provider %q", providerName)

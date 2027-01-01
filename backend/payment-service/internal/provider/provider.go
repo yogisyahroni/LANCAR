@@ -1,6 +1,9 @@
 package provider
 
-import "context"
+import (
+	"context"
+	"net/http"
+)
 
 type Capability string
 
@@ -49,6 +52,17 @@ type RefundResponse struct {
 	RawPayload        []byte
 }
 
+// WebhookRequest is the raw inbound provider notification plus the headers
+// needed for provider-specific signature checks. Target is the path the
+// provider signed; reverse proxies may rewrite the path before it reaches the
+// payment service, so adapters verify against their configured target instead.
+type WebhookRequest struct {
+	Payload   []byte
+	Signature string
+	Header    http.Header
+	Target    string
+}
+
 // Adapter is deliberately capability-oriented. Implementations must return
 // ErrCapabilityUnsupported for operations the provider does not advertise;
 // callers must not emulate a successful result.
@@ -58,5 +72,5 @@ type Adapter interface {
 	Create(ctx context.Context, request PaymentRequest) (PaymentResponse, error)
 	Lookup(ctx context.Context, providerReference string) (PaymentResponse, error)
 	Refund(ctx context.Context, request RefundRequest) (RefundResponse, error)
-	VerifyWebhook(ctx context.Context, payload []byte, signature string) error
+	VerifyWebhook(ctx context.Context, request WebhookRequest) error
 }

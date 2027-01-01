@@ -106,6 +106,31 @@ func validateProductionSecrets() {
 	if strings.EqualFold(os.Getenv("MIDTRANS_ENV"), "production") {
 		requireStrongSecret("MIDTRANS_SERVER_KEY", 16)
 	}
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("ACTIVE_PAYMENT_PROVIDER")), "doku") ||
+		strings.TrimSpace(os.Getenv("DOKU_CLIENT_ID")) != "" {
+		validateProductionDoku()
+	}
+}
+
+func validateProductionDoku() {
+	if !strings.EqualFold(strings.TrimSpace(os.Getenv("DOKU_ENV")), "production") {
+		log.Fatal("DOKU_ENV must be production in production")
+	}
+	requireStrongSecret("DOKU_CLIENT_ID", 8)
+	requireStrongSecret("DOKU_SECRET_KEY", 16)
+	requireProductionURL("DOKU_BASE_URL")
+	requireProductionURL("DOKU_NOTIFICATION_URL")
+	if containsWeakMarker(os.Getenv("DOKU_BASE_URL"), []string{"sandbox"}) {
+		log.Fatal("DOKU_BASE_URL must not use the sandbox host in production")
+	}
+	clientID := strings.TrimSpace(os.Getenv("DOKU_CLIENT_ID"))
+	if sandboxClient := strings.TrimSpace(os.Getenv("DOKU_SANDBOX_CLIENT_ID")); sandboxClient != "" && sandboxClient == clientID {
+		log.Fatal("DOKU_CLIENT_ID must not reuse the sandbox client id in production")
+	}
+	secret := strings.TrimSpace(os.Getenv("DOKU_SECRET_KEY"))
+	if sandboxSecret := strings.TrimSpace(os.Getenv("DOKU_SANDBOX_SECRET_KEY")); sandboxSecret != "" && sandboxSecret == secret {
+		log.Fatal("DOKU_SECRET_KEY must not reuse the sandbox secret in production")
+	}
 }
 
 func main() {

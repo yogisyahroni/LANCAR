@@ -49,10 +49,19 @@ Required = `yes` when the condition is met (always, or when the precondition lis
 | `MAPS_CREDENTIAL_ENCRYPTION_KEY` | maps | yes | strong secret >=32 chars, no weak marker | `backend/admin-service/src/envValidation.ts:164`; `backend/admin-service/src/services/mapsRuntimeCredentials.ts:160`; `docker-compose.prod.yml:602` |
 | `TOMTOM_ROUTING_API_URL` | maps | no | https URL if set | `backend/integration-gateway/internal/provider/tomtom.go:51` |
 | `MAPS_PROVIDER_DEFAULT` | maps | no | enum: `tomtom_maps` \| `tomtom` | `.env.production.example:132` (template-only; no code read located) |
-| `MIDTRANS_ENV` | payment_live | yes | enum: `production` (sandbox rejected) | `backend/payment-service/cmd/api/main.go:106`; `backend/admin-service/src/midtrans.ts:38`; `backend/integration-gateway/internal/provider/midtrans.go:27` |
-| `ACTIVE_PAYMENT_PROVIDER` | payment_live | yes | enum: `midtrans` | `backend/integration-gateway/internal/provider/payment_factory.go:29` |
-| `MIDTRANS_SERVER_KEY` | payment_live | yes | strong secret >=16 chars, no weak marker | `backend/payment-service/cmd/api/main.go:107`; `backend/admin-service/src/envValidation.ts:145` |
-| `MIDTRANS_CLIENT_KEY` | payment_live | yes | strong secret >=8 chars, no weak marker | `backend/admin-service/src/envValidation.ts:146`; `backend/admin-service/src/controllers/order/_shared.ts:350` |
+| `MIDTRANS_ENV` | payment_live | yes (when ACTIVE_PAYMENT_PROVIDER=midtrans) | enum: `production` (sandbox rejected) | `backend/payment-service/cmd/api/main.go:106`; `backend/admin-service/src/midtrans.ts:38`; `backend/integration-gateway/internal/provider/midtrans.go:27` |
+| `ACTIVE_PAYMENT_PROVIDER` | payment_live | yes | enum: `midtrans`, `doku` | `backend/integration-gateway/internal/provider/payment_factory.go:29` |
+| `MIDTRANS_SERVER_KEY` | payment_live | yes (when ACTIVE_PAYMENT_PROVIDER=midtrans) | strong secret >=16 chars, no weak marker | `backend/payment-service/cmd/api/main.go:107`; `backend/admin-service/src/envValidation.ts:145` |
+| `MIDTRANS_CLIENT_KEY` | payment_live | yes (when ACTIVE_PAYMENT_PROVIDER=midtrans) | strong secret >=8 chars, no weak marker | `backend/admin-service/src/envValidation.ts:146`; `backend/admin-service/src/controllers/order/_shared.ts:350` |
+| `DOKU_ENV` | payment_live | yes (when ACTIVE_PAYMENT_PROVIDER=doku) | enum: `production` (sandbox rejected) | `backend/payment-service/internal/provider/registry_env.go`; `backend/payment-service/cmd/api/main.go` |
+| `DOKU_BASE_URL` | payment_live | yes (when ACTIVE_PAYMENT_PROVIDER=doku) | https URL, must not contain a sandbox host | `backend/payment-service/internal/provider/registry_env.go`; `backend/payment-service/cmd/api/main.go` |
+| `DOKU_CLIENT_ID` | payment_live | yes (when ACTIVE_PAYMENT_PROVIDER=doku) | api key >=8 chars, no whitespace, no weak marker | `backend/payment-service/internal/provider/registry_env.go` |
+| `DOKU_SECRET_KEY` | payment_live | yes (when ACTIVE_PAYMENT_PROVIDER=doku) | strong secret >=16 chars, no weak marker | `backend/payment-service/internal/provider/registry_env.go` |
+| `DOKU_NOTIFICATION_URL` | payment_live | yes (when ACTIVE_PAYMENT_PROVIDER=doku) | https URL; its path becomes the signed Request-Target | `backend/payment-service/internal/provider/registry_env.go`; `backend/integration-gateway/internal/provider/doku.go` |
+| `DOKU_REQUEST_TARGET` | payment_live | no | path starting with `/`; overrides the path from DOKU_NOTIFICATION_URL | `backend/payment-service/internal/provider/registry_env.go` |
+| `DOKU_WEBHOOK_REPLAY_WINDOW_SECONDS` | payment_live | no | integer 1..3600 if set | `backend/payment-service/internal/provider/registry_env.go` |
+| `DOKU_SANDBOX_CLIENT_ID` | payment_live | no | when set, must differ from DOKU_CLIENT_ID | `backend/payment-service/internal/provider/registry_env.go`; `backend/integration-gateway/internal/provider/doku.go` |
+| `DOKU_SANDBOX_SECRET_KEY` | payment_live | no | when set, must differ from DOKU_SECRET_KEY | `backend/payment-service/internal/provider/registry_env.go`; `backend/integration-gateway/internal/provider/doku.go` |
 | `INTERNAL_PAYMENT_API_KEY` | payment_live | yes | strong secret >=32 chars, no weak marker | `backend/payment-service/cmd/api/main.go:101,105`; `backend/payment-service/internal/handler/balance_handler.go:34` |
 | `KTP_DRIVER` | kyc | yes | enum: `verihubs` | `backend/auth-service/cmd/api/main.go:275,301` |
 | `LIVENESS_DRIVER` | kyc | yes | enum: `verihubs` | `backend/auth-service/cmd/api/main.go:259` |

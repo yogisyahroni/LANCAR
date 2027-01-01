@@ -63,7 +63,13 @@ func (h *WebhookHandler) Webhook(w http.ResponseWriter, r *http.Request) {
 		h.respondError(w, "Invalid payload", http.StatusBadRequest)
 		return
 	}
-	if err := adapter.VerifyWebhook(r.Context(), body, signatureHeader(r, providerName)); err != nil {
+	webhookRequest := provider.WebhookRequest{
+		Payload:   body,
+		Signature: signatureHeader(r, providerName),
+		Header:    r.Header,
+		Target:    r.URL.Path,
+	}
+	if err := adapter.VerifyWebhook(r.Context(), webhookRequest); err != nil {
 		slog.WarnContext(r.Context(), "webhook_signature_rejected", "correlation_id", correlationID, "provider", providerName)
 		h.respondError(w, "Invalid webhook credentials", http.StatusUnauthorized)
 		return
@@ -84,9 +90,12 @@ func (h *WebhookHandler) Webhook(w http.ResponseWriter, r *http.Request) {
 	}
 	if missing {
 		// A reference with no payment intent is either a wallet top-up or
-		// disbursement (Xendit) or a callback for something this service does not
-		// track. Both are acknowledged so the provider stops retrying.
+		// disbursement (Xendit/DOKU) or a callback for something this service does
+		// not track. Both are acknowledged so the provider stops retrying.
 		if providerName == "xendit" && h.handleXenditWalletCallback(w, r, notification, correlationID) {
+			return
+		}
+		if providerName == "doku" && h.handleDokuWalletCallback(w, r, notification, correlationID) {
 			return
 		}
 		slog.InfoContext(r.Context(), "webhook_reference_unknown", "correlation_id", correlationID, "provider", providerName, "reference", notification.Reference)
@@ -140,7 +149,18 @@ func (h *WebhookHandler) handleXenditWalletCallback(w http.ResponseWriter, r *ht
 	var err error
 	switch strings.ToUpper(strings.TrimSpace(notification.RawStatus)) {
 	case "PAID":
-		err = h.svc.HandleTopUpCallback(r.Context(), notification.ExternalID)
+		eventID := strings.TrimSpace(notification.ProviderEventID)
+		if eventID == "" {
+			eventID = "xendit:" + notification.ExternalID + ":PAID"
+		}
+		err = h.svc.HandleTopUpWebhook(r.Context(), domain.WalletWebhookEvent{
+			Provider:    "xendit",
+			EventID:     eventID,
+			ReferenceID: notification.ExternalID,
+			RawStatus:   notification.RawStatus,
+			Amount:      notification.Amount,
+			Currency:    notification.Currency,
+		})
 	case "COMPLETED":
 		err = h.svc.HandleDisbursementCallback(r.Context(), notification.ExternalID, "COMPLETED")
 	case "FAILED":
@@ -150,6 +170,41 @@ func (h *WebhookHandler) handleXenditWalletCallback(w http.ResponseWriter, r *ht
 	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "xendit_wallet_callback_failed", "correlation_id", correlationID, "external_id", notification.ExternalID, "status", notification.RawStatus, "error", err)
+		h.respondError(w, "Failed to process wallet callback", http.StatusInternalServerError)
+		return true
+	}
+	h.respondSuccess(w, "SUCCESS")
+	return true
+}
+
+// handleDokuWalletCallback routes DOKU notifications whose reference is a
+// wallet top-up rather than a payment intent. Only terminal outcomes are
+// processed; the service validates the amount and never resurrects a terminal
+// transaction from a late callback.
+func (h *WebhookHandler) handleDokuWalletCallback(w http.ResponseWriter, r *http.Request, notification provider.Notification, correlationID string) bool {
+	if h.svc == nil || strings.TrimSpace(notification.Reference) == "" {
+		return false
+	}
+	status := strings.ToUpper(strings.TrimSpace(notification.RawStatus))
+	switch status {
+	case "SUCCESS", "PAID", "SETTLEMENT", "FAILED", "EXPIRED":
+	default:
+		return false
+	}
+	eventID := strings.TrimSpace(notification.ProviderEventID)
+	if eventID == "" {
+		eventID = "doku:" + notification.Reference + ":" + status
+	}
+	err := h.svc.HandleTopUpWebhook(r.Context(), domain.WalletWebhookEvent{
+		Provider:    "doku",
+		EventID:     eventID,
+		ReferenceID: notification.Reference,
+		RawStatus:   notification.RawStatus,
+		Amount:      notification.Amount,
+		Currency:    notification.Currency,
+	})
+	if err != nil {
+		slog.ErrorContext(r.Context(), "doku_wallet_callback_failed", "correlation_id", correlationID, "reference", notification.Reference, "status", status, "error", err)
 		h.respondError(w, "Failed to process wallet callback", http.StatusInternalServerError)
 		return true
 	}

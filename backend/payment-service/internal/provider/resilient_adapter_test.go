@@ -11,8 +11,10 @@ type resilientStub struct {
 	attempts       int
 	lookups        int
 	lookupAttempts int
+	verifyAttempts int
 	err            error
 	lookupErr      error
+	verifyErr      error
 }
 
 func (s *resilientStub) Name() string { return "stub" }
@@ -34,7 +36,10 @@ func (s *resilientStub) Lookup(context.Context, string) (PaymentResponse, error)
 func (s *resilientStub) Refund(context.Context, RefundRequest) (RefundResponse, error) {
 	return RefundResponse{}, nil
 }
-func (s *resilientStub) VerifyWebhook(context.Context, []byte, string) error { return nil }
+func (s *resilientStub) VerifyWebhook(context.Context, WebhookRequest) error {
+	s.verifyAttempts++
+	return s.verifyErr
+}
 
 func TestResilientAdapterRetriesAndOpensCircuit(t *testing.T) {
 	stub := &resilientStub{lookupErr: errors.New("provider timeout")}
@@ -66,6 +71,26 @@ func TestResilientAdapterRejectsMutationWithoutIdempotency(t *testing.T) {
 	}
 	if stub.attempts != 0 {
 		t.Fatalf("mutation without idempotency must not reach provider, attempts=%d", stub.attempts)
+	}
+}
+
+// Webhook verification is local cryptography: a bad signature is a caller
+// error, so it must not be retried and must not count toward the circuit
+// breaker that protects provider RPC calls.
+func TestResilientAdapterVerifyWebhookIsSingleAttemptAndBreakerNeutral(t *testing.T) {
+	stub := &resilientStub{verifyErr: errors.New("provider signature verification failed")}
+	adapter := NewResilientAdapter(stub, time.Second, 3, 1, time.Minute)
+	for i := 0; i < 3; i++ {
+		if err := adapter.VerifyWebhook(context.Background(), WebhookRequest{Payload: []byte(`{}`)}); err == nil {
+			t.Fatal("expected verification failure")
+		}
+	}
+	if stub.verifyAttempts != 3 {
+		t.Fatalf("each call must verify once without retries, attempts=%d", stub.verifyAttempts)
+	}
+	stub.lookupErr = nil
+	if _, err := adapter.Lookup(context.Background(), "ref-1"); err != nil {
+		t.Fatalf("failed verification must not open the provider circuit: %v", err)
 	}
 }
 

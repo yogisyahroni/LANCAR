@@ -2,8 +2,6 @@ package provider
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
@@ -13,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"tembus/payment-service/internal/domain"
 )
@@ -227,26 +226,27 @@ func asProviderError(err error, target *ProviderHTTPError) bool {
 
 func TestDokuVerifyWebhookAcceptsAndRejects(t *testing.T) {
 	payload := []byte(`{"order":{"invoice_number":"intent-123"},"transaction":{"status":"SUCCESS"}}`)
-	adapter, _ := NewDokuAdapter(DokuConfig{BaseURL: "http://127.0.0.1:1", ClientID: "c", SecretKey: "doku-secret"})
-
-	mac := hmac.New(sha256.New, []byte("doku-secret"))
-	_, _ = mac.Write(payload)
-	valid := base64.StdEncoding.EncodeToString(mac.Sum(nil))
-
-	if err := adapter.VerifyWebhook(context.Background(), payload, valid); err != nil {
-		t.Fatalf("valid doku signature rejected: %v", err)
+	fixedNow := time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC)
+	adapter, _ := NewDokuAdapter(DokuConfig{
+		BaseURL:       "http://127.0.0.1:1",
+		ClientID:      "c",
+		SecretKey:     "doku-secret",
+		RequestTarget: "/doku",
+		Now:           func() time.Time { return fixedNow },
+	})
+	headers := dokuNotificationHeaders("doku-secret", "c", "req-1", fixedNow.Format(time.RFC3339), "/doku", payload)
+	if err := adapter.VerifyWebhook(context.Background(), WebhookRequest{Payload: payload, Header: headers}); err != nil {
+		t.Fatalf("valid doku notification rejected: %v", err)
 	}
-	if err := adapter.VerifyWebhook(context.Background(), payload, "HMACSHA256="+valid); err != nil {
-		t.Fatalf("prefixed doku signature rejected: %v", err)
+	forged := headers.Clone()
+	forged.Set("Signature", "HMACSHA256="+base64.StdEncoding.EncodeToString([]byte("wrong")))
+	if err := adapter.VerifyWebhook(context.Background(), WebhookRequest{Payload: payload, Header: forged}); err == nil {
+		t.Fatal("forged doku signature accepted")
 	}
-	if err := adapter.VerifyWebhook(context.Background(), payload, base64.StdEncoding.EncodeToString([]byte("wrong"))); err == nil {
-		t.Fatal("wrong doku signature accepted")
-	}
-	if err := adapter.VerifyWebhook(context.Background(), nil, valid); err == nil {
+	if err := adapter.VerifyWebhook(context.Background(), WebhookRequest{Payload: nil, Header: headers}); err == nil {
 		t.Fatal("empty doku payload accepted")
 	}
 }
-
 func TestMidtransVerifyWebhookHeaderAndBodyFallback(t *testing.T) {
 	serverKey := "midtrans-server-key"
 	notification := map[string]any{
@@ -262,40 +262,40 @@ func TestMidtransVerifyWebhookHeaderAndBodyFallback(t *testing.T) {
 
 	adapter, _ := NewMidtransAdapter(MidtransConfig{BaseURL: "http://127.0.0.1:1", ServerKey: serverKey})
 
-	if err := adapter.VerifyWebhook(context.Background(), payload, valid); err != nil {
+	if err := adapter.VerifyWebhook(context.Background(), WebhookRequest{Payload: payload, Signature: valid}); err != nil {
 		t.Fatalf("valid header signature rejected: %v", err)
 	}
-	if err := adapter.VerifyWebhook(context.Background(), payload, ""); err != nil {
+	if err := adapter.VerifyWebhook(context.Background(), WebhookRequest{Payload: payload, Signature: ""}); err != nil {
 		t.Fatalf("body signature_key fallback rejected: %v", err)
 	}
-	if err := adapter.VerifyWebhook(context.Background(), payload, strings.Repeat("0", 128)); err == nil {
+	if err := adapter.VerifyWebhook(context.Background(), WebhookRequest{Payload: payload, Signature: strings.Repeat("0", 128)}); err == nil {
 		t.Fatal("wrong midtrans signature accepted")
 	}
 
 	stripped := map[string]any{"order_id": "intent-123", "status_code": "200", "gross_amount": "150000.00", "signature_key": ""}
 	strippedPayload, _ := json.Marshal(stripped)
-	if err := adapter.VerifyWebhook(context.Background(), strippedPayload, ""); err == nil {
+	if err := adapter.VerifyWebhook(context.Background(), WebhookRequest{Payload: strippedPayload}); err == nil {
 		t.Fatal("missing midtrans signature accepted")
 	}
-	if err := adapter.VerifyWebhook(context.Background(), []byte(`{"order_id":"x","unexpected":true}`), valid); err == nil {
+	if err := adapter.VerifyWebhook(context.Background(), WebhookRequest{Payload: []byte(`{"order_id":"x","unexpected":true}`), Signature: valid}); err == nil {
 		t.Fatal("unknown notification field accepted")
 	}
 }
 
 func TestXenditVerifyWebhookFailsClosed(t *testing.T) {
 	configured, _ := NewXenditAdapter(XenditConfig{BaseURL: "http://127.0.0.1:1", APIKey: "k", CallbackToken: "token-1"})
-	if err := configured.VerifyWebhook(context.Background(), []byte(`{}`), "token-1"); err != nil {
+	if err := configured.VerifyWebhook(context.Background(), WebhookRequest{Payload: []byte(`{}`), Signature: "token-1"}); err != nil {
 		t.Fatalf("valid xendit token rejected: %v", err)
 	}
-	if err := configured.VerifyWebhook(context.Background(), []byte(`{}`), "token-2"); err == nil {
+	if err := configured.VerifyWebhook(context.Background(), WebhookRequest{Payload: []byte(`{}`), Signature: "token-2"}); err == nil {
 		t.Fatal("wrong xendit token accepted")
 	}
-	if err := configured.VerifyWebhook(context.Background(), []byte(`{}`), ""); err == nil {
+	if err := configured.VerifyWebhook(context.Background(), WebhookRequest{Payload: []byte(`{}`), Signature: ""}); err == nil {
 		t.Fatal("empty xendit token accepted")
 	}
 
 	unconfigured, _ := NewXenditAdapter(XenditConfig{BaseURL: "http://127.0.0.1:1", APIKey: "k"})
-	if err := unconfigured.VerifyWebhook(context.Background(), []byte(`{}`), ""); err == nil {
+	if err := unconfigured.VerifyWebhook(context.Background(), WebhookRequest{Payload: []byte(`{}`)}); err == nil {
 		t.Fatal("unconfigured xendit callback token must fail closed")
 	}
 }

@@ -1,129 +1,171 @@
-# DOKU Sandbox Payment Lifecycle
+---
+task_id: DOKU-SANDBOX-LIFECYCLE
+status: PARTIAL
 
-Scope: DOKU Checkout integration in `integration-gateway` + `payment-service`,
-exposed publicly through `api-gateway`.
+reality_2026_003: PARTIAL
+reality_2026_011: PASS
 
-Label legend: VERIFIED (observed in this run) / INFERRED / ASSUMED / UNKNOWN.
+implementation_ref: "staging working tree DOKU hardening (provider/doku_webhook.go, provider/registry_env.go, service/wallet_topup_webhook.go, repository/postgres_wallet_webhook_events.go, database/migrations/20270101000001_wallet_webhook_events.sql, api-gateway paymentWebhookGuard.ts, scripts/config_doctor.py, cmd/api/main.go); prior DOKU commits 0569439 f797d4e c8cbdfa 03f66c3 fea34f5 df10f2f 29195a7 2be2053 253cdfe"
 
-## Environment
+tests: PASS
+integration: PASS
+e2e: NOT_RUN
+migration: PASS
+observability: PARTIAL
+security_privacy: PASS
+rollback_recovery: PASS
 
-| Item | Value | Label |
+task_scope_external_proof_required: true
+external_runtime_validation: NOT_RUN
+release_readiness: NOT_RUN
+release_followups: "Live DOKU sandbox SUCCESS notification end-to-end, QRIS production activation/test, production key separation check, status/refund eligibility for Checkout VA/QRIS remain owner-only checks."
+
+unproven_requirements: "independent verification (docs/agent/verification/DOKU-SANDBOX-LIFECYCLE.md not present); live DOKU-delivered SUCCESS/FAILED/EXPIRED notification end-to-end NOT_RUN; QRIS sandbox NOT_RUN because DOKU does not support QRIS in Sandbox; production QRIS, production credentials/key separation and refund execution NOT_RUN (owner-only)"
+known_blockers: "Owner-only DOKU live sandbox transaction and production credentials; none block local builder work."
+locally_actionable_remaining: "NONE in builder scope after this round; awaiting VERIFIER independent verification and LEAD action for Makefile test-scenarios target (docs/agent/handoff/20270101T1049Z-opencode-to-lead.md)"
+blocker_resolution_attempts: "NONE"
+unblock_condition: "VERIFIER writes PASS in docs/agent/verification/DOKU-SANDBOX-LIFECYCLE.md; LEAD adds make test-scenarios target; owner runs production QRIS/live notification checks when DOKU production and live sandbox transaction access are available."
+owner_action_required: true
+owner_action_summary: "Owner must clear review queue entries 2027-01-01-doku-*.md before production and execute the numbered production/live checks below; QRIS sandbox is unsupported by DOKU."
+verification_after_unblock: "Rerun payment-service, api-gateway, integration-gateway and config doctor tests; run TestWalletTopUp scenarios twice on real Postgres; run migration Up/Down; execute live DOKU sandbox SUCCESS callback when an eligible transaction exists."
+dependency_chain_blocked: false
+next_eligible_task: NONE
+
+party_matrix: PASS
+claims_table: PRESENT
+
+updated_at: 2027-01-01
+---
+
+# Evidence - DOKU-SANDBOX-LIFECYCLE
+
+Scope: DOKU Checkout integration across `integration-gateway`, `payment-service`, `api-gateway`, config doctor, and wallet top-up flow. Label legend: VERIFIED (observed in this run with source), INFERRED, ASSUMED, UNKNOWN.
+
+## Scope Implemented
+
+- Review queue entries added for the nine DOKU commits (`0569439`, `f797d4e`, `c8cbdfa`, `03f66c3`, `fea34f5`, `df10f2f`, `29195a7`, `2be2053`, `253cdfe`) and one hardening entry, each naming enforcers and tests: `docs/agent/review-queue/2027-01-01-doku-*.md`.
+- DOKU webhook verification uses the official multi-line component (`Client-Id`, `Request-Id`, `Request-Timestamp`, `Request-Target`, `Digest`) with HMAC-SHA256 base64 and `HMACSHA256=` prefix. Missing/wrong `Client-Id`, missing/wrong `Request-Target`, malformed/missing/stale/future timestamp outside replay window, digest mismatch, tampered/forged/legacy raw-body signature, empty body, and unconfigured target are rejected. Signature verification runs in the handler before parsing or applying anything.
+- Replay window is configurable via `DOKU_WEBHOOK_REPLAY_WINDOW_SECONDS` (default 300, marked internal policy UNVERIFIED/ILLUSTRATIVE); `DOKU_REQUEST_TARGET` defaults to path of `DOKU_NOTIFICATION_URL`.
+- Event idempotency: migration `20270101000001_wallet_webhook_events.sql` creates `wallet_webhook_events` with `UNIQUE (provider, event_id)` (`uq_wallet_webhook_events_provider_event`) and index `(provider, reference_id)`. `HandleTopUpWebhook` records the event, applies a conditional `PENDING -> target` transition, credits the wallet, and writes the ledger journal inside one `WithTx`. Duplicate event id is a logged no-op. A second distinct SUCCESS event id for an already-completed transaction is acknowledged but never credits again. Concurrent callbacks credit once.
+- Provider data is authoritative for amount, currency, and status; DOKU webhook requires positive amount and non-empty currency; currency must be IDR; amount must equal `tx.Amount + tx.Fee`. Unsupported statuses are rejected. FAILED and EXPIRED move status only without credit. Late SUCCESS after terminal FAILED/EXPIRED is acknowledged (200) without resurrecting or crediting.
+- Ledger: on COMPLETED transition, `wallet_topup` journal `LEDGER-DEP-<reference>` debits `cash_main` by `tx.Amount + tx.Fee`, credits `customer_wallet_liability` by `tx.Amount`, and credits `platform_fee_revenue` by `tx.Fee` when fee > 0. Debits equal credits; one top-up produces one journal and one credit.
+- Public route `/api/v1/payments/doku`: `paymentWebhookGuard` accepts POST only (405 with `Allow: POST` otherwise), enforces raw body limit 1 MiB (413 on overflow), converts to raw `Buffer` forwarded untouched by `prepareProxyRequest`, and sits behind existing `providerWebhookLimiter`. `routeAuthMatrix` payment webhook public rule matches POST only; other methods fall through to `payment-api` JWT auth.
+- Key separation and config: DOKU sandbox and production credentials are separated and rejected when reused. `DOKU_ENV` inferred from `DOKU_BASE_URL` host containing `sandbox`; mismatch fails closed; production requires https URL without `sandbox`, strong secret, https notification URL; config doctor enforces `ACTIVE_PAYMENT_PROVIDER` allowlist and DOKU production rules without printing values; `integration-gateway` `configured()` rejects wrong env/base URL/key reuse; `cmd/api` `validateProductionDoku()` fails production startup when DOKU credentials/config violate separation.
+- Logging: signature rejection logs only correlation id/provider; duplicate/late wallet webhook logs contain provider, reference id, event id, status/amount and never signature, secret, payload, email, or phone. Handler log test proves no `doku-secret`, `HMACSHA256`, signature, email, or phone appears.
+- Multi-party scenario tests on real PostgreSQL (disposable schema per test, dropped on cleanup) cover customer, wallet, DOKU webhook, and admin reconciliation.
+
+## Files Changed
+
+- Provider/security: `backend/payment-service/internal/provider/{doku.go,doku_webhook.go,doku_adapter_test.go,provider.go,midtrans.go,xendit.go,resilient_adapter.go,resilient_adapter_test.go,adapters_test.go,notification.go,registry_env.go,registry_env_test.go}`
+- Handler: `backend/payment-service/internal/handler/{webhook_handler.go,webhook_handler_test.go,webhook_doku_wallet_test.go}`
+- Domain/service/repository: `backend/payment-service/internal/domain/wallet.go`, `backend/payment-service/internal/service/{wallet_topup_webhook.go,wallet_topup_webhook_test.go,wallet_topup_scenario_test.go,wallet_topup_create_scenario_test.go,provider_router_test.go}`, `backend/payment-service/internal/repository/{postgres_repository.go,postgres_wallet_webhook_events.go}`
+- Migration: `database/migrations/20270101000001_wallet_webhook_events.sql`
+- Production config guard: `backend/payment-service/cmd/api/main.go`
+- Integration gateway: `backend/integration-gateway/internal/provider/{doku.go,doku_provider_test.go}`
+- API gateway: `backend/api-gateway/src/routes/paymentWebhookGuard.ts`, `backend/api-gateway/src/routes/payments.ts`, `backend/api-gateway/src/proxyPipeline.ts`, `backend/api-gateway/src/routeAuthMatrix.ts`, `backend/api-gateway/scripts/{paymentWebhookGuard.test.js,edgeSecurityContract.test.js,routeAuthMatrix.test.js}`, `backend/api-gateway/package.json`
+- Config/docs/frontend: `.env.example`, `.env.production.example`, `docker-compose.yml`, `docker-compose.prod.yml`, `docs/CONFIG-VARIABLES.md`, `scripts/config_doctor.py`, `scripts/config_doctor_checks.py`, `scripts/test_config_doctor.py`, `frontend/src/components/WalletWidget.tsx`
+- Process docs: `docs/agent/claims/DOKU-SANDBOX-LIFECYCLE.md`, `docs/agent/handoff/20270101T1049Z-opencode-to-lead.md`, `docs/agent/handoff/20270101T1049Z-opencode-to-verifier.md`, `docs/agent/review-queue/2027-01-01-doku-*.md`, `docs/agent/REVIEW-DIGEST.md`
+
+## Commands / Checks Run
+
+- `cd backend/payment-service && go test ./... -count=1` with `TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL` from local `.env` (not printed): exit 0, all packages `ok`.
+- `go test ./internal/service -run 'TestWalletTopUp' -count=1 -v` run 1: `PASS` for all 5 scenario tests (`ok ... 2.628s`); run 2: `ok ... 3.100s`. Both consecutive runs passed on the same database.
+- `go test ./internal/provider/... ./cmd/api -count=1`: `ok .../internal/provider 0.926s`, `ok .../internal/provider/bnpl 0.314s`, `ok .../cmd/api 0.230s`.
+- `cd backend/integration-gateway && go test ./internal/provider/... -count=1`: `ok tembus/integration-gateway/internal/provider 2.792s`.
+- `cd backend/api-gateway && npm test`: exit 0, includes `Route auth matrix tests passed`, `edge security contract tests passed`, `payment webhook guard tests passed`, and `tsc` build.
+- `python scripts/test_config_doctor.py`: `all config_doctor tests passed` (exit 0).
+- Migration check on disposable PostgreSQL database `tembus_doku_mig_check` using native `psql` + `goose -dir <temp> postgres <tmpDsn> up`: exit 0, table created; duplicate insert `(doku, e1)` rejected with `uq_wallet_webhook_events_provider_event`; `goose ... down`: exit 0, table dropped (count 0); database dropped afterward.
+- `python scripts/line_budget.py` after staging new files: `OK: 3246 tracked code files within budget (515 baselined).` (`adapters_test.go` kept at 406; `WalletWidget.tsx` reduced to 523 by formatting-only condensation; all new source files <= 286 lines).
+- `git diff --check`: exit 0.
+- `python scripts/tasks/validate_task_evidence.py`: exit 0, `TASK EVIDENCE GATE PASSED` with warning `evidence file does not match a TASK-ID heading in the master task` (expected for slug `DOKU-SANDBOX-LIFECYCLE`; freshness fields present and parsed with no errors).
+- `python scripts/review_digest.py` -> wrote `docs/agent/REVIEW-DIGEST.md` (40 entries, 10 DOKU entries); `python scripts/review_digest.py --check` -> exit 0 (`tidak berubah`).
+- Final targeted rerun after ledger fee adjustment: `go test ./internal/provider/... ./internal/handler/... ./internal/service/... ./cmd/api -count=1` -> exit 0; `cd backend/integration-gateway && go test ./internal/provider/... -count=1` -> ok; `cd backend/api-gateway && npm run test:payment-webhook` -> `payment webhook guard tests passed`; `python scripts/test_config_doctor.py` -> `all config_doctor tests passed`.
+
+## Cross-Layer Impact Map
+
+| Surface | Decision | State | Evidence / Reason |
+|---|---|---|---|
+| Database | MUST_CHANGE | VERIFIED | migration `20270101000001_wallet_webhook_events.sql` Up/Down + unique constraint tested on disposable Postgres |
+| Backend / API (payment-service) | MUST_CHANGE | VERIFIED | provider/handler/service/repository tests and real-Postgres scenarios pass |
+| Backend / API (integration-gateway) | MUST_CHANGE | VERIFIED | provider tests pass including DOKU env/base URL/key separation |
+| Backend / API (api-gateway) | MUST_CHANGE | VERIFIED | `npm test` exit 0 incl. payment webhook guard/method/size/rate limit contract |
+| Admin / back-office UI | NO_IMPACT | - | No admin UI change required for DOKU integration; admin reconciliation is verified via SQL assertions in scenarios |
+| Customer web | MUST_CHANGE | VERIFIED | `WalletWidget.tsx` redirect path retained (formatting-only trim); `useWalletStore.ts` type already in prior commit; no new frontend behavior added in this round |
+| Android / iOS | NO_IMPACT | - | No Android/iOS source change touched by this task; no DOKU mobile client exists in repo |
+| Notifications | NO_IMPACT | - | No notification template/trigger changed; webhook responses only |
+| Config / flags / env | MUST_CHANGE | VERIFIED | `.env.example`, `.env.production.example`, compose files, `docs/CONFIG-VARIABLES.md`, config doctor tests, runtime guards |
+| Observability | MUST_CHANGE | PARTIAL | Structured logs for duplicate/late/completed/rejected added and checked for secret/PII absence; dashboards/alerts not part of this task and remain release follow-up |
+| Security / privacy | MUST_CHANGE | VERIFIED | signature-before-processing, replay window, method/body guard, key separation, no secret/PII in logs |
+| Docs / contracts | MUST_CHANGE | VERIFIED | evidence, review queue entries, claim, handoffs, config variables doc updated |
+| Tests | MUST_CHANGE | VERIFIED | unit, handler, gateway, config doctor, real-Postgres multi-party scenarios |
+
+Change type: BEHAVIORAL (webhook verification contract and wallet webhook state machine/migration). Backward compatibility: legacy `HandleTopUpCallback` kept unchanged for existing tests; Xendit PAID routes through `HandleTopUpWebhook`; Midtrans/Xendit `VerifyWebhook` updated to request struct. Rollout order: apply migration first, deploy payment-service, then integration-gateway/api-gateway, then run production config doctor before enabling DOKU in production.
+
+## Party Matrix
+
+| Scenario | Actors | Assertions | Result | Command |
+|---|---|---|---|---|
+| Customer top-up, DOKU SUCCESS, admin reconciliation | customer, wallet, DOKU webhook, admin | `CreateTopUp` returns `TOPUP-key-1` total 51_000 fee 1_000 and sends `X-Payment-Provider: doku`; idempotent replay does not call gateway again; signed SUCCESS credits 50_000; duplicate callback adds no event/credit; admin sees balance 50_000, status COMPLETED, 1 journal, 1 event, debit=credit=51_000; customer `GetBalance` shows 50_000 | PASS | `cd backend/payment-service && go test ./internal/service -run TestWalletTopUpCustomerInvoiceThenDokuWebhookCreditsOnce -count=1` |
+| Success credit once and balanced ledger | DOKU webhook, wallet, admin | SUCCESS callback credits 50_000 once; journal `LEDGER-DEP-<ref>` balanced at 51_000 (cash_main debit 51_000, liability credit 50_000, fee revenue credit 1_000); same event id replay leaves 1 event; second event id recorded but no extra credit or journal | PASS | `go test ./internal/service -run TestWalletTopUpSuccessCreditsOnceAndBalancesLedger -count=1` |
+| FAILED and EXPIRED never credit; late SUCCESS ignored | DOKU webhook, wallet, admin | FAILED/EXPIRED sets terminal status, balance 0, 0 journals; late SUCCESS returns 200 but status stays FAILED/EXPIRED, balance 0, 0 journals | PASS | `go test ./internal/service -run TestWalletTopUpFailedExpiredAndLateWebhookNeverCredit -count=1` |
+| Forged signature and wrong amount rejected | attacker, DOKU webhook, wallet, admin | forged signature returns 401; authentic but wrong amount returns error; transaction stays PENDING, balance 0, 0 journals, 0 events | PASS | `go test ./internal/service -run TestWalletTopUpRejectsAttackersAndBadAmountsBeforeCredit -count=1` |
+| Concurrent duplicate callbacks | DOKU (two deliveries), wallet, admin | two concurrent signed SUCCESS callbacks with different event ids both return 200; balance 30_000, COMPLETED, 1 journal, debit=credit=30_000 | PASS | `go test ./internal/service -run TestWalletTopUpConcurrentCallbacksCreditOnce -count=1` |
+| Gateway public route guard | attacker/client, api-gateway | GET returns 405 with `Allow: POST`; small POST body reaches proxy as raw Buffer; body > 1 MiB returns 413; `providerWebhookLimiter` mounted before proxy; route matrix public rule POST only | PASS | `cd backend/api-gateway && npm test` |
+| Live DOKU sandbox SUCCESS notification, QRIS production, refund | customer, DOKU, payment-service, owner | real DOKU-delivered payment callback credits wallet, production QRIS works, refund eligibility confirmed | NOT_RUN | owner-only steps below |
+
+## Money Invariant Checks
+
+- Ledger balanced: asserted in unit test (`CreateJournalWithEntries` returns `ErrLedgerUnbalanced` when debit != credit) and in every scenario reconciliation (`SUM(debit_idr) == SUM(credit_idr)`).
+- Charge equals parts: webhook amount must equal `tx.Amount + tx.Fee`; journal debits cash_main by total paid, credits wallet liability by top-up amount and platform fee revenue by fee.
+- Refund reverses once: no new refund code in this task; provider refund applicability for Checkout VA/QRIS remains UNKNOWN (see below).
+- No negative balance: wallet credit only via positive provider amount; no debit in top-up webhook; lock/version check in `UpdateBalance`.
+- Idempotent replay changes nothing: duplicate event id and duplicate terminal/late callbacks re-read state and credit nothing; scenario asserts balance/journals/events unchanged.
+
+## Claims Table
+
+| Claim | Label | Source |
 |---|---|---|
-| Sandbox base URL | `https://api-sandbox.doku.com` | VERIFIED (config default) |
-| Public webhook URL | `https://api.bawain.my.id/api/v1/payments/doku` | VERIFIED (tunnel config `api.bawain.my.id -> 127.0.0.1:18080`) |
-| Gateway proxy | `/api/v1/payments/doku` -> `payment-service:/webhooks/doku` | VERIFIED (`backend/api-gateway/src/routes/payments.ts`) |
+| DOKU webhook signature uses multi-line component and HMAC-SHA256 base64 `HMACSHA256=`; malformed, wrong client, wrong target, stale/future, tampered, forged, legacy raw-body, empty body, unconfigured target are rejected | VERIFIED | `backend/payment-service/internal/provider/doku_webhook.go`, `doku_adapter_test.go`, `go test ./internal/provider/... -count=1` exit 0 |
+| Signature verification runs before parse/apply; forged request returns 401 without dispatch | VERIFIED | `backend/payment-service/internal/handler/webhook_handler.go`, `webhook_handler_test.go`, `go test ./internal/handler/... -count=1` exit 0 |
+| Event id idempotency uses `UNIQUE(provider,event_id)` in `wallet_webhook_events`; duplicate event id is no-op, second success event id does not double credit, concurrent callbacks credit once | VERIFIED | `database/migrations/20270101000001_wallet_webhook_events.sql`, `service/wallet_topup_webhook.go`, `service/wallet_topup_scenario_test.go`, scenario tests run twice |
+| Amount, currency, and status come from provider notification or DB transaction, not client; DOKU requires positive amount and IDR; amount equals `tx.Amount + tx.Fee`; unknown status rejected | VERIFIED | `provider/notification.go`, `service/wallet_topup_webhook.go`, `service/wallet_topup_webhook_test.go`, `handler/webhook_doku_wallet_test.go` |
+| FAILED/EXPIRED move status only; late SUCCESS after terminal state returns 200 without credit or resurrection | VERIFIED | `service/wallet_topup_webhook.go`, `service/wallet_topup_scenario_test.go` |
+| Wallet credit is one per top-up via conditional PENDING transition and one ledger journal `LEDGER-DEP-<ref>`; debit cash_main total paid = credit liability amount + credit platform_fee_revenue fee | VERIFIED | `service/wallet_topup_webhook.go:96-115`, `wallet_topup_webhook_test.go`, `wallet_topup_create_scenario_test.go` |
+| Customer `CreateTopUp` replay is idempotent and does not call gateway twice; scenario sends `X-Payment-Provider: doku` and reconciles admin SQL | VERIFIED | `service/wallet_topup_create_scenario_test.go`, scenario test passed twice |
+| Gateway public route is POST only (405 otherwise), enforces 1 MiB raw body (413), forwards raw Buffer, sits behind `providerWebhookLimiter`; route matrix public rule POST only | VERIFIED | `backend/api-gateway/src/routes/paymentWebhookGuard.ts`, `payments.ts`, `proxyPipeline.ts`, `routeAuthMatrix.ts`, `scripts/paymentWebhookGuard.test.js`, `npm test` exit 0 |
+| Sandbox and production DOKU credentials separated and rejected on reuse in config doctor, integration-gateway, and payment-service production startup | VERIFIED | `scripts/config_doctor.py`, `scripts/test_config_doctor.py` (`all config_doctor tests passed`), `provider/registry_env.go`, `provider/registry_env_test.go`, `integration-gateway/internal/provider/doku_provider_test.go`, `cmd/api/main.go`, `go test ./cmd/api` ok |
+| No secret, signature, or PII in logs; late/duplicate wallet webhook logs omit payload and PII | VERIFIED | `handler/webhook_doku_wallet_test.go` log capture, `service/wallet_topup_webhook.go:117-139` |
+| Migration creates `wallet_webhook_events` with unique constraint and index; Up and Down succeed on disposable PostgreSQL database | VERIFIED | `psql` + `goose up` exit 0, duplicate `(doku,e1)` rejected with `uq_wallet_webhook_events_provider_event`, `goose down` exit 0, DB dropped |
+| QRIS sandbox returns `400 {"message":["PAYMENT CHANNEL IS INACTIVE"]}`; official DOKU docs state QRIS is not supported in Sandbox | VERIFIED | prior sandbox run recorded in this evidence file (2026-12-31); https://docs.doku.com/get-started/manage-business/manage-payment-methods/qris.md read 2026-12-31 |
+| Live DOKU-delivered SUCCESS notification, QRIS production, refund eligibility for Checkout VA/QRIS | UNKNOWN / NOT_RUN | No live eligible payment completed in this round; refund applicability for Checkout VA/QRIS not documented |
+| Signed EXPIRED callback against local handler persisted `VA-TEST-20261230175924` as EXPIRED and replay left one event row (prior manual sandbox check) | VERIFIED (prior round observation, not rerun live this round) | Old evidence section 3 dated 2026-12-31; current round deterministically proves EXPIRED/idempotency behavior on real Postgres via tests |
+| Raw integration-gateway invoice creation has no dedupe by `reference_id` (two checkout URLs observed); wallet top-up dedupe is enforced by `idx_customer_wallet_topup_reference_unique` | VERIFIED | prior duplicate-invoice observation recorded 2026-12-31; index in `database/migrations/20260921000001_wallet_topup_idempotency.sql`; scenario replay test |
 
-## 1. Create invoice
+## Reality Gate Evaluation
 
-`POST /api/internal/payment/invoice` with `X-Payment-Provider: doku`.
+- REALITY-2026-003 (evidence-based DoD): PARTIAL. Local implementation, tests, scenarios, and migration proofs are present; live sandbox/production proof and independent verification are not yet complete.
+- REALITY-2026-011 (no fake completeness): PASS. Status is PARTIAL, not COMPLETE; all NOT_RUN and UNKNOWN items are listed explicitly and no fabricated live results are claimed.
 
-VERIFIED result:
+## Unproven / Remaining
 
-```
-DOKU-CH-20261230173651 -> https://staging.doku.com/checkout-link-v2/100f1e...
-VA-TEST-20261230175924 -> https://staging.doku.com/checkout-link-v2/e2d66c...
-```
+### Sandbox limits and contradiction reconciliation
 
-Signature component format used (official DOKU non-SNAP):
+- QRIS: sandbox channel activation fails with `400 {"message":["PAYMENT CHANNEL IS INACTIVE"]}`; DOKU documentation states QRIS is not supported in Sandbox. Production QRIS activation and test are owner-only.
+- Old evidence conflict: the previous file listed `EXPIRED transition` under "Not run" while also recording a signed EXPIRED callback that returned `SUCCESS` and persisted `VA-TEST-20261230175924 | EXPIRED | EXPIRED`. Reconciliation: that manual signed callback against the local handler was observed in the prior round (2026-12-31) and is kept as a prior-round observation; a DOKU-delivered EXPIRED notification and a real DOKU-delivered SUCCESS payment notification were not run live. This round proves the EXPIRED transition, replay idempotency, and late webhook handling deterministically with signed HTTP requests against the handler on real Postgres.
+- Duplicate invoice reference: raw `POST /api/internal/payment/invoice` still returns two checkout URLs for the same reference (no application dedupe at integration-gateway). Wallet top-up is protected by the `TOPUP-%` unique index and idempotent replay, but gateway-level invoice dedupe remains an open follow-up for owner.
+- Status/refund: `GET /orders/v1/status/{invoice_number}` signature omits `Digest`; refund endpoint `POST /cancellation/credit-card/refund` applicability for Checkout VA/QRIS is UNKNOWN.
+- Observability: structured logs exist and were checked for secret/PII leakage; metrics and alerts for webhook failures/duplicates remain release follow-up.
+- Top-up fee revenue is now booked in the new `HandleTopUpWebhook` journal; legacy `HandleTopUpCallback` keeps its historical two-entry journal for existing tests.
 
-```
-Client-Id:<id>
-Request-Id:<id>
-Request-Timestamp:<ts>
-Request-Target:<path>
-Digest:<base64 sha256 body>
-```
+### Production / live items NOT_RUN (owner action required)
 
-HMAC-SHA256 base64, prefixed `HMACSHA256=`.
+Owner action steps:
 
-## 2. Channel availability
+1. In DOKU production/mini-dashboard activate the desired payment channels including QRIS. Prepare production credentials `DOKU_CLIENT_ID` and `DOKU_SECRET_KEY` distinct from sandbox values, `DOKU_ENV=production`, `DOKU_BASE_URL=https://api.doku.com` (no `sandbox` substring), `DOKU_NOTIFICATION_URL` on an https production host, and `DOKU_REQUEST_TARGET` matching the public webhook path. Store them in the deployment secret manager or environment, never in git, docs, logs, or screenshots.
+2. Run the production migration runner so `database/migrations/20270101000001_wallet_webhook_events.sql` is applied before deploying new payment-service code; confirm `wallet_webhook_events` and its unique constraint exist.
+3. Run `python scripts/config_doctor.py` against the production environment file/mode and confirm DOKU checks pass without printing secret values; confirm `validateProductionDoku()` allows startup only when env, https URLs, strong key, and key separation are satisfied.
+4. Create a small real top-up with QRIS and with VIRTUAL_ACCOUNT_BCA in production/live environment, pay it, confirm DOKU delivers a signed SUCCESS callback that returns `SUCCESS`, credits the wallet exactly once, and writes one balanced ledger journal. Replay the callback and confirm one event row and no second credit; send FAILED/EXPIRED or out-of-order status and confirm no credit or resurrection.
+5. Confirm with DOKU support/test the status polling endpoint and refund applicability for Checkout VA/QRIS (`POST /cancellation/credit-card/refund`), and record the verified behavior without secrets or customer PII.
+6. After VERIFIER signs `docs/agent/verification/DOKU-SANDBOX-LIFECYCLE.md` and owner reviews the ten `2027-01-01-doku-*.md` entries, clear the review queue entries. Evidence must remain PARTIAL until independent verification and required live checks are complete.
 
-| Channel | Result | Label |
-|---|---|---|
-| `QRIS` | `400 {"message":["PAYMENT CHANNEL IS INACTIVE"]}` | VERIFIED |
-| `VIRTUAL_ACCOUNT_BCA` | invoice created, VA `1900800000407011` issued | VERIFIED |
-| No filter (DOKU default) | invoice created | VERIFIED |
-
-INFERRED: QRIS is not enabled for this merchant's Checkout product even though
-`Settings > QRIS` shows `Active`; the two settings are separate surfaces.
-
-Official DOKU QRIS documentation clarifies the root cause: **QRIS is not
-supported in DOKU Sandbox**. QRIS registration, credentials, and transaction
-simulation are production-only. Therefore a QRIS sandbox test cannot be made to
-pass by changing the Checkout payload or by using the MCP server; the merchant
-must activate/verify QRIS in the live environment before testing it.
-
-Source read 2026-12-31:
-https://docs.doku.com/get-started/manage-business/manage-payment-methods/qris.md
-
-## 3. Webhook signature verification
-
-Unsigned and forged signatures must be rejected; a correctly signed body must be
-accepted. Signature computed from the exact request bytes (no trailing newline).
-
-| Case | Public URL result | Label |
-|---|---|---|
-| Unsigned | `401 {"error":"Invalid webhook credentials"}` | VERIFIED |
-| Forged `HMACSHA256=` value | `401 {"error":"Invalid webhook credentials"}` | VERIFIED |
-| Correctly signed body | `IGNORED` (signature accepted, reference not tracked) | VERIFIED |
-
-After inserting a real sandbox payment intent and deploying the handler source
-fix, the exact signed `EXPIRED` callback returned `SUCCESS` and persisted:
-
-```
-VA-TEST-20261230175924 | EXPIRED | EXPIRED
-```
-
-The same signed callback replayed twice still left exactly one event row. This
-proves signature verification, EXPIRED transition, and callback idempotency.
-
-`IGNORED` is the documented handler response for an authentic callback whose
-invoice reference has no local payment intent
-(`backend/payment-service/internal/handler/webhook_handler.go:92-94`).
-
-Gateway allowlist note: before the fix, `/api/v1/payments/doku` returned
-`401 ERR_UNAUTHORIZED` from `api-gateway` because only `midtrans` and `xendit`
-were registered in `routeAuthMatrix.ts` and `directProxyPolicies.ts`. After the
-fix the request reaches payment-service signature verification.
-
-## 4. Duplicate invoice reference
-
-Sending the same `reference_id` twice produced two distinct checkout URLs.
-
-VERIFIED: no application-level idempotency exists for invoice creation.
-OPEN: a dedupe/idempotency store keyed on reference is required before
-production traffic.
-
-## 5. Status and refund contracts
-
-VERIFIED from official DOKU documentation read 2026-12-30:
-
-- Status: `GET /orders/v1/status/{invoice_number}`; GET signature omits `Digest`.
-- Status values: `PENDING`, `SUCCESS`, `FAILED`, `EXPIRED`, `REFUNDED`, `TIMEOUT`, `REDIRECT`.
-- Refund: `POST /cancellation/credit-card/refund`, body requires
-  `order.invoice_number`, `payment.original_request_id`, `refund.amount`.
-
-Refund applicability is documented for Direct API / Cards. `UNKNOWN` whether the
-Checkout VA/QRIS transaction in this sandbox account is eligible.
-
-## Party matrix
-
-| Scenario | Actors | Result |
-|---|---|---|
-| Invoice creation | merchant backend, DOKU | PASS |
-| Webhook, valid signature | DOKU, payment-service | PASS |
-| Webhook, forged signature | attacker, payment-service | PASS (rejected) |
-| Webhook, unsigned | attacker, payment-service | PASS (rejected) |
-| Paid transaction end-to-end | customer, DOKU, payment-service | NOT_RUN |
-| Expired callback transition | DOKU, payment-service, database | PASS |
-
-## Not run
-
-- Real DOKU-delivered payment notification (`SUCCESS`).
-- `EXPIRED` transition.
-- Refund execution.
-
-QRIS Sandbox test: NOT_APPLICABLE (official DOKU documentation says QRIS is not
-supported in Sandbox). QRIS production test remains OWNER_REQUIRED.
-
-These require a completed eligible transaction on the DOKU side.
+All ten review-queue entries apply to production gating (`[REVIEW:money]`, `[REVIEW:authz]`, `[REVIEW:migration]`, `[REVIEW:pii]`); staging may carry them, production must wait for owner clearance.

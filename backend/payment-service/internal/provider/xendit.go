@@ -138,8 +138,8 @@ func (a *XenditAdapter) Refund(ctx context.Context, request RefundRequest) (Refu
 
 // VerifyWebhook compares the x-callback-token header value with the configured
 // token. Both must be non-empty and the comparison is constant time.
-func (a *XenditAdapter) VerifyWebhook(_ context.Context, _ []byte, signature string) error {
-	provided := strings.TrimSpace(signature)
+func (a *XenditAdapter) VerifyWebhook(_ context.Context, request WebhookRequest) error {
+	provided := strings.TrimSpace(request.Signature)
 	expected := strings.TrimSpace(a.callbackToken)
 	if provided == "" || expected == "" {
 		return errors.New("xendit callback token is required")

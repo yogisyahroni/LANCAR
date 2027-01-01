@@ -206,9 +206,8 @@ export const GATEWAY_ROUTE_AUTH_MATRIX: GatewayRouteRule[] = [
     requirement: 'public',
     publicReason: 'Payment provider webhook is authenticated by provider signature downstream.',
     matches: (method, path) =>
-      prefix('/api/v1/payments/midtrans')(method, path) ||
-      prefix('/api/v1/payments/xendit')(method, path) ||
-      prefix('/api/v1/payments/doku')(method, path),
+      ['/api/v1/payments/midtrans', '/api/v1/payments/xendit', '/api/v1/payments/doku']
+        .some((base) => prefix(base, ['POST'])(method, path)),
   },
   {
     id: 'pricing-estimate-public',

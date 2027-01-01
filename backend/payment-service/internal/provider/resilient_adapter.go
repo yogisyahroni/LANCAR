@@ -149,6 +149,15 @@ func (a *ResilientAdapter) Refund(ctx context.Context, request RefundRequest) (R
 	})
 	return response, err
 }
-func (a *ResilientAdapter) VerifyWebhook(ctx context.Context, payload []byte, signature string) error {
-	return a.call(ctx, "verify_webhook", a.maxAttempts, func(callCtx context.Context) error { return a.next.VerifyWebhook(callCtx, payload, signature) })
+
+// VerifyWebhook is local cryptography, not a provider RPC. A bad signature is
+// a caller error and must not be retried or counted against the provider
+// circuit breaker.
+func (a *ResilientAdapter) VerifyWebhook(ctx context.Context, request WebhookRequest) error {
+	if a == nil || a.next == nil {
+		return errors.New("payment provider adapter is nil")
+	}
+	callCtx, cancel := context.WithTimeout(ctx, a.timeout)
+	defer cancel()
+	return a.next.VerifyWebhook(callCtx, request)
 }

@@ -1,0 +1,7 @@
+# Review queue - DOKU hardening webhook idempotency and keys
+
+- task: DOKU hardening webhook signature, replay window, event idempotency, credit-once ledger, public route guard, key separation, and secret/PII-safe logs
+- tags: [REVIEW:money] [REVIEW:authz] [REVIEW:migration] [REVIEW:pii]
+- reason: Moves DOKU webhook verification to the official multi-line component with mandatory `RequestTarget` and replay window `DOKU_WEBHOOK_REPLAY_WINDOW_SECONDS`, verifies signatures before parsing/applying, adds `wallet_webhook_events` with `UNIQUE(provider, event_id)`, and makes `HandleTopUpWebhook` credit the wallet and write the balanced `wallet_topup` ledger journal only when the PENDING to COMPLETED transition wins inside one transaction. Also adds the gateway POST-only raw-body guard with 1 MiB limit on top of `providerWebhookLimiter`, separates sandbox and production keys in config doctor and runtime guards, and removes secrets/PII from logs. Verifier must mutate or bypass each enforcer (signature check, timestamp window, unique event id, transition guard, gateway method/body guard, key-separation checks) and confirm a test fails, run the real-Postgres scenarios twice, and verify migration Up/Down plus rollback.
+- tests: `cd backend/payment-service && go test ./... -count=1`; `cd backend/api-gateway && npm test`; `cd backend/integration-gateway && go test ./internal/provider/... -count=1`; `python scripts/test_config_doctor.py`
+- evidence: docs/task-evidence/DOKU-SANDBOX-LIFECYCLE.md

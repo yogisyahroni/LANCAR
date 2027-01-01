@@ -27,7 +27,7 @@ func (a contractAdapter) Lookup(context.Context, string) (provider.PaymentRespon
 func (a contractAdapter) Refund(context.Context, provider.RefundRequest) (provider.RefundResponse, error) {
 	return provider.RefundResponse{}, provider.ErrCapabilityUnsupported
 }
-func (a contractAdapter) VerifyWebhook(context.Context, []byte, string) error {
+func (a contractAdapter) VerifyWebhook(context.Context, provider.WebhookRequest) error {
 	return provider.ErrCapabilityUnsupported
 }
 

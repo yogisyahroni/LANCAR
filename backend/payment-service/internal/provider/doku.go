@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"net/http"
@@ -11,22 +10,34 @@ import (
 	"time"
 )
 
+// defaultDokuReplayWindow is an internal anti-replay policy, not a DOKU
+// documented limit (UNVERIFIED/ILLUSTRATIVE). Override with
+// DOKU_WEBHOOK_REPLAY_WINDOW_SECONDS.
+const defaultDokuReplayWindow = 300 * time.Second
+
 // DokuAdapter integrates Doku JAPI as the third acquirer. Doku signs every
-// request with HMAC-SHA256 over a documented header component and signs
-// notifications with the same key over the raw body.
+// request with HMAC-SHA256 over a documented multi-line header component and
+// signs notifications with the same key over that component.
 type DokuAdapter struct {
-	baseURL   string
-	clientID  string
-	secretKey string
-	client    *http.Client
-	now       func() time.Time
+	baseURL       string
+	clientID      string
+	secretKey     string
+	requestTarget string
+	replayWindow  time.Duration
+	client        *http.Client
+	now           func() time.Time
 }
 
 type DokuConfig struct {
 	BaseURL   string
 	ClientID  string
 	SecretKey string
-	Client    *http.Client
+	// RequestTarget is the public notification path DOKU signs in
+	// Request-Target (for example /api/v1/payments/doku). Empty fails closed.
+	RequestTarget string
+	ReplayWindow  time.Duration
+	Now           func() time.Time
+	Client        *http.Client
 }
 
 func NewDokuAdapter(config DokuConfig) (*DokuAdapter, error) {
@@ -43,12 +54,26 @@ func NewDokuAdapter(config DokuConfig) (*DokuAdapter, error) {
 	if client == nil {
 		client = defaultProviderClient()
 	}
+	nowFn := config.Now
+	if nowFn == nil {
+		nowFn = func() time.Time { return time.Now().UTC() }
+	}
+	replayWindow := config.ReplayWindow
+	if replayWindow <= 0 {
+		replayWindow = defaultDokuReplayWindow
+	}
+	target := strings.TrimSpace(config.RequestTarget)
+	if target != "" && !strings.HasPrefix(target, "/") {
+		target = "/" + target
+	}
 	return &DokuAdapter{
-		baseURL:   strings.TrimRight(config.BaseURL, "/"),
-		clientID:  config.ClientID,
-		secretKey: config.SecretKey,
-		client:    client,
-		now:       func() time.Time { return time.Now().UTC() },
+		baseURL:       strings.TrimRight(config.BaseURL, "/"),
+		clientID:      config.ClientID,
+		secretKey:     config.SecretKey,
+		requestTarget: target,
+		replayWindow:  replayWindow,
+		client:        client,
+		now:           nowFn,
 	}, nil
 }
 
@@ -186,11 +211,6 @@ func (a *DokuAdapter) Refund(ctx context.Context, request RefundRequest) (Refund
 	}, nil
 }
 
-// VerifyWebhook checks the Doku notification signature over the raw body.
-func (a *DokuAdapter) VerifyWebhook(_ context.Context, payload []byte, signature string) error {
-	return VerifyHMACSHA256Base64(payload, signature, a.secretKey)
-}
-
 func (a *DokuAdapter) call(ctx context.Context, method, path string, body any, out any) error {
 	requestID := strings.ReplaceAll(newProviderRequestID(), "-", "")
 	timestamp := a.now().Format(time.RFC3339)
@@ -199,14 +219,12 @@ func (a *DokuAdapter) call(ctx context.Context, method, path string, body any, o
 		digestSource = mustJSON(body)
 	}
 	digest := sha256.Sum256(digestSource)
-	component := a.clientID + ":" + requestID + ":" + timestamp + ":" + path + ":" + base64.StdEncoding.EncodeToString(digest[:])
-	mac := hmac.New(sha256.New, []byte(a.secretKey))
-	_, _ = mac.Write([]byte(component))
+	component := dokuSignatureComponent(a.clientID, requestID, timestamp, path, base64.StdEncoding.EncodeToString(digest[:]))
 	headers := map[string]string{
 		"Client-Id":         a.clientID,
 		"Request-Id":        requestID,
 		"Request-Timestamp": timestamp,
-		"Signature":         "HMACSHA256=" + base64.StdEncoding.EncodeToString(mac.Sum(nil)),
+		"Signature":         "HMACSHA256=" + signDokuComponent(a.secretKey, component),
 	}
 	return doJSON(ctx, a.client, method, a.baseURL+path, body, headers, out)
 }

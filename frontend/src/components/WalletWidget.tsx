@@ -80,9 +80,7 @@ export default function WalletWidget({ isCollapsed }: WalletWidgetProps) {
     }).format(value);
   };
 
-  const formatNumberInput = (raw: string) => {
-    return raw.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  };
+  const formatNumberInput = (raw: string) => raw.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
   const handleTopUp = async () => {
     const numAmount = parseInt(amountRaw, 10);

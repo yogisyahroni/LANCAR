@@ -22,6 +22,7 @@ import (
 // It is deliberately configuration-driven; credentials are never logged.
 type DokuProvider struct {
 	baseURL, clientID, secret string
+	env                       string
 	notificationURL           string
 	paymentMethods            []string
 	client                    *http.Client
@@ -44,6 +45,7 @@ func NewDokuProvider() *DokuProvider {
 		baseURL:         base,
 		clientID:        os.Getenv("DOKU_CLIENT_ID"),
 		secret:          os.Getenv("DOKU_SECRET_KEY"),
+		env:             strings.ToLower(strings.TrimSpace(os.Getenv("DOKU_ENV"))),
 		notificationURL: strings.TrimSpace(os.Getenv("DOKU_NOTIFICATION_URL")),
 		paymentMethods:  dokuPaymentMethods(),
 		client:          &http.Client{Timeout: 15 * time.Second},
@@ -69,6 +71,33 @@ func dokuPaymentMethods() []string {
 func (d *DokuProvider) configured() error {
 	if d.clientID == "" || d.secret == "" {
 		return errors.New("DOKU_CLIENT_ID and DOKU_SECRET_KEY are required")
+	}
+	looksSandbox := strings.Contains(strings.ToLower(d.baseURL), "sandbox")
+	env := d.env
+	if env == "" {
+		if looksSandbox {
+			env = "sandbox"
+		} else {
+			env = "production"
+		}
+	}
+	switch env {
+	case "production":
+		if looksSandbox {
+			return errors.New("DOKU_BASE_URL points to sandbox while DOKU_ENV is production")
+		}
+		if sandboxID := strings.TrimSpace(os.Getenv("DOKU_SANDBOX_CLIENT_ID")); sandboxID != "" && sandboxID == d.clientID {
+			return errors.New("DOKU_CLIENT_ID must not reuse the sandbox client id")
+		}
+		if sandboxSecret := strings.TrimSpace(os.Getenv("DOKU_SANDBOX_SECRET_KEY")); sandboxSecret != "" && sandboxSecret == d.secret {
+			return errors.New("DOKU_SECRET_KEY must not reuse the sandbox secret")
+		}
+	case "sandbox":
+		if !looksSandbox {
+			return errors.New("DOKU_BASE_URL must use a sandbox host while DOKU_ENV is sandbox")
+		}
+	default:
+		return errors.New("DOKU_ENV must be sandbox or production")
 	}
 	return nil
 }

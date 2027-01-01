@@ -38,6 +38,9 @@ assertPolicy('POST', '/api/v1/pricing/estimate', 'public', 'pricing-estimate-pub
 assertPolicy('GET', '/api/v1/tracking/public', 'public', 'public-tracking-lookup');
 assertPolicy('POST', '/api/v1/payments/midtrans/notification', 'public', 'payment-provider-webhook');
 assertPolicy('POST', '/api/v1/payments/xendit', 'public', 'payment-provider-webhook');
+assertPolicy('POST', '/api/v1/payments/doku', 'public', 'payment-provider-webhook');
+assertPolicy('GET', '/api/v1/payments/doku', 'jwt', 'payment-api');
+assertPolicy('PUT', '/api/v1/payments/xendit', 'jwt', 'payment-api');
 
 // Gateway source wiring is intentionally asserted as a contract: these
 // route-specific controls must not regress into the broad 100/minute bucket.
@@ -48,6 +51,10 @@ assert(source.includes("'/api/v1/auth/register',\n  authLimiter,"));
 assert(source.includes("app.use('/api/v1/auth/providers/zenziva/webhook', providerWebhookLimiter);"));
 assert(source.includes("app.use('/api/v1/payments/midtrans', providerWebhookLimiter);"));
 assert(source.includes("app.use('/api/v1/payments/xendit', providerWebhookLimiter);"));
+assert(source.includes("app.use('/api/v1/payments/doku', providerWebhookLimiter);"));
+assert(source.includes("app.use('/api/v1/payments/midtrans', paymentWebhookGuard);"));
+assert(source.includes("app.use('/api/v1/payments/xendit', paymentWebhookGuard);"));
+assert(source.includes("app.use('/api/v1/payments/doku', paymentWebhookGuard);"));
 assert(source.includes("app.use('/api/v1/maps', publicMapsLimiter, publicMapsAbuseGuard);"));
 assert(source.includes('publicPricingLimiter,\n  jsonParser,\n  publicPricingAbuseGuard'));
 assert(source.includes("max: Number(process.env.PROVIDER_WEBHOOK_RATE_LIMIT_PER_MINUTE || 600)"));

@@ -36,7 +36,7 @@ function deepNormalizePhone(obj: any) {
 }
 
 const prepareProxyRequest = (proxyReq: any, req: Request) => {
-  if (req.body) {
+  if (req.body && !Buffer.isBuffer(req.body)) {
     deepNormalizePhone(req.body);
   }
   // The Ads service must never trust a client-provided context-resolution
@@ -48,6 +48,13 @@ const prepareProxyRequest = (proxyReq: any, req: Request) => {
   proxyReq.removeHeader('X-Ads-Context-Resolved');
   applyInternalGatewayAuth(proxyReq, req);
   applyProxyObservabilityHeaders(proxyReq, req);
+  // Provider webhooks arrive as a Buffer from express.raw so the signed bytes
+  // are forwarded untouched; JSON bodies keep the existing fixRequestBody path.
+  if (Buffer.isBuffer(req.body)) {
+    proxyReq.setHeader('content-length', req.body.length);
+    if (req.body.length > 0) proxyReq.write(req.body);
+    return;
+  }
   fixRequestBody(proxyReq, req);
 };
 

@@ -30,8 +30,21 @@ const (
 	StatusPending   TransactionStatus = "PENDING"
 	StatusCompleted TransactionStatus = "COMPLETED"
 	StatusFailed    TransactionStatus = "FAILED"
+	StatusExpired   TransactionStatus = "EXPIRED"
 	StatusRejected  TransactionStatus = "REJECTED"
 )
+
+// WalletWebhookEvent is a verified provider callback for a wallet top-up. The
+// amount and currency come from the provider payload (never the client) and are
+// compared against the stored transaction before any balance moves.
+type WalletWebhookEvent struct {
+	Provider    string
+	EventID     string
+	ReferenceID string
+	RawStatus   string
+	Amount      int64
+	Currency    string
+}
 
 type Wallet struct {
 	ID                  uuid.UUID `json:"id" db:"id"`
@@ -136,6 +149,16 @@ type WalletRepository interface {
 	// Dipanggil setelah disbursement berhasil (COMPLETED) atau gagal (FAILED).
 	UpdateTransactionStatus(ctx context.Context, referenceID string, status TransactionStatus) error
 
+	// TransitionTransactionStatus memindahkan status hanya jika status saat ini
+	// sama dengan from. true berarti baris berpindah; false berarti status sudah
+	// berubah (misalnya webhook ganda/terlambat) dan pemanggil tidak boleh
+	// mengkredit saldo.
+	TransitionTransactionStatus(ctx context.Context, referenceID string, from, to TransactionStatus) (bool, error)
+
+	// RecordWebhookEvent menyimpan event_id provider secara atomik. true berarti
+	// event baru; false berarti duplikat yang sudah pernah diproses.
+	RecordWebhookEvent(ctx context.Context, event WalletWebhookEvent) (bool, error)
+
 	// GetWithdrawByIdempotencyKey mengembalikan transaksi WITHDRAWAL yang sudah
 	// tercatat untuk idempotency_key ini, atau (nil, nil) bila belum ada.
 	// Service memakai hasilnya untuk replay identik vs konflik payload.
@@ -198,5 +221,8 @@ type WalletService interface {
 	RefundTip(ctx context.Context, customerID uuid.UUID, courierID uuid.UUID, amount int64, referenceID string) error
 	ReconcileWallet(ctx context.Context, userID uuid.UUID, walletType string) (*WalletReconciliationResult, error)
 	HandleTopUpCallback(ctx context.Context, referenceID string) error
+	// HandleTopUpWebhook memproses callback top-up dari provider dengan
+	// idempotensi per event_id, validasi nominal, dan transisi status atomik.
+	HandleTopUpWebhook(ctx context.Context, event WalletWebhookEvent) error
 	HandleDisbursementCallback(ctx context.Context, referenceID string, status string) error
 }

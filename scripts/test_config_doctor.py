@@ -25,6 +25,22 @@ SECRET_JWT = "TOPSECRET_JWT_VALUE_9f8e7d6c5b4a3210"
 SECRET_ZENZIVA = "TOPSECRET_ZENZIVA_KEY_778899aabb"
 SECRET_MIDTRANS = "TOPSECRET_MIDTRANS_SERVER_KEY_1234"
 SECRET_VERIHUBS = "TOPSECRET_VERIHUBS_KEY_abc12345"
+SECRET_DOKU = "TOPSECRET_DOKU_PRODUCTION_SECRET_7788"
+SECRET_DOKU_SANDBOX = "TOPSECRET_DOKU_SANDBOX_SECRET_1122"
+
+
+def valid_doku_env():
+    env = valid_env()
+    env.pop("MIDTRANS_ENV")
+    env.pop("MIDTRANS_SERVER_KEY")
+    env.pop("MIDTRANS_CLIENT_KEY")
+    env["ACTIVE_PAYMENT_PROVIDER"] = "doku"
+    env["DOKU_ENV"] = "production"
+    env["DOKU_BASE_URL"] = "https://api.doku.com"
+    env["DOKU_CLIENT_ID"] = "DOKU_PRODUCTION_CLIENT_ID"
+    env["DOKU_SECRET_KEY"] = SECRET_DOKU
+    env["DOKU_NOTIFICATION_URL"] = "https://api.bawain.my.id/api/v1/payments/doku"
+    return env
 
 
 def valid_env():
@@ -158,6 +174,58 @@ def test_output_never_contains_secret_values():
         code, out, err = run_doctor(env, fmt=fmt)
         assert code != 0
         for secret in (SECRET_JWT, SECRET_ZENZIVA, SECRET_MIDTRANS, SECRET_VERIHUBS):
+            assert secret not in out
+            assert secret not in err
+
+
+def test_doku_production_config_exits_zero_without_midtrans_keys():
+    code, out, err = run_doctor(valid_doku_env())
+    assert code == 0, out + err
+    assert "RESULT: PASS" in out
+
+
+def test_doku_missing_secret_fails():
+    env = valid_doku_env()
+    env.pop("DOKU_SECRET_KEY")
+    code, out, _ = run_doctor(env)
+    assert code != 0
+    assert "DOKU_SECRET_KEY" in out
+
+
+def test_doku_sandbox_base_url_fails_in_production():
+    env = valid_doku_env()
+    env["DOKU_BASE_URL"] = "https://api-sandbox.doku.com"
+    code, out, _ = run_doctor(env)
+    assert code != 0
+    assert "DOKU_BASE_URL" in out
+    assert "sandbox" in out.lower()
+
+
+def test_doku_sandbox_env_fails_in_production():
+    env = valid_doku_env()
+    env["DOKU_ENV"] = "sandbox"
+    code, out, _ = run_doctor(env)
+    assert code != 0
+    assert "DOKU_ENV" in out
+
+
+def test_doku_sandbox_key_must_differ_from_production():
+    env = valid_doku_env()
+    env["DOKU_SANDBOX_SECRET_KEY"] = SECRET_DOKU
+    code, out, _ = run_doctor(env)
+    assert code != 0
+    assert "DOKU_SANDBOX_SECRET_KEY" in out
+    assert SECRET_DOKU not in out
+
+
+def test_doku_distinct_sandbox_key_passes_and_is_not_printed():
+    env = valid_doku_env()
+    env["DOKU_SANDBOX_SECRET_KEY"] = SECRET_DOKU_SANDBOX
+    env["DOKU_SANDBOX_CLIENT_ID"] = "DOKU_SANDBOX_CLIENT_ID"
+    for fmt in ("text", "json"):
+        code, out, err = run_doctor(env, fmt=fmt)
+        assert code == 0, out + err
+        for secret in (SECRET_DOKU, SECRET_DOKU_SANDBOX):
             assert secret not in out
             assert secret not in err
 

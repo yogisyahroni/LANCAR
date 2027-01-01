@@ -2,19 +2,49 @@ package handler
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"tembus/payment-service/internal/domain"
 	"tembus/payment-service/internal/provider"
 )
 
+// dokuSignedRequest builds a notification with a valid official DOKU signature
+// so handler tests can prove verification runs before any processing.
+func dokuSignedRequest(t *testing.T, body string) *http.Request {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodPost, "/webhooks/doku", strings.NewReader(body))
+	now := time.Now().UTC()
+	timestamp := now.Format(time.RFC3339)
+	digest := sha256.Sum256([]byte(body))
+	digestB64 := base64.StdEncoding.EncodeToString(digest[:])
+	component := strings.Join([]string{
+		"Client-Id:client",
+		"Request-Id:req-test",
+		"Request-Timestamp:" + timestamp,
+		"Request-Target:/webhooks/doku",
+		"Digest:" + digestB64,
+	}, "\n")
+	mac := hmac.New(sha256.New, []byte("doku-secret"))
+	_, _ = mac.Write([]byte(component))
+	request.Header.Set("Client-Id", "client")
+	request.Header.Set("Request-Id", "req-test")
+	request.Header.Set("Request-Timestamp", timestamp)
+	request.Header.Set("Digest", digestB64)
+	request.Header.Set("Signature", "HMACSHA256="+base64.StdEncoding.EncodeToString(mac.Sum(nil)))
+	return request
+}
+
 func webhookTestRegistry(t *testing.T) *provider.Registry {
 	t.Helper()
-	doku, err := provider.NewDokuAdapter(provider.DokuConfig{BaseURL: "http://127.0.0.1:1", ClientID: "client", SecretKey: "doku-secret"})
+	doku, err := provider.NewDokuAdapter(provider.DokuConfig{BaseURL: "http://127.0.0.1:1", ClientID: "client", SecretKey: "doku-secret", RequestTarget: "/webhooks/doku"})
 	if err != nil {
 		t.Fatalf("doku adapter: %v", err)
 	}
@@ -121,7 +151,7 @@ func TestXenditCallbackVerificationFailsClosed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("xendit adapter: %v", err)
 	}
-	if err := adapter.VerifyWebhook(context.Background(), nil, "anything"); err == nil {
+	if err := adapter.VerifyWebhook(context.Background(), provider.WebhookRequest{Signature: "anything"}); err == nil {
 		t.Fatal("missing deployment secret must fail closed")
 	}
 
@@ -129,13 +159,38 @@ func TestXenditCallbackVerificationFailsClosed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("xendit adapter: %v", err)
 	}
-	if err := configured.VerifyWebhook(context.Background(), nil, ""); err == nil {
+	if err := configured.VerifyWebhook(context.Background(), provider.WebhookRequest{}); err == nil {
 		t.Fatal("missing callback header must fail closed")
 	}
-	if err := configured.VerifyWebhook(context.Background(), nil, "wrong-token"); err == nil {
+	if err := configured.VerifyWebhook(context.Background(), provider.WebhookRequest{Signature: "wrong-token"}); err == nil {
 		t.Fatal("incorrect callback token must be rejected")
 	}
-	if err := configured.VerifyWebhook(context.Background(), nil, "staging-callback-token"); err != nil {
+	if err := configured.VerifyWebhook(context.Background(), provider.WebhookRequest{Signature: "staging-callback-token"}); err != nil {
 		t.Fatalf("configured callback token must be accepted: %v", err)
+	}
+}
+
+func TestDokuWebhookVerificationBeforeProcessing(t *testing.T) {
+	const body = `{"order":{"invoice_number":"inv-untracked"},"transaction":{"status":"SUCCESS"}}`
+	repo := &unknownReferenceRepo{}
+	handler := NewWebhookHandler(nil, webhookTestRegistry(t), repo)
+
+	validRecorder := httptest.NewRecorder()
+	serveWebhook(handler, validRecorder, dokuSignedRequest(t, body))
+	if validRecorder.Code != http.StatusOK || validRecorder.Body.String() != "IGNORED" {
+		t.Fatalf("valid signed doku webhook = %d %q, want 200 IGNORED", validRecorder.Code, validRecorder.Body.String())
+	}
+
+	// Same header, different body: verification must fail before state is read.
+	tamperedRecorder := httptest.NewRecorder()
+	signed := dokuSignedRequest(t, body)
+	tamperedRequest := httptest.NewRequest(http.MethodPost, "/webhooks/doku", strings.NewReader(strings.Replace(body, "SUCCESS", "FAILED", 1)))
+	tamperedRequest.Header = signed.Header.Clone()
+	serveWebhook(handler, tamperedRecorder, tamperedRequest)
+	if tamperedRecorder.Code != http.StatusUnauthorized {
+		t.Fatalf("tampered doku webhook status = %d, want 401", tamperedRecorder.Code)
+	}
+	if repo.applied {
+		t.Fatal("rejected webhook must not reach apply")
 	}
 }

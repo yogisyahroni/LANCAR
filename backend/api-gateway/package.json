@@ -16,6 +16,7 @@
     "test:ops-surface": "npm run build && node scripts/opsSurfaceProtection.test.js",
     "test:public-abuse": "npm run build && node scripts/publicEndpointAbuseProtection.test.js",
     "test:edge-security": "npm run build && node scripts/edgeSecurityContract.test.js",
+    "test:payment-webhook": "npm run build && node scripts/paymentWebhookGuard.test.js",
     "test:ride-rate-limit": "node scripts/rideAccountRateLimit.test.js",
     "test:waf-signature": "npm run build && node scripts/wafSignatureGuard.test.js",
     "test:ads-routing": "node scripts/adsRouting.test.js",
@@ -24,7 +25,7 @@
     "test:courier-identity-routing": "node scripts/courierIdentityRouting.test.js",
     "test:ride-audio-routing": "node scripts/rideAudioRouting.test.js",
     "test:resilience": "npm run build && node scripts/bulkhead.test.js && node scripts/directProxyResilience.test.js && node scripts/webSocketUpgrade.test.js && node scripts/redisRateLimitStore.test.js",
-    "test": "npm run test:compliance-boundary && npm run test:auth-matrix && npm run test:internal-key && npm run test:identity-headers && npm run test:csrf && npm run test:cors && npm run test:observability && npm run test:ops-surface && npm run test:public-abuse && npm run test:edge-security && npm run test:waf-signature && npm run test:ride-rate-limit && npm run test:ads-routing && npm run test:reputation-routing && npm run test:courier-ride-routing && npm run test:courier-identity-routing && npm run test:ride-audio-routing && npm run test:resilience"
+    "test": "npm run test:compliance-boundary && npm run test:auth-matrix && npm run test:internal-key && npm run test:identity-headers && npm run test:csrf && npm run test:cors && npm run test:observability && npm run test:ops-surface && npm run test:public-abuse && npm run test:edge-security && npm run test:payment-webhook && npm run test:waf-signature && npm run test:ride-rate-limit && npm run test:ads-routing && npm run test:reputation-routing && npm run test:courier-ride-routing && npm run test:courier-identity-routing && npm run test:ride-audio-routing && npm run test:resilience"
   },
   "keywords": [],
   "author": "",

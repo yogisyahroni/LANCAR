@@ -523,7 +523,7 @@ func (r *postgresWalletRepository) UpdateTransactionStatus(ctx context.Context, 
 	query := `UPDATE customer_wallet_transactions
 	          SET status = $1, updated_at = NOW()
 	          WHERE reference_id = $2`
-	res, err := r.db.ExecContext(ctx, query, string(status), referenceID)
+	res, err := r.execContext(ctx, query, string(status), referenceID)
 	if err != nil {
 		return fmt.Errorf("UpdateTransactionStatus customer: %w", err)
 	}
@@ -534,7 +534,7 @@ func (r *postgresWalletRepository) UpdateTransactionStatus(ctx context.Context, 
 	query = `UPDATE courier_wallet_transactions
 	         SET status = $1, updated_at = NOW()
 	         WHERE reference_id = $2`
-	res, err = r.db.ExecContext(ctx, query, string(status), referenceID)
+	res, err = r.execContext(ctx, query, string(status), referenceID)
 	if err != nil {
 		return fmt.Errorf("UpdateTransactionStatus courier: %w", err)
 	}

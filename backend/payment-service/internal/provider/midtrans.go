@@ -138,8 +138,8 @@ func (a *MidtransAdapter) Refund(ctx context.Context, request RefundRequest) (Re
 
 // VerifyWebhook implements the Midtrans notification signature:
 // SHA512(order_id + status_code + gross_amount + server_key).
-func (a *MidtransAdapter) VerifyWebhook(_ context.Context, payload []byte, signature string) error {
-	if len(payload) == 0 {
+func (a *MidtransAdapter) VerifyWebhook(_ context.Context, request WebhookRequest) error {
+	if len(request.Payload) == 0 {
 		return errors.New("midtrans notification payload is required")
 	}
 	var notification struct {
@@ -150,10 +150,10 @@ func (a *MidtransAdapter) VerifyWebhook(_ context.Context, payload []byte, signa
 	}
 	// A real notification carries many more fields (transaction_id,
 	// payment_type, fraud_status, ...), so only the signed subset is read.
-	if err := json.Unmarshal(payload, &notification); err != nil {
+	if err := json.Unmarshal(request.Payload, &notification); err != nil {
 		return err
 	}
-	provided := strings.TrimSpace(signature)
+	provided := strings.TrimSpace(request.Signature)
 	if provided == "" {
 		provided = strings.TrimSpace(notification.SignatureKey)
 	}
