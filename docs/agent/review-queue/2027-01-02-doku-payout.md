@@ -23,6 +23,10 @@
   kosong harus error sebelum transfer; tidak ada rahasia/PII di log.
   (7) konfigurasi `DOKU_PRIVATE_KEY*`, `DOKU_SENDER_*` (PII), `DOKU_PAYOUT_*` hanya
   lolos dari env; tidak ada nilai rahasia di repo.
-- note: verifikasi live sandbox B2B/payout, worker rekonsiliasi pending, dan sumber
-  phone beneficiary per user masih terbuka (lihat evidence).
+- note: live sandbox B2B token terverifikasi HTTP 200 `2007300` (2027-01-02), tetapi
+  Account Inquiry/Check Status ditolak HTTP 403 `4034215`/`4035315` dan dashboard
+  Kirimdoku HTTP 400 `BS02` karena partner/brand belum terdaftar di Kirim DOKU.
+  Aktivasi butuh DOKU Sales/Integration (KD SNAP partner onboarding, approval ASPI);
+  runbook ada di `docs/runbooks/doku-kirim-payout.md`. Worker rekonsiliasi pending dan
+  sumber phone beneficiary per user masih terbuka. Independen verifier belum menandatangani.
 - evidence: docs/task-evidence/DOKU-PAYOUT.md

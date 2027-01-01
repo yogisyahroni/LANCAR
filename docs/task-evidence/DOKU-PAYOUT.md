@@ -5,36 +5,36 @@ status: PARTIAL
 reality_2026_003: PARTIAL
 reality_2026_011: PASS
 
-implementation_ref: "staging 2027-01-02 working tree: integration-gateway DOKU payout adapter (doku_bank.go, doku_payout.go, doku_payout_auth.go, doku_payout_query.go, test), provider domain query/status contract, payment-service DisbursementService status + provider doku env + wallet_withdraw pending guard, order-service settlement pending guard + extracted release journal helper, config docs/examples/doctor"
+implementation_ref: "staging 2027-01-02: commit 413939b74de33428eea14b6d2100a16f7e0f13a5 (integration-gateway DOKU payout adapter, payment-service consumer, order-service settlement consumer) plus docs/runbooks/doku-kirim-payout.md and live sandbox probe 2027-01-02 (B2B token OK, payout rejected due partner not registered)"
 
 tests: PASS
 integration: PARTIAL
 e2e: NOT_RUN
 migration: N/A
-migration_na_reason: "No schema or stored data change; payout status pending is derived from gateway response and existing wallet/settlement statuses."
+migration_na_reason: "No schema or stored data change; payout pending is derived from gateway response and existing wallet/settlement statuses."
 observability: PARTIAL
 security_privacy: PASS
 rollback_recovery: PARTIAL
 
 task_scope_external_proof_required: true
-external_runtime_validation: NOT_RUN
+external_runtime_validation: PARTIAL
 release_readiness: NOT_RUN
-release_followups: "Live DOKU sandbox B2B token and Kirim payout require RSA private key and registered sender identity; pending payout reconciliation worker/callback and per-user beneficiary phone source remain open."
+release_followups: "Live Kirim DOKU sandbox payout after DOKU partner activation, production credentials/key separation/deposit/sender identity, pending payout reconciler/callback, per-user beneficiary phone wiring, and real merchant/courier end-to-end payout remain follow-ups."
 
-unproven_requirements: "Independent verifier signoff; live DOKU sandbox B2B token/account inquiry/transfer/check-status with real PIN/private key; pending payout reconciler; per-user beneficiary phone/customer number instead of platform env fallback; real merchant/courier end-to-end payout."
+unproven_requirements: "Independent verifier signoff; live Account Inquiry 2004200, Transfer Bank 2004300/2024300, and Check Status success against DOKU sandbox after Kirim DOKU/KD SNAP partner registration; pending payout reconciler/callback; per-user beneficiary phone/customer number instead of platform env fallback; real merchant/courier end-to-end payout; owner clearance of review queue [REVIEW:money] [REVIEW:pii]."
 
-known_blockers: "DOKU_PRIVATE_KEY_PATH/DOKU_PRIVATE_KEY, DOKU_SENDER_* identity, and DOKU payout approval/credentials are owner-only resources; no live sandbox payout can be executed from repo."
+known_blockers: "DOKU has not registered/activated this brand/partner for Kirim DOKU (KD SNAP) in sandbox: live B2B token HTTP 200 code 2007300 succeeds, but live Account Inquiry returns HTTP 403 code 4034215, Check Status returns HTTP 403 code 4035315 (Partner Id has not been registered), and dashboard Kirimdoku APIs return HTTP 400 BS02 (brand not registered). Settings -> Service -> Tambah Layanan has no Kirim DOKU/Transfer Service activation; Payout Reports shows deposit balance 0. Official Kirim DOKU docs require KD SNAP partner onboarding via DOKU Sales/Integration and ASPI approval."
 
-locally_actionable_remaining: "None in this work package after local tests, config docs, evidence, review queue, and push; pending reconciler and per-user phone wiring require owner design decision for payout status ownership."
+locally_actionable_remaining: "Independent verifier write-up is in progress; after it, no local builder work remains until DOKU activates Kirim DOKU, confirms CHANNEL-ID/deposit, and owner clears review queue."
 
-blocker_resolution_attempts: "Checked available DOKU docs in local doku-docs folder; no private key or sender identity exists in .env or repo; verified integration with HTTP stub and generated RSA fixture; did not fabricate live sandbox result."
+blocker_resolution_attempts: "Generated a 2048-bit RSA sandbox key pair outside the repo (openssl pkey -check valid, derived public key matches, Windows ACL only current user), uploaded public key in dashboard (UI confirmed saved), and ran live probe on 2027-01-02: B2B token HTTP 200 responseCode 2007300 expiresIn 900; Account Inquiry and Check Status with dummy non-real data returned HTTP 403 4034215/4035315. Explored dashboard self-service Tambah Layanan (175 services, only Batch Payout under Payouts), Payout Reports (deposit 0), Settings/API Keys (Merchant Public Key saved; Token URL empty but token works), and Kirimdoku dashboard APIs (HTTP 400 BS02). Read official Kirim DOKU docs confirming KD SNAP onboarding requires ASPI approval and DOKU Sales/Integration coordination."
 
-unblock_condition: "Owner provides RSA private/public key pair registered in DOKU dashboard, sender identity/KTP config, and payout merchant approval; then live sandbox B2B/payout probe and independent verifier can run."
+unblock_condition: "DOKU Sales/Integration registers/activates the brand/partner for Kirim DOKU/KD SNAP sandbox (and confirms deposit/top-up and approved CHANNEL-ID); owner sets sender/payout env; then live Account Inquiry 2004200 + sessionId, Transfer Bank, and Check Status can run and evidence can be updated; owner clears review queue after verifier signs."
 
 owner_action_required: true
-owner_action_summary: "Generate/register DOKU RSA key pair, set DOKU_PRIVATE_KEY_PATH or DOKU_PRIVATE_KEY plus DOKU_SENDER_* and DOKU_PAYOUT_CUSTOMER_NUMBER in integration-gateway environment, and confirm payout status reconciliation policy."
+owner_action_summary: "Contact DOKU Sales/Integration for Kirim DOKU/KD SNAP sandbox activation (brand registration, ASPI/developer site onboarding, deposit/top-up if needed), ask for approved CHANNEL-ID and sender identity requirements; after activation set DOKU_PRIVATE_KEY_PATH and DOKU_SENDER_*/DOKU_PAYOUT_* in integration-gateway, run live payout probe, and give owner clearance for [REVIEW:money] [REVIEW:pii]."
 
-verification_after_unblock: "Live sandbox B2B token, Account Inquiry 2004200, Transfer Bank 2004300/2024300 and Check Status against DOKU sandbox, then verifier reruns unit/consumer tests and signs docs/agent/verification/DOKU-PAYOUT.md."
+verification_after_unblock: "Live sandbox B2B token, Account Inquiry 2004200 with sessionId, Transfer Bank 2004300/2024300 and Check Status against DOKU sandbox, then rerun integration-gateway/payment-service/order-service tests, config doctor, evidence validator, and verifier signoff."
 
 dependency_chain_blocked: true
 next_eligible_task: NONE
@@ -57,7 +57,7 @@ updated_at: 2027-01-02
   - `PaymentProvider.QueryDisbursement` contract now takes `DisbursementQuery{ReferenceID, BeneficiaryAccount, BeneficiaryBank}`; handler reads optional query params.
 - `payment-service`: `DisbursementService.CreatePayout` returns `(status, error)`, parses gateway JSON `status`, selects `doku` when `ACTIVE_PAYMENT_PROVIDER=doku` and Xendit flag is off (existing Xendit flag precedence kept), forwards optional DOKU fields from `bankDetails`; for provider `doku` only explicit `status=completed` counts as completed (pending, empty, malformed, or truncated 2xx body all return pending); non-DOKU providers keep legacy body as completed; `wallet_withdraw.go` routes the result through `resolvePayoutOutcome`: error reverses, pending leaves withdrawal PENDING, otherwise completes.
 - `order-service`: `disburseToMerchant` leaves settlement PROCESSING and skips ledger/notification/requeue when gateway responds `{"status":"pending"}`; release journal moved to `merchant_settlement_disburse_payout.go` so the baselined file stays 369 lines.
-- Config/docs: `DOKU_PRIVATE_KEY_PATH`, `DOKU_PRIVATE_KEY`, `DOKU_SENDER_FIRST_NAME`, `DOKU_SENDER_LAST_NAME`, `DOKU_SENDER_PERSONAL_ID`, `DOKU_SENDER_PERSONAL_ID_TYPE`, `DOKU_SENDER_COUNTRY_CODE`, `DOKU_PAYOUT_CUSTOMER_NUMBER`, `DOKU_PAYOUT_CHANNEL_CODE`, `DOKU_PAYOUT_CHANNEL_ID` added to `.env.example`, `.env.production.example`, dev `docker-compose.yml` integration-gateway env, `docs/CONFIG-VARIABLES.md`, optional checks in `scripts/config_doctor.py`.
+- Config/docs: `DOKU_PRIVATE_KEY_PATH`, `DOKU_PRIVATE_KEY`, `DOKU_SENDER_FIRST_NAME`, `DOKU_SENDER_LAST_NAME`, `DOKU_SENDER_PERSONAL_ID`, `DOKU_SENDER_PERSONAL_ID_TYPE`, `DOKU_SENDER_COUNTRY_CODE`, `DOKU_PAYOUT_CUSTOMER_NUMBER`, `DOKU_PAYOUT_CHANNEL_CODE`, `DOKU_PAYOUT_CHANNEL_ID` added to `.env.example`, `.env.production.example`, dev `docker-compose.yml` integration-gateway env, `docs/CONFIG-VARIABLES.md`, optional checks in `scripts/config_doctor.py`. Operational runbook (`docs/runbooks/doku-kirim-payout.md`) maps dashboard fields vs env, key registration, codes, and the Kirim DOKU activation process.
 
 ## Files Changed
 
@@ -74,7 +74,8 @@ updated_at: 2027-01-02
 - `backend/payment-service/internal/service/disbursement_status_test.go`: pending/completed/provider/optional fields, DOKU ambiguous 2xx pending, truncated body pending, legacy non-DOKU completed, `TestResolvePayoutOutcome` tests.
 - `backend/order-service/internal/service/merchant_settlement_disburse_service.go`, `merchant_settlement_disburse_payout.go`, `merchant_settlement_disburse_payout_test.go`: pending guard, read-error fail-safe, status parser cases (pending/uppercase/completed/legacy/empty/malformed/nil/read error), journal extraction.
 - `scripts/config_doctor.py`, `scripts/test_config_doctor.py`: optional DOKU payout rules.
-- `.env.example`, `.env.production.example`, `docker-compose.yml`, `docs/CONFIG-VARIABLES.md`: payout variables.
+- `.env.example`, `.env.production.example`, `docker-compose.yml`, `docs/CONFIG-VARIABLES.md`: payout variables; CONFIG-VARIABLES links the runbook.
+- `docs/runbooks/doku-kirim-payout.md`: DOKU dashboard vs env mapping, RSA key setup, sandbox/production env template, response codes, activation blocker, and security rules.
 
 ## Commands / Checks Run
 
@@ -90,7 +91,22 @@ updated_at: 2027-01-02
 - `python scripts/tasks/validate_task_evidence.py`: `TASK EVIDENCE GATE PASSED` (exit 0; warnings for pre-existing WP-50/51/60).
 - `python scripts/review_digest.py --check`: awalnya gagal karena entri `2027-01-02-doku-payout` belum masuk digest; regenerasi `python scripts/review_digest.py` lalu `--check` exit 0 (`tidak berubah`).
 - Push `413939b74de33428eea14b6d2100a16f7e0f13a5` ke `origin/staging`; CI SHA tersebut: `CI/CD Staging` 53184906527 success, `Coverage Gate` 53184906503 success, `Task Evidence Gate` 53184906460 success, `Security Scan Pipeline` 53184906344 success.
-- Live DOKU sandbox B2B token and payout: NOT_RUN (private key/sender identity absent).
+- Live DOKU sandbox probe (2027-01-02, temporary scratch probe outside repo, no token/secret printed):
+  - `go run . token`: `mode=token http=200 responseCode=2007300 expiresIn=900 tokenLen=454` (access token not printed).
+  - `go run . inquiry` with dummy data (bank `014`, account `0987654321`, amount `10000.00`, non-real phone): `http=403`, body `{"responseCode":"4034215","responseMessage":"Transaction Not Permitted. [Partner Id has not been registered]"}`.
+  - `go run . status` with dummy data: `http=403`, body `{"responseCode":"4035315","responseMessage":"Transaction Not Permitted. [Partner Id has not been registered]"}`.
+  - Transfer Bank was not sent because Account Inquiry did not return HTTP 200 / `2004200` / `sessionId`; adapter fail-closed path requires session.
+- Sandbox key and ACL check:
+  - `openssl pkey -in <path> -noout -check` -> `Key is valid`; derived public key matches stored public key -> `MATCH`.
+  - `icacls <private-key>` -> only current Windows user `(F)` after `/inheritance:r /grant:r`.
+  - Private key is outside repo; no private key committed; `.env` remains gitignored.
+- Dashboard exploration (2027-01-02, browser session, no credentials recorded):
+  - `Edit Merchant Public Key` + `SAVE KEY` -> UI confirmed `Merchant Public Key has been saved`.
+  - `Settings -> Service -> Tambah Layanan`: 175 services listed, `Batch Payout` under `Payouts` only; no Kirim DOKU / Transfer Service activation.
+  - `https://sandbox.doku.com/bo/payout/reports`: `Batas Saldo 0`, `Saldo Deposit 0`.
+  - `GET /kirimdoku/web/api/v3/one-dashboard/account-statement/list` and `/payout/list` returned HTTP 400 `BS02` (`Brand ID ... is not Registered in Kirimdoku` / `Merchant is not registered in KirimDoku`).
+  - Dashboard sidebar/API Keys: Token URL empty; B2B token still succeeded live, so it is not a blocker for B2B token.
+- Official docs check (read 2027-01-02): `https://developers.doku.com/payout/kirim-doku` states KD SNAP partner go-live requires ASPI approval, sandbox functional test, developer site test via ASPI portal, and coordination with DOKU Sales and Integration teams. `https://developers.doku.com/payout/kirim-doku/transfer-bank` documents channel codes `07` (Bank Deposit) and `11` (BI-FAST). `https://developers.doku.com/payout/kirim-doku/unpaid-notification` documents sandbox simulation notes (bank other than `002`, account containing `12345`, channel `07` or omitted), not yet verified on this account.
 
 ## Cross-Layer Impact Map
 
@@ -107,8 +123,8 @@ updated_at: 2027-01-02
 | Config / flags / env | MUST_CHANGE | VERIFIED | `.env.example`, `.env.production.example`, dev compose gateway env, `docs/CONFIG-VARIABLES.md`, config doctor optional checks + test; `docker-compose.prod.yml` has no `integration-gateway` service (`rg -n integration-gateway docker-compose.prod.yml` exit 1) so no prod compose gateway env exists to add. |
 | Observability | MUST_CHANGE | PARTIAL | Structured warn/info logs added for pending payout and pending withdrawal; no dashboard/alert for stuck PROCESSING settlements yet (reconciliation follow-up). |
 | Security / privacy | MUST_CHANGE | VERIFIED | Secret key loaded from env/path without logging; sender KTP/phone only from env/request; tests assert fail-closed and no secret printed; review queue `[REVIEW:pii]`. |
-| Docs / contracts | MUST_CHANGE | VERIFIED | Claim, review queue, evidence, config docs updated. |
-| Tests | MUST_CHANGE | VERIFIED | New unit tests for adapter, payment consumer, merchant consumer, config doctor run and pass. |
+| Docs / contracts | MUST_CHANGE | VERIFIED | Claim, review queue, evidence, config docs, and `docs/runbooks/doku-kirim-payout.md` updated; runbook linked from CONFIG-VARIABLES. |
+| Tests | MUST_CHANGE | VERIFIED | New unit tests for adapter, payment consumer, merchant consumer, config doctor run and pass; verifier rerun pending in this update. |
 | CI / delivery | MUST_CHANGE | PARTIAL | Commit/push and CI read pending after write; recorded in round summary. |
 
 Change type: BEHAVIORAL (payout status contract adds pending; consumers no longer treat all 2xx as completed). Backward compatibility: new `DisbursementRequest` fields optional; providers other than DOKU ignore them; `QueryDisbursement` signature changed across internal providers and handler only; gateway still returns `status` plus existing `reference_id`; legacy responses without status remain treated as completed by payment-service and order-service pending helper returns false. Rollout order: deploy integration-gateway first, then payment-service and order-service; configure DOKU payout env before enabling DOKU provider for payouts.
@@ -120,7 +136,8 @@ Change type: BEHAVIORAL (payout status contract adds pending; consumers no longe
 | DOKU payout adapter with HTTP stub | integration-gateway, DOKU stub (single-party component) | B2B token signature verified with generated RSA key; SNAP HMAC verified; inquiry session used in transfer; completed/pending/error mapping; e-wallet channel 07; fail-closed unknown bank/missing key/sender | PASS (component only; not multi-actor live) | `cd backend/integration-gateway && go test ./internal/provider/ -run 'TestDoku' -count=1` |
 | Merchant settlement pending response | order-service, gateway stub (single-party component) | 2xx pending does not call UpdateCompleted, UpdateFailed, RequeueForRetry, or notification | PASS (component only) | `cd backend/order-service && go test ./internal/service/ -run TestDisburseToMerchantPending -count=1` |
 | Customer/courier withdrawal pending response | payment-service, gateway stub (component) | CreatePayout returns pending for DOKU pending/ambiguous 2xx/truncated body and completed only for explicit completed; `resolvePayoutOutcome` maps pending to no-op, error to reversal, completed/legacy to completed; full Withdraw goroutine against DB not executed | PARTIAL | `cd backend/payment-service && go test ./internal/service/ -run 'TestCreatePayout|TestResolvePayout' -count=1` |
-| Live courier withdrawal and merchant settlement across payment-service/order-service/integration-gateway/DOKU sandbox | courier, merchant, payment-service, order-service, gateway, DOKU | real B2B token, inquiry, transfer, status and reconciliation | NOT_RUN | blocked on owner RSA key/sender identity/payout approval |
+| Live integration-gateway adapter against DOKU sandbox | integration-gateway, DOKU sandbox (single-party adapter probe) | B2B token HTTP 200 `2007300`; Account Inquiry and Check Status rejected HTTP 403 `4034215`/`4035315` because partner not registered; transfer not sent without inquiry session | PARTIAL (token PASS; payout endpoints blocked by DOKU partner registration) | Scratch probe `go run . token`, `go run . inquiry`, `go run . status` (2027-01-02; outputs above) |
+| Live courier withdrawal and merchant settlement across payment-service/order-service/integration-gateway/DOKU sandbox | courier, merchant, payment-service, order-service, gateway, DOKU | real B2B token, inquiry 2004200, transfer 2004300/2024300, status and reconciliation | NOT_RUN | blocked on DOKU Kirim DOKU/KD SNAP partner activation (`4034215`/`BS02`) |
 
 ## Money Invariant Checks
 
@@ -147,21 +164,59 @@ Change type: BEHAVIORAL (payout status contract adds pending; consumers no longe
 | Midtrans 2xx remains completed so existing consumers are not stuck without a reconciler | VERIFIED | `backend/integration-gateway/internal/provider/midtrans.go`; `TestMidtransDisbursementSuccessStaysCompleted` passes |
 | Config doctor validates optional DOKU payout fields | VERIFIED | `scripts/config_doctor.py`, `scripts/test_config_doctor.py`; `all config_doctor tests passed` |
 | Line budget remains within baseline without editing baseline | VERIFIED | `bash scripts/check-line-budget.sh` -> `OK: 3263 tracked code files within budget (515 baselined).` |
-| Live DOKU B2B/payout sandbox works | NOT_RUN | No RSA private key/sender identity available in workspace; not executed |
+| Sandbox RSA key pair valid, public key matches, private key ACL restricted to current user | VERIFIED | `openssl pkey -noout -check`, public key comparison `MATCH`, `icacls` output 2027-01-02 |
+| DOKU dashboard saved merchant public key | VERIFIED | Browser UI confirmation `Merchant Public Key has been saved`, 2027-01-02 |
+| Live DOKU sandbox B2B token works with generated key pair | VERIFIED | Scratch probe `go run . token`: HTTP 200 `responseCode=2007300`, `expiresIn=900`, token length 454 (not printed), 2027-01-02 |
+| Live sandbox Account Inquiry and Check Status are rejected because partner is not registered | VERIFIED | Scratch probe `go run . inquiry` -> HTTP 403 `4034215`; `go run . status` -> HTTP 403 `4035315`; messages `Partner Id has not been registered`, 2027-01-02 |
+| Dashboard Kirimdoku APIs report brand not registered in Kirimdoku | VERIFIED | Browser network responses `account-statement/list` and `payout/list` HTTP 400 `BS02` (`Merchant is not registered in KirimDoku`), 2027-01-02 |
+| Dashboard self-service `Tambah Layanan` lacks Kirim DOKU/Transfer Service activation; sandbox deposit is 0 | VERIFIED | Browser UI exploration 2027-01-02 (175 services, Batch Payout only under Payouts; Payout Reports Batas Saldo 0, Saldo Deposit 0) |
+| Official Kirim DOKU docs require KD SNAP partner onboarding via DOKU Sales/Integration and ASPI approval | VERIFIED | `https://developers.doku.com/payout/kirim-doku` read 2027-01-02 |
+| Transfer Bank 2004300/2024300 and Check Status success live in sandbox | NOT_RUN | Blocked by partner not registered; transfer requires Account Inquiry session |
+| DOKU Token URL dashboard field is not required for B2B token | VERIFIED | B2B token succeeded live with Token URL empty; whether other DOKU services require it is UNKNOWN |
 | Pending payout reconciliation worker/callback exists | UNKNOWN | Not implemented in this work package; recorded as release follow-up |
 | CI for pushed SHA `413939b74de33428eea14b6d2100a16f7e0f13a5` | VERIFIED | All 4 workflows completed success on 2027-01-02: CI/CD Staging 53184906527, Coverage Gate 53184906503, Task Evidence Gate 53184906460, Security Scan Pipeline 53184906344 |
 
 ## Reality Gate Evaluation
 
-- REALITY-2026-003 (evidence-based DoD): PARTIAL. Local adapter/consumer tests and config checks pass; live sandbox, reconciliation path, and independent verifier remain open.
-- REALITY-2026-011 (no fake completeness): PASS. Status is PARTIAL; live sandbox/CI/tests not run are labelled NOT_RUN or PARTIAL, no fabricated results.
+- REALITY-2026-003 (evidence-based DoD): PARTIAL. Local adapter/consumer tests and config checks pass; live sandbox B2B token verified, but live payout is blocked by DOKU partner registration (4034215/BS02), reconciliation path and independent verifier remain open.
+- REALITY-2026-011 (no fake completeness): PASS. Status is PARTIAL; live payout/CI/tests not run are labelled NOT_RUN or PARTIAL, no fabricated results.
+
+## External Blockers
+
+- Kirim DOKU/KD SNAP partner activation is not available on this sandbox brand: live Account Inquiry fails HTTP 403 `4034215`, Check Status fails HTTP 403 `4035315`, dashboard Kirimdoku APIs fail HTTP 400 `BS02`. `Tambah Layanan` has no Kirim DOKU activation, and Payout Reports shows deposit balance 0. Official docs require DOKU Sales/Integration coordination and ASPI approval.
+
+## Owner Action Required
+
+### Why Owner Action Is Required
+
+The DOKU sandbox dashboard has no self-service activation for Kirim DOKU/Transfer Service, and the provider rejects this partner as unregistered. The agent cannot contact DOKU sales, accept ASPI/platform onboarding terms, or authorize deposit/top-up. Owner clearance of `[REVIEW:money] [REVIEW:pii]` is also an owner authority.
+
+### Exact Action Required
+
+1. Contact DOKU Sales/Integration for existing brand sandbox: request Kirim DOKU (KD SNAP) partner registration/activation, sandbox functional test access, and ASPI developer site onboarding steps.
+2. Ask how to top up sandbox deposit and whether balance is required before inquiry/transfer.
+3. Ask for the approved `CHANNEL-ID` header value for Kirim DOKU, approved sender identity fields, and whether `channelCode` 07/11 must match the account.
+4. After activation, populate `DOKU_PRIVATE_KEY_PATH`, `DOKU_SENDER_*`, and `DOKU_PAYOUT_*` in integration-gateway env (see `docs/runbooks/doku-kirim-payout.md`) and notify agent to run live Account Inquiry/Transfer/Check Status probe with sandbox dummy data.
+5. Review and clear `docs/agent/review-queue/2027-01-02-doku-payout.md` after reading verifier report; keep production disabled until clearance and production credentials/key separation are configured.
+
+### Where To Configure It
+
+DOKU sandbox dashboard (`sandbox.doku.com`) and DOKU Sales/Integration channel; environment/secret manager for integration-gateway; `docs/agent/review-queue/2027-01-02-doku-payout.md` for owner clearance.
+
+### Security Handling
+
+Private key, Client ID, Secret Key, access token, `.env`, and real PII must not be committed, pasted into evidence/logs/screenshots, or sent in plain chat. Only the public key belongs in the DOKU dashboard. Use dummy non-real data in sandbox and never bypass fail-closed validation.
+
+### What The Agent Needs Afterwards
+
+Signal that Kirim DOKU sandbox partner registration is active, the approved `CHANNEL-ID` (or confirmation `H2H` is accepted), and where the sandbox private key/sender env is configured. Do not send secret values in the reply.
 
 ## Unproven / Remaining
 
-- Live DOKU sandbox B2B token, Account Inquiry, Transfer Bank, Check Status not run; needs owner RSA key pair and sender identity config (PII/KTP) in DOKU dashboard.
+- Independent VERIFIER signoff (`docs/agent/verification/DOKU-PAYOUT.md`) is pending in this update; owner clearance of review queue entries (`[REVIEW:money] [REVIEW:pii]`) remains pending.
+- Live Account Inquiry `2004200` + `sessionId`, Transfer Bank `2004300/2024300`, and Check Status success in DOKU sandbox not run; blocked by partner registration `4034215`/`BS02`.
 - Pending payouts remain PROCESSING/PENDING with no reconciler worker or DOKU callback handler; manual reconciliation required. Needs owner/design decision on status ownership and automatic querying.
 - Beneficiary phone/customer number for bank transfer currently comes from request or platform env fallback (`DOKU_PAYOUT_CUSTOMER_NUMBER`); per-user `users.phone_number` wiring was not added.
 - Order-service/payment-service live end-to-end payout with real gateway and DOKU not run.
-- Independent VERIFIER signoff and owner clearance of review queue entries (`[REVIEW:money] [REVIEW:pii]`) pending.
-- Check-status request field set follows docs prose including beneficiary fields; docs schema lists only `originalPartnerReferenceNo`, `originalReferenceNo`, `originalExternalId`, `serviceCode` (inconsistency recorded, live sandbox validation needed).
-- `X-CHANNEL-ID` default `H2H` is the only published example (for VA) and is UNVERIFIED for Kirim DOKU; make configurable via `DOKU_PAYOUT_CHANNEL_ID` (already env-driven).
+- Check-status request field set follows docs prose including beneficiary fields; docs schema lists only `originalPartnerReferenceNo`, `originalReferenceNo`, `originalExternalId`, `serviceCode` (inconsistency recorded, live sandbox validation blocked by partner registration).
+- `CHANNEL-ID` default `H2H` is the only published example (for VA) and is UNVERIFIED for Kirim DOKU; configurable via `DOKU_PAYOUT_CHANNEL_ID` (already env-driven).
