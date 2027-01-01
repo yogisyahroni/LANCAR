@@ -35,3 +35,11 @@ Push `5cb083e6` (DOKU hardening + dua commit audit yang sudah ada di branch loka
 - `gh run view 53128271044 --log-failed`: `backend/payment-service ... 8/2 ... SKIP-FAIL`.
 - Lokal builder setelah perbaikan: `TEMBUS_TEST_DATABASE_URL=<lokal> go test ./... -count=1 -json` (tanpa `TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL`) `exit=0 skips=2`; `golangci-lint run ... errcheck ./...` di `backend/integration-gateway` 37 temuan (baseline 37).
 - Evidence: `docs/task-evidence/DOKU-SANDBOX-LIFECYCLE.md`.
+
+## Update 2027-01-01T11:15Z (CI on ee6295e6)
+
+- `ee6295e6c182bfa143c52ab0a08cb471486aa51f` pushed to staging.
+- `Task Evidence Gate` run 53129838164: success.
+- `Coverage Gate` run 53129838171: success (payment-service skip budget fixed by TEMBUS_TEST_DATABASE_URL fallback; prior 8/2 SKIP-FAIL gone).
+- `Security Scan Pipeline` run 53129838174: success; SCA skipped by changed-path filter (no npm manifests touched). Pre-existing ws/engine.io-client/socket.io-adapter high advisories remain unresolved debt.
+- `CI/CD Staging` run 53129838200: 21 success, 8 skipped, 1 failure = `Observability Guard` only. Failed log: `error while interpolating services.redis.command: required variable REDIS_PASSWORD is missing a value: REDIS_PASSWORD is required`. This still needs the LEAD-only workflow patch adding a dummy `REDIS_PASSWORD` to the `docker compose config --quiet` steps (`staging.yml`, `pr-quality.yml`, `production.yml`).
