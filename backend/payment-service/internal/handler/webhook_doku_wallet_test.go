@@ -3,6 +3,7 @@ package handler
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -12,14 +13,25 @@ import (
 	"tembus/payment-service/internal/domain"
 )
 
+type disbursementCall struct {
+	referenceID string
+	status      string
+}
+
 type recordingWalletService struct {
 	domain.WalletService
-	events []domain.WalletWebhookEvent
-	err    error
+	events        []domain.WalletWebhookEvent
+	disbursements []disbursementCall
+	err           error
 }
 
 func (s *recordingWalletService) HandleTopUpWebhook(_ context.Context, event domain.WalletWebhookEvent) error {
 	s.events = append(s.events, event)
+	return s.err
+}
+
+func (s *recordingWalletService) HandleDisbursementCallback(_ context.Context, referenceID, status string) error {
+	s.disbursements = append(s.disbursements, disbursementCall{referenceID: referenceID, status: status})
 	return s.err
 }
 
@@ -81,6 +93,35 @@ func TestWalletCallbacksIgnoreNonTerminalStatusesAndDispatchXendit(t *testing.T)
 	serveWebhook(handler, xenditRecorder, xenditRequest)
 	if xenditRecorder.Code != http.StatusOK || len(svc.events) != 1 || svc.events[0].Provider != "xendit" || svc.events[0].ReferenceID != "TOPUP-x" {
 		t.Fatalf("xendit callback status=%d events=%+v", xenditRecorder.Code, svc.events)
+	}
+}
+
+func TestXenditDisbursementCallbackDispatchesAndPropagatesFailure(t *testing.T) {
+	svc := &recordingWalletService{}
+	handler := NewWebhookHandler(svc, webhookTestRegistry(t), &unknownReferenceRepo{})
+	post := func(status string) *httptest.ResponseRecorder {
+		body := `{"id":"disb-1","external_id":"WD-ref-1","status":"` + status + `"}`
+		request := httptest.NewRequest(http.MethodPost, "/webhooks/xendit", strings.NewReader(body))
+		request.Header.Set("x-callback-token", "xendit-callback-token")
+		recorder := httptest.NewRecorder()
+		serveWebhook(handler, recorder, request)
+		return recorder
+	}
+
+	for _, status := range []string{"COMPLETED", "FAILED"} {
+		if rec := post(status); rec.Code != http.StatusOK || rec.Body.String() != "SUCCESS" {
+			t.Fatalf("xendit %s disbursement: status=%d body=%q", status, rec.Code, rec.Body.String())
+		}
+	}
+	if len(svc.disbursements) != 2 ||
+		svc.disbursements[0] != (disbursementCall{"WD-ref-1", "COMPLETED"}) ||
+		svc.disbursements[1] != (disbursementCall{"WD-ref-1", "FAILED"}) {
+		t.Fatalf("disbursement calls=%+v", svc.disbursements)
+	}
+
+	svc.err = errors.New("unsupported disbursement status")
+	if rec := post("FAILED"); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("failed disbursement callback status=%d body=%q, want 500", rec.Code, rec.Body.String())
 	}
 }
 

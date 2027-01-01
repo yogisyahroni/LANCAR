@@ -98,6 +98,7 @@ func (s *walletService) Withdraw(ctx context.Context, userID uuid.UUID, userRole
 	// UpdateBalance menggunakan optimistic locking via version column.
 	// Kita wrap dalam WithTx untuk atomicity.
 	var refID string
+	var createdTx domain.WalletTransaction
 	err = s.repo.WithTx(ctx, func(txCtx context.Context) error {
 		wallet, err := s.GetBalance(txCtx, userID)
 		if err != nil {
@@ -139,6 +140,7 @@ func (s *walletService) Withdraw(ctx context.Context, userID uuid.UUID, userRole
 		if err := s.repo.CreateTransaction(txCtx, walletTx); err != nil {
 			return fmt.Errorf("gagal mencatat transaksi penarikan: %w", err)
 		}
+		createdTx = *walletTx
 
 		// FIN-003 & FIN-005: Create Ledger Journal for Withdrawal
 		liabilityAccount := "customer_wallet_liability"
@@ -197,55 +199,49 @@ func (s *walletService) Withdraw(ctx context.Context, userID uuid.UUID, userRole
 			"account_holder": req.AccountHolder,
 			"bank_name":      req.BankCode,
 		}
-		go func(refIDCapture string, amountCapture int64, bankCapture map[string]any) {
+		go func(refIDCapture string, amountCapture int64, bankCapture map[string]any, txSnapshot domain.WalletTransaction) {
 			disbCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 
 			disbErr := s.disbursement.CreatePayout(disbCtx, refIDCapture, amountCapture, bankCapture)
 			if disbErr != nil {
-				// ─── CRITICAL: Disbursement gagal → Kembalikan saldo (Reversal) ───
 				// SECURITY 2026: gunakan slog agar masuk ke log aggregator & alerting pipeline.
-				// fmt.Printf tidak tampil di Loki/Datadog/CloudWatch — silent failure kritis.
-				slog.Error("[CRITICAL] disbursement_failed — initiating reversal",
+				// fmt.Printf tidak tampil di Loki/Datadog/CloudWatch - silent failure kritis.
+				slog.Error("[CRITICAL] disbursement_failed - initiating reversal",
 					"ref_id", refIDCapture, "error", disbErr)
 
 				reversalCtx, reversalCancel := context.WithTimeout(context.Background(), 15*time.Second)
 				defer reversalCancel()
-
-				// Ambil wallet lagi untuk reversal (version mungkin sudah berubah)
-				currentWallet, walletErr := s.repo.GetByUserID(reversalCtx, userID)
-				if walletErr != nil || currentWallet == nil {
-					slog.Error("[CRITICAL] reversal_failed — wallet not found, MANUAL INTERVENTION REQUIRED",
-						"user_id", userID, "ref_id", refIDCapture, "wallet_err", walletErr)
-					markTransactionFailedWithLog(reversalCtx, s.repo, refIDCapture, "reversal_wallet_missing")
+				event := domain.WalletWebhookEvent{
+					Provider:    "internal",
+					EventID:     "internal:" + refIDCapture + ":FAILED",
+					ReferenceID: refIDCapture,
+					RawStatus:   "FAILED",
+					Currency:    "IDR",
+				}
+				if err := s.finalizeDisbursement(reversalCtx, &txSnapshot, event, domain.StatusFailed, "auto_disbursement"); err != nil {
+					slog.Error("[CRITICAL] reversal_failed - MANUAL INTERVENTION REQUIRED",
+						"ref_id", refIDCapture, "error", err)
 					return
 				}
-
-				// Kembalikan total deduction (pokok + biaya admin)
-				reversalAmount := totalDeductionIDR
-				reversalErr := s.repo.UpdateBalance(reversalCtx, currentWallet.ID, reversalAmount, currentWallet.Version)
-				if reversalErr != nil {
-					// Reversal gagal — kasus KRITIS butuh manual intervention
-					slog.Error("[CRITICAL] reversal_db_failed — balance NOT restored, MANUAL INTERVENTION REQUIRED",
-						"ref_id", refIDCapture, "reversal_err", reversalErr)
-					markTransactionFailedWithLog(reversalCtx, s.repo, refIDCapture, "reversal_balance_failed")
-					return
-				}
-
-				// Reversal berhasil
-				markTransactionFailedWithLog(reversalCtx, s.repo, refIDCapture, "reversal_completed")
-				slog.Info("reversal_completed — balance restored", "ref_id", refIDCapture)
+				slog.Info("reversal_completed - balance restored", "ref_id", refIDCapture)
 			} else {
-				// ─── Disbursement berhasil → Update status ke COMPLETED ──────────
 				updateCtx, updateCancel := context.WithTimeout(context.Background(), 10*time.Second)
 				defer updateCancel()
-				if updateErr := s.repo.UpdateTransactionStatus(updateCtx, refIDCapture, domain.StatusCompleted); updateErr != nil {
-					slog.Warn("disbursement_completed_but_status_update_failed — will reconcile",
+				event := domain.WalletWebhookEvent{
+					Provider:    "internal",
+					EventID:     "internal:" + refIDCapture + ":COMPLETED",
+					ReferenceID: refIDCapture,
+					RawStatus:   "COMPLETED",
+					Currency:    "IDR",
+				}
+				if updateErr := s.finalizeDisbursement(updateCtx, &txSnapshot, event, domain.StatusCompleted, "auto_disbursement"); updateErr != nil {
+					slog.Warn("disbursement_completed_but_status_update_failed - will reconcile",
 						"ref_id", refIDCapture, "error", updateErr)
 				}
 				slog.Info("disbursement_completed", "ref_id", refIDCapture)
 			}
-		}(refID, amountIDR, bankDetails)
+		}(refID, amountIDR, bankDetails, createdTx)
 	}
 	// Jika amount > threshold, transaksi tetap PENDING untuk manual approval admin
 

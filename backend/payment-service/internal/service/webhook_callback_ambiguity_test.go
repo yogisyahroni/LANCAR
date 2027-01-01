@@ -32,10 +32,11 @@ import (
 type ambiguousCallbackRepo struct {
 	domain.WalletRepository
 
-	pendingA  *domain.WalletTransaction // dompet A (pemilik referensi yang sah)
-	pendingB  *domain.WalletTransaction // dompet B (kebetulan memakai referensi sama)
-	balances  map[uuid.UUID]int64
-	statusSet map[string]domain.TransactionStatus
+	pendingA   *domain.WalletTransaction // dompet A (pemilik referensi yang sah)
+	pendingB   *domain.WalletTransaction // dompet B (kebetulan memakai referensi sama)
+	balances   map[uuid.UUID]int64
+	statusSet  map[string]domain.TransactionStatus
+	exceptions []domain.WalletReconciliationException
 }
 
 func newAmbiguousCallbackRepo(ref string) *ambiguousCallbackRepo {
@@ -56,7 +57,7 @@ func newAmbiguousCallbackRepo(ref string) *ambiguousCallbackRepo {
 	return &ambiguousCallbackRepo{
 		pendingA:  a,
 		pendingB:  b,
-		balances: map[uuid.UUID]int64{a.WalletID: 0, b.WalletID: 0},
+		balances:  map[uuid.UUID]int64{a.WalletID: 0, b.WalletID: 0},
 		statusSet: map[string]domain.TransactionStatus{},
 	}
 }
@@ -106,6 +107,11 @@ func (r *ambiguousCallbackRepo) UpdateTransactionStatus(ctx context.Context, ref
 	return nil
 }
 
+func (r *ambiguousCallbackRepo) RecordWalletReconciliationException(_ context.Context, exception domain.WalletReconciliationException) error {
+	r.exceptions = append(r.exceptions, exception)
+	return nil
+}
+
 // TestTopUpCallbackRefusesAmbiguousReference: referensi yang tercatat di dua
 // dompet tidak boleh diproses dengan menebak. Tidak ada saldo yang berubah dan
 // status transaksi tidak disentuh.
@@ -142,10 +148,11 @@ func TestDisbursementCallbackRefusesAmbiguousReference(t *testing.T) {
 	}
 	svc := NewWalletService(repo, &depositLedger{}, nil, nil, nil)
 
-	err := svc.HandleDisbursementCallback(context.Background(), ref, "FAILED")
-	if err == nil {
-		t.Fatalf("callback disbursement memproses referensi ambigu tanpa galat; saldo dompet A=%d B=%d",
-			repo.balances[repo.pendingA.WalletID], repo.balances[repo.pendingB.WalletID])
+	if err := svc.HandleDisbursementCallback(context.Background(), ref, "FAILED"); err != nil {
+		t.Fatalf("callback disbursement referensi ambigu harus di-ack setelah exception durable: %v", err)
+	}
+	if len(repo.exceptions) != 1 || repo.exceptions[0].ExceptionType != "WALLET_DISBURSEMENT_AMBIGUOUS_REFERENCE" {
+		t.Fatalf("exception disbursement ambigu=%+v", repo.exceptions)
 	}
 	for walletID, balance := range repo.balances {
 		if balance != 0 {
