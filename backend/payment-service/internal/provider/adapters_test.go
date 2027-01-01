@@ -44,10 +44,7 @@ func TestDokuAdapterCreateLookupAndRefundUnsupported(t *testing.T) {
 			if len(body) != 0 {
 				t.Errorf("lookup GET sent a body: %q", body)
 			}
-			component := "Client-Id:" + r.Header.Get("Client-Id") +
-				"\nRequest-Id:" + r.Header.Get("Request-Id") +
-				"\nRequest-Timestamp:" + r.Header.Get("Request-Timestamp") +
-				"\nRequest-Target:" + r.URL.Path
+			component := "Client-Id:" + r.Header.Get("Client-Id") + "\nRequest-Id:" + r.Header.Get("Request-Id") + "\nRequest-Timestamp:" + r.Header.Get("Request-Timestamp") + "\nRequest-Target:" + r.URL.Path
 			if want := "HMACSHA256=" + signDokuComponent("doku-secret", component); r.Header.Get("Signature") != want {
 				t.Errorf("lookup signature = %q, want bodyless signature %q", r.Header.Get("Signature"), want)
 			}
