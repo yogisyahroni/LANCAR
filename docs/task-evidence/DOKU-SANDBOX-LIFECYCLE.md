@@ -122,7 +122,7 @@ Scope: DOKU Checkout integration across `integration-gateway`, `payment-service`
 | Security / privacy | MUST_CHANGE | VERIFIED | signature-before-processing, replay window, method/body guard, key separation, no secret/PII in logs |
 | Docs / contracts | MUST_CHANGE | VERIFIED | evidence, review queue entries, claim, handoffs, config variables doc updated |
 | Tests | MUST_CHANGE | VERIFIED | unit, handler, gateway, config doctor, real-Postgres multi-party scenarios |
-| CI / delivery (staging) | SHOULD_CHANGE | PARTIAL | DOKU-scoped CI failures resolved on ee6295e6; LEAD resolved shared workflow `REDIS_PASSWORD`, `make test-scenarios`, and npm advisories in commit 16037a29 with all workflows success; new 2027-01-02 builder commit awaits post-push CI verification |
+| CI / delivery (staging) | SHOULD_CHANGE | VERIFIED | DOKU-scoped CI failures resolved on ee6295e6; LEAD resolved shared workflow `REDIS_PASSWORD`, `make test-scenarios`, and npm advisories in commit 16037a29 with all workflows success; 2027-01-02 builder commit `5c08db995d2a1035d6dbd1782434271722571d2c` all workflows success (CI/CD Staging 53171691641, Coverage Gate 53171691737, Task Evidence Gate 53171691767, Security Scan Pipeline 53171691841) |
 
 Change type: BEHAVIORAL (webhook verification contract and wallet webhook state machine/migration). Backward compatibility: legacy `HandleTopUpCallback` kept unchanged for existing tests; Xendit PAID routes through `HandleTopUpWebhook`; Midtrans/Xendit `VerifyWebhook` updated to request struct. Rollout order: apply migration first, deploy payment-service, then integration-gateway/api-gateway, then run production config doctor before enabling DOKU in production.
 
@@ -196,7 +196,7 @@ Change type: BEHAVIORAL (webhook verification contract and wallet webhook state 
 
 - DOKU-scoped failures on 5cb083e6 were fixed in builder commit `ee6295e6` and confirmed on that SHA: Coverage Gate success, Errcheck Ratchet success, Task Evidence Gate success.
 - Shared blockers were resolved by LEAD in commit `16037a290857eac53c099e9d90ae5d3b03fbcd2c` (`docs/agent/handoff/20270101T1214Z-lead-to-opencode.md`, read 2027-01-02): workflow compose `REDIS_PASSWORD`, `make test-scenarios`, and npm high advisories. CI/CD Staging run 53134378487, Task Evidence Gate run 53134378745, Coverage Gate run 53134378517, Security Scan Pipeline run 53134378542 all success on that SHA.
-- The 2027-01-02 builder commit for DOKU status signing and refund capability must be checked on GitHub Actions after push.
+- 2027-01-02 builder commit `5c08db995d2a1035d6dbd1782434271722571d2c` (DOKU status signing and refund capability): all workflows success (`CI/CD Staging` run 53171691641, `Coverage Gate` run 53171691737, `Task Evidence Gate` run 53171691767, `Security Scan Pipeline` run 53171691841; read from GitHub Actions 2027-01-02).
 
 ### DOKU MCP Server tooling probe (2027-01-02)
 
