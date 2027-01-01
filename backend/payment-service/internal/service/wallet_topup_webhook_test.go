@@ -14,12 +14,14 @@ import (
 type webhookTestRepo struct {
 	domain.WalletRepository
 
-	txs         map[string]*domain.WalletTransaction
-	wallets     map[uuid.UUID]*domain.Wallet
-	events      map[string]bool
-	credits     int
-	transitions int
-	rollback    bool
+	txs          map[string]*domain.WalletTransaction
+	wallets      map[uuid.UUID]*domain.Wallet
+	events       map[string]bool
+	exceptions   []domain.WalletReconciliationException
+	exceptionErr error
+	credits      int
+	transitions  int
+	rollback     bool
 }
 
 func newWebhookTestRepo(amount, fee int64) (*webhookTestRepo, *domain.WalletTransaction) {
@@ -65,6 +67,14 @@ func (r *webhookTestRepo) RecordWebhookEvent(_ context.Context, event domain.Wal
 	}
 	r.events[key] = true
 	return true, nil
+}
+
+func (r *webhookTestRepo) RecordWalletReconciliationException(_ context.Context, exception domain.WalletReconciliationException) error {
+	if r.exceptionErr != nil {
+		return r.exceptionErr
+	}
+	r.exceptions = append(r.exceptions, exception)
+	return nil
 }
 
 func (r *webhookTestRepo) TransitionTransactionStatus(_ context.Context, ref string, from, to domain.TransactionStatus) (bool, error) {
@@ -208,18 +218,34 @@ func TestTopUpWebhookRejectsProviderAmountAndCurrencyMismatch(t *testing.T) {
 
 	badAmount := dokuSuccessEvent(tx.ReferenceID)
 	badAmount.Amount = 50_000 // excludes fee; DB total is 51_000
-	if err := svc.HandleTopUpWebhook(context.Background(), badAmount); err == nil {
-		t.Fatal("amount mismatch must be rejected")
-	}
 	badCurrency := dokuSuccessEvent(tx.ReferenceID)
 	badCurrency.Currency = "USD"
-	if err := svc.HandleTopUpWebhook(context.Background(), badCurrency); err == nil {
-		t.Fatal("currency mismatch must be rejected")
-	}
 	missingAmount := dokuSuccessEvent(tx.ReferenceID)
 	missingAmount.Amount = 0
-	if err := svc.HandleTopUpWebhook(context.Background(), missingAmount); err == nil {
-		t.Fatal("doku webhook without amount must be rejected")
+	cases := []struct {
+		event domain.WalletWebhookEvent
+		want  string
+	}{
+		{badAmount, "WALLET_TOPUP_AMOUNT_MISMATCH"},
+		{badCurrency, "WALLET_TOPUP_CURRENCY_MISMATCH"},
+		{missingAmount, "WALLET_TOPUP_MISSING_AMOUNT"},
+	}
+	for _, tc := range cases {
+		if err := svc.HandleTopUpWebhook(context.Background(), tc.event); err != nil {
+			t.Fatalf("%s must be acknowledged after durable exception: %v", tc.want, err)
+		}
+	}
+	if len(repo.exceptions) != len(cases) {
+		t.Fatalf("exceptions=%+v, want %d recorded rejections", repo.exceptions, len(cases))
+	}
+	for i, tc := range cases {
+		if repo.exceptions[i].ExceptionType != tc.want {
+			t.Fatalf("exception[%d]=%s, want %s", i, repo.exceptions[i].ExceptionType, tc.want)
+		}
+	}
+	if repo.exceptions[0].ExpectedAmount == nil || *repo.exceptions[0].ExpectedAmount != 51_000 ||
+		repo.exceptions[0].ActualAmount == nil || *repo.exceptions[0].ActualAmount != 50_000 {
+		t.Fatalf("amount mismatch exception must carry expected 51000/actual 50000: %+v", repo.exceptions[0])
 	}
 	if tx.Status != domain.StatusPending || repo.credits != 0 || len(repo.events) != 0 || len(ledger.journals) != 0 {
 		t.Fatalf("rejected webhook mutated state: status=%s credits=%d events=%d journals=%d", tx.Status, repo.credits, len(repo.events), len(ledger.journals))
@@ -238,8 +264,11 @@ func TestTopUpWebhookRefusesAmbiguousReferenceAndDisabledFlag(t *testing.T) {
 	svc := NewWalletService(repo, ledger, nil, nil, nil)
 	event := dokuSuccessEvent("TOPUP-dup")
 	event.Amount = 50_000
-	if err := svc.HandleTopUpWebhook(context.Background(), event); err == nil {
-		t.Fatal("ambiguous reference must be rejected")
+	if err := svc.HandleTopUpWebhook(context.Background(), event); err != nil {
+		t.Fatalf("ambiguous reference must be acknowledged after durable exception: %v", err)
+	}
+	if len(repo.exceptions) != 1 || repo.exceptions[0].ExceptionType != "WALLET_TOPUP_AMBIGUOUS_REFERENCE" {
+		t.Fatalf("ambiguous reference exception=%+v", repo.exceptions)
 	}
 	if repo.credits != 0 || len(ledger.journals) != 0 {
 		t.Fatalf("ambiguous reference credited wallet: credits=%d journals=%d", repo.credits, len(ledger.journals))

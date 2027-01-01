@@ -45,20 +45,25 @@ func (s *walletService) HandleTopUpWebhook(ctx context.Context, event domain.Wal
 
 	tx, err := s.resolveWebhookTransaction(ctx, referenceID)
 	if err != nil {
+		if rejection := walletRejectionForLookup(err); rejection != nil {
+			return s.acknowledgeWalletRejection(ctx, event, nil, rejection, targetStatus)
+		}
 		return err
 	}
 	if tx.Type != domain.TypeDeposit {
-		return fmt.Errorf("transaction is not a deposit")
+		rejection := newWalletWebhookRejection("WALLET_TOPUP_NOT_DEPOSIT", "transaction is not a deposit")
+		return s.acknowledgeWalletRejection(ctx, event, tx, rejection, targetStatus)
 	}
-	if err := validateTopUpWebhookPayload(providerName, tx, event); err != nil {
-		return err
+	if rejection := validateTopUpWebhookPayload(providerName, tx, event); rejection != nil {
+		return s.acknowledgeWalletRejection(ctx, event, tx, rejection, targetStatus)
 	}
 
 	var (
-		completed       bool
-		movedTerminal   bool
-		ignoredConflict bool
-		currentStatus   string
+		completed        bool
+		movedTerminal    bool
+		ignoredConflict  bool
+		conflictRecorded bool
+		currentStatus    string
 	)
 	err = s.repo.WithTx(ctx, func(txCtx context.Context) error {
 		inserted, err := s.repo.RecordWebhookEvent(txCtx, event)
@@ -76,6 +81,13 @@ func (s *walletService) HandleTopUpWebhook(ctx context.Context, event domain.Wal
 		if !moved {
 			ignoredConflict = true
 			currentStatus = walletTransactionStatus(txCtx, s.repo, referenceID)
+			if currentStatus != "unknown" && currentStatus != string(targetStatus) &&
+				(targetStatus == domain.StatusCompleted || currentStatus == string(domain.StatusCompleted)) {
+				if err := s.recordWalletLateConflict(txCtx, event, tx, currentStatus, targetStatus); err != nil {
+					return fmt.Errorf("record wallet webhook status conflict: %w", err)
+				}
+				conflictRecorded = true
+			}
 			return nil
 		}
 		if targetStatus != domain.StatusCompleted {
@@ -127,9 +139,9 @@ func (s *walletService) HandleTopUpWebhook(ctx context.Context, event domain.Wal
 	}
 	if ignoredConflict {
 		if targetStatus == domain.StatusCompleted && currentStatus != string(domain.StatusCompleted) {
-			slog.WarnContext(ctx, "wallet_topup_late_webhook_ignored", "provider", providerName, "reference_id", referenceID, "event_id", event.EventID, "current_status", currentStatus)
+			slog.WarnContext(ctx, "wallet_topup_late_webhook_ignored", "provider", providerName, "reference_id", referenceID, "event_id", event.EventID, "current_status", currentStatus, "exception_recorded", conflictRecorded)
 		} else {
-			slog.InfoContext(ctx, "wallet_webhook_already_terminal", "provider", providerName, "reference_id", referenceID, "event_id", event.EventID, "current_status", currentStatus)
+			slog.InfoContext(ctx, "wallet_webhook_already_terminal", "provider", providerName, "reference_id", referenceID, "event_id", event.EventID, "current_status", currentStatus, "exception_recorded", conflictRecorded)
 		}
 		return nil
 	}
@@ -154,27 +166,6 @@ func walletWebhookTargetStatus(raw string) (domain.TransactionStatus, error) {
 	default:
 		return "", fmt.Errorf("unsupported wallet webhook status %q", raw)
 	}
-}
-
-func validateTopUpWebhookPayload(providerName string, tx *domain.WalletTransaction, event domain.WalletWebhookEvent) error {
-	if providerName == "doku" {
-		if event.Amount <= 0 {
-			return errors.New("doku wallet webhook amount is required")
-		}
-		if event.Currency == "" {
-			return errors.New("doku wallet webhook currency is required")
-		}
-	}
-	if event.Currency != "" && event.Currency != "IDR" {
-		return fmt.Errorf("unsupported wallet webhook currency %s", event.Currency)
-	}
-	if event.Amount > 0 {
-		expected := tx.Amount + tx.Fee
-		if event.Amount != expected {
-			return fmt.Errorf("wallet webhook amount %d does not match transaction total %d", event.Amount, expected)
-		}
-	}
-	return nil
 }
 
 func walletTransactionStatus(ctx context.Context, repo domain.WalletRepository, referenceID string) string {

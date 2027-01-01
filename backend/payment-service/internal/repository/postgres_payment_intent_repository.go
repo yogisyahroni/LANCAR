@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -102,15 +103,54 @@ func (r *PostgresPaymentIntentRepository) ApplyEvent(ctx context.Context, event 
 		return nil, fmt.Errorf("record payment intent event: %w", err)
 	}
 	if err = intent.ApplyEvent(event); err != nil {
-		if errors.Is(err, domain.ErrPaymentIntentTerminal) {
+		switch {
+		case errors.Is(err, domain.ErrPaymentIntentTerminal):
 			// Preserve the provider evidence and make the late callback visible to
 			// reconciliation. The terminal intent itself remains authoritative.
-			_, exceptionErr := tx.ExecContext(ctx, `INSERT INTO payment_reconciliation_exceptions
-				(intent_id, provider, provider_reference, exception_type, expected_state, actual_state, expected_amount_minor, actual_amount_minor, currency, metadata)
-				VALUES ($1,$2,$3,'LATE_TERMINAL_CALLBACK',$4,$5,$6,$7,$8,COALESCE($9::jsonb,'{}'::jsonb))
-				ON CONFLICT DO NOTHING`, intent.ID, intent.Provider, event.ProviderReference, intent.State, event.NormalizedState, intent.AmountMinor, intent.AmountMinor, intent.Currency, nullableJSON(event.Payload))
-			if exceptionErr != nil {
+			metadata := event.Payload
+			if len(metadata) == 0 {
+				metadata = []byte(`{}`)
+			}
+			if exceptionErr := recordReconciliationException(ctx, tx, reconciliationExceptionInput{
+				intentID:          &intent.ID,
+				provider:          intent.Provider,
+				providerReference: event.ProviderReference,
+				exceptionType:     "LATE_TERMINAL_CALLBACK",
+				expectedState:     string(intent.State),
+				actualState:       string(event.NormalizedState),
+				expectedAmount:    &intent.AmountMinor,
+				actualAmount:      &intent.AmountMinor,
+				currency:          intent.Currency,
+				metadata:          metadata,
+			}); exceptionErr != nil {
 				return nil, fmt.Errorf("record late payment callback exception: %w", exceptionErr)
+			}
+			if commitErr := tx.Commit(); commitErr != nil {
+				return nil, commitErr
+			}
+		case errors.Is(err, domain.ErrInvalidPaymentTransition):
+			// An authentic callback that cannot move the intent (for example an
+			// unrecognized raw status or a backward regression) used to roll back
+			// the event row and vanish after the 200 acknowledgement. Keep the
+			// event evidence and queue the anomaly for reconciliation instead.
+			metadata, _ := json.Marshal(map[string]any{
+				"reason":              "invalid_transition_callback",
+				"event_id":            event.EventID,
+				"source":              event.Source,
+				"provider_raw_status": event.ProviderRawStatus,
+			})
+			if exceptionErr := recordReconciliationException(ctx, tx, reconciliationExceptionInput{
+				intentID:          &intent.ID,
+				provider:          intent.Provider,
+				providerReference: event.ProviderReference,
+				exceptionType:     "INVALID_TRANSITION_CALLBACK",
+				expectedState:     string(intent.State),
+				actualState:       string(event.NormalizedState),
+				expectedAmount:    &intent.AmountMinor,
+				currency:          intent.Currency,
+				metadata:          metadata,
+			}); exceptionErr != nil {
+				return nil, fmt.Errorf("record invalid payment callback exception: %w", exceptionErr)
 			}
 			if commitErr := tx.Commit(); commitErr != nil {
 				return nil, commitErr

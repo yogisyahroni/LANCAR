@@ -68,6 +68,7 @@ func newTopUpScenario(t *testing.T) *topUpScenario {
 		`CREATE TABLE wallet_webhook_events (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), provider VARCHAR(40) NOT NULL, event_id VARCHAR(255) NOT NULL, reference_id VARCHAR(150) NOT NULL, raw_status VARCHAR(50) NOT NULL DEFAULT '', amount BIGINT NOT NULL DEFAULT 0, currency VARCHAR(3) NOT NULL DEFAULT 'IDR', received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE (provider, event_id))`,
 		`CREATE UNIQUE INDEX idx_customer_wallet_topup_reference_unique ON customer_wallet_transactions(reference_id) WHERE type = 'DEPOSIT' AND reference_id LIKE 'TOPUP-%'`,
 		`CREATE TABLE payment_intents (id UUID PRIMARY KEY, order_id UUID NOT NULL, customer_id UUID NOT NULL, market_code VARCHAR(32), currency CHAR(3), amount_minor BIGINT, provider VARCHAR(64), payment_method VARCHAR(64), state VARCHAR(32), provider_raw_status VARCHAR(128), provider_reference VARCHAR(255), routing_rule_version VARCHAR(128), version BIGINT, expires_at TIMESTAMPTZ, created_at TIMESTAMPTZ, updated_at TIMESTAMPTZ)`,
+		`CREATE TABLE payment_reconciliation_exceptions (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), intent_id UUID, provider VARCHAR(64) NOT NULL, provider_reference VARCHAR(255), exception_type VARCHAR(64) NOT NULL, expected_state VARCHAR(32), actual_state VARCHAR(32), expected_amount_minor BIGINT, actual_amount_minor BIGINT, currency CHAR(3), provider_batch_date DATE, status VARCHAR(24) NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN','IN_REVIEW','RESOLVED','ACCEPTED')), metadata JSONB NOT NULL DEFAULT '{}'::jsonb, first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), resolved_at TIMESTAMPTZ, resolved_by UUID, resolution_note TEXT)`,
 	} {
 		if _, err := s.adminDB.Exec(statement); err != nil {
 			t.Fatalf("scenario schema %q: %v", statement[:24], err)
@@ -86,7 +87,7 @@ func (s *topUpScenario) openDB() *sql.DB {
 	if err := db.Ping(); err != nil {
 		s.t.Fatal(err)
 	}
-	if _, err := db.Exec(`SET search_path TO ` + s.schema + `, public`); err != nil {
+	if _, err := db.Exec(`SET search_path TO ` + s.schema); err != nil {
 		s.t.Fatal(err)
 	}
 	return db
@@ -254,12 +255,16 @@ func TestWalletTopUpRejectsAttackersAndBadAmountsBeforeCredit(t *testing.T) {
 		t.Fatalf("forged signature: status=%d body=%q, want 401", forged.Code, forged.Body.String())
 	}
 	mismatch := s.postTopUp(h, ref, "SUCCESS", 40_000, "evt-bad-amount")
-	if mismatch.Code != http.StatusInternalServerError {
-		t.Fatalf("authentic but wrong amount: status=%d body=%q, want rejection", mismatch.Code, mismatch.Body.String())
+	if mismatch.Code != http.StatusOK || mismatch.Body.String() != "SUCCESS" {
+		t.Fatalf("authentic wrong amount: status=%d body=%q, want 200 ack with exception", mismatch.Code, mismatch.Body.String())
 	}
 	res := s.reconcile(walletID, ref)
 	if res.status != string(domain.StatusPending) || res.balance != 0 || res.journals != 0 || res.events != 0 {
 		t.Fatalf("rejected callbacks must leave state untouched: %+v", res)
+	}
+	var exceptions int
+	if err := s.adminDB.QueryRow(`SELECT COUNT(*) FROM payment_reconciliation_exceptions WHERE provider_reference=$1 AND exception_type='WALLET_TOPUP_AMOUNT_MISMATCH' AND intent_id IS NULL AND status='OPEN'`, ref).Scan(&exceptions); err != nil || exceptions != 1 {
+		t.Fatalf("wrong amount must leave one durable exception: count=%d err=%v", exceptions, err)
 	}
 }
 

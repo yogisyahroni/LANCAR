@@ -9,6 +9,11 @@ import (
 	"tembus/payment-service/internal/domain"
 )
 
+var (
+	errWebhookReferenceNotFound  = errors.New("webhook transaction not found")
+	errWebhookReferenceAmbiguous = errors.New("webhook reference ambiguous")
+)
+
 // resolveWebhookTransaction mencari transaksi yang dimaksud webhook provider.
 //
 // Webhook hanya menerima reference_id dari Xendit; ia tidak tahu dompet mana
@@ -33,13 +38,13 @@ func (s *walletService) resolveWebhookTransaction(ctx context.Context, reference
 	}
 	switch len(candidates) {
 	case 0:
-		return nil, fmt.Errorf("transaction not found: %s", referenceID)
+		return nil, fmt.Errorf("%w: %s", errWebhookReferenceNotFound, referenceID)
 	case 1:
 		return candidates[0], nil
 	default:
 		// Jangan menebak. Sebutkan jumlahnya supaya operator bisa menelusuri
 		// referensi mana yang bertabrakan, tanpa mencetak isi transaksi.
-		return nil, fmt.Errorf("ambiguous reference %s: tercatat di %d dompet, perlu tinjauan manual", referenceID, len(candidates))
+		return nil, fmt.Errorf("%w: %s tercatat di %d dompet, perlu tinjauan manual", errWebhookReferenceAmbiguous, referenceID, len(candidates))
 	}
 }
 

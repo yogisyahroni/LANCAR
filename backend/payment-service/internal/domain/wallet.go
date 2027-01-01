@@ -46,6 +46,21 @@ type WalletWebhookEvent struct {
 	Currency    string
 }
 
+// WalletReconciliationException is a durable anomaly record for an authentic
+// provider callback that must not move money: amount/currency mismatch,
+// unknown or ambiguous reference, or a contradictory/late terminal transition.
+type WalletReconciliationException struct {
+	Provider          string
+	ProviderReference string
+	ExceptionType     string
+	ExpectedState     string
+	ActualState       string
+	ExpectedAmount    *int64
+	ActualAmount      *int64
+	Currency          string
+	Metadata          map[string]any
+}
+
 type Wallet struct {
 	ID                  uuid.UUID `json:"id" db:"id"`
 	UserID              uuid.UUID `json:"user_id" db:"user_id"`
@@ -158,6 +173,11 @@ type WalletRepository interface {
 	// RecordWebhookEvent menyimpan event_id provider secara atomik. true berarti
 	// event baru; false berarti duplikat yang sudah pernah diproses.
 	RecordWebhookEvent(ctx context.Context, event WalletWebhookEvent) (bool, error)
+
+	// RecordWalletReconciliationException mencatat callback abnormal yang
+	// ditolak permanen ke antrean exception (dedupe per provider, referensi,
+	// dan tipe). Tidak mengubah saldo maupun status transaksi.
+	RecordWalletReconciliationException(ctx context.Context, exception WalletReconciliationException) error
 
 	// GetWithdrawByIdempotencyKey mengembalikan transaksi WITHDRAWAL yang sudah
 	// tercatat untuk idempotency_key ini, atau (nil, nil) bila belum ada.
