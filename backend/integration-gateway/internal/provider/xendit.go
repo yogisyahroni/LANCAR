@@ -167,7 +167,8 @@ func (x *XenditProvider) CreateDisbursement(ctx context.Context, req domain.Disb
 // QueryDisbursement resolves an ambiguous create response without issuing a
 // second transfer. Xendit identifies the transfer by the provider id returned
 // by create; the external id is accepted as a fallback for older responses.
-func (x *XenditProvider) QueryDisbursement(ctx context.Context, referenceID string) (*domain.DisbursementResponse, error) {
+func (x *XenditProvider) QueryDisbursement(ctx context.Context, query domain.DisbursementQuery) (*domain.DisbursementResponse, error) {
+	referenceID := strings.TrimSpace(query.ReferenceID)
 	if x.secretKey == "" {
 		return nil, errors.New("XENDIT_SECRET_KEY is not configured")
 	}

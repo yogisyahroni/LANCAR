@@ -82,7 +82,12 @@ func (h *PaymentHandler) QueryDisbursement(w http.ResponseWriter, r *http.Reques
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	resp, err := prov.QueryDisbursement(r.Context(), referenceID)
+	query := domain.DisbursementQuery{
+		ReferenceID:        referenceID,
+		BeneficiaryAccount: strings.TrimSpace(r.URL.Query().Get("beneficiary_account_number")),
+		BeneficiaryBank:    strings.TrimSpace(r.URL.Query().Get("beneficiary_bank_code")),
+	}
+	resp, err := prov.QueryDisbursement(r.Context(), query)
 	if err != nil {
 		log.Printf("[integration-gateway] QueryDisbursement Error: %v", err)
 		http.Error(w, err.Error(), http.StatusBadGateway)

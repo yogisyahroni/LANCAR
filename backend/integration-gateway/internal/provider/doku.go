@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/hmac"
+	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"tembus/integration-gateway/internal/domain"
 	"time"
 )
@@ -26,6 +28,14 @@ type DokuProvider struct {
 	notificationURL           string
 	paymentMethods            []string
 	client                    *http.Client
+
+	// Payout SNAP state (doku_payout.go): B2B token and RSA private key cache.
+	payoutMu      sync.Mutex
+	payoutToken   string
+	payoutExpires time.Time
+	payoutKey     *rsa.PrivateKey
+	payoutKeyErr  error
+	payoutKeyDone bool
 }
 
 type dokuCheckoutResponse struct {
@@ -146,13 +156,6 @@ func dokuDueDateMinutes() int {
 		return 60
 	}
 	return minutes
-}
-
-func (d *DokuProvider) CreateDisbursement(context.Context, domain.DisbursementRequest) (*domain.DisbursementResponse, error) {
-	return nil, errors.New("DOKU disbursement is not implemented in integration-gateway")
-}
-func (d *DokuProvider) QueryDisbursement(context.Context, string) (*domain.DisbursementResponse, error) {
-	return nil, errors.New("DOKU disbursement lookup is not implemented in integration-gateway")
 }
 
 func (d *DokuProvider) call(ctx context.Context, method, path string, payload any, out any) error {

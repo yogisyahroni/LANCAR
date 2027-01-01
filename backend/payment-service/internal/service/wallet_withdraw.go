@@ -203,8 +203,9 @@ func (s *walletService) Withdraw(ctx context.Context, userID uuid.UUID, userRole
 			disbCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 
-			disbErr := s.disbursement.CreatePayout(disbCtx, refIDCapture, amountCapture, bankCapture)
-			if disbErr != nil {
+			disbStatus, disbErr := s.disbursement.CreatePayout(disbCtx, refIDCapture, amountCapture, bankCapture)
+			switch resolvePayoutOutcome(disbStatus, disbErr) {
+			case payoutOutcomeReversed:
 				// SECURITY 2026: gunakan slog agar masuk ke log aggregator & alerting pipeline.
 				// fmt.Printf tidak tampil di Loki/Datadog/CloudWatch - silent failure kritis.
 				slog.Error("[CRITICAL] disbursement_failed - initiating reversal",
@@ -225,7 +226,11 @@ func (s *walletService) Withdraw(ctx context.Context, userID uuid.UUID, userRole
 					return
 				}
 				slog.Info("reversal_completed - balance restored", "ref_id", refIDCapture)
-			} else {
+			case payoutOutcomePending:
+				// Accepted by provider but not settled. Leave the withdrawal
+				// PENDING: neither mark paid nor reverse until reconciliation.
+				slog.Info("disbursement_pending - awaiting provider reconciliation", "ref_id", refIDCapture)
+			default:
 				updateCtx, updateCancel := context.WithTimeout(context.Background(), 10*time.Second)
 				defer updateCancel()
 				event := domain.WalletWebhookEvent{
@@ -246,4 +251,24 @@ func (s *walletService) Withdraw(ctx context.Context, userID uuid.UUID, userRole
 	// Jika amount > threshold, transaksi tetap PENDING untuk manual approval admin
 
 	return nil
+}
+
+type payoutOutcome int
+
+const (
+	payoutOutcomeCompleted payoutOutcome = iota
+	payoutOutcomePending
+	payoutOutcomeReversed
+)
+
+// resolvePayoutOutcome decides the wallet effect of an auto-disbursement:
+// error reverses, pending waits for reconciliation, anything else completes.
+func resolvePayoutOutcome(status string, err error) payoutOutcome {
+	if err != nil {
+		return payoutOutcomeReversed
+	}
+	if status == PayoutStatusPending {
+		return payoutOutcomePending
+	}
+	return payoutOutcomeCompleted
 }

@@ -24,7 +24,7 @@ type OTPProvider interface {
 type PaymentProvider interface {
 	CreateInvoice(ctx context.Context, req InvoiceRequest) (*InvoiceResponse, error)
 	CreateDisbursement(ctx context.Context, req DisbursementRequest) (*DisbursementResponse, error)
-	QueryDisbursement(ctx context.Context, referenceID string) (*DisbursementResponse, error)
+	QueryDisbursement(ctx context.Context, query DisbursementQuery) (*DisbursementResponse, error)
 }
 
 type InvoiceRequest struct {
@@ -47,7 +47,36 @@ type DisbursementRequest struct {
 	BeneficiaryAccount string
 	BeneficiaryBank    string
 	Notes              string
+	// Optional payout context. DOKU Kirim requires sender identity, beneficiary
+	// phone and the beneficiary bank code; other providers ignore these fields.
+	BeneficiaryPhone     string
+	BeneficiaryFirstName string
+	BeneficiaryLastName  string
+	CustomerNumber       string
+	ChannelCode          string
+	SenderFirstName      string
+	SenderLastName       string
+	SenderPersonalID     string
+	SenderPersonalIDType string
+	SenderCountryCode    string
+	Currency             string
 }
+
+// DisbursementQuery carries the context a provider needs to resolve an
+// ambiguous payout. DOKU check-status needs the beneficiary account and bank
+// code in addition to the partner reference.
+type DisbursementQuery struct {
+	ReferenceID        string
+	BeneficiaryAccount string
+	BeneficiaryBank    string
+}
+
+const (
+	DisbursementStatusCompleted = "completed"
+	DisbursementStatusPending   = "pending"
+	DisbursementStatusFailed    = "failed"
+	DisbursementStatusRefunded  = "refunded"
+)
 
 type DisbursementResponse struct {
 	Status      string `json:"status"`

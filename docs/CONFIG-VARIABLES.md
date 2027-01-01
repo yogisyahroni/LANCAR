@@ -62,6 +62,15 @@ Required = `yes` when the condition is met (always, or when the precondition lis
 | `DOKU_WEBHOOK_REPLAY_WINDOW_SECONDS` | payment_live | no | integer 1..3600 if set | `backend/payment-service/internal/provider/registry_env.go` |
 | `DOKU_SANDBOX_CLIENT_ID` | payment_live | no | when set, must differ from DOKU_CLIENT_ID | `backend/payment-service/internal/provider/registry_env.go`; `backend/integration-gateway/internal/provider/doku.go` |
 | `DOKU_SANDBOX_SECRET_KEY` | payment_live | no | when set, must differ from DOKU_SECRET_KEY | `backend/payment-service/internal/provider/registry_env.go`; `backend/integration-gateway/internal/provider/doku.go` |
+| `DOKU_PRIVATE_KEY_PATH` | payment_live | no (required for DOKU payout) | path to RSA private key PEM (PKCS8 or PKCS1) for B2B token signing; fail-closed when neither path nor inline key is set | `backend/integration-gateway/internal/provider/doku_payout_auth.go` |
+| `DOKU_PRIVATE_KEY` | payment_live | no (alternative to path) | inline RSA private key PEM; never logged or committed | `backend/integration-gateway/internal/provider/doku_payout_auth.go` |
+| `DOKU_SENDER_FIRST_NAME` / `DOKU_SENDER_LAST_NAME` | payment_live | no (required for DOKU payout) | platform sender identity; per-request override via `SenderFirstName` / `SenderLastName` | `backend/integration-gateway/internal/provider/doku_payout.go` |
+| `DOKU_SENDER_PERSONAL_ID` | payment_live | no (required for DOKU payout) | sender KTP/passport number; fail-closed when empty | `backend/integration-gateway/internal/provider/doku_payout.go` |
+| `DOKU_SENDER_PERSONAL_ID_TYPE` | payment_live | no | enum: `KTP`, `PASSPORT` (default `KTP`) | `backend/integration-gateway/internal/provider/doku_payout.go`; `scripts/config_doctor.py` |
+| `DOKU_SENDER_COUNTRY_CODE` | payment_live | no | two-letter ISO country code for the sender (default `ID`) | `backend/integration-gateway/internal/provider/doku_payout.go` |
+| `DOKU_PAYOUT_CUSTOMER_NUMBER` | payment_live | no (fallback) | fallback customer/beneficiary phone when the request omits `CustomerNumber` / `BeneficiaryPhone` | `backend/integration-gateway/internal/provider/doku_payout.go` |
+| `DOKU_PAYOUT_CHANNEL_CODE` | payment_live | no | enum: `07` (bank deposit), `11` (BI-FAST); e-wallet payouts always force `07` | `backend/integration-gateway/internal/provider/doku_payout.go`; `scripts/config_doctor.py` |
+| `DOKU_PAYOUT_CHANNEL_ID` | payment_live | no | `CHANNEL-ID` header; default `H2H` is UNVERIFIED for Kirim DOKU | `backend/integration-gateway/internal/provider/doku_payout_auth.go` |
 | `PAYMENT_INTENT_TTL_SECONDS` | payment_live | no | integer 1..86400 if set; fallback 1800 (UNVERIFIED policy) | `backend/payment-service/internal/handler/payment_intent_ttl.go` |
 | `PAYMENT_INTENT_EXPIRY_INTERVAL_SECONDS` | payment_live | no | integer 1..3600 if set; fallback 60 | `backend/payment-service/internal/service/payment_intent_expiry.go` |
 | `PAYMENT_INTENT_EXPIRY_BATCH` | payment_live | no | integer 1..1000 if set; fallback 100 | `backend/payment-service/internal/service/payment_intent_expiry.go` |

@@ -227,6 +227,24 @@ func (s *merchantSettlementService) disburseToMerchant(ctx context.Context, sett
 			maxRetry, retryDelayHours)
 	}
 
+	// Pending bukan sukses dan bukan gagal. Provider (DOKU 2024300) sudah
+	// menerima instruksi transfer tetapi dana belum settled:
+	//
+	//   - jangan UpdateCompleted: ledger rilis dan notifikasi "dana sudah
+	//     masuk" akan berbohong ke merchant;
+	//   - jangan markFailed/requeue: percobaan ulang memakai disbRef yang
+	//     sama dan berisiko mengirim transfer kedua;
+	//   - biarkan settlement di PROCESSING sampai rekonsiliasi status
+	//     provider (QueryDisbursement) memastikan hasil akhirnya.
+	//
+	// Sapuan cron berikutnya hanya mengambil status HOLDING, sehingga baris
+	// PROCESSING ini tidak akan di-disburse ulang secara otomatis.
+	if settlementPayoutPending(resp) {
+		slog.WarnContext(ctx, "merchant_settlement: disbursement pending at provider - awaiting reconciliation",
+			"settlement_id", settlement.ID, "disbursement_ref", disbRef)
+		return nil
+	}
+
 	// 5. Disbursement berhasil: update COMPLETED
 	if err := s.repo.UpdateCompleted(ctx, settlement.ID, disbRef); err != nil {
 		slog.ErrorContext(ctx, "merchant_settlement: UpdateCompleted failed after successful disburse — NEEDS RECONCILIATION",
@@ -236,25 +254,7 @@ func (s *merchantSettlementService) disburseToMerchant(ctx context.Context, sett
 		return nil
 	}
 
-	if s.ledgerRepo != nil {
-		journal := &domain.LedgerJournal{
-			ID:            uuid.New(),
-			JournalType:   "SETTLEMENT",
-			ReferenceType: "MERCHANT_SETTLEMENT_RELEASED",
-			ReferenceID:   settlement.ID.String(),
-			Reason:        fmt.Sprintf("Merchant Settlement Released for ID %s (Ref: %s)", settlement.ID.String(), disbRef),
-			CreatedBy:     "SYSTEM",
-			ActorRole:     "SYSTEM",
-			CreatedAt:     time.Now(),
-		}
-		entries := []domain.LedgerEntry{
-			{AccountName: "2102 - Merchant Compensation Payable", DebitIDR: settlement.NetPayoutIDR, CreditIDR: 0},
-			{AccountName: "1101 - Cash / Bank", DebitIDR: 0, CreditIDR: settlement.NetPayoutIDR},
-		}
-		if _, err := s.ledgerRepo.CreateJournalReturningID(ctx, journal, entries); err != nil {
-			slog.WarnContext(ctx, "merchant_settlement: failed to post ledger journal for release", "error", err)
-		}
-	}
+	s.postSettlementReleaseJournal(ctx, settlement, disbRef)
 
 	slog.InfoContext(ctx, "merchant_settlement: COMPLETED",
 		"settlement_id", settlement.ID,

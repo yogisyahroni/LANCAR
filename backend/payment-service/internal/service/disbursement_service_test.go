@@ -69,7 +69,7 @@ func TestCreatePayoutSendsMidtransWhenFlagDisabled(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 		})
 
-	if err := svc.CreatePayout(context.Background(), "wd-1", 50000, map[string]any{
+	if _, err := svc.CreatePayout(context.Background(), "wd-1", 50000, map[string]any{
 		"account_holder": "Budi", "account_number": "123", "bank_name": "BCA",
 	}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -95,7 +95,7 @@ func TestCreatePayoutSendsXenditWhenFlagEnabled(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 		})
 
-	if err := svc.CreatePayout(context.Background(), "wd-2", 1000, map[string]any{}); err != nil {
+	if _, err := svc.CreatePayout(context.Background(), "wd-2", 1000, map[string]any{}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if got.Get("X-Payment-Provider") != "xendit" {
@@ -112,7 +112,7 @@ func TestCreatePayoutFallsBackWhenFlagReadFails(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 		})
 
-	if err := svc.CreatePayout(context.Background(), "wd-3", 1000, map[string]any{}); err != nil {
+	if _, err := svc.CreatePayout(context.Background(), "wd-3", 1000, map[string]any{}); err != nil {
 		t.Fatalf("a flag read failure must not fail the payout: %v", err)
 	}
 	if got.Get("X-Payment-Provider") != "midtrans" {
@@ -127,7 +127,7 @@ func TestCreatePayoutFallsBackWithNilFlagReader(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	if err := svc.CreatePayout(context.Background(), "wd-4", 1000, map[string]any{}); err != nil {
+	if _, err := svc.CreatePayout(context.Background(), "wd-4", 1000, map[string]any{}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if got.Get("X-Payment-Provider") != "midtrans" {
@@ -143,7 +143,7 @@ func TestCreatePayoutFailsOnGatewayRejection(t *testing.T) {
 		_, _ = w.Write([]byte(`{"error":"insufficient balance"}`))
 	})
 
-	err := svc.CreatePayout(context.Background(), "wd-5", 9000, map[string]any{})
+	_, err := svc.CreatePayout(context.Background(), "wd-5", 9000, map[string]any{})
 	if err == nil {
 		t.Fatal("a 4xx from the gateway must be returned as an error, got nil")
 	}
@@ -158,7 +158,7 @@ func TestCreatePayoutFailsOnTransportError(t *testing.T) {
 		gatewayUrl: "http://127.0.0.1:1", // nothing listens here
 		httpClient: &http.Client{},
 	}
-	if err := svc.CreatePayout(context.Background(), "wd-6", 1000, map[string]any{}); err == nil {
+	if _, err := svc.CreatePayout(context.Background(), "wd-6", 1000, map[string]any{}); err == nil {
 		t.Fatal("transport failure must be reported, got nil")
 	}
 }
@@ -171,7 +171,7 @@ func TestCreatePayoutSendsInternalKeyOnlyWhenConfigured(t *testing.T) {
 	})
 	svc.internalAPIKey = "secret-key"
 
-	if err := svc.CreatePayout(context.Background(), "wd-7", 1000, map[string]any{}); err != nil {
+	if _, err := svc.CreatePayout(context.Background(), "wd-7", 1000, map[string]any{}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if got.Get("X-Internal-Api-Key") != "secret-key" {
@@ -186,7 +186,7 @@ func TestCreatePayoutOmitsInternalKeyWhenEmpty(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 	// internalAPIKey is empty by construction in newService.
-	if err := svc.CreatePayout(context.Background(), "wd-8", 1000, map[string]any{}); err != nil {
+	if _, err := svc.CreatePayout(context.Background(), "wd-8", 1000, map[string]any{}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if v, ok := got["X-Internal-Api-Key"]; ok {

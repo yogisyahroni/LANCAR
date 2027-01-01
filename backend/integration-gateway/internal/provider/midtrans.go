@@ -190,9 +190,13 @@ func (m *MidtransProvider) CreateDisbursement(ctx context.Context, req domain.Di
 		return nil, fmt.Errorf("midtrans iris error: %v", errResp)
 	}
 
-	return &domain.DisbursementResponse{Status: "pending"}, nil
+	// Iris has no status query or callback wiring in this adapter, so a 2xx
+	// keeps meaning "accepted, no pending follow-up" like before pending status
+	// handling was introduced for DOKU. Returning "pending" here would leave
+	// every Midtrans payout stuck in PROCESSING/PENDING with no reconciler.
+	return &domain.DisbursementResponse{Status: domain.DisbursementStatusCompleted}, nil
 }
 
-func (m *MidtransProvider) QueryDisbursement(_ context.Context, _ string) (*domain.DisbursementResponse, error) {
+func (m *MidtransProvider) QueryDisbursement(_ context.Context, _ domain.DisbursementQuery) (*domain.DisbursementResponse, error) {
 	return nil, fmt.Errorf("midtrans disbursement status query is not supported by this adapter")
 }

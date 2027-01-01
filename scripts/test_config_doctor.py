@@ -230,6 +230,19 @@ def test_doku_distinct_sandbox_key_passes_and_is_not_printed():
             assert secret not in err
 
 
+def test_doku_payout_optional_fields_checked_when_set():
+    env = valid_doku_env()
+    env["DOKU_PAYOUT_CHANNEL_CODE"] = "99"
+    code, out, _ = run_doctor(env)
+    assert code != 0, out
+    assert "DOKU_PAYOUT_CHANNEL_CODE" in out
+    env = valid_doku_env()
+    env["DOKU_SENDER_PERSONAL_ID_TYPE"] = "SIM"
+    code, out, _ = run_doctor(env)
+    assert code != 0, out
+    assert "DOKU_SENDER_PERSONAL_ID_TYPE" in out
+
+
 def test_payment_intent_lifecycle_env_is_range_checked_when_set():
     for name, bad in (
         ("PAYMENT_INTENT_TTL_SECONDS", "86401"),

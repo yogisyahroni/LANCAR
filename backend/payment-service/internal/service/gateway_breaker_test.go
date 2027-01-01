@@ -83,13 +83,13 @@ func TestGatewayDisbursementBreakerSkipsOutboundCall(t *testing.T) {
 	t.Cleanup(func() { gatewayBreaker = prev })
 
 	svc := NewDisbursementService(nil)
-	if err := svc.CreatePayout(context.Background(), "wd-1", 50000, map[string]any{
+	if _, err := svc.CreatePayout(context.Background(), "wd-1", 50000, map[string]any{
 		"account_holder": "Budi", "account_number": "123", "bank_name": "BCA",
 	}); err == nil {
 		t.Fatal("expected payout failure")
 	}
 	before := calls.Load()
-	err := svc.CreatePayout(context.Background(), "wd-2", 50000, map[string]any{
+	_, err := svc.CreatePayout(context.Background(), "wd-2", 50000, map[string]any{
 		"account_holder": "Budi", "account_number": "123", "bank_name": "BCA",
 	})
 	if err == nil {
