@@ -46,9 +46,13 @@ func (a *app) phaseServe() {
 		}()
 	}
 
+	pprofSrv := startPprofServer(os.Getenv("PPROF_ADDR"))
+
 	log.Printf("Order service starting on port %s", a.port)
 	if err := http.ListenAndServe(":"+a.port, a.handler); err != nil {
+		shutdownPprofServer(pprofSrv)
 		log.Fatal("Server failed:", err)
 	}
+	shutdownPprofServer(pprofSrv)
 
 }

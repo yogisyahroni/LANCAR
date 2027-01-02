@@ -150,6 +150,7 @@ func main() {
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
+	pprofSrv := startPprofServer(os.Getenv("PPROF_ADDR"))
 
 	// Graceful shutdown channel
 	quit := make(chan os.Signal, 1)
@@ -191,8 +192,10 @@ func main() {
 	defer cancel()
 
 	if err := srv.Shutdown(ctx); err != nil {
+		shutdownPprofServer(pprofSrv)
 		log.Fatalf("[integration-gateway] Server forced to shutdown: %v", err)
 	}
+	shutdownPprofServer(pprofSrv)
 
 	log.Println("[integration-gateway] Exited properly")
 }

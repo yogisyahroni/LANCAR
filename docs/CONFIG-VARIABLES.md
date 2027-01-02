@@ -109,6 +109,12 @@ Required = `yes` when the condition is met (always, or when the precondition lis
 | jwt_secret | 2 |
 | **Total** | **53** |
 
+## Optional debug variables (not counted by the config doctor)
+
+| Variable | Category | Required | Format rule | Source (path:line) |
+|---|---|---|---|---|
+| `PPROF_ADDR` | debug | no | explicit loopback `host:port` (`127.0.0.1`, `[::1]`, `localhost`), port 1-65535; unset or invalid disables the pprof listener | `backend/order-service/cmd/api/pprof_debug.go:17`; `backend/order-service/cmd/api/phase_serve.go:49`; `backend/integration-gateway/cmd/api/pprof_debug.go:17`; `backend/integration-gateway/cmd/api/main.go:153` |
+
 ## Not included / open notes
 
 - Twilio (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`) exists in `.env.example:137-139` but no code in
