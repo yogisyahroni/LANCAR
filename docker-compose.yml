@@ -314,7 +314,7 @@ services:
   # MIGRATION RUNNER — goose
   # ─────────────────────────────────────────────
   migrate:
-    image: ghcr.io/pressly/goose:v3.24.3
+    image: ghcr.io/pressly/goose:v3.30.2
     container_name: tembus-migrate
     depends_on:
       db:

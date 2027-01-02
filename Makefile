@@ -3,7 +3,7 @@
 # Shortcuts untuk task development sehari-hari
 # ============================================================
 
-.PHONY: help dev stop down reset migrate seed test test-scenarios lint check-line-budget logs ps shell-db
+.PHONY: help dev staging-local stop down reset migrate seed test test-scenarios lint check-line-budget logs ps shell-db
 
 ## ─────────────────────────────────────────────
 ## DEFAULT
@@ -27,6 +27,9 @@ dev: ## Start semua services (DB + Redis + semua backend)
 	@echo "  Admin Service  → http://localhost:3000"
 	@echo "  Routing Svc    → http://localhost:8082"
 	@echo ""
+
+staging-local: ## Staging lokal satu perintah: compose, migrasi, seed, smoke, k6, E2E
+	@bash scripts/staging-local.sh
 
 stop: ## Stop semua services (tanpa hapus data)
 	docker compose stop
@@ -81,6 +84,9 @@ migrate-docker: ## Jalankan migration via Docker (tidak perlu goose di lokal)
 
 shell-db: ## Buka psql shell ke database
 	docker compose exec db psql -U postgres -d tembus
+
+seed: ## Seed data referensi secara idempoten (butuh container db berjalan)
+	docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$${POSTGRES_USER:-postgres}" -d "$${POSTGRES_DB:-tembus}"' < database/seed/seed.sql
 
 ## ─────────────────────────────────────────────
 ## TESTING
@@ -144,11 +150,13 @@ test-admin: ## Test admin-service saja
 test-coverage: ## Test dengan coverage report (auth-service)
 	cd backend/auth-service && go test -v -coverprofile=coverage.out ./... && go tool cover -html=coverage.out
 
-test-scenarios: ## Jalankan skenario multi-pihak (butuh TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL)
-	@if [ -z "$$TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL" ]; then \
-		echo "ERROR: TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL belum diset; test skenario butuh PostgreSQL" >&2; \
+test-scenarios: ## Jalankan skenario multi-pihak (butuh TEMBUS_TEST_DATABASE_URL atau URL per service)
+	@if [ -z "$$TEMBUS_TEST_DATABASE_URL" ] && { [ -z "$$TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL" ] || [ -z "$$TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL" ]; }; then \
+		echo "ERROR: set TEMBUS_TEST_DATABASE_URL atau TEMBUS_ORDER_SERVICE_TEST_DATABASE_URL + TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL; test skenario butuh PostgreSQL" >&2; \
 		exit 1; \
 	fi
+	cd backend/order-service && go test -count=1 -timeout 10m -v ./internal/service -run 'TestRideAcceptRaceTwoDriversScenario|TestMerchantCourierHandoffDuplicateWebhookScenario'
+	cd backend/payment-service && go test -count=1 -timeout 10m -v ./internal/handler -run 'TestRefundReplaySingleClaimSingleCreditScenario'
 	cd backend/payment-service && go test -count=1 -timeout 10m -v ./internal/service -run 'TestWalletTopUp'
 
 ## ─────────────────────────────────────────────
