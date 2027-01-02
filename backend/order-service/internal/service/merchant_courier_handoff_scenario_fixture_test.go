@@ -26,7 +26,9 @@ func (r *handoffScenarioRepo) GetByID(ctx context.Context, id string) (*domain.O
 	err := r.db.QueryRowContext(ctx, `
 		SELECT o.id::text, o.customer_id::text, o.status, COALESCE(o.service_category, ''),
 		       COALESCE(o.model, ''), COALESCE(o.service_sub_type, ''), COALESCE(o.service_code, ''),
-		       o.merchant_id::text, o.pickup_lat, o.pickup_lng, o.dropoff_lat, o.dropoff_lng,
+		       o.merchant_id::text,
+		       public.ST_Y(o.pickup_location::public.geometry), public.ST_X(o.pickup_location::public.geometry),
+		       public.ST_Y(o.dropoff_location::public.geometry), public.ST_X(o.dropoff_location::public.geometry),
 		       COALESCE(o.pricing_snapshot::text, ''),
 		       (SELECT ol.courier_id::text FROM order_legs ol
 		         WHERE ol.order_id = o.id AND ol.leg_number = 1 LIMIT 1)

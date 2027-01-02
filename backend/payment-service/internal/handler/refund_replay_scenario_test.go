@@ -123,7 +123,7 @@ type refundReplayResponse struct {
 
 func TestRefundReplaySingleClaimSingleCreditScenario(t *testing.T) {
 	s := actors.NewSchema(t, "TEMBUS_PAYMENT_SERVICE_TEST_DATABASE_URL", refundReplayDDL()...)
-	const internalKey = "wp30-synthetic-refund-key"
+	const internalKey = "testkey"
 	t.Setenv("INTERNAL_PAYMENT_API_KEY", internalKey)
 
 	customer := actors.NewActor("customer")

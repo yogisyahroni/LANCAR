@@ -48,11 +48,12 @@ func TestMerchantCourierHandoffDuplicateWebhookScenario(t *testing.T) {
 	orderID := actors.NewUUID()
 
 	s.Exec(`INSERT INTO orders (id, customer_id, merchant_id, status, service_category, model,
-		service_sub_type, platform_fee_idr, pickup_lat, pickup_lng, dropoff_lat, dropoff_lng,
+		service_sub_type, platform_fee_idr, pickup_location, dropoff_location,
 		pricing_snapshot, settlement_snapshot, base_price_minor, total_price_minor,
 		base_price_idr, total_price_idr)
 		VALUES ($1, $2, $3, 'accepted', 'food', 'food', 'food_delivery', 20000,
-		-6.2, 106.8, -6.21, 106.81, '{"merchant_promo_discount_idr":0}'::jsonb, '{}'::jsonb,
+		public.ST_GeogFromText('POINT(106.8 -6.2)'), public.ST_GeogFromText('POINT(106.81 -6.21)'),
+		'{"merchant_promo_discount_idr":0}'::jsonb, '{}'::jsonb,
 		10000, 10000, 10000, 10000)`, orderID, customer.ID, merchant.ID)
 	s.Exec(`INSERT INTO order_legs (id, order_id, leg_number, courier_id, status, assigned_at)
 		VALUES ($1, $2, 1, $3, 'assigned', NOW())`, actors.NewUUID(), orderID, courier.ID)
@@ -121,7 +122,8 @@ func TestMerchantCourierHandoffDuplicateWebhookScenario(t *testing.T) {
 		t.Fatalf("order bus publishes = %d, want 3 (pickup + delivering + delivered)", bus.published)
 	}
 
-	t.Setenv("INTERNAL_API_KEY", "synthetic-wp30-internal-key")
+	const internalKey = "testkey"
+	t.Setenv("INTERNAL_API_KEY", internalKey)
 	settlementBase := repository.NewMerchantSettlementRepository(s.DB)
 	settlementRepo := newHandoffScenarioSettlementRepo(settlementBase)
 	ledgerRepo := repository.NewPostgresLedgerRepository(s.DB)
@@ -147,7 +149,7 @@ func TestMerchantCourierHandoffDuplicateWebhookScenario(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		go func() {
 			<-start
-			status, err := postFoodSettlement(server.Client(), server.URL, "synthetic-wp30-internal-key", orderID)
+			status, err := postFoodSettlement(server.Client(), server.URL, internalKey, orderID)
 			results <- response{status: status, err: err}
 		}()
 	}
@@ -243,7 +245,7 @@ func TestMerchantCourierHandoffDuplicateWebhookScenario(t *testing.T) {
 	}
 
 	// Retry serial setelah settlement ada harus 200 dan tidak menambah efek samping.
-	status, err = postFoodSettlement(server.Client(), server.URL, "synthetic-wp30-internal-key", orderID)
+	status, err = postFoodSettlement(server.Client(), server.URL, internalKey, orderID)
 	if err != nil || status != http.StatusOK {
 		t.Fatalf("serial duplicate webhook = status %d err %v, want 200", status, err)
 	}
