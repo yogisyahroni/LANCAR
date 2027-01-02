@@ -180,3 +180,59 @@ jobs:
         working-directory: ./frontend
         env:
           BASE_URL: https://app.bawain.my.id
+
+  # ─────────────────────────────────────────────
+  # RESTORE DRILL - WP-42 (mandiri, tanpa staging/tunnel dan tanpa secret)
+  # ─────────────────────────────────────────────
+  restore-drill:
+    name: Backup Restore Drill (RTO/RPO)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: mirror.gcr.io/postgis/postgis:15-3.4
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: tembus_drill_ephemeral_pw
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 10s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.12'
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Install goose
+        run: |
+          go install github.com/pressly/goose/v3/cmd/goose@v3.24.3
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Create sample backup
+        env:
+          PGHOST: localhost
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGPASSWORD: tembus_drill_ephemeral_pw
+        run: |
+          set -euo pipefail
+          createdb tembus_source
+          psql -d tembus_source -v ON_ERROR_STOP=1 -c "CREATE TABLE sample_marker (id integer PRIMARY KEY, label text NOT NULL); INSERT INTO sample_marker VALUES (1, 'restore-drill');"
+          pg_dump -Fc -Z 9 -f /tmp/sample-tembus.dump tembus_source
+      - name: Run Linux restore drill
+        env:
+          PGHOST: localhost
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGPASSWORD: tembus_drill_ephemeral_pw
+          BACKUP_FILE: /tmp/sample-tembus.dump
+          RTO_MAX_SECONDS: '1800'
+          RPO_MAX_SECONDS: '86400'
+        run: bash scripts/chaos/restore-drill.sh

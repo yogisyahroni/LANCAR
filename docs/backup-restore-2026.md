@@ -57,6 +57,42 @@ Write-Host "Backup selesai: $encFile"
 - RTO: < 30 menit (restore + verify).
 - RPO: < 24 jam (daily backup) atau < 5 menit (dengan WAL archiving + PITR).
 
+## Target 3-2-1-1-0
+
+- **3** salinan: produksi + dua backup terpisah (mis. S3 cross-region + salinan offline).
+- **2** media penyimpanan berbeda: disk VPS/SSD dan object storage.
+- **1** salinan di luar lokasi (offsite, region lain).
+- **1** salinan immutable/offline (object lock atau media WORM) agar ransomware tidak menghapus semua.
+- **0** error saat restore drill diverifikasi (checksum/row count cocok).
+
+## Restore Drill Linux (WP-42)
+
+Skrip: `scripts/chaos/restore-drill.sh`.
+
+```bash
+BACKUP_FILE=/path/tembus.dump \
+PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=... \
+bash scripts/chaos/restore-drill.sh
+```
+
+Langkah skrip:
+
+1. Membuat database sementara dan memulihkan `pg_restore` custom-format.
+2. Menjalankan migrasi goose (`-allow-missing`) pada database hasil restore.
+3. Smoke query: memastikan tabel inti ada (`orders`, `users`, `payments`,
+   `ledger_entries`, `order_events`, `courier_locations`, `goose_db_version`) dan
+   menghitung barisnya.
+4. Menjalankan migrasi goose pada database kosong dengan `TZ`/`PGTZ` `Asia/Jakarta`
+   (sesi non-UTC).
+5. Mencetak `RTO_SECONDS` dan `RPO_SECONDS` lalu menghapus database sementara.
+6. Gagal bila RTO > `RTO_MAX_SECONDS` (default 1800) atau RPO > `RPO_MAX_SECONDS`
+   (default 86400).
+
+Job CI terjadwal: `restore-drill` di `.github/workflows/testing-ops.yml` (mingguan
+Senin 19:00 UTC + `workflow_dispatch`), mandiri tanpa tunnel staging dan tanpa secret.
+Job membuat backup contoh sintetis, lalu menjalankan skrip di atas pada service
+PostgreSQL 15 + PostGIS.
+
 ## Point-in-Time Recovery (PITR)
 - Aktifkan WAL archiving: `archive_mode = on`, `archive_command = 'aws s3 cp %p s3://tembus-wal/%f'`.
 - Restore ke titik waktu tertentu via `recovery_target_time`.
