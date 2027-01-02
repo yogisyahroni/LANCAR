@@ -1,10 +1,23 @@
 """Contract tests for WP-40 staging-local and staging deploy gates."""
 
 import pathlib
+import shutil
 import subprocess
+import sys
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+
+def resolve_bash():
+    if sys.platform == "win32":
+        for candidate in (
+            r"C:\Program Files\Git\usr\bin\bash.exe",
+            r"C:\Program Files\Git\bin\bash.exe",
+        ):
+            if pathlib.Path(candidate).is_file():
+                return candidate
+    return shutil.which("bash") or "bash"
 
 
 class StagingLocalConfigTests(unittest.TestCase):
@@ -18,10 +31,11 @@ class StagingLocalConfigTests(unittest.TestCase):
         script = ROOT / "scripts" / "staging-local.sh"
         self.assertTrue(script.is_file(), "scripts/staging-local.sh missing")
         result = subprocess.run(
-            ["bash", "-n", "scripts/staging-local.sh"],
+            [resolve_bash(), "-n", "scripts/staging-local.sh"],
             cwd=ROOT,
             capture_output=True,
             text=True,
+            timeout=30,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
@@ -38,10 +52,40 @@ class StagingLocalConfigTests(unittest.TestCase):
             "TEST_USER_PASSWORD",
             "STAGING_URL",
             "STAGING_CORE_GATE_DATABASE_URL",
+            "STAGING_SSH_PROXY_COMMAND",
+            "STAGING_DB_TUNNEL_HOST",
+            "cloudflared access ssh",
+            "cloudflared access tcp",
             "Tailscale",
             "VPS",
         ):
             self.assertIn(token, doc, token)
+
+    def test_staging_compose_override_uses_ghcr_images(self):
+        override = (ROOT / "docker-compose.staging.yml").read_text(encoding="utf-8")
+        self.assertEqual(override.count("image: ghcr.io/${REPO}/"), 12)
+        self.assertEqual(override.count(":staging-${CURRENT_SHA:?}"), 12)
+        self.assertNotIn("build:", override)
+
+    def test_staging_workflow_uses_tunnel_and_k6_origin(self):
+        workflow = (ROOT / ".github" / "workflows" / "staging.yml").read_text(
+            encoding="utf-8"
+        )
+        for token in (
+            "STAGING_SSH_PROXY_COMMAND",
+            "cloudflared access tcp",
+            "STAGING_DB_TUNNEL_HOST",
+            "docker-compose.staging.yml",
+            "Derive k6 API origin",
+            "auth-service:staging-${SHA}",
+        ):
+            self.assertIn(token, workflow, token)
+        self.assertNotIn("auth-service:${SHA}", workflow)
+        smoke = (ROOT / "scripts" / "ci" / "k6" / "smoke-test.js").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("/api\\/v1$/i", smoke)
+        self.assertIn("RAW_BASE", smoke)
 
     def test_seed_sql_is_idempotent_and_schema_valid(self):
         seed = (ROOT / "database" / "seed" / "seed.sql").read_text(encoding="utf-8")

@@ -1222,7 +1222,7 @@ jobs:
   deploy:
     name: Deploy to Staging
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     needs: [docker-build-push]
     if: github.ref == 'refs/heads/staging'
     environment: staging
@@ -1239,12 +1239,26 @@ jobs:
             echo "ERROR: STAGING_SSH_HOST dan STAGING_SSH_PRIVATE_KEY wajib diisi di environment staging; lihat docs/STAGING-SETUP.md." >&2
             exit 1
           fi
+      - name: Install cloudflared
+        if: ${{ vars.STAGING_SSH_PROXY_COMMAND != '' }}
+        run: |
+          curl -fsSL https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-amd64 -o /tmp/cloudflared
+          chmod +x /tmp/cloudflared
+          sudo mv /tmp/cloudflared /usr/local/bin/cloudflared
+          cloudflared --version
       - name: Write SSH private key
+        env:
+          STAGING_SSH_PRIVATE_KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+          STAGING_SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
+          STAGING_SSH_PORT: ${{ secrets.STAGING_SSH_PORT || '22' }}
+          STAGING_SSH_PROXY_COMMAND: ${{ vars.STAGING_SSH_PROXY_COMMAND }}
         run: |
           mkdir -p ~/.ssh
-          echo "${{ secrets.STAGING_SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
+          printf '%s\n' "${STAGING_SSH_PRIVATE_KEY}" > ~/.ssh/id_rsa
           chmod 600 ~/.ssh/id_rsa
-          ssh-keyscan -p ${{ secrets.STAGING_SSH_PORT || '22' }} ${{ secrets.STAGING_SSH_HOST }} >> ~/.ssh/known_hosts 2>/dev/null || true
+          if [ -z "${STAGING_SSH_PROXY_COMMAND}" ]; then
+            ssh-keyscan -p "${STAGING_SSH_PORT}" "${STAGING_SSH_HOST}" >> ~/.ssh/known_hosts 2>/dev/null || true
+          fi
       - name: Deploy via SSH
         id: deploy_ssh
         env:
@@ -1254,60 +1268,82 @@ jobs:
           STAGING_SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
           STAGING_SSH_USER: ${{ secrets.STAGING_SSH_USER || 'root' }}
           STAGING_SSH_PORT: ${{ secrets.STAGING_SSH_PORT || '22' }}
+          STAGING_SSH_PROXY_COMMAND: ${{ vars.STAGING_SSH_PROXY_COMMAND }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           REPO_LOWER_LC="${REPO_LOWER,,}"
-          ssh -i ~/.ssh/id_rsa -p "${STAGING_SSH_PORT}" "${STAGING_SSH_USER}@${STAGING_SSH_HOST}" bash -s << EOF
+          SSH_OPTS=(-i ~/.ssh/id_rsa -p "${STAGING_SSH_PORT}" -o StrictHostKeyChecking=accept-new)
+          if [ -n "${STAGING_SSH_PROXY_COMMAND}" ]; then
+            SSH_OPTS+=(-o "ProxyCommand=${STAGING_SSH_PROXY_COMMAND}")
+          fi
+          ssh "${SSH_OPTS[@]}" "${STAGING_SSH_USER}@${STAGING_SSH_HOST}" '/usr/bin/bash -s' << EOF
           set -euo pipefail
           cd "${STAGING_APP_DIR}"
+          export CURRENT_SHA="${SHA}"
+          export REPO="${REPO_LOWER_LC}"
+          export MERCHANT_WEB_IMAGE="ghcr.io/\${REPO}/merchant-web:staging-\${CURRENT_SHA}"
+          if [ -f docker-compose.staging.yml ]; then
+            compose() { docker-compose -f docker-compose.yml -f docker-compose.staging.yml "\$@"; }
+          else
+            compose() { docker-compose "\$@"; }
+          fi
           echo "${GHCR_TOKEN}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-          docker pull ghcr.io/${REPO_LOWER_LC}/auth-service:${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/routing-service:${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/merchant-service:${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/admin-service:${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/order-service:${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/datalake-worker:${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/payment-service:${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/developer-platform-service:${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/api-gateway:${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/merchant-web:${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/frontend:${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/admin-dashboard:${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/auth-service:staging-${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/routing-service:staging-${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/merchant-service:staging-${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/admin-service:staging-${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/order-service:staging-${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/datalake-worker:staging-${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/payment-service:staging-${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/developer-platform-service:staging-${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/api-gateway:staging-${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/merchant-web:staging-${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/frontend:staging-${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/admin-dashboard:staging-${SHA}
           # Reconcile stale courier legs for orders that are already cancelled
           # in the canonical orders table. The courier feed reads order_legs;
           # without this guard, an accepted leg can resurrect old UAT work.
-          docker-compose up -d db
+          compose up -d db
           # Apply every pending migration before replacing application containers.
           # The deploy host is already authenticated to GHCR above, so the
           # compose migration image can be pulled and run against the staging DB.
-          docker-compose --profile migrate run --rm migrate
-          docker-compose exec -T db sh -lc 'psql -v ON_ERROR_STOP=1 -U "\$POSTGRES_USER" -d "\$POSTGRES_DB" -c "UPDATE order_legs AS ol SET status = '\''cancelled'\'', updated_at = NOW() WHERE ol.status NOT IN ('\''delivered'\'','\''completed'\'','\''cancelled'\'','\''failed'\'','\''rejected'\'') AND EXISTS (SELECT 1 FROM orders AS o WHERE o.id = ol.order_id AND o.status = '\''cancelled'\'');"'
-          docker-compose up -d traefik
-          export CURRENT_SHA="${SHA}"
-          export REPO="${REPO_LOWER_LC}"
-          export MERCHANT_WEB_IMAGE="ghcr.io/${REPO}/merchant-web:${CURRENT_SHA}"
+          compose --profile migrate run --rm migrate
+          compose exec -T db sh -lc 'psql -v ON_ERROR_STOP=1 -U "\$POSTGRES_USER" -d "\$POSTGRES_DB" -c "UPDATE order_legs AS ol SET status = '\''cancelled'\'', updated_at = NOW() WHERE ol.status NOT IN ('\''delivered'\'','\''completed'\'','\''cancelled'\'','\''failed'\'','\''rejected'\'') AND EXISTS (SELECT 1 FROM orders AS o WHERE o.id = ol.order_id AND o.status = '\''cancelled'\'');"'
+          if compose config --services | grep -qx traefik; then
+            compose up -d traefik
+          fi
           for svc in auth-service routing-service merchant-service admin-service order-service datalake-worker payment-service developer-platform-service api-gateway merchant-web frontend admin-dashboard; do
-            OLD_CONTAINER=\$(docker-compose ps -q \${svc} | head -n 1 || true)
-            docker-compose up -d --no-deps --scale \${svc}=2 --no-recreate \${svc} || true
-            sleep 30
-            NEW_CONTAINER=\$(docker-compose ps -q \${svc} | grep -v "^\${OLD_CONTAINER}\$" | head -n 1 || true)
-            if [ -n "\${NEW_CONTAINER}" ]; then
-              IS_HEALTHY=\$(docker inspect --format='{{json .State.Health.Status}}' \${NEW_CONTAINER} 2>/dev/null || echo '"healthy"')
-              if [ "\${IS_HEALTHY}" == '"unhealthy"' ]; then
-                docker stop \${NEW_CONTAINER} || true
-                docker rm \${NEW_CONTAINER} || true
-                docker-compose up -d --no-deps --scale \${svc}=1 --no-recreate \${svc} || true
-                exit 1
+            compose up -d --no-deps "\${svc}"
+            NEW_CONTAINER=\$(compose ps -q "\${svc}" | head -n 1 || true)
+            if [ -z "\${NEW_CONTAINER}" ]; then
+              echo "ERROR: container untuk \${svc} tidak ditemukan setelah deploy" >&2
+              exit 1
+            fi
+            HEALTHY=0
+            STATE="unknown"
+            for attempt in \$(seq 1 45); do
+              STATE=\$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "\${NEW_CONTAINER}" 2>/dev/null || echo missing)
+              if [ "\${STATE}" = "healthy" ] || [ "\${STATE}" = "running" ]; then
+                HEALTHY=1
+                break
               fi
+              if [ "\${STATE}" = "unhealthy" ] || [ "\${STATE}" = "exited" ] || [ "\${STATE}" = "dead" ]; then
+                break
+              fi
+              sleep 2
+            done
+            if [ "\${HEALTHY}" -ne 1 ]; then
+              echo "ERROR: \${svc} gagal sehat setelah deploy (state=\${STATE})" >&2
+              docker logs --tail 80 "\${NEW_CONTAINER}" >&2 || true
+              exit 1
             fi
-            if [ -n "\${OLD_CONTAINER}" ]; then
-              docker stop \${OLD_CONTAINER} || true
-              docker rm \${OLD_CONTAINER} || true
-            fi
-            docker-compose up -d --no-deps --scale \${svc}=1 --no-recreate \${svc} || true
           done
-          sleep 5
-          curl -sf http://localhost:8080/health
+          GATEWAY_PORT=\$(compose port api-gateway 8080 | awk -F: '{print \$NF}' | head -n 1)
+          if [ -z "\${GATEWAY_PORT}" ]; then
+            echo "ERROR: port api-gateway tidak dapat ditentukan" >&2
+            exit 1
+          fi
+          curl -sf --retry 15 --retry-delay 2 --retry-connrefused "http://127.0.0.1:\${GATEWAY_PORT}/health" >/dev/null
           docker image prune -f --filter "until=24h" || true
           EOF
           echo "deployed=true" >> "$GITHUB_OUTPUT"
@@ -1329,13 +1365,20 @@ jobs:
             echo "ERROR: TEST_USER_EMAIL dan TEST_USER_PASSWORD wajib diisi; lihat docs/STAGING-SETUP.md." >&2
             exit 1
           fi
+      - name: Derive k6 API origin
+        env:
+          STAGING_SERVER_API_URL: ${{ env.STAGING_SERVER_API_URL }}
+        run: |
+          origin="${STAGING_SERVER_API_URL%/}"
+          origin="${origin%/api/v1}"
+          echo "K6_BASE_URL=${origin}" >> "$GITHUB_ENV"
       - name: Run k6 API regression
         uses: grafana/k6-action@v0.3.1
         with:
           filename: scripts/ci/k6/smoke-test.js
           flags: --vus 1 --duration 10s
         env:
-          K6_BASE_URL: ${{ env.STAGING_SERVER_API_URL }}
+          K6_BASE_URL: ${{ env.K6_BASE_URL }}
           TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
           TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
           K6_DEVICE_ID: "gha-regression-20260820"
@@ -1443,7 +1486,35 @@ jobs:
           STAGING_CORE_GATE_SERVICE_CODE: ${{ vars.STAGING_CORE_GATE_SERVICE_CODE || 'tembus_instant' }}
           STAGING_CORE_GATE_ALT_SERVICE_CODE: ${{ vars.STAGING_CORE_GATE_ALT_SERVICE_CODE || 'tembus_hemat' }}
           STAGING_CORE_GATE_CLEANUP: ${{ vars.STAGING_CORE_GATE_CLEANUP || 'true' }}
-        run: node scripts/ci/staging/core-part-a-contract.mjs
+          STAGING_DB_TUNNEL_HOST: ${{ vars.STAGING_DB_TUNNEL_HOST }}
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+          if [ -n "${STAGING_DB_TUNNEL_HOST}" ]; then
+            curl -fsSL https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-amd64 -o /tmp/cloudflared
+            chmod +x /tmp/cloudflared
+            /tmp/cloudflared access tcp --hostname "${STAGING_DB_TUNNEL_HOST}" --url 127.0.0.1:15432 > /tmp/cloudflared-db.log 2>&1 &
+            DB_TUNNEL_PID=$!
+            trap 'kill "${DB_TUNNEL_PID}" 2>/dev/null || true' EXIT
+            OPEN=0
+            for attempt in $(seq 1 20); do
+              if (exec 3<>/dev/tcp/127.0.0.1/15432) 2>/dev/null; then
+                exec 3>&-
+                exec 3<&-
+                OPEN=1
+                break
+              fi
+              sleep 1
+            done
+            if [ "${OPEN}" -ne 1 ]; then
+              echo "ERROR: tunnel database ${STAGING_DB_TUNNEL_HOST} tidak siap" >&2
+              cat /tmp/cloudflared-db.log >&2 || true
+              exit 1
+            fi
+          fi
+          node scripts/ci/staging/core-part-a-contract.mjs
 
   notify:
     name: Notification

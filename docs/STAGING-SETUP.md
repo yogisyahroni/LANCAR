@@ -56,6 +56,39 @@ provider. CI staging tetap gagal sampai server staging nyata tersedia (lihat bag
 4. Buat user SSH khusus deploy, tambahkan public key-nya ke VPS.
 5. Isi secret dan variable GitHub environment `staging` (bagian 4).
 
+### Opsi D: Cloudflare Tunnel SSH + DB (staging di laptop/PC owner)
+
+Opsi ini dipakai saat stack staging berjalan di mesin owner di belakang NAT dan
+HTTP/HTTPS sudah diekspos lewat Cloudflare Tunnel. Runner GitHub menjalankan deploy
+lewat tunnel SSH dan membaca database verifikasi lewat tunnel TCP. Hanya lakukan
+langkah ini di mesin owner; jangan menaruh kredensial atau private key di repo.
+
+1. Buat keypair deploy khusus dan host key sshd, daftarkan public key di
+   `~/.ssh/lancar_staging_authorized_keys`. Jalankan sshd yang hanya listen di
+   `127.0.0.1:2222`, key-only, tanpa password.
+2. Tambahkan ingress di `~/.cloudflared/config.yml`:
+   `ssh.bawain.my.id` ke `ssh://127.0.0.1:2222` dan `db.bawain.my.id` ke
+   `tcp://127.0.0.1:15432` (port proxy TCP ke PostgreSQL Docker; di mesin ini port
+   5432 dipegang PostgreSQL Windows yang databasenya basi), lalu buat CNAME lewat
+   `cloudflared tunnel route dns bawain-api ssh.bawain.my.id` dan
+   `cloudflared tunnel route dns bawain-api db.bawain.my.id`, kemudian restart tunnel.
+3. Buat role PostgreSQL read-only (`lancar_staging_gate`) dengan password acak,
+   `default_transaction_read_only = on`, dan grant SELECT hanya untuk `orders`,
+   `payments`, `api_idempotency_keys`. Jangan memakai role superuser.
+4. Pastikan direktori aplikasi berisi `docker-compose.yml` dan
+   `docker-compose.staging.yml` (override image GHCR untuk 12 service yang dideploy).
+5. Isi environment `staging` dengan `STAGING_SSH_HOST=ssh.bawain.my.id`,
+   `STAGING_SSH_USER`, `STAGING_SSH_PRIVATE_KEY`, `STAGING_APP_DIR` (path yang valid di
+   shell remote), `STAGING_SSH_PROXY_COMMAND=cloudflared access ssh --hostname %h`,
+   `STAGING_DB_TUNNEL_HOST=db.bawain.my.id`, dan
+   `STAGING_CORE_GATE_DATABASE_URL=postgres://lancar_staging_gate:<password>@127.0.0.1:15432/tembus?sslmode=disable`.
+6. Job deploy menjalankan `cloudflared access ssh --hostname %h` sebagai ProxyCommand,
+   login GHCR, `docker-compose -f docker-compose.yml -f docker-compose.staging.yml`
+   untuk pull, migrasi, dan restart bergiliran dengan health check port dinamis.
+   Job Core Part A menjalankan `cloudflared access tcp --hostname db.bawain.my.id
+   --url 127.0.0.1:15432` sebelum kontrak. K6 menormalkan `K6_BASE_URL` ke origin
+   sehingga `/api/v1` tidak dobel.
+
 ## 3. Spesifikasi server minimum
 
 - Ubuntu 22.04/24.04 LTS atau setara, 4 vCPU, 8 GB RAM, 80 GB SSD.
@@ -71,11 +104,13 @@ provider. CI staging tetap gagal sampai server staging nyata tersedia (lihat bag
 
 | Nama | Jenis | Keterangan |
 |---|---|---|
-| `STAGING_SSH_HOST` | secret | host/IP VPS staging |
+| `STAGING_SSH_HOST` | secret | host/IP VPS staging atau hostname tunnel SSH |
 | `STAGING_SSH_PRIVATE_KEY` | secret | private key user deploy |
 | `STAGING_SSH_USER` | secret | opsional, default `root` |
 | `STAGING_SSH_PORT` | secret | opsional, default `22` |
 | `STAGING_APP_DIR` | secret | opsional, default `/opt/lancar-staging` |
+| `STAGING_SSH_PROXY_COMMAND` | variable | opsional, mis. `cloudflared access ssh --hostname %h` untuk Opsi D |
+| `STAGING_DB_TUNNEL_HOST` | variable | opsional, mis. `db.bawain.my.id` agar job Core Part A membuka port-forward 15432 |
 
 Bila `STAGING_SSH_HOST` atau `STAGING_SSH_PRIVATE_KEY` kosong, job `deploy` gagal
 dengan `exit 1` pada push ke branch `staging`. Tidak ada lagi status skipped atau
@@ -85,13 +120,13 @@ dengan `exit 1` pada push ke branch `staging`. Tidak ada lagi status skipped ata
 
 | Nama | Jenis | Keterangan |
 |---|---|---|
-| `TEST_USER_EMAIL` | secret | akun uji untuk k6 regression API |
-| `TEST_USER_PASSWORD` | secret | password akun uji |
+| `TEST_USER_EMAIL` | secret repo-level | akun uji untuk k6 regression API dan E2E (job ini tidak memakai environment `staging`) |
+| `TEST_USER_PASSWORD` | secret repo-level | password akun uji untuk k6 regression API dan E2E |
 | `STAGING_URL` | variable | origin web staging untuk Playwright E2E |
 | `STAGING_CORE_GATE_ACCESS_TOKEN` | secret | token untuk kontrak Core Part A (atau pakai email/password di bawah) |
 | `STAGING_CORE_GATE_TEST_USER_EMAIL` | secret | akun uji Core Part A |
 | `STAGING_CORE_GATE_TEST_USER_PASSWORD` | secret | password akun uji Core Part A |
-| `STAGING_CORE_GATE_DATABASE_URL` | secret | DSN baca/tulis terbatas untuk verifikasi kontrak |
+| `STAGING_CORE_GATE_DATABASE_URL` | secret | DSN read-only untuk verifikasi kontrak (mis. via tunnel `127.0.0.1:15432`) |
 | `STAGING_GATE_ALLOW_MUTATIONS` | variable | harus `true` agar job kontrak boleh membuat order uji |
 | `STAGING_GATE_CONFIRM` | variable | harus `I_UNDERSTAND_STAGING_TEST_ORDERS` |
 | `STAGING_CORE_GATE_DEVICE_ID` | variable | opsional |
@@ -109,7 +144,7 @@ memakai Midtrans. Jangan menyimpan nilai di repo atau dokumen.
 
 ## 5. Langkah pemilik
 
-1. Pilih topologi (lokal, Tailscale, atau VPS).
+1. Pilih topologi (lokal, Tailscale, VPS, atau Cloudflare Tunnel SSH + DB).
 2. Untuk VPS/Tailscale: provision server sesuai bagian 3, pasang Docker Compose, siapkan
    direktori aplikasi dan reverse proxy TLS.
 3. Buat environment `staging` di GitHub dan isi secret/variable pada bagian 4.

@@ -13,7 +13,8 @@ export const options = {
   },
 };
 
-const BASE = __ENV.K6_BASE_URL || 'https://api.bawain.my.id';
+const RAW_BASE = (__ENV.K6_BASE_URL || 'https://api.bawain.my.id').trim().replace(/\/+$/, '');
+const BASE = RAW_BASE.replace(/\/api\/v1$/i, '');
 const API = `${BASE}/api/v1`;
 const EMAIL = (__ENV.TEST_USER_EMAIL || '').trim();
 const PASSWORD = __ENV.TEST_USER_PASSWORD || '';
