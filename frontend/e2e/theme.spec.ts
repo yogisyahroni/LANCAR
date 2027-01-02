@@ -299,8 +299,8 @@ test('Customer receipt status keeps the same readable status contract @a11y', as
 test('Customer payment-link states retain status meaning and disabled readability in both themes @a11y', async ({ page }) => {
   await installCustomerSessionFixture(page, {
     paymentLinks: [
-      { id: 'PAYMENT-LINK-PAID', status: 'PAID', item_name: 'Paid Fixture', delivery_fee_amount: 2500, dropoff_address: 'Jakarta', expired_at: '2026-12-31T23:59:59.000Z', payment_url: 'https://example.test/paid' },
-      { id: 'PAYMENT-LINK-PENDING', status: 'PENDING', item_name: 'Pending Fixture', delivery_fee_amount: 3500, dropoff_address: 'Depok', expired_at: '2026-12-31T23:59:59.000Z', payment_url: 'https://example.test/pending' },
+      { id: 'PAYMENT-LINK-PAID', status: 'PAID', item_name: 'Paid Fixture', delivery_fee_amount: 2500, dropoff_address: 'Jakarta', expired_at: '2099-12-31T23:59:59.000Z', payment_url: 'https://example.test/paid' },
+      { id: 'PAYMENT-LINK-PENDING', status: 'PENDING', item_name: 'Pending Fixture', delivery_fee_amount: 3500, dropoff_address: 'Depok', expired_at: '2099-12-31T23:59:59.000Z', payment_url: 'https://example.test/pending' },
       { id: 'PAYMENT-LINK-EXPIRED', status: 'EXPIRED', item_name: 'Expired Fixture', delivery_fee_amount: 4500, dropoff_address: 'Bekasi', expired_at: '2026-01-01T00:00:00.000Z', payment_url: 'https://example.test/expired' },
     ],
   })
