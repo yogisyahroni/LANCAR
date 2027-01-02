@@ -55,7 +55,8 @@ func ridePushFixture() (*domain.Order, *mockDeviceTokenRepo, uuid.UUID, uuid.UUI
 	customerID := uuid.New()
 	courierID := uuid.New()
 	order := &domain.Order{
-		ID:              uuid.NewString(),
+		// ID tetap agar UUID acak tidak kebetulan memuat substring nomor telepon 0812.
+		ID:              "11111111-1111-4111-8111-111111111111",
 		OrderNumber:     "RH-20261208-001",
 		CustomerID:      customerID.String(),
 		Status:          domain.StatusAccepted,

@@ -115,7 +115,7 @@ function RateLimitRow({
             type="button"
             onClick={handleSave}
             disabled={saving || !dirty || !validation.ok}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-2 text-sm font-bold text-on-primary transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-primary/50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-2 text-sm font-bold text-on-primary transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-primary/50 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {saving ? (
               <Loader2 size={16} className="animate-spin" aria-hidden="true" />

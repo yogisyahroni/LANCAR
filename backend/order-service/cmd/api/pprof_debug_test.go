@@ -72,7 +72,11 @@ func TestStartPprofServerServesLoopback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			t.Errorf("close pprof response body: %v", err)
+		}
+	}()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("pprof index status = %d, want 200", resp.StatusCode)
 	}

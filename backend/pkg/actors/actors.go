@@ -67,33 +67,45 @@ func NewSchema(t *testing.T, serviceEnv string, ddl ...string) *Schema {
 	if err != nil {
 		t.Fatalf("actors: open admin db: %v", err)
 	}
+	closeAdmin := func() {
+		if err := admin.Close(); err != nil {
+			t.Errorf("actors: close admin db after setup failure: %v", err)
+		}
+	}
 	if err := admin.Ping(); err != nil {
-		_ = admin.Close()
+		closeAdmin()
 		t.Fatalf("actors: ping admin db: %v", err)
 	}
 
 	name := "scenario_" + strings.ReplaceAll(NewUUID(), "-", "")
 	if _, err := admin.Exec("CREATE SCHEMA " + name); err != nil {
-		_ = admin.Close()
+		closeAdmin()
 		t.Fatalf("actors: create schema: %v", err)
+	}
+	dropSchema := func() {
+		if _, err := admin.Exec("DROP SCHEMA " + name + " CASCADE"); err != nil {
+			t.Errorf("actors: drop schema %s after setup failure: %v", name, err)
+		}
 	}
 	dsn, err := withSearchPath(base, name)
 	if err != nil {
-		_, _ = admin.Exec("DROP SCHEMA " + name + " CASCADE")
-		_ = admin.Close()
+		dropSchema()
+		closeAdmin()
 		t.Fatalf("actors: scope dsn: %v", err)
 	}
 	db, err := sql.Open("postgres", dsn)
 	if err != nil {
-		_, _ = admin.Exec("DROP SCHEMA " + name + " CASCADE")
-		_ = admin.Close()
+		dropSchema()
+		closeAdmin()
 		t.Fatalf("actors: open schema db: %v", err)
 	}
 	db.SetMaxOpenConns(8)
 	if err := db.Ping(); err != nil {
-		_ = db.Close()
-		_, _ = admin.Exec("DROP SCHEMA " + name + " CASCADE")
-		_ = admin.Close()
+		if closeErr := db.Close(); closeErr != nil {
+			t.Errorf("actors: close schema pool after setup failure: %v", closeErr)
+		}
+		dropSchema()
+		closeAdmin()
 		t.Fatalf("actors: ping schema db: %v", err)
 	}
 
