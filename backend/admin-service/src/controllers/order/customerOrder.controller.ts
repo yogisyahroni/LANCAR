@@ -20,6 +20,7 @@ import { evaluateOnDemandRealtimeAlerts } from '../../services/realtimeObservabi
 import { buildMapsRouteEtaSnapshot, RouteEtaSnapshot } from '../../services/mapsProviderConfig';
 
 import { enqueueOutboxEvent } from '../../services/eventOutbox';
+import { insertOrderExecutionLeg } from '../../services/orderExecutionLeg';
 import {
   createOrderCallSession,
   endOrderCallSession,
@@ -54,8 +55,6 @@ import {
   updateWebhookAuditEvent,
   verifyMidtransSignature,
 } from '../../security/webhookSecurity';
-
-
 
 
 import {
@@ -821,6 +820,7 @@ export const createCustomerOrder = async (req: Request, res: Response): Promise<
 
         const result = await client.query(insertQuery, values);
         const newOrder = result.rows[0];
+        await insertOrderExecutionLeg(client, newOrder.id);
 
         // Persist the server-calculated quote snapshot and the client-visible
         // quote identity together with the order. The client total is never

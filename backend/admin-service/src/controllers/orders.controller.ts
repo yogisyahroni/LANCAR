@@ -4,6 +4,7 @@ import { db, readDb } from '../db';
 import { securityLog } from '../security/logRedaction';
 import { withCanonicalOrderContract } from '../services/orderContract';
 import { recordExactLocationAccess } from '../services/geoPrivacy';
+import { insertOrderExecutionLeg } from '../services/orderExecutionLeg';
 
 const STUCK_REASON_SQL = `
   CASE
@@ -845,13 +846,12 @@ export const createOrder = async (req: Request, res: Response): Promise<void> =>
       INSERT INTO orders (customer_id, pickup_address, delivery_address, total_price_idr, model, status, created_at)
       VALUES ($1, $2, $3, $4, $5, 'pending', NOW()) RETURNING *
     `, [customer_id, pickup_address, delivery_address, total_price_idr, 'p2p']);
-
+    await insertOrderExecutionLeg(client, result.rows[0].id);
     const adminId = getActorId(req);
     await client.query(`
       INSERT INTO order_events (order_id, user_id, event_type, description)
       VALUES ($1, $2, 'created', 'Manual order created by admin')
     `, [result.rows[0].id, adminId]);
-
     await client.query('COMMIT');
     res.status(201).json(result.rows[0]);
   } catch (error: any) {

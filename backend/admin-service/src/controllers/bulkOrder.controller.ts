@@ -7,6 +7,7 @@ import { redis } from '../redis';
 import { createSnapTransaction, getMidtransClientKey, getMidtransSnapJsUrl } from '../midtrans';
 import { calculateServiceSettlement, customerFacingService, DeliveryServiceProduct, findDeliveryServiceByCode } from './deliveryServices.controller';
 import { buildMapsRouteEtaSnapshot, buildMapsMultiWaypointRouteEtaSnapshot, geocodeAddress, RouteEtaSnapshot } from '../services/mapsProviderConfig';
+import { insertOrderExecutionLeg } from '../services/orderExecutionLeg';
 
 const normalizePhoneForPrivateLookup = (value: any) => {
   let digits = String(value || '').replace(/\D/g, '');
@@ -24,14 +25,12 @@ const phoneHashSecret = () => {
   if (configured) return configured;
   return process.env.NODE_ENV === 'production' ? '' : 'development-only-recipient-phone-hash-secret';
 };
-
 const hashPhoneForPrivateLookup = (value: any) => {
   const phone = normalizePhoneForPrivateLookup(value);
   const secret = phoneHashSecret();
   if (!phone || !secret) return null;
   return crypto.createHmac('sha256', secret).update(phone).digest('hex');
 };
-
 const getOwnedBulkJob = async (jobId: string, customerId?: string) => {
   if (!customerId) return null;
   const raw = await redis.get(jobId);
@@ -869,6 +868,7 @@ export const processBulkPayment = async (req: Request, res: Response): Promise<v
 
       const result = await client.query(insertQuery, values);
       const orderId = result.rows[0].id;
+      await insertOrderExecutionLeg(client, orderId);
       createdOrders.push(result.rows[0]);
 
       // Phase 2: Create Payment Link for this order directly
