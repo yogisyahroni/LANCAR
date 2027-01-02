@@ -42,7 +42,7 @@ import {
   testMapsRuntimeCredentialInput,
   validateStoredMapsRuntimeCredential,
 } from '../services/mapsRuntimeCredentials';
-
+import { attachRateLimitMetadata, formatConfigAuditReason, validateSystemConfigUpdate } from '../services/rateLimitConfig';
 export const getSystemConfigs = async (req: Request, res: Response) => {
   try {
     const category = req.query.category as string;
@@ -57,7 +57,7 @@ export const getSystemConfigs = async (req: Request, res: Response) => {
     query += ' ORDER BY key ASC';
 
     const result = await readDb.query(query, values);
-    res.json(result.rows);
+    res.json(result.rows.map((row: any) => attachRateLimitMetadata(row)));
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -422,10 +422,10 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
   const { value, description, category } = req.body;
   
   console.log(`[updateSystemConfig] key: ${key}, value: ${value}`);
-
-  if (typeof value === 'number' && isNaN(value)) {
-    securityLog.error(`[updateSystemConfig] ERROR: Invalid config value (NaN) for key=${key}`);
-    res.status(400).json({ error: 'Invalid config value: NaN' });
+  const validation = validateSystemConfigUpdate(key, value);
+  if (!validation.ok) {
+    securityLog.error(`[updateSystemConfig] ERROR: Invalid config value for key=${key}`);
+    res.status(400).json({ error: validation.error });
     return;
   }
 
@@ -452,14 +452,14 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
     await client.query(
       `INSERT INTO feature_flag_logs (key, is_enabled, updated_by, change_reason, config, category) 
        VALUES ($1, $2, $3, $4, $5, $6)`,
-      [`config:${key}`, true, changedBy, `Updated system config: ${key}`, JSON.stringify(value), category || oldConfig.category || 'general']
+      [`config:${key}`, true, changedBy, formatConfigAuditReason(key, oldConfig.value, value), JSON.stringify(value), category || oldConfig.category || 'general']
     );
 
     await client.query('COMMIT');
 
     getIO().emit('config:changed', { key, value, updated_at: new Date() });
 
-    res.json(updateRes.rows[0]);
+    res.status(200).json(updateRes.rows[0]);
   } catch (error: any) {
     securityLog.error(`[updateSystemConfig] FATAL ERROR: ${error.message}`, error.stack);
     await client.query('ROLLBACK');

@@ -128,9 +128,12 @@ func LimitByIP(rdb interface{ Close() error }) func(http.HandlerFunc) http.Handl
 }
 
 // LimitOrderCreation applies rate limit for order creation keyed by user_id.
-func LimitOrderCreation(rdb interface{ Close() error }) func(http.HandlerFunc) http.HandlerFunc {
+func LimitOrderCreation(rdb interface{ Close() error }, sources ...configSource) func(http.HandlerFunc) http.HandlerFunc {
 	client := assertRedis(rdb)
-	limiter := NewRateLimiter(client, policyOrderCreation)
+	var source configSource
+	if len(sources) > 0 {
+		source = sources[0]
+	}
 	return func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			ctx := r.Context()
@@ -140,14 +143,23 @@ func LimitOrderCreation(rdb interface{ Close() error }) func(http.HandlerFunc) h
 				userID = realClientIP(r)
 			}
 
-			allowed, _, retryAfter := limiter.allow(ctx, userID)
+			policy := resolveOrderCreationPolicy(ctx, source)
+			limiter := &RateLimiter{rdb: client, policy: policy}
+			allowed, current, retryAfter := limiter.allow(ctx, userID)
+
+			w.Header().Set("X-RateLimit-Limit", strconv.Itoa(policy.maxRequests))
+			w.Header().Set("X-RateLimit-Remaining", strconv.Itoa(max(0, policy.maxRequests-current)))
 
 			if !allowed {
-				w.Header().Set("Retry-After", strconv.Itoa(int(retryAfter.Seconds())))
+				seconds := int(retryAfter.Seconds())
+				if seconds < 1 {
+					seconds = 1
+				}
+				w.Header().Set("Retry-After", strconv.Itoa(seconds))
 				correlationID := GetCorrelationID(ctx)
 				WriteError(w, http.StatusTooManyRequests,
 					"ERR_ORDER_RATE_LIMIT",
-					fmt.Sprintf("Order creation is limited. Please wait %d seconds before creating a new order.", int(retryAfter.Seconds())),
+					fmt.Sprintf("Order creation is limited. Please wait %d seconds before creating a new order.", seconds),
 					correlationID,
 				)
 				return

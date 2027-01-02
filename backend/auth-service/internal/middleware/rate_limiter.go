@@ -137,17 +137,17 @@ func (p rateLimitPolicy) resolve(ctx context.Context) rateLimitPolicy {
 		window = p.defaultWindow
 	}
 
+	p.maxRequests, p.window = normalizeRateLimitPolicy(p.maxKey, p.windowKey, maxRequests, window)
 	if policyCacheTTL > 0 {
 		policyCacheMu.Lock()
 		policyCache[cacheKey] = cachedPolicy{
-			max:       maxRequests,
-			window:    window,
+			max:       p.maxRequests,
+			window:    p.window,
 			expiresAt: time.Now().Add(policyCacheTTL),
 		}
 		policyCacheMu.Unlock()
 	}
 
-	p.maxRequests, p.window = maxRequests, window
 	return p
 }
 

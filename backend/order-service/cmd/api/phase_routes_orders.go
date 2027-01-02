@@ -15,7 +15,7 @@ func (a *app) phaseOrderRoutes() {
 	a.mux.HandleFunc("/api/v1/orders", middleware.BaseChain(middleware.AuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			// Apply rate limit to order creation
-			middleware.RequireIdempotencyKey(a.writeDB, "order.create", middleware.LimitOrderCreation(a.rdb)(middleware.ValidateBody(domain.CreateOrderRequest{})(a.orderHandler.CreateOrder))).ServeHTTP(w, r)
+			middleware.RequireIdempotencyKey(a.writeDB, "order.create", middleware.LimitOrderCreation(a.rdb, a.configRepo)(middleware.ValidateBody(domain.CreateOrderRequest{})(a.orderHandler.CreateOrder))).ServeHTTP(w, r)
 		} else if r.Method == http.MethodGet {
 			// Apply global IP rate limit to order listing to prevent enumeration
 			middleware.LimitByIP(a.rdb)(a.orderHandler.ListOrders).ServeHTTP(w, r)
@@ -29,7 +29,7 @@ func (a *app) phaseOrderRoutes() {
 		middleware.LimitByIP(a.rdb)(middleware.ValidateBody(domain.CreateFoodOrderRequest{})(a.orderHandler.QuoteFoodOrder)),
 	)))
 	a.mux.HandleFunc("/api/v1/orders/food", middleware.BaseChain(middleware.AuthMiddleware(
-		middleware.RequireIdempotencyKey(a.writeDB, "food_order.create", middleware.LimitOrderCreation(a.rdb)(middleware.ValidateBody(domain.CreateFoodOrderRequest{})(a.orderHandler.CreateFoodOrder))),
+		middleware.RequireIdempotencyKey(a.writeDB, "food_order.create", middleware.LimitOrderCreation(a.rdb, a.configRepo)(middleware.ValidateBody(domain.CreateFoodOrderRequest{})(a.orderHandler.CreateFoodOrder))),
 	)))
 
 	// GLOB-2026-008: server-authoritative experiment assignment and explicit
@@ -105,7 +105,7 @@ func (a *app) phaseOrderRoutes() {
 
 	a.mux.HandleFunc("/api/v1/orders/detail", middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.orderHandler.GetOrder))))
 	a.mux.HandleFunc("/api/v1/orders/reorder-info", middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.orderHandler.ReorderCheck))))
-	a.mux.HandleFunc("/api/v1/orders/bulk", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "order.bulk_create", middleware.LimitOrderCreation(a.rdb)(middleware.ValidateBody(domain.CreateBulkOrderRequest{})(a.orderHandler.CreateBulkOrder))))))
+	a.mux.HandleFunc("/api/v1/orders/bulk", middleware.BaseChain(middleware.AuthMiddleware(middleware.RequireIdempotencyKey(a.writeDB, "order.bulk_create", middleware.LimitOrderCreation(a.rdb, a.configRepo)(middleware.ValidateBody(domain.CreateBulkOrderRequest{})(a.orderHandler.CreateBulkOrder))))))
 	// WP-10: metode ditegakkan di lapisan rute; kontrak OpenAPI handler
 	// (internal/handler/docs/swagger.json) mencatat GET untuk /orders/poll.
 	a.mux.HandleFunc("/api/v1/orders/poll", middleware.RequireMethod(http.MethodGet, middleware.BaseChain(middleware.AuthMiddleware(middleware.LimitByIP(a.rdb)(a.orderHandler.PollOrderUpdates)))))

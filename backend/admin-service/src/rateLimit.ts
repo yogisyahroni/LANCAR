@@ -1,5 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { redis } from './redis';
+import { readRateLimitPolicy } from './rateLimitConfigReader';
+import { resolveRetryAfterSeconds, setRateLimitHeaders } from './rateLimitHeaders';
 
 const MAX_TOGGLES_PER_HOUR = 10;
 const WINDOW_SECONDS = 3600; // 1 hour
@@ -91,23 +93,31 @@ export const toggleRateLimiter = async (req: Request, res: Response, next: NextF
   }
 };
 
-export const createMobileCourierMutationRateLimiter = (scope: string) => async (req: Request, res: Response, next: NextFunction) => {
+export const createMobileCourierMutationRateLimiter = (scope: string, configPrefix?: string) => async (req: Request, res: Response, next: NextFunction) => {
   try {
     if (!req.user?.id) {
       res.status(401).json({ success: false, data: null, message: 'Unauthorized', code: 'ERR_UNAUTHORIZED' });
       return;
     }
 
+    const configured = configPrefix ? await readRateLimitPolicy(configPrefix) : null;
+    const limit = configured?.limit ?? mobileCourierMutationLimit;
+    const windowSeconds = configured?.windowSeconds ?? MOBILE_COURIER_MUTATION_WINDOW_SECONDS;
+
     const key = `rate_limit:mobile_courier:${scope}:${req.user.id}`;
     const current = await redis.get(key);
     const currentCount = current ? Number.parseInt(current, 10) : 0;
+    const afterCount = (Number.isFinite(currentCount) ? currentCount : 0) + 1;
+    setRateLimitHeaders(res, limit, limit - afterCount);
 
-    if (Number.isFinite(currentCount) && currentCount >= mobileCourierMutationLimit) {
+    if (Number.isFinite(currentCount) && currentCount >= limit) {
+      const retryAfter = await resolveRetryAfterSeconds(key, windowSeconds);
+      setRateLimitHeaders(res, limit, 0, retryAfter);
       res.status(429).json({
         success: false,
         data: {
-          limit: mobileCourierMutationLimit,
-          window_seconds: MOBILE_COURIER_MUTATION_WINDOW_SECONDS,
+          limit,
+          window_seconds: windowSeconds,
         },
         message: 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.',
         code: 'ERR_RATE_LIMITED',
@@ -118,7 +128,7 @@ export const createMobileCourierMutationRateLimiter = (scope: string) => async (
     const multi = redis.multi();
     multi.incr(key);
     if (!current) {
-      multi.expire(key, MOBILE_COURIER_MUTATION_WINDOW_SECONDS);
+      multi.expire(key, windowSeconds);
     }
 
     await multi.exec();
@@ -183,7 +193,7 @@ export const createAuthenticatedMutationRateLimiter = (
 };
 
 export const courierOfferRateLimiter = createMobileCourierMutationRateLimiter('offer');
-export const courierProofRateLimiter = createMobileCourierMutationRateLimiter('proof');
+export const courierProofRateLimiter = createMobileCourierMutationRateLimiter('proof', 'rate_limit.pod_upload');
 export const courierFaceRateLimiter = createMobileCourierMutationRateLimiter('face');
 export const communicationMessageRateLimiter = createAuthenticatedMutationRateLimiter(
   'communication_message',

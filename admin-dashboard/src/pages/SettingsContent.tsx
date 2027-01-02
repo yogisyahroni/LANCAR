@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Save } from 'lucide-react'
+import { Save, ShieldCheck } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
@@ -17,10 +17,12 @@ import { ParametersPanel } from './settings/parameters';
 import { SecurityPanel } from './settings/security';
 import { TeamPanel } from './settings/team';
 import { AuditLogsPanel } from './settings/auditlogs';
+import { RateLimitsPanel } from './settings/ratelimits';
 
 export function SettingsContent() {
   const data = useSettingsData();
-  const { activeTab, setActiveTab, queryClient, tabs } = data;
+  const { activeTab, setActiveTab, queryClient, tabs: baseTabs } = data;
+  const tabs = [...baseTabs, { id: 'Rate Limits', icon: ShieldCheck }];
   return (
     <div className="space-y-8 animate-in">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -93,6 +95,9 @@ export function SettingsContent() {
             )}
             {activeTab === 'Security' && (
               <SecurityPanel data={data} />
+            )}
+            {activeTab === 'Rate Limits' && (
+              <RateLimitsPanel data={data} />
             )}
             {activeTab === 'Team' && (
               <TeamPanel data={data} />

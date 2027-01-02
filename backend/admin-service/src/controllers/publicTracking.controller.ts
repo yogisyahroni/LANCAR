@@ -2,17 +2,12 @@ import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { readDb } from '../db';
 import { redis } from '../redis';
+import { readRateLimitPolicy } from '../rateLimitConfigReader';
+import { resolveRetryAfterSeconds, setRateLimitHeaders } from '../rateLimitHeaders';
 import { customerOrderStatusLabel } from './order/statusLabels';
 
-// ─── Rate limiting (aggressive, IP-based: 20 req/min/IP) ─────────────────────
-// Mirrors the redis limiter pattern in src/rateLimit.ts (publicEndpointRateLimiter)
-// but per-minute instead of per-hour because cek-resi is an interactive lookup.
-const TRACKING_PUBLIC_LIMIT = (() => {
-  const parsed = Number.parseInt(process.env.TRACKING_PUBLIC_RATE_LIMIT_PER_MINUTE || '', 10);
-  return Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 120) : 20;
-})();
-const TRACKING_PUBLIC_WINDOW_SECONDS = 60;
-
+// Public tracking is an interactive lookup keyed by IP. Limits come from
+// system_configs so operators can tune them without a deploy.
 export const publicTrackingRateLimiter = async (
   req: Request,
   res: Response,
@@ -21,16 +16,22 @@ export const publicTrackingRateLimiter = async (
   try {
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
     const key = `rate_limit:tracking_public:${ip}`;
+    const { limit, windowSeconds } = await readRateLimitPolicy('rate_limit.public_tracking');
 
     const current = await redis.get(key);
     const currentCount = current ? Number.parseInt(current, 10) : 0;
+    const afterCount = (Number.isFinite(currentCount) ? currentCount : 0) + 1;
+    setRateLimitHeaders(res, limit, limit - afterCount);
 
-    if (Number.isFinite(currentCount) && currentCount >= TRACKING_PUBLIC_LIMIT) {
+    if (Number.isFinite(currentCount) && currentCount >= limit) {
+      const retryAfter = await resolveRetryAfterSeconds(key, windowSeconds);
+      setRateLimitHeaders(res, limit, 0, retryAfter);
       res.status(429).json({
         success: false,
         error: 'Too Many Requests',
         message: 'Terlalu banyak percobaan lacak resi. Silakan coba beberapa saat lagi.',
         code: 'ERR_RATE_LIMITED',
+        data: { limit, window_seconds: windowSeconds },
       });
       return;
     }
@@ -38,13 +39,13 @@ export const publicTrackingRateLimiter = async (
     const multi = redis.multi();
     multi.incr(key);
     if (!current) {
-      multi.expire(key, TRACKING_PUBLIC_WINDOW_SECONDS);
+      multi.expire(key, windowSeconds);
     }
     await multi.exec();
 
     next();
   } catch (error) {
-    // Redis failure must not take down a public read-only endpoint.
+    // Redis or config failure must not take down a public read-only endpoint.
     console.error('Public tracking rate limiter error:', error);
     next();
   }

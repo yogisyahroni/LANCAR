@@ -467,10 +467,10 @@ func main() {
 	// API v1 — Courier Endpoints (requires JWT auth)
 	// ─────────────────────────────────────────────
 	mux.HandleFunc("/api/v1/couriers/register", middleware.MobileAuthIntegrityChain(repo, repo, handler.RequireMethod(http.MethodPost, h.RegisterCourier)))
-	mux.HandleFunc("/api/v1/couriers/documents", middleware.MobileAuthIntegrityChain(repo, repo, handler.RequireMethod(http.MethodPost, h.UploadCourierDocument)))
+	mux.HandleFunc("/api/v1/couriers/documents", middleware.MobileAuthIntegrityChain(repo, repo, middleware.LimitKTPUpload(rdb)(handler.RequireMethod(http.MethodPost, h.UploadCourierDocument))))
 	mux.HandleFunc("/api/v1/couriers/me", middleware.MobileAuthIntegrityChain(repo, repo, h.GetCourierProfile))
 	mux.HandleFunc("/api/v1/couriers/verify-liveness", middleware.MobileAuthIntegrityChain(repo, repo, handler.RequireMethod(http.MethodPost, h.VerifyLiveness)))
-	mux.HandleFunc("/api/v1/couriers/verify-ktp", middleware.MobileAuthIntegrityChain(repo, repo, handler.RequireMethod(http.MethodPost, h.VerifyKTP)))
+	mux.HandleFunc("/api/v1/couriers/verify-ktp", middleware.MobileAuthIntegrityChain(repo, repo, middleware.LimitKTPUpload(rdb)(handler.RequireMethod(http.MethodPost, h.VerifyKTP))))
 	mux.HandleFunc("/api/v1/couriers/local-security-log", middleware.MobileAuthIntegrityChain(repo, repo, h.LogLocalSecurity))
 
 	// ─────────────────────────────────────────────
