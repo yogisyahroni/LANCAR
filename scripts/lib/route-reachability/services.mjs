@@ -4,31 +4,41 @@
 // karena tiga cacat pengukuran pernah lahir dari sini: model rewrite gateway
 // belum ada, pola HandleFunc terlalu sempit, dan klasifikasi belum memisahkan
 // dua kelas kegagalan.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './paths.mjs';
 import { walk } from './walk.mjs';
 
 // Service yang pendaftaran rutenya ikut dipindai. Yang tidak ada di sini akan
-// menghasilkan UNKNOWN, bukan "aman" — daftar ini harus ditambah, bukan
+// menghasilkan UNKNOWN, bukan "aman" - daftar ini harus ditambah, bukan
 // diam-diam dianggap terjangkau.
 export const SERVICE_SOURCES = {
   'order-service': ['backend/order-service/cmd/api'],
   'auth-service': ['backend/auth-service/cmd/api'],
   'payment-service': ['backend/payment-service/cmd/api'],
-  'admin-service': ['backend/admin-service/src/routes'],
+  // routes.ts memasang rute langsung (mis. /api/v1/public/location-requests)
+  // di samping sub-router di src/routes/.
+  'admin-service': ['backend/admin-service/src/routes', 'backend/admin-service/src/routes.ts'],
   // WP-02: ads-service owns the whole '/api/v1/ads' + '/api/v1/admin/ads'
   // surface (backend/ads-service/cmd/api/routes.go:86-107). Without it these
   // calls are reported UNKNOWN, which reads as "not measured" rather than
-  // "reachable" — the same false calm the gate exists to prevent.
+  // "reachable" - the same false calm the gate exists to prevent.
   'ads-service': ['backend/ads-service/cmd/api'],
+  // Gateway meneruskan ke sebelas service; semuanya harus dipindai supaya
+  // panggilan yang benar-benar dilayani tidak berakhir UNKNOWN.
+  'merchant-service': ['backend/merchant-service/cmd/api'],
+  'search-service': ['backend/search-service/cmd/api'],
+  'developer-platform-service': ['backend/developer-platform-service/cmd/api'],
+  'support-ai-service': ['backend/support-ai-service/cmd/api'],
+  'routing-service': ['backend/routing-service/main.go'],
+  'ml-service': ['backend/ml-service/main.py'],
 };
 
 const ROUTE_LITERAL = [
   // Go 1.22 mux. Pola ini sengaja longgar: bentuk ber-metode
   // (`"POST /api/..."`) dan tanpa metode (`"/api/..."`) harus sama-sama
   // tertangkap. Versi pertama memakai `(?:"[A-Z]+ )?"` di depan dan
-  // melewatkan rute yang ditulis dengan awalan `a.mux.HandleFunc(` — selisih
+  // melewatkan rute yang ditulis dengan awalan `a.mux.HandleFunc(` - selisih
   // 45 vs 48 rute di phase_routes_courier.go, dan itu membuat rute nyata
   // tampak "tidak terjangkau". Metode dibuang saat menormalkan.
   /HandleFunc\(\s*"((?:[A-Z]+ )?\/[^"]*)"/g,
@@ -45,7 +55,7 @@ export function stripMethod(p) {
 
 // Gateway MEMBUANG prefiks sebelum meneruskan ke sebagian service. Tanpa model
 // ini, setiap route yang terdaftar tanpa prefiks akan tampak "tidak
-// terjangkau" — cacat pengukuran, bukan temuan aplikasi. Setiap aturan di bawah
+// terjangkau" - cacat pengukuran, bukan temuan aplikasi. Setiap aturan di bawah
 // diambil dari berkas gateway dan menyebut sumbernya; yang tidak tercatat di
 // sini berarti rute diteruskan apa adanya.
 export const REWRITES = {
@@ -87,13 +97,26 @@ export function normalize(p) {
   return out || '/';
 }
 
+function sourceFiles(entry) {
+  const full = path.join(ROOT, entry);
+  if (!existsSync(full)) return [];
+  if (statSync(full).isFile()) return [full];
+  return walk(full, ['.go', '.ts', '.py']);
+}
+
 export function registeredPaths() {
   const map = {};
   for (const [service, dirs] of Object.entries(SERVICE_SOURCES)) {
     const set = new Set();
     for (const dir of dirs) {
-      for (const file of walk(path.join(ROOT, dir), ['.go', '.ts'])) {
-        if (file.endsWith('_test.go') || file.endsWith('.test.ts')) continue;
+      for (const file of sourceFiles(dir)) {
+        if (
+          file.endsWith('_test.go') ||
+          file.endsWith('.test.ts') ||
+          /(^|[\\/])test_[^\\/]*\.py$/.test(file)
+        ) {
+          continue;
+        }
         const text = readFileSync(file, 'utf8');
         for (const re of ROUTE_LITERAL) {
           re.lastIndex = 0;
@@ -140,7 +163,10 @@ function segmentsMatch(clientPath, registeredPath) {
 export function registeredIn(registered, service, routePath) {
   const set = registered[service];
   if (!set) return false;
-  const want = normalize(upstreamPath(service, routePath));
+  return matchesRegisteredSet(set, normalize(upstreamPath(service, routePath)));
+}
+
+function matchesRegisteredSet(set, want) {
   if (set.has(want)) return true;
   for (const candidate of set) {
     if (candidate.endsWith('/*')) {
@@ -160,20 +186,54 @@ export function registeredIn(registered, service, routePath) {
   return false;
 }
 
-// Klasifikasi satu panggilan klien. Dipisah agar bisa diuji tanpa menyentuh
-// repo — gerbang yang tidak bisa gagal bukan gerbang (AGENTS.md 31.1).
-export function classifyReachability(routePath, policies, registered) {
-  const policy = policies.find((p) => p.matches(routePath));
-  const gateway = policy ? policy.serviceName : null;
+export const NO_ROUTE_GATEWAY = '(tidak ada route gateway)';
 
-  if (!gateway) return { status: 'UNKNOWN', gateway: '(tidak ada policy)', elsewhere: [] };
-  if (!registered[gateway]) return { status: 'UNKNOWN', gateway, elsewhere: [] };
-  if (registeredIn(registered, gateway, routePath)) {
-    return { status: 'TERJANGKAU', gateway, elsewhere: [] };
+// Klasifikasi satu panggilan klien memakai model gateway eksplisit. Array
+// `directProxyPolicies` sengaja ditolak: itu hanya middleware resilience dan
+// bukan routing (lihat backend/api-gateway/src/resilience/directProxy.ts).
+export function classifyReachability(routePath, gateway, registered, method = 'GET') {
+  if (!gateway || typeof gateway.resolve !== 'function') {
+    throw new Error('classifyReachability butuh model gateway eksplisit, bukan directProxyPolicies');
   }
-
+  const route = gateway.resolve(normalize(routePath), method);
+  if (!route) {
+    const handlers = Object.keys(registered)
+      .filter((s) => registeredIn(registered, s, routePath))
+      .sort();
+    const reason =
+      handlers.length > 0
+        ? `tidak ada route/proxy gateway (Express 404); handler terdaftar di ${handlers.join(', ')}; ` +
+          'tindakan: tambahkan route gateway atau matikan pemanggil (di luar cakupan WP-02)'
+        : 'tidak ada route/proxy gateway (Express 404) dan handler tidak ada di service mana pun; ' +
+          'tindakan: bangun endpoint atau matikan pemanggil';
+    return {
+      status: 'UNKNOWN',
+      gateway: NO_ROUTE_GATEWAY,
+      upstream: normalize(routePath),
+      elsewhere: [],
+      handlers,
+      reason,
+    };
+  }
+  const gatewayName = route.service;
+  const upstream = normalize(route.upstream);
+  if (!registered[gatewayName]) {
+    return {
+      status: 'UNKNOWN',
+      gateway: gatewayName,
+      upstream,
+      elsewhere: [],
+      handlers: [],
+      reason:
+        `service tujuan ${gatewayName} belum masuk SERVICE_SOURCES di skrip - ` +
+        'tambahkan, jangan dianggap terjangkau',
+    };
+  }
+  if (matchesRegisteredSet(registered[gatewayName], upstream)) {
+    return { status: 'TERJANGKAU', gateway: gatewayName, upstream, elsewhere: [] };
+  }
   const elsewhere = Object.keys(registered)
-    .filter((s) => s !== gateway && registeredIn(registered, s, routePath))
+    .filter((s) => s !== gatewayName && registeredIn(registered, s, routePath))
     .sort();
-  return { status: 'TIDAK_TERJANGKAU', gateway, elsewhere };
+  return { status: 'TIDAK_TERJANGKAU', gateway: gatewayName, upstream, elsewhere };
 }

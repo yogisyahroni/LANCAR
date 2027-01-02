@@ -2,13 +2,17 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { ROOT, REPORT, BASELINE } from './paths.mjs';
-import { normalize } from './services.mjs';
+import { NO_ROUTE_GATEWAY, normalize } from './services.mjs';
 
 export const STATUSES = ['TERJANGKAU', 'TIDAK_TERJANGKAU', 'UNKNOWN'];
 
-export function buildRows(calls, policies, classify) {
+export function buildRows(calls, model, classify) {
   const rows = calls.map((call) => {
-    const { status, gateway, elsewhere } = classify(call.routePath, policies);
+    const { status, gateway, elsewhere, reason, handlers } = classify(
+      call.routePath,
+      model,
+      call.method,
+    );
     return {
       client: call.client,
       method: call.method,
@@ -16,6 +20,8 @@ export function buildRows(calls, policies, classify) {
       gateway,
       status,
       elsewhere,
+      handlers: handlers || [],
+      reason: reason || '',
       sources: [...call.sources].sort().slice(0, 3),
     };
   });
@@ -42,7 +48,7 @@ export function offenderKeys(offenders) {
 
 export function renderReport(rows, { byStatus, offenders, unknown }) {
   const lines = [];
-  lines.push('# ROUTE REACHABILITY — panggilan klien vs jalur gateway ke service');
+  lines.push('# ROUTE REACHABILITY - panggilan klien vs jalur gateway ke service');
   lines.push('');
   lines.push('Dibangkitkan `scripts/route_reachability.mjs`. **Jangan disunting tangan.**');
   lines.push('');
@@ -87,21 +93,21 @@ export function renderReport(rows, { byStatus, offenders, unknown }) {
   lines.push('');
   lines.push('## UNKNOWN (butuh penyelesaian tertulis)');
   lines.push('');
-  const unknownByTarget = unknown.reduce((acc, r) => {
-    acc[r.gateway] = (acc[r.gateway] || 0) + 1;
-    return acc;
-  }, {});
   if (unknown.length === 0) {
     lines.push('Tidak ada.');
   } else {
-    lines.push('| Tujuan menurut gateway | Jumlah | Penyelesaian |');
-    lines.push('|---|---|---|');
-    for (const [target, count] of Object.entries(unknownByTarget).sort()) {
-      const reason =
-        target === '(tidak ada policy)'
-          ? 'path tidak cocok dengan policy mana pun — perlu policy baru atau path memang bukan milik gateway'
-          : 'service tujuan belum masuk daftar `SERVICE_SOURCES` di skrip — tambahkan, jangan dianggap terjangkau';
-      lines.push(`| ${target} | ${count} | ${reason} |`);
+    lines.push('| Klien | Metode | Path | Gateway | Handler terdaftar di | Penyelesaian |');
+    lines.push('|---|---|---|---|---|---|');
+    for (const r of unknown) {
+      const handlerText =
+        r.gateway === NO_ROUTE_GATEWAY
+          ? r.handlers.length > 0
+            ? r.handlers.join(', ')
+            : '**tidak ada di mana pun**'
+          : '-';
+      lines.push(
+        `| ${r.client} | ${r.method} | \`${r.path}\` | ${r.gateway} | ${handlerText} | ${r.reason} |`,
+      );
     }
   }
   lines.push('');
@@ -111,7 +117,7 @@ export function renderReport(rows, { byStatus, offenders, unknown }) {
   for (const client of clients) {
     const subset = rows.filter((r) => r.client === client);
     const ok = subset.filter((r) => r.status === 'TERJANGKAU').length;
-    lines.push(`### ${client} — ${ok}/${subset.length} TERJANGKAU`);
+    lines.push(`### ${client} - ${ok}/${subset.length} TERJANGKAU`);
     lines.push('');
     const bad = subset.filter((r) => r.status !== 'TERJANGKAU');
     if (bad.length === 0) {
@@ -161,18 +167,35 @@ export function checkAgainstBaseline(currentKeys, baselinePath = BASELINE) {
   return 0;
 }
 
-export function writeArtifacts(rendered, currentKeys) {
-  if (!existsSync(path.dirname(REPORT))) mkdirSync(path.dirname(REPORT), { recursive: true });
-  writeFileSync(REPORT, rendered, 'utf8');
+export function writeArtifacts(
+  rendered,
+  currentKeys,
+  { reportFile = REPORT, baselineFile = BASELINE } = {},
+) {
+  if (!existsSync(path.dirname(reportFile))) mkdirSync(path.dirname(reportFile), { recursive: true });
+  writeFileSync(reportFile, rendered, 'utf8');
+  // Baseline hanya boleh turun: offender baru tetap dilaporkan, tetapi tidak
+  // pernah masuk baseline tanpa persetujuan LEAD.
+  const previous = existsSync(baselineFile)
+    ? JSON.parse(readFileSync(baselineFile, 'utf8')).offenders || []
+    : currentKeys;
+  const kept = currentKeys.filter((key) => previous.includes(key));
+  const added = currentKeys.filter((key) => !previous.includes(key));
+  if (added.length > 0) {
+    console.warn(
+      `baseline tidak dinaikkan; ${added.length} offender baru dicatat di laporan saja`,
+    );
+  }
   writeFileSync(
-    BASELINE,
+    baselineFile,
     JSON.stringify(
-      { _comment: 'Diisi scripts/route_reachability.mjs; hanya boleh turun.', offenders: currentKeys },
+      { _comment: 'Diisi scripts/route_reachability.mjs; hanya boleh turun.', offenders: kept },
       null,
       2,
     ) + '\n',
     'utf8',
   );
+  return { kept, added };
 }
 
 export function reportPath() {

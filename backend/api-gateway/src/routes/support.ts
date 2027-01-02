@@ -125,6 +125,13 @@ export function registerSupportRoutes(app: Express, deps: GatewayDeps) {
   // S-AG-01 FIX: authenticateCustomerApi removed — see comment at line 300.
   // Admin-service requireMobileOrWebAuth validates both cookies and JWTs against the DB.
   // Protected by customerMobileBreaker (10 failures / 30s window, half-open after 15s).
+  // Customer bank profile is a cookie-or-JWT route served by admin-service.
+  app.use(proxyWithResilience(
+    ADMIN_SERVICE_URL,
+    adminBreaker,
+    adminBulkhead,
+    (pathname: string) => pathname === '/api/v1/profile/bank',
+  ));
   app.use(createProxyMiddleware({
     pathFilter: '/api/v1/customer',
     target: ADMIN_SERVICE_URL,
@@ -210,7 +217,17 @@ export function registerSupportRoutes(app: Express, deps: GatewayDeps) {
       pathname.startsWith('/api/v1/courier/capabilities') ||
       pathname.startsWith('/api/v1/courier/training') ||
       pathname.startsWith('/api/v1/courier/safety-events') ||
-      pathname.startsWith('/api/v1/courier/trip-share'),
+      pathname.startsWith('/api/v1/courier/trip-share') ||
+      pathname === '/api/v1/orders/pod/upload' ||
+      pathname.startsWith('/api/v1/courier/service-report/proof') ||
+      pathname.startsWith('/api/v1/courier/enforcement/appeals') ||
+      pathname.startsWith('/api/v1/courier/identity/documents') ||
+      pathname.startsWith('/api/v1/courier/market-eligibility') ||
+      pathname.startsWith('/api/v1/courier/roadside/vehicle-verification') ||
+      pathname.startsWith('/api/v1/courier/routes/active-plan') ||
+      pathname.startsWith('/api/v1/courier/service-preferences/') ||
+      pathname === '/api/v1/courier/service-price' ||
+      pathname.startsWith('/api/v1/courier/service-prices'),
     target: ADMIN_SERVICE_URL,
     changeOrigin: true,
     on: {

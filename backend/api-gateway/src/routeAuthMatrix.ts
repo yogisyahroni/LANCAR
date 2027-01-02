@@ -257,6 +257,10 @@ export const GATEWAY_ROUTE_AUTH_MATRIX: GatewayRouteRule[] = [
     matches: prefix('/api/v1/admin'),
   },
   {
+    id: 'ride-admin-api', requirement: 'admin-session-or-jwt',
+    matches: (method, path) => prefix('/api/v1/ride/abuse')(method, path) || prefix('/api/v1/ride/incentive-holds')(method, path),
+  },
+  {
     id: 'web-session-routes',
     requirement: 'web-session-or-jwt',
     matches: prefix('/api/v1/auth/web'),
@@ -322,16 +326,9 @@ export const GATEWAY_ROUTE_AUTH_MATRIX: GatewayRouteRule[] = [
     requirement: 'jwt',
     matches: prefix('/api/v1/experiments'),
   },
-  {
-    id: 'routing-api',
-    requirement: 'jwt',
-    matches: prefix('/api/v1/routing'),
-  },
-  {
-    id: 'wallet-api',
-    requirement: 'jwt',
-    matches: prefix('/api/v1/wallet'),
-  },
+  { id: 'routing-api', requirement: 'jwt', matches: prefix('/api/v1/routing') },
+  { id: 'wallet-api', requirement: 'jwt', matches: prefix('/api/v1/wallet') },
+  { id: 'customer-bank-profile', requirement: 'web-session-or-jwt', matches: exact('/api/v1/profile/bank', ['PATCH']) },
   {
     id: 'auth-service-protected',
     requirement: 'jwt',

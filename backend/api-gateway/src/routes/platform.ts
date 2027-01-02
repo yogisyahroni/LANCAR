@@ -171,7 +171,8 @@ export function registerPlatformRoutes(app: Express, deps: GatewayDeps) {
 
   // Orders Service
   app.use(createProxyMiddleware({
-    pathFilter: '/api/v1/orders',
+    pathFilter: (pathname: string) =>
+      pathname.startsWith('/api/v1/orders') && pathname !== '/api/v1/orders/pod/upload',
     target: ORDER_SERVICE_URL,
     changeOrigin: true,
     on: {

@@ -48,6 +48,12 @@ assertPolicy('GET', '/api/v1/admin/orders', 'admin-session-or-jwt', 'admin-manag
 assertPolicy('GET', '/api/v1/admin/ads/inventory', 'admin-session-or-jwt', 'commerce-ads-admin-api');
 assertPolicy('GET', '/api/v1/admin/ads/campaigns', 'admin-session-or-jwt', 'commerce-ads-admin-api');
 assertPolicy('GET', '/api/v1/admin/ads/audit', 'admin-session-or-jwt', 'commerce-ads-admin-api');
+assertPolicy('GET', '/api/v1/ride/abuse/appeals/pending', 'admin-session-or-jwt', 'ride-admin-api');
+assertPolicy('POST', '/api/v1/ride/abuse/appeals/123/review', 'admin-session-or-jwt', 'ride-admin-api');
+assertPolicy('GET', '/api/v1/ride/incentive-holds/pending', 'admin-session-or-jwt', 'ride-admin-api');
+assertPolicy('POST', '/api/v1/auth/pin/set', 'jwt', 'auth-service-protected');
+assertPolicy('GET', '/api/v1/auth/presign', 'jwt', 'auth-service-protected');
+assertPolicy('PATCH', '/api/v1/profile/bank', 'web-session-or-jwt', 'customer-bank-profile');
 assertPolicy('GET', '/api/v1/ads/delivery', 'jwt', 'commerce-ads-api');
 assertPolicy('GET', '/api/v1/merchant/ads/campaigns', 'jwt', 'commerce-ads-api');
 assertPolicy('POST', '/api/v1/orders', 'jwt', 'order-domain-api');

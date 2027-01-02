@@ -49,7 +49,11 @@ import { PricingEstimateSchema, CreateOrderSchema } from '../schemas/order.schem
 export function registerAuthRoutes(app: Express, deps: GatewayDeps) {
   const { ADMIN_SERVICE_URL, AUTH_SERVICE_URL, DEVELOPER_PLATFORM_SERVICE_URL, ORDER_SERVICE_URL, authLimiter, jsonParser, logger, providerWebhookLimiter } = deps;
   app.use(createProxyMiddleware({
-    pathFilter: (pathname: string) => pathname.startsWith('/api/v1/ride/orders'),
+    pathFilter: (pathname: string) =>
+      pathname.startsWith('/api/v1/ride/orders') ||
+      pathname.startsWith('/api/v1/ride/abuse') ||
+      pathname.startsWith('/api/v1/ride/incentive-holds') ||
+      pathname.startsWith('/api/v1/ride/driver/algorithm-explanations'),
     target: ORDER_SERVICE_URL,
     changeOrigin: true,
     on: {
@@ -181,7 +185,11 @@ export function registerAuthRoutes(app: Express, deps: GatewayDeps) {
 
   // Auth Service - General Routes
   app.use('/api/v1/auth/providers/zenziva/webhook', providerWebhookLimiter);
-  app.use('/api/v1/auth', proxyWithResilience(AUTH_SERVICE_URL, authBreaker, authBulkhead));
+  // Cookie-or-JWT customer routes (including /api/v1/profile/bank) live in
+  // admin-service; auth-service only accepts Bearer tokens.
+  app.use(proxyWithResilience(AUTH_SERVICE_URL, authBreaker, authBulkhead, (pathname: string) =>
+    pathname.startsWith('/api/v1/auth'),
+  ));
 
   // Auth Service - Protected user profile routes. Keep the full API path when
   // forwarding so /api/v1/users/me reaches the canonical auth-service handler.

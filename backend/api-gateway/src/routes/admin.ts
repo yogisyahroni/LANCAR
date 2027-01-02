@@ -59,7 +59,9 @@ export function registerAdminRoutes(app: Express, deps: GatewayDeps) {
              pathname === '/api/v1/admin/sla/dashboard' ||
              pathname.startsWith('/api/v1/admin/meeting-points') ||
              pathname.startsWith('/api/v1/admin/pricing/config') ||
-             pathname.startsWith('/api/v1/admin/pricing/simulate');
+             pathname.startsWith('/api/v1/admin/pricing/simulate') ||
+             pathname.startsWith('/api/v1/admin/incidents') ||
+             pathname.startsWith('/api/v1/admin/ride');
     },
     target: ORDER_SERVICE_URL,
     changeOrigin: true,

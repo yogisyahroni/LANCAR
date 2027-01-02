@@ -8,6 +8,7 @@ import {
 } from '../rateLimit';
 import { requireIdempotencyKey } from '../middleware/idempotencyRequirement';
 import { secureUploadSingle } from '../security/uploadSecurity';
+import { updateCustomerBankProfile } from '../controllers/order/customerBankProfile.controller';
 
 // public routes (extracted from routes.ts)
 export const publicRoutes = Router();
@@ -39,6 +40,7 @@ publicRoutes.post('/api/v1/mobile/orders/:id/calls/:callId/end', requireMobileOr
 publicRoutes.post('/api/v1/mobile/orders/:id/calls/:callId/report', requireMobileOrWebAuth, communicationCallRateLimiter, (req, res) => controllers.customerOrder.reportOrderCall(req, res));
 publicRoutes.get('/api/v1/customer/profile', requireMobileOrWebAuth, (req, res) => controllers.customerOrder.getMobileCustomerProfile(req, res));
 publicRoutes.put('/api/v1/customer/profile', requireMobileOrWebAuth, (req, res) => controllers.customerOrder.updateMobileCustomerProfile(req, res));
+publicRoutes.patch('/api/v1/profile/bank', requireMobileOrWebAuth, (req, res) => updateCustomerBankProfile(req, res));
 publicRoutes.post(
   '/api/v1/customer/profile/photo',
   requireMobileOrWebAuth,

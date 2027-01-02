@@ -146,7 +146,10 @@ export function registerCommerceRoutes(app: Express, deps: GatewayDeps) {
 
   // Payment Links & Products Service (Routed via Admin Service for Session Verification)
   app.use(createProxyMiddleware({
-    pathFilter: ['/api/v1/payment-links', '/api/v1/products', '/api/v1/logistics'],
+    pathFilter: (pathname: string) =>
+      pathname.startsWith('/api/v1/payment-links') ||
+      pathname.startsWith('/api/v1/products') ||
+      (pathname.startsWith('/api/v1/logistics') && pathname !== '/api/v1/logistics/tariff'),
     target: ADMIN_SERVICE_URL,
     changeOrigin: true,
     on: {

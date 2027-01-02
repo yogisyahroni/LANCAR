@@ -1,7 +1,6 @@
 {
   "_comment": "Diisi scripts/route_reachability.mjs; hanya boleh turun.",
   "offenders": [
-    "android-app-merchant PATCH /api/v1/mobile/chats/orders/{param}/conversation/read",
     "frontend (customer web) GET /api/v1/auth/web/orders/resi/bulk/download",
     "frontend (customer web) GET /api/v1/auth/web/orders/resi/bulk/status",
     "frontend (customer web) POST /api/v1/auth/web/orders/resi/bulk/generate"

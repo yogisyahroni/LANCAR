@@ -43,6 +43,7 @@ orderRoutes.get('/auth/web/orders/:id/chats', requireMobileOrWebAuth, (req, res)
 orderRoutes.post('/auth/web/orders/:id/chats', requireMobileOrWebAuth, communicationMessageRateLimiter, (req, res) => controllers.customerOrder.sendOrderChat(req, res));
 orderRoutes.get('/api/v1/mobile/chats/orders/:id/chats', requireMobileOrWebAuth, (req, res) => controllers.customerOrder.getOrderChats(req, res));
 orderRoutes.post('/api/v1/mobile/chats/orders/:id/chats', requireMobileOrWebAuth, communicationMessageRateLimiter, (req, res) => controllers.customerOrder.sendOrderChat(req, res));
+orderRoutes.patch('/api/v1/mobile/chats/orders/:id/conversation/read', requireMobileOrWebAuth, communicationReadRateLimiter, (req, res) => controllers.customerOrder.markOrderChatRead(req, res));
 orderRoutes.post('/auth/web/orders/:id/upload', verifyWebSession, ...secureUploadSingle('file', 'customerAttachment'), (req, res) => controllers.customerOrder.uploadOrderFile(req, res));
 orderRoutes.get('/auth/web/disputes', verifyWebSession, (req, res) => controllers.getCustomerDisputes(req, res));
 orderRoutes.post('/auth/web/disputes', verifyWebSession, (req, res) => controllers.createDispute(req, res));

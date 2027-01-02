@@ -1,48 +1,54 @@
 // Penjaga scripts/route_reachability.mjs.
-//
-// Gerbang ini sudah tiga kali salah diukur sebelum angkanya layak dipakai:
-// model rewrite gateway belum diterapkan (350 offender palsu), pola HandleFunc
-// terlalu sempit (44 offender palsu), dan klasifikasi belum memisahkan "gateway
-// salah arah" dari "handler tidak ada". Karena itu semantiknya diuji di sini,
-// bukan hanya dipercaya dari keluarannya.
+// Model routing diuji di sini karena directProxyPolicies (middleware resilience)
+// pernah dianggap tabel routing dan membuat gerbang salah mengukur.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import {
-  classifyReachability,
-  normalize,
-  registeredIn,
-  upstreamPath,
+  NO_ROUTE_GATEWAY, classifyReachability, createGatewayModel, normalize, registeredIn, upstreamPath,
 } from './route_reachability.mjs';
-import { checkAgainstBaseline } from './lib/route-reachability/report.mjs';
+import { applyMount, matchPathFilter, rewritePath, shouldProxy } from './lib/route-reachability/hpm.mjs';
+import { checkAgainstBaseline, writeArtifacts } from './lib/route-reachability/report.mjs';
+import { extractCallsFromText, extractFetchFromText } from './lib/route-reachability/extract.mjs';
 
-// Kebijakan mini yang meniru perilaku gateway: first-match-wins.
-const policies = [
-  { matches: (p) => p === '/api/v1/couriers/verify-liveness', serviceName: 'auth-service' },
-  { matches: (p) => p.startsWith('/api/v1/couriers'), serviceName: 'order-service' },
-  { matches: (p) => p.startsWith('/api/v1/admin'), serviceName: 'admin-service' },
-  { matches: (p) => p.startsWith('/api/v1/payments/xendit'), serviceName: 'payment-service' },
-];
+const use = (mounts, service, extra = {}) => ({
+  kind: 'use', mounts, options: { target: `http://${service}`, ...extra },
+});
+const route = (method, paths, service, extra = {}) => ({
+  kind: 'route', method, paths, options: { target: `http://${service}`, ...extra },
+});
 
-// Pendaftaran mini: admin-service memasang sub-router di akar, dengan rewrite
+// Pendaftaran mini: admin-service memasang sub-router di akar, rewrite
 // '/api/v1/admin' -> '/admin' seperti routes/admin.ts:147-149.
 const registered = {
   'admin-service': new Set(['/admin/orders']),
-  'auth-service': new Set(['/api/v1/couriers/verify-liveness']),
-  'order-service': new Set(['/api/v1/couriers/tips', '/api/resi/render/{param}']),
+  'auth-service': new Set(['/api/v1/couriers/verify-liveness', '/api/v1/auth/presign']),
+  'order-service': new Set([
+    '/api/v1/couriers/tips', '/api/resi/render/{param}', '/api/v1/admin/incidents',
+  ]),
   'payment-service': new Set(['/webhooks/xendit']),
 };
 
-test('rewrite: prefiks gateway dibuang sebelum dicek ke service tujuan', () => {
+const gateway = createGatewayModel([
+  use(null, 'auth-service', { pathFilter: '/api/v1/auth' }),
+  use(null, 'admin-service', {
+    pathFilter: '/api/v1/admin', pathRewrite: { '^/api/v1/admin': '/admin' },
+  }),
+  use(null, 'order-service', { pathFilter: '/api/v1/couriers' }),
+  use(null, 'payment-service', {
+    pathFilter: '/api/v1/payments/xendit',
+    pathRewrite: { '^/api/v1/payments/xendit': '/webhooks/xendit' },
+  }),
+]);
+
+test('rewrite lama: prefiks gateway dibuang sebelum dicek ke service tujuan', () => {
   assert.equal(upstreamPath('admin-service', '/api/v1/admin/orders'), '/admin/orders');
   assert.equal(upstreamPath('payment-service', '/api/v1/payments/xendit/cb'), '/webhooks/xendit/cb');
   assert.equal(upstreamPath('order-service', '/api/v1/resi/render/1'), '/api/resi/render/1');
-  // Service tanpa aturan rewrite tidak diubah.
   assert.equal(upstreamPath('order-service', '/api/v1/couriers/tips'), '/api/v1/couriers/tips');
-  // Aturan tidak boleh cocok pada prefiks yang hanya mirip.
   assert.equal(upstreamPath('admin-service', '/api/v1/administrator/x'), '/api/v1/administrator/x');
 });
 
@@ -52,71 +58,130 @@ test('normalize menyamakan parameter path', () => {
   assert.equal(normalize('/api/v1/x/'), '/api/v1/x');
 });
 
-test('klasifikasi: route yang terdaftar setelah rewrite adalah TERJANGKAU', () => {
-  const r = classifyReachability('/api/v1/admin/orders', policies, registered);
+test('pathFilter HPM: prefix, glob, array, fungsi, dan array campuran ditolak', () => {
+  assert.equal(matchPathFilter('/api/v1/admin', '/api/v1/admin/orders?x=1'), true);
+  assert.equal(matchPathFilter('/api/v1/admin', '/api/v2/admin'), false);
+  assert.equal(matchPathFilter('/api/**', '/api/v1/admin/orders'), true);
+  assert.equal(matchPathFilter(['/api/v1/admin', '/api/v1/payments'], '/api/v1/payments/x'), true);
+  assert.equal(matchPathFilter(['/api/**', '/admin/**'], '/admin/x'), true);
+  const seen = [];
+  const fn = (pathname, req) => (seen.push([pathname, req.method]), req.method === 'PATCH');
+  assert.equal(matchPathFilter(fn, '/api/v1/x?y=1', { method: 'PATCH' }), true);
+  assert.deepEqual(seen, [['/api/v1/x', 'PATCH']]);
+  assert.throws(() => matchPathFilter(['/api/v1/admin', '/api/**'], '/api/v1/admin'), /campuran/);
+  // HPM menolak pathFilter campuran dan tidak mem-proxy request.
+  assert.equal(shouldProxy({ pathFilter: ['/api/v1/admin', '/api/**'] }, '/api/v1/admin'), false);
+});
+
+test('pathRewrite: aturan pertama yang cocok berhenti; fungsi menerima path', () => {
+  const rules = { '^/api/v1/admin': '/admin', '^/admin': '/salah' };
+  assert.equal(rewritePath(rules, '/api/v1/admin/orders'), '/admin/orders');
+  assert.equal(rewritePath((p) => `${p}/x`, '/a'), '/a/x');
+  assert.equal(rewritePath(undefined, '/a'), '/a');
+});
+
+test('Express: mount membuang prefix, HPM melihat req.url hasil Express', () => {
+  assert.equal(applyMount('/api/v1/auth', '/api/v1/auth/presign'), '/presign');
+  assert.equal(applyMount('/api/v1/auth', '/api/v1/auth'), '/');
+  const missFilter = createGatewayModel([
+    use(['/api/v1/auth'], 'auth-service', { pathFilter: '/api/v1/auth' }),
+  ]);
+  assert.equal(missFilter.resolve('/api/v1/auth/presign', 'GET'), null);
+  const rewritten = createGatewayModel([
+    use(['/api/v1/auth'], 'auth-service', { pathRewrite: { '^/api/v1/auth': '' } }),
+  ]);
+  assert.deepEqual(rewritten.resolve('/api/v1/auth/presign', 'GET'), {
+    service: 'auth-service', upstream: '/presign',
+  });
+});
+
+test('layer route: method dan path lengkap harus cocok, path tidak dipotong', () => {
+  const m = createGatewayModel([
+    route('PATCH', [
+      '/api/v1/mobile/chats/orders/:id/conversation/read',
+      '/api/v1/mobile/orders/:id/conversation/read',
+    ], 'admin-service'),
+  ]);
+  assert.deepEqual(m.resolve('/api/v1/mobile/chats/orders/order-1/conversation/read', 'PATCH'), {
+    service: 'admin-service', upstream: '/api/v1/mobile/chats/orders/order-1/conversation/read',
+  });
+  assert.equal(m.resolve('/api/v1/mobile/chats/orders/order-1/conversation/read', 'GET'), null);
+  assert.equal(m.resolve('/api/v1/mobile/chats/orders/order-1/other', 'PATCH'), null);
+});
+
+test('model: layer pertama yang cocok menang, layer berikutnya tidak dipakai', () => {
+  const m = createGatewayModel([
+    use(null, 'admin-service', { pathFilter: '/api/v1/x' }),
+    use(null, 'order-service', { pathFilter: '/api/v1/x' }),
+  ]);
+  assert.equal(m.resolve('/api/v1/x/y', 'GET').service, 'admin-service');
+});
+
+test('kanari: directProxyPolicies bukan model routing dan ditolak', () => {
+  const policies = [{ matches: () => true, serviceName: 'order-service' }];
+  for (const bad of [policies, null, {}, { layers: [] }]) {
+    assert.throws(
+      () => classifyReachability('/api/v1/couriers/tips', bad, registered),
+      /model gateway eksplisit/,
+    );
+  }
+});
+
+test('tanpa layer cocok: UNKNOWN dengan NO_ROUTE_GATEWAY, handler dilaporkan', () => {
+  const none = createGatewayModel([]);
+  const r = classifyReachability('/api/v1/admin/incidents', none, registered, 'GET');
+  assert.equal(r.status, 'UNKNOWN');
+  assert.equal(r.gateway, NO_ROUTE_GATEWAY);
+  assert.deepEqual(r.handlers, ['order-service']);
+  assert.match(r.reason, /tidak ada route\/proxy gateway/);
+  const filtered = classifyReachability(
+    '/api/v1/payments/xendit/cb',
+    createGatewayModel([use(null, 'admin-service', { pathFilter: '/api/v1/admin' })]),
+    registered, 'POST',
+  );
+  assert.equal(filtered.status, 'UNKNOWN');
+  assert.equal(filtered.gateway, NO_ROUTE_GATEWAY);
+});
+
+test('klasifikasi: gateway dan service tujuan cocok adalah TERJANGKAU', () => {
+  const r = classifyReachability('/api/v1/admin/orders', gateway, registered, 'GET');
   assert.equal(r.status, 'TERJANGKAU');
   assert.equal(r.gateway, 'admin-service');
+  assert.equal(r.upstream, '/admin/orders');
+  assert.equal(
+    classifyReachability('/api/v1/auth/presign', gateway, registered, 'GET').status,
+    'TERJANGKAU',
+  );
 });
 
 test('klasifikasi: gateway salah arah terdeteksi, service pemilik disebut', () => {
-  // /api/v1/admin/incidents diarahkan ke admin-service, padahal tidak ada di
-  // sana; skenario nyatanya memang begitu (handler ada di order-service).
-  const reg = {
-    ...registered,
-    'order-service': new Set([...registered['order-service'], '/api/v1/admin/incidents']),
-  };
-  const r = classifyReachability('/api/v1/admin/incidents', policies, reg);
+  const r = classifyReachability('/api/v1/admin/incidents', gateway, registered, 'GET');
   assert.equal(r.status, 'TIDAK_TERJANGKAU');
   assert.equal(r.gateway, 'admin-service');
   assert.deepEqual(r.elsewhere, ['order-service']);
 });
 
 test('klasifikasi: handler tidak ada di mana pun menghasilkan elsewhere kosong', () => {
-  const r = classifyReachability('/api/v1/admin/does-not-exist', policies, registered);
+  const r = classifyReachability('/api/v1/admin/does-not-exist', gateway, registered, 'GET');
   assert.equal(r.status, 'TIDAK_TERJANGKAU');
   assert.deepEqual(r.elsewhere, []);
 });
 
-test('klasifikasi: path tanpa policy adalah UNKNOWN, bukan dianggap aman', () => {
-  const r = classifyReachability('/api/v1/unknown-surface/x', policies, registered);
-  assert.equal(r.status, 'UNKNOWN');
-  assert.equal(r.gateway, '(tidak ada policy)');
-});
-
 test('klasifikasi: service tujuan yang tidak dipindai adalah UNKNOWN', () => {
   const reg = { 'admin-service': registered['admin-service'] };
-  const r = classifyReachability('/api/v1/couriers/tips', policies, reg);
+  const r = classifyReachability('/api/v1/couriers/tips', gateway, reg, 'GET');
   assert.equal(r.status, 'UNKNOWN');
   assert.equal(r.gateway, 'order-service');
+  assert.match(r.reason, /belum masuk SERVICE_SOURCES/);
 });
 
-// Kanari (AGENTS.md 31.1): buktikan bahwa rewrite benar-benar BEBAN, bukan
-// hiasan. Versi pertama test ini salah alamat — ia membangun set "tanpa
-// rewrite" sendiri, padahal `registeredIn` selalu menerapkan REWRITES tingkat
-// modul, sehingga asersinya menguji hal yang tidak ada. Yang benar: himpunan
-// mentah TIDAK memuat path gateway, sedangkan pencocokan setelah rewrite
-// menemukannya. Kalau pemodelan rewrite dicabut dari skrip, asersi kedua gagal.
 test('kanari: rewrite-lah yang membuat route admin cocok, bukan kebetulan', () => {
-  const rawAdmin = registered['admin-service'];
-  assert.equal(
-    rawAdmin.has('/api/v1/admin/orders'),
-    false,
-    'himpunan pendaftaran mentah tidak boleh memuat path ber-prefiks gateway',
-  );
-  assert.equal(
-    registeredIn(registered, 'admin-service', '/api/v1/admin/orders'),
-    true,
-    'setelah rewrite /api/v1/admin -> /admin, path itu harus cocok',
-  );
-});
-
-test('registeredIn: service yang tidak dikenal tidak pernah dianggap terdaftar', () => {
+  assert.equal(registered['admin-service'].has('/api/v1/admin/orders'), false);
+  assert.equal(registeredIn(registered, 'admin-service', '/api/v1/admin/orders'), true);
   assert.equal(registeredIn(registered, 'nope-service', '/api/v1/x'), false);
 });
 
-// Kanari gerbang ratchet (§31.1). `--check` hanya berguna kalau ia benar-benar
-// BISA keluar 1. Ketiga arah diuji: cocok, bertambah, dan menyusut — arah
-// terakhir mudah terlupa dan justru membuat ratchet longgar diam-diam.
+// Kanari gerbang ratchet (31.1): `--check` harus bisa keluar 1 di tiga arah.
 function baselineFile(keys) {
   const dir = mkdtempSync(path.join(tmpdir(), 'rr-baseline-'));
   const file = path.join(dir, 'baseline.json');
@@ -124,29 +189,27 @@ function baselineFile(keys) {
   return file;
 }
 
-test('kanari ratchet: baseline yang cocok keluar 0', () => {
-  const keys = ['a GET /x', 'b POST /y'];
-  assert.equal(checkAgainstBaseline(keys, baselineFile(keys)), 0);
-});
-
-test('kanari ratchet: offender baru membuat gerbang gagal', () => {
-  const file = baselineFile(['a GET /x']);
-  assert.equal(checkAgainstBaseline(['a GET /x', 'b POST /baru'], file), 1);
-});
-
-test('kanari ratchet: baseline yang menyusut juga gagal (ratchet tidak longgar)', () => {
-  const file = baselineFile(['a GET /x', 'b POST /sudah-diperbaiki']);
-  assert.equal(checkAgainstBaseline(['a GET /x'], file), 1);
-});
-
-test('kanari ratchet: baseline hilang gagal, bukan lolos diam-diam', () => {
+test('kanari ratchet: cocok lolos, bertambah gagal, menyusut gagal, hilang gagal', () => {
+  assert.equal(checkAgainstBaseline(['a GET /x', 'b POST /y'], baselineFile(['a GET /x', 'b POST /y'])), 0);
+  assert.equal(checkAgainstBaseline(['a GET /x', 'b POST /baru'], baselineFile(['a GET /x'])), 1);
+  assert.equal(checkAgainstBaseline(['a GET /x'], baselineFile(['a GET /x', 'b POST /fixed'])), 1);
   assert.equal(checkAgainstBaseline(['a GET /x'], path.join(tmpdir(), 'rr-tidak-ada.json')), 1);
 });
 
-// ---- WP-21: ekstraksi instance axios terpusat, template literal, multi-baris,
-// dan konstanta modul. Empat jebakan di docs/bug-sweep/FE-BE-API-DRIFT.md.
-import { extractCallsFromText } from './lib/route-reachability/extract.mjs';
+test('kanari baseline: writeArtifacts hanya menurunkan baseline, tidak menaikkan', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'rr-write-'));
+  const baseline = path.join(dir, 'baseline.json');
+  const report = path.join(dir, 'report.md');
+  writeFileSync(baseline, JSON.stringify({ offenders: ['a GET /x', 'b POST /fixed'] }), 'utf8');
+  const res = writeArtifacts('# laporan', ['a GET /x', 'c GET /new'], {
+    reportFile: report, baselineFile: baseline,
+  });
+  assert.deepEqual(res, { kept: ['a GET /x'], added: ['c GET /new'] });
+  assert.deepEqual(JSON.parse(readFileSync(baseline, 'utf8')).offenders, ['a GET /x']);
+  assert.equal(readFileSync(report, 'utf8'), '# laporan');
+});
 
+// WP-21: ekstraksi axios terpusat, template literal, multi-baris, konstanta modul.
 test('ekstraksi: instance axios terpusat api/client/axios tertangkap', () => {
   const text = [
     "api.get('/admin/orders')",
@@ -154,11 +217,8 @@ test('ekstraksi: instance axios terpusat api/client/axios tertangkap', () => {
     "axios.get(`\${apiBaseUrl}/auth/web/me`)",
   ].join('\n');
   const { calls } = extractCallsFromText(text, { base: '/api/v1' });
-  const keys = calls.map((c) => `${c.method} ${c.routePath}`).sort();
-  assert.deepEqual(keys, [
-    'GET /api/v1/admin/orders',
-    'GET /api/v1/auth/web/me',
-    'POST /api/v1/auth/web/orders',
+  assert.deepEqual(calls.map((c) => `${c.method} ${c.routePath}`).sort(), [
+    'GET /api/v1/admin/orders', 'GET /api/v1/auth/web/me', 'POST /api/v1/auth/web/orders',
   ]);
 });
 
@@ -171,10 +231,8 @@ test('ekstraksi: template literal dinamis dan panggilan multi-baris tertangkap',
     ')',
   ].join('\n');
   const { calls } = extractCallsFromText(text, { base: '/api/v1' });
-  const keys = calls.map((c) => `${c.method} ${c.routePath}`).sort();
-  assert.deepEqual(keys, [
-    'PATCH /api/v1/admin/incidents/{}/state',
-    'POST /api/v1/merchant/orders/{}/accept',
+  assert.deepEqual(calls.map((c) => `${c.method} ${c.routePath}`).sort(), [
+    'PATCH /api/v1/admin/incidents/{}/state', 'POST /api/v1/merchant/orders/{}/accept',
   ]);
 });
 
@@ -185,16 +243,14 @@ test('ekstraksi: konstanta modul diresolusi, argumen dinamis dilaporkan', () => 
     'api.post(action.endpoint, payload)',
   ].join('\n');
   const { calls, unresolved } = extractCallsFromText(text, { base: '/api/v1' });
-  assert.deepEqual(
-    calls.map((c) => `${c.method} ${c.routePath}`),
-    ['GET /api/v1/auth/web/feature-flags'],
-  );
+  assert.deepEqual(calls.map((c) => `${c.method} ${c.routePath}`), [
+    'GET /api/v1/auth/web/feature-flags',
+  ]);
   assert.equal(unresolved.length, 1);
   assert.equal(unresolved[0].expr, 'action.endpoint');
 });
 
 test('kecocokan: segmen {param} klien cocok dengan aksi literal yang terdaftar', () => {
-  // wildcard di segmen aksi: /api/v1/admin/promos/{param}/{param}
   const reg = { 'admin-service': new Set(['/admin/promos/{param}/approve']) };
   assert.equal(registeredIn(reg, 'admin-service', '/api/v1/admin/promos/{param}/{param}'), true);
   assert.equal(registeredIn(reg, 'admin-service', '/api/v1/admin/promos/{param}/tidak-ada'), false);
@@ -205,10 +261,7 @@ test('kecocokan: rute subtree (berakhiran /) melayani segmen lebih dalam', () =>
   assert.equal(registeredIn(reg, 'auth-service', '/api/v1/admin/agreements/{param}'), true);
 });
 
-// ---- fetch: metode di argumen kedua (jebakan (b) palsu: semua fetch dianggap GET)
-import { extractFetchFromText } from './lib/route-reachability/extract.mjs';
-
-test('fetch: metode dibaca dari argumen kedua, default GET, multi-baris, non-api dilewati', () => {
+test('fetch: metode dari argumen kedua, default GET, multi-baris, non-api dilewati', () => {
   const text = [
     "fetch('/api/v1/tracking/public?resi=1')",
     'fetch(`/api/v1/admin/experience/upload`, {',
@@ -218,8 +271,7 @@ test('fetch: metode dibaca dari argumen kedua, default GET, multi-baris, non-api
     'fetch(`${customerApiUrl}/api/v1/public/location-requests/${token}`, { method: "POST" })',
     "fetch('https://nominatim.openstreetmap.org/reverse?format=json')",
   ].join('\n');
-  const keys = extractFetchFromText(text).map((c) => `${c.method} ${c.routePath}`);
-  assert.deepEqual(keys, [
+  assert.deepEqual(extractFetchFromText(text).map((c) => `${c.method} ${c.routePath}`), [
     'GET /api/v1/tracking/public',
     'POST /api/v1/admin/experience/upload',
     'POST /api/v1/public/location-requests/{}',

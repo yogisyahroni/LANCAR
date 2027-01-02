@@ -5,11 +5,11 @@
 // Empat jebakan yang ditangani di sini, semuanya tercatat di
 // docs/bug-sweep/FE-BE-API-DRIFT.md:
 //   1. instance axios terpusat: `api.get(...)`, `client.post(...)`, dan
-//      `axios.get(...)` — bukan hanya literal `fetch(`;
+//      `axios.get(...)` - bukan hanya literal `fetch(`;
 //   2. template literal berisi `${...}` (path dinamis) tetap dihitung, dengan
 //      `${...}` dinormalkan menjadi `{}` agar cocok dengan `{param}` backend;
 //   3. panggilan multi-baris (`api.post(\n  '/path',` atau argumen di baris
-//      berikutnya) — spasi/baris baru setelah `(` dilewati;
+//      berikutnya) - spasi/baris baru setelah `(` dilewati;
 //   4. path berupa konstanta modul (`api.get(FEATURE_FLAGS_PATH)`) diresolusi
 //      bila konstanta itu ada di berkas yang sama; argumen yang benar-benar
 //      dinamis dilaporkan sebagai `unresolved`, bukan dibuang diam-diam.

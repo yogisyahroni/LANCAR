@@ -489,6 +489,7 @@ export type ApiPath =
   | '/api/v1/markets/config'
   | '/api/v1/merchant/reputation/reviews/{id}/response'
   | '/api/v1/mobile/chats/orders/{id}/chats'
+  | '/api/v1/mobile/chats/orders/{id}/conversation/read'
   | '/api/v1/mobile/feature-flags'
   | '/api/v1/mobile/notifications'
   | '/api/v1/mobile/notifications/preferences'
@@ -515,6 +516,7 @@ export type ApiPath =
   | '/api/v1/products'
   | '/api/v1/products/bulk'
   | '/api/v1/products/{id}'
+  | '/api/v1/profile/bank'
   | '/api/v1/public/business/api-requests'
   | '/api/v1/public/jobs'
   | '/api/v1/public/jobs/{id}/apply'
@@ -1169,6 +1171,7 @@ export type ApiOperationId =
   | 'upsertMerchantReputationResponse'
   | 'customerOrder_getOrderChats_api_v1_mobile_chats_orders_id_chats'
   | 'customerOrder_sendOrderChat_api_v1_mobile_chats_orders_id_chats'
+  | 'customerOrder_markOrderChatRead_api_v1_mobile_chats_orders_id_conversation_read'
   | 'featureFlagsPublic_getMobileFeatureFlags'
   | 'getUserNotifications_api_v1_mobile_notifications'
   | 'getNotificationPreferences_api_v1_mobile_notifications_preferences'
@@ -1185,7 +1188,7 @@ export type ApiOperationId =
   | 'customerOrder_joinOrderCall'
   | 'customerOrder_reportOrderCall'
   | 'customerOrder_getOrderChats_api_v1_mobile_orders_id_conversation'
-  | 'customerOrder_markOrderChatRead'
+  | 'customerOrder_markOrderChatRead_api_v1_mobile_orders_id_conversation_read'
   | 'uploadMobileCourierPod'
   | 'scanMobileCourierOrder'
   | 'updateMobileCourierOrderStatus'
@@ -1200,6 +1203,7 @@ export type ApiOperationId =
   | 'productCatalog_getProduct'
   | 'productCatalog_updateProduct'
   | 'productCatalog_deleteProduct'
+  | 'patch_api_v1_profile_bank'
   | 'businessApiRequest_createBusinessApiRequest'
   | 'hr_getPublicJobs'
   | 'hr_applyForJob'
@@ -1770,6 +1774,7 @@ export type ApiPathMethods = {
   '/api/v1/markets/config': 'get';
   '/api/v1/merchant/reputation/reviews/{id}/response': 'post';
   '/api/v1/mobile/chats/orders/{id}/chats': 'get' | 'post';
+  '/api/v1/mobile/chats/orders/{id}/conversation/read': 'patch';
   '/api/v1/mobile/feature-flags': 'get';
   '/api/v1/mobile/notifications': 'get';
   '/api/v1/mobile/notifications/preferences': 'get' | 'patch';
@@ -1796,6 +1801,7 @@ export type ApiPathMethods = {
   '/api/v1/products': 'get' | 'post';
   '/api/v1/products/bulk': 'post';
   '/api/v1/products/{id}': 'get' | 'put' | 'delete';
+  '/api/v1/profile/bank': 'patch';
   '/api/v1/public/business/api-requests': 'post';
   '/api/v1/public/jobs': 'get';
   '/api/v1/public/jobs/{id}/apply': 'post';

@@ -8,9 +8,10 @@
 //   1. daftar panggilan klien dibaca dari sumber tiap klien, dengan tiga pola
 //      yang benar-benar ada: instance axios (`api.get(...)`), `fetch(...)`, dan
 //      anotasi Retrofit (`@GET("...")`);
-//   2. tujuan service ditanyakan ke `directProxyPolicies` hasil build gateway
-//      (`dist/`), bukan diurai dari teks — itu kode yang sama yang dipakai
-//      gateway untuk memilih upstream;
+//   2. tujuan service diambil dari layer proxy Express hasil build gateway
+//      (`dist/`), dengan urutan, mount, pathFilter, dan pathRewrite yang sama
+//      seperti gateway. `directProxyPolicies` tidak dipakai karena itu hanya
+//      middleware resilience, bukan tabel routing;
 //   3. pendaftaran path diperiksa pada sumber service tujuan.
 //
 // Status:
@@ -31,8 +32,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { collect } from './lib/route-reachability/clients.mjs';
-import { loadPolicies } from './lib/route-reachability/gateway.mjs';
+import { loadGatewayModel } from './lib/route-reachability/gateway.mjs';
+import { createGatewayModel } from './lib/route-reachability/hpm.mjs';
 import {
+  NO_ROUTE_GATEWAY,
   classifyReachability,
   normalize,
   registeredIn,
@@ -51,16 +54,23 @@ import {
 } from './lib/route-reachability/report.mjs';
 
 // Diekspor ulang agar test dan pemakai lama tidak perlu tahu struktur lib/.
-export { classifyReachability, normalize, registeredIn, upstreamPath };
+export {
+  NO_ROUTE_GATEWAY,
+  classifyReachability,
+  createGatewayModel,
+  normalize,
+  registeredIn,
+  upstreamPath,
+};
 
 function main() {
   const asJson = process.argv.includes('--json');
   const check = process.argv.includes('--check');
 
-  const policies = loadPolicies();
+  const model = loadGatewayModel();
   const registered = registeredPaths();
-  const rows = buildRows([...collect().values()], policies, (routePath, pol) =>
-    classifyReachability(routePath, pol, registered),
+  const rows = buildRows([...collect().values()], model, (routePath, gw, method) =>
+    classifyReachability(routePath, gw, registered, method),
   );
 
   const summary = summarize(rows);

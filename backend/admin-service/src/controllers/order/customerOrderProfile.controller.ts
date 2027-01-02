@@ -72,7 +72,10 @@ export const getMobileCustomerProfile = async (req: Request, res: Response): Pro
              phone_number,
              photo_url,
              store_name,
-             default_pickup_address
+             default_pickup_address,
+             bank_code,
+             bank_account_number,
+             bank_account_name
       FROM users
       WHERE id = $1
         AND role = 'customer'
@@ -90,9 +93,15 @@ export const getMobileCustomerProfile = async (req: Request, res: Response): Pro
       return;
     }
 
+    const profile = toMobileCustomerProfileDto({ ...rows[0], wallet_balance: walletBalance });
     res.json({
       success: true,
-      data: toMobileCustomerProfileDto({ ...rows[0], wallet_balance: walletBalance }),
+      data: {
+        ...profile,
+        bank_name: rows[0].bank_code || '',
+        bank_account_number: rows[0].bank_account_number || '',
+        bank_account_holder: rows[0].bank_account_name || ''
+      },
       message: 'Profil customer berhasil dimuat.'
     });
   } catch (error: any) {

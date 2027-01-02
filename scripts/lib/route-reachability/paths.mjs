@@ -12,11 +12,3 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(HERE, '..', '..', '..');
 export const REPORT = path.join(ROOT, 'docs', 'bug-sweep', 'ROUTE-REACHABILITY.md');
 export const BASELINE = path.join(ROOT, 'ci', 'route-reachability-baseline.json');
-export const DIST_POLICIES = path.join(
-  ROOT,
-  'backend',
-  'api-gateway',
-  'dist',
-  'app',
-  'directProxyPolicies.js',
-);

@@ -133,9 +133,13 @@ export function registerTrackingRoutes(app: Express, deps: GatewayDeps) {
       (pathname.startsWith('/api/v1/customer/tambal-ban') &&
         !pathname.startsWith('/api/v1/customer/tambal-ban/materials')) ||
       pathname.startsWith('/api/v1/customer/service-report') ||
+      pathname.startsWith('/api/v1/customer/service-adjustments') ||
       pathname.startsWith('/api/v1/customer/roadside') ||
       pathname.startsWith('/api/v1/customer/rating-reminders') ||
-      pathname.startsWith('/api/v1/courier/service-report') ||
+      (pathname.startsWith('/api/v1/customer/orders/') &&
+        (pathname.endsWith('/rating') || pathname.endsWith('/merchant-rating'))) ||
+      (pathname.startsWith('/api/v1/courier/service-report') &&
+        !pathname.startsWith('/api/v1/courier/service-report/proof')) ||
       // F1/F7/F8: ride passenger and safety-audio endpoints are order-service
       // routes that sit inside the /api/v1/courier/orders prefix proxied to
       // admin-service further down.
@@ -145,6 +149,12 @@ export function registerTrackingRoutes(app: Express, deps: GatewayDeps) {
           pathname.endsWith('/audio') ||
           pathname.endsWith('/audio/start'))) ||
       (pathname.startsWith('/api/v1/customer/couriers/')) ||
+      pathname === '/api/v1/courier/availability-state' ||
+      pathname === '/api/v1/courier/radius' ||
+      pathname === '/api/v1/courier/service-adjustments' ||
+      pathname === '/api/v1/proofs/requirements' ||
+      pathname === '/api/v1/vouchers/validate' ||
+      pathname === '/api/v1/logistics/tariff' ||
       pathname === '/api/v1/order/settlement',
     target: ORDER_SERVICE_URL,
     changeOrigin: true,
