@@ -64,7 +64,8 @@ class StagingLocalConfigTests(unittest.TestCase):
     def test_staging_compose_override_uses_ghcr_images(self):
         override = (ROOT / "docker-compose.staging.yml").read_text(encoding="utf-8")
         self.assertEqual(override.count("image: ghcr.io/${REPO}/"), 12)
-        self.assertEqual(override.count(":staging-${CURRENT_SHA:?}"), 12)
+        self.assertEqual(override.count(":${CURRENT_SHA:?}"), 12)
+        self.assertNotIn(":staging-${CURRENT_SHA", override)
         self.assertNotIn("build:", override)
 
     def test_staging_workflow_uses_tunnel_and_k6_origin(self):
@@ -77,10 +78,11 @@ class StagingLocalConfigTests(unittest.TestCase):
             "STAGING_DB_TUNNEL_HOST",
             "docker-compose.staging.yml",
             "Derive k6 API origin",
-            "auth-service:staging-${SHA}",
+            "auth-service:${SHA}",
+            "SHA: staging-${{ github.sha }}",
         ):
             self.assertIn(token, workflow, token)
-        self.assertNotIn("auth-service:${SHA}", workflow)
+        self.assertNotIn("staging-${SHA}", workflow)
         smoke = (ROOT / "scripts" / "ci" / "k6" / "smoke-test.js").read_text(
             encoding="utf-8"
         )

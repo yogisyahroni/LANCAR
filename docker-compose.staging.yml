@@ -1,25 +1,25 @@
 services:
   auth-service:
-    image: ghcr.io/${REPO}/auth-service:staging-${CURRENT_SHA:?}
+    image: ghcr.io/${REPO}/auth-service:${CURRENT_SHA:?}
   routing-service:
-    image: ghcr.io/${REPO}/routing-service:staging-${CURRENT_SHA:?}
+    image: ghcr.io/${REPO}/routing-service:${CURRENT_SHA:?}
   merchant-service:
-    image: ghcr.io/${REPO}/merchant-service:staging-${CURRENT_SHA:?}
+    image: ghcr.io/${REPO}/merchant-service:${CURRENT_SHA:?}
   admin-service:
-    image: ghcr.io/${REPO}/admin-service:staging-${CURRENT_SHA:?}
+    image: ghcr.io/${REPO}/admin-service:${CURRENT_SHA:?}
   order-service:
-    image: ghcr.io/${REPO}/order-service:staging-${CURRENT_SHA:?}
+    image: ghcr.io/${REPO}/order-service:${CURRENT_SHA:?}
   datalake-worker:
-    image: ghcr.io/${REPO}/datalake-worker:staging-${CURRENT_SHA:?}
+    image: ghcr.io/${REPO}/datalake-worker:${CURRENT_SHA:?}
   payment-service:
-    image: ghcr.io/${REPO}/payment-service:staging-${CURRENT_SHA:?}
+    image: ghcr.io/${REPO}/payment-service:${CURRENT_SHA:?}
   developer-platform-service:
-    image: ghcr.io/${REPO}/developer-platform-service:staging-${CURRENT_SHA:?}
+    image: ghcr.io/${REPO}/developer-platform-service:${CURRENT_SHA:?}
   api-gateway:
-    image: ghcr.io/${REPO}/api-gateway:staging-${CURRENT_SHA:?}
+    image: ghcr.io/${REPO}/api-gateway:${CURRENT_SHA:?}
   merchant-web:
-    image: ghcr.io/${REPO}/merchant-web:staging-${CURRENT_SHA:?}
+    image: ghcr.io/${REPO}/merchant-web:${CURRENT_SHA:?}
   frontend:
-    image: ghcr.io/${REPO}/frontend:staging-${CURRENT_SHA:?}
+    image: ghcr.io/${REPO}/frontend:${CURRENT_SHA:?}
   admin-dashboard:
-    image: ghcr.io/${REPO}/admin-dashboard:staging-${CURRENT_SHA:?}
+    image: ghcr.io/${REPO}/admin-dashboard:${CURRENT_SHA:?}

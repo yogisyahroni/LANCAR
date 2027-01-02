@@ -1281,25 +1281,25 @@ jobs:
           cd "${STAGING_APP_DIR}"
           export CURRENT_SHA="${SHA}"
           export REPO="${REPO_LOWER_LC}"
-          export MERCHANT_WEB_IMAGE="ghcr.io/\${REPO}/merchant-web:staging-\${CURRENT_SHA}"
+          export MERCHANT_WEB_IMAGE="ghcr.io/\${REPO}/merchant-web:\${CURRENT_SHA}"
           if [ -f docker-compose.staging.yml ]; then
             compose() { docker-compose -f docker-compose.yml -f docker-compose.staging.yml "\$@"; }
           else
             compose() { docker-compose "\$@"; }
           fi
           echo "${GHCR_TOKEN}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-          docker pull ghcr.io/${REPO_LOWER_LC}/auth-service:staging-${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/routing-service:staging-${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/merchant-service:staging-${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/admin-service:staging-${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/order-service:staging-${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/datalake-worker:staging-${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/payment-service:staging-${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/developer-platform-service:staging-${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/api-gateway:staging-${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/merchant-web:staging-${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/frontend:staging-${SHA}
-          docker pull ghcr.io/${REPO_LOWER_LC}/admin-dashboard:staging-${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/auth-service:${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/routing-service:${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/merchant-service:${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/admin-service:${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/order-service:${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/datalake-worker:${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/payment-service:${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/developer-platform-service:${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/api-gateway:${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/merchant-web:${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/frontend:${SHA}
+          docker pull ghcr.io/${REPO_LOWER_LC}/admin-dashboard:${SHA}
           # Reconcile stale courier legs for orders that are already cancelled
           # in the canonical orders table. The courier feed reads order_legs;
           # without this guard, an accepted leg can resurrect old UAT work.
