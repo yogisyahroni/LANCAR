@@ -76,3 +76,45 @@ total_md=128
 - Reconciler payout pending dan wiring nomor beneficiary per user belum ada; dana/withdrawal pending masih perlu rekonsiliasi manual.
 - Repo `.env` database lokal belum punya tabel `wallet_webhook_events` (migrasi belum diterapkan lokal); owner harus menjalankan migrasi sebelum deploy.
 - Dirty lama `.agent-teams/` dan `docs/audits/2026-12-31-verdict/shots/` tetap tidak disentuh.
+
+## Ronde BANGUN 2 - WP-40 WP-42 WP-30 WP-02 WP-14 WP-25 WP-33 WP-46
+
+1. Delapan WP selesai diimplementasi lokal dan sudah di-push ke `origin/staging`: `3b4c39c2` WP-40, `9b9fa75a` WP-42, `ef2a0033` WP-30, `0ce58d0e` WP-02, `b9f6f408` WP-14, `98b70131` WP-25, `8f5de036` WP-33, `f44e89d5` WP-46, `5f10dbb2` docs ronde. Sesudah push awal ada tiga commit fix CI: `f4bc2074` (kolom skema produksi fixture WP-30 dan kunci test rendah entropi), `89b2740a` (opacity disabled 60, errcheck response/cleanup, UUID fixture push ride tetap), `c12b9e0e` (label aksesibel persisten input rate limit). SHA kode final `c12b9e0e8bef5860a0f874eeeac29a125329ede2`.
+2. Verifikasi lokal: `make test` exit 0, `make lint` exit 0 (506 warnings, 0 errors), `python3 scripts/tasks/validate_task_evidence.py` exit 0 `TASK EVIDENCE GATE PASSED`, `python3 scripts/review_digest.py --check` exit 0 (50 entri), `node scripts/route_reachability.mjs --check` exit 0 `baseline cocok`, `node scripts/openapi_route_drift.mjs` exit 0, `bash scripts/check-line-budget.sh` exit 0 (3313 file, 515 baselined), chaos unittest 20 OK. Setelah fix CI: `bash scripts/check-money-path-swallow.sh` exit 0, `node scripts/a11y/check-disabled-states.mjs` exit 0, `node scripts/a11y/check-form-control-labels.mjs` exit 0, errcheck order-service 239/239 dan integration-gateway 37/37, go test `ride push`, `handoff scenario`, `cmd/api` order-service dan integration-gateway, serta `pkg/actors` exit 0.
+3. CI SHA `c12b9e0e8bef5860a0f874eeeac29a125329ede2`: Task Evidence Gate `53265798394` success, Security Scan Pipeline `53265798368` success, Coverage Gate `53265798372` success, CI/CD Staging `53265798403` completed failure dengan 36 success, 3 skipped, 1 failure. Satu-satunya job gagal adalah Deploy to Staging (`164959902343`) pada langkah Require staging deploy secrets: `ERROR: STAGING_SSH_HOST dan STAGING_SSH_PRIVATE_KEY wajib diisi di environment staging; lihat docs/STAGING-SETUP.md.` Ini perilaku fail-closed WP-40 yang disengaja; regression-api, e2e-browser-validation, dan staging_core_part_a_contract skipped karena bergantung deploy. Seluruh 36 job test, lint, coverage, security, SBOM container, dan Build & Push Docker Images success.
+4. Delapan WP tetap PARTIAL menunggu VERIFIER independen, clearance owner atas review queue 50 entri, dan secret staging owner. Sisa cakupan per WP sama seperti STATE: alur P0 lain WP-30, browser E2E + 429 HTTP nyata WP-14, acceptance lain/full suite/emulator WP-25, soak/batas host WP-33, deploy nyata staging WP-40, backup produksi WP-42.
+5. Closing graphify dan vault: update graph exit 0 dengan `Rebuilt: 24225 nodes, 42841 edges, 1891 communities`, export `Obsidian vault: 1891 note(s) written`, vault note dibuat, dan baris index ditambahkan. Commit dokumen penutup ini hanya mengubah docs sehingga diverifikasi dengan validator lokal sesuai aturan cadence §5.
+
+### Penutup graphify dan vault ronde BANGUN 2
+
+```text
+[engram watch] Rebuilt: 24225 nodes, 42841 edges, 1891 communities
+[engram watch] graph.json and GRAPH_REPORT.md updated in E:\antigraviti google\SUDAH DEPLOY\LANCAR\.engram
+Obsidian vault: 1891 note(s) written to E:\antigraviti google\SUDAH DEPLOY\vault\03 Resources\Graphify\LANCAR
+Canvas: E:\antigraviti google\SUDAH DEPLOY\vault\03 Resources\Graphify\LANCAR\graph.canvas
+```
+
+Sebelum: `.engram/graph.json` 34760247 byte, 1/2/2027 2:00:34 PM. Sesudah: 34774184 byte, 1/2/2027 2:44:20 PM. Update exit 0 dengan peringatan AST extraction gagal untuk 838 berkas (terutama Kotlin). Vault note `BANGUN2 - Ronde BANGUN 2 delapan WP staging (2027-01-02).md` dibuat dan baris index proyek ditambahkan di `00 - Index.md` (nama file asli memakai em dash).
+
+### Evidence gate (Step C) ronde BANGUN 2
+
+```text
+FullName      : E:\antigraviti google\SUDAH DEPLOY\LANCAR\.engram\graph.json
+Length        : 34774184
+LastWriteTime : 1/2/2027 2:44:20 PM
+
+Name                                                                                                         LastWriteTime
+----                                                                                                         -------------
+00 - Index.md                                                                                                1/2/2027
+BANGUN2 - Ronde BANGUN 2 delapan WP staging (2027-01-02).md                                                  1/2/2027
+DOKU-PAYOUT - Adapter payout DOKU Kirim dan consumer pending-safe (2027-01-02).md                            1/2/2027
+DOKU-SANDBOX-LIFECYCLE - Checkout DOKU webhook wallet topup status signing refund capability (2027-01-02).md 1/2/2027
+PAYMENT-DISBURSEMENT-CALLBACK-SAFETY - Callback disbursement idempoten dan aman (2027-01-01).md              1/1/2027
+total_md=129
+```
+
+### Sisa dan risiko ronde BANGUN 2
+
+- CI/CD Staging merah hanya di Deploy to Staging karena secret environment staging milik owner belum diisi; workflow sengaja fail-closed tanpa skip. Owner perlu mengisi `STAGING_SSH_HOST`, `STAGING_SSH_PRIVATE_KEY`, `STAGING_SSH_USER`, `STAGING_SSH_PORT`, `STAGING_APP_DIR`, `TEST_USER_EMAIL`, `TEST_USER_PASSWORD`, `vars.STAGING_URL`, `STAGING_CORE_GATE_DATABASE_URL` agar deploy dan tiga job turunannya berjalan.
+- Dirty lama `.agent-teams/` dan `docs/audits/2026-12-31-verdict/shots/` tidak disentuh.
+- Review queue berisi 50 entri non-README dan belum di-clear owner; fitur pembayaran baru tetap dilarang sampai antrean di bawah 20.
