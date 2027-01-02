@@ -1,85 +1,27 @@
-# Progres — lead
+# Progres - lead
 
-- goal: GOAL FIX-ALL READINESS
-- agent: lead (LEAD)
-- mulai: 2026-12-28 (Asia/Jakarta)
-- ronde terakhir: 9
+## STATE
 
-## Status paket kerja
+- goal: GOAL-FIX-ALL-READINESS, ronde BANGUN 2 (mulai 2027-01-02, Asia/Jakarta)
+- agen: lead (LEAD), dibantu builder WP-14, WP-30, WP-02, WP-25, WP-33
+- HEAD awal ronde: 5e81d0654f16c1a9ade06904a88d59e826dacbb7
+- WP ronde ini: WP-40 (B1), WP-42 (B2), WP-30 (B3), WP-02 (B4), WP-14 (B5), WP-25 (B6), WP-33 (B7), WP-46 (B8)
+- commit kode dan skrip: 8 dari 8 (WP-40, WP-42, WP-30, WP-02, WP-14, WP-25, WP-33, WP-46)
+- status per WP (semua PARTIAL menunggu verifier independen):
+  - WP-40: `make staging-local` diuji nyata (19 image, goose tanpa migrasi tersisa, seed idempoten, smoke 200, k6 5/5, Playwright 1 passed, `STAGING-LOCAL OK`); staging workflow fail-closed; `tests/chaos` 5 PASS. Sisa: deploy nyata butuh secret owner.
+  - WP-42: restore drill Linux nyata pada PG15: `EMPTY_DB_SMOKE` 468 migrasi, RTO 52s, RPO 325s, `RESTORE_DRILL_OK`; job CI `restore-drill` terjadwal; `test_restore_drill.py` PASS. Sisa: backup produksi nyata milik owner.
+  - WP-30: helper `actors` + 3 skenario P0 lulus via `make test-scenarios` (10 PASS); tiga mutasi builder mematikan test (laporan builder); Party matrix 3 PASS. Sisa: alur P0 lain (paket, tambal ban, towing, 3PL, pembatalan, admin), verifier mutasi, CI SHA.
+  - WP-02: reachability 777 total/773 TERJANGKAU/3 TIDAK_TERJANGKAU/1 UNKNOWN (UNKNOWN turun 204 ke 1), baseline cocok, test 22/22, OpenAPI drift exit 0, bank profile + alias chat read, 13 suite/42 test Jest PASS. Sisa: uji HTTP nyata lewat gateway, verifier.
+  - WP-14: bounds 18 key `rate_limit.*`, migrasi 8 key, audit, layar admin, limiter order/POD/KTP/tracking; Jest 5 suite/27 test, tsc, vite build, dashboard npm test 13 PASS, migrasi rollback transaksi. Sisa: browser E2E layar admin dan 429 HTTP nyata, verifier.
+  - WP-25: `HttpError` + mapper 12 test per app lulus (3 BUILD SUCCESSFUL); wiring 9 berkas. Sisa: acceptance WP-25 lain (OpenAPI, deep link, versi, offline, crash reporting), full suite/emulator, verifier.
+  - WP-33: `PPROF_ADDR` loopback opt-in + test 4 per service, k6 lokal `order_pricing` 3408 iterasi p95 234.17ms, `gateway_maps` 14351 iterasi p95 76.77ms, dua profil CPU 10s, `CAPACITY-REPORT` label LOCAL. Sisa: soak/batas host, staging/prod, verifier.
+  - WP-46: checklist pemilik, `scripts/context-budget.py`, `START-HERE.md`; test 2 PASS. Sisa: verifikasi independen, item owner.
+- verifikasi ronde: `make test` exit 0 (Jest 937 total/934 passed/3 skipped + suite gateway/Go), `make lint` exit 0 (506 warnings, 0 errors), `validate_task_evidence.py` exit 0, `review_digest.py --check` exit 0 (50 entri), `route_reachability --check` exit 0, `openapi_route_drift` exit 0, line budget OK (3273 file, 515 baselined), chaos unittest 20 OK, test settlement order-service 23 PASS setelah edit string alasan ledger.
+- review queue: 50 entri non-README; entri ronde ini WP-30 `[REVIEW:money]`, WP-14 `[REVIEW:migration] [REVIEW:authz]`, WP-25/WP-33/2027-01-02-wp02-profile-bank-route `[REVIEW:authz]`.
+- blocker eksternal: secret staging (`STAGING_SSH_HOST`, `STAGING_SSH_PRIVATE_KEY`, `TEST_USER_EMAIL`, `TEST_USER_PASSWORD`, `vars.STAGING_URL`) belum ada; DOKU live payout butuh aktivasi Kirim DOKU/KD SNAP + saldo; clearance owner atas review queue belum ada.
+- langkah berikut: push ronde, cek CI SHA akhir, tulis `ROUND-SUMMARY` setelah CI, graphify + vault closing, minta verifier independen untuk 8 WP.
 
-| WP | Status | Ringkas |
-|---|---|---|
-| WP-00 | PARTIAL | matriks + digest + README + indeks terbangun; `f4494b05`; CI hijau; menunggu VERIFIER |
-| WP-01 | PARTIAL | tiga rute identitas kurir ke auth-service (dua lapis); `b1bce902`; CI hijau; menunggu VERIFIER |
-| WP-02 | PARTIAL | gate CI ratchet + koreksi tujuan proxy gateway; `edcca314`; 777 unik → 569 TERJANGKAU / 4 TIDAK_TERJANGKAU / 204 UNKNOWN; sisa 4: tiga resi/bulk tanpa backend (WP-03) + satu conversation/read merchant; menunggu VERIFIER |
-| WP-03 | PARTIAL | flag `resi_bulk_zip` default mati + `docs/decisions/RESI-BULK.md`; menunggu keputusan pemilik |
-| WP-10 | PARTIAL | 10 service build+test PASS; auth 10 rute batch 3, order 14, merchant 9, notification, devplat, support-ai, payment, ads/search/gateway; [REVIEW:authz]; menunggu VERIFIER |
+## Riwayat singkat
 
-## Yang sudah berjalan dan buktinya
-
-- `scripts/openapi_route_drift.mjs --json` — sumber angka rute untuk matriks. Mode default tidak
-  berubah (`OK: tidak ada drift kontrak baru.` exit 0) dan test skrip gate 19/19 lulus.
-- `scripts/readiness-matrix.py` — membangkitkan `docs/PRODUCTION-READINESS-MATRIX.md` dari gate
-  `--json`, glob spec, dan antrean review. Bagian tangan dibaca dari
-  `docs/readiness-matrix-preserved.md` dengan penanda wajib; hilangnya penanda menghentikan skrip.
-- `scripts/review_digest.py` — membangkitkan `docs/agent/REVIEW-DIGEST.md`; parser menangani dua
-  format antrean (entri lama `**Tag:**` dan penanda `- task:`).
-- Idempotensi: `--check` exit 0 untuk kedua skrip; digest menyatakan 26 entri, sama dengan 26 berkas
-  di `docs/agent/review-queue/`.
-- Empat `README.md` direktori agent (`claims`, `handoff`, `review-queue`, `verification`) memuat
-  format berkas yang dibaca dari berkas nyata, bukan dikarang.
-
-## Kesalahan sendiri di ronde ini (dicatat, bukan disembunyikan)
-
-- `git mv` dipakai untuk berkas yang belum terlacak, sehingga gagal (exit 128).
-- Generator digest pertama kali dinamai `review-digest.py` (tanda hubung), sehingga
-  `readiness-matrix.py` tidak bisa mengimpornya (`ModuleNotFoundError`). Diperbaiki dengan nama
-  ber-garis bawah.
-- Verifikasi field JSON lewat `python -c "..."` ditolak PowerShell; diganti dengan berkas skrip.
-- Grep sempit melaporkan **nol** pemanggil `verify-ktp` di Android; kontrol positif membuktikan
-  polanya yang salah (484 kemunculan "couriers" ada di `android-app`). Angka nol nyaris dipakai
-  untuk membenarkan premis goal.
-- Test penjaga WP-01 versi pertama **hampa** untuk lapis proxy — tetap hijau saat rute dihapus dari
-  sana, karena potongan sumbernya masih memuat teks lapis policy. Ditemukan oleh mutasi, bukan oleh
-  membaca ulang kode. Setelah pemotongan per lapis, dua mutasi terpisah sama-sama memerah.
-- Pencarian test gateway sempat tercemar `node_modules` sehingga menyimpulkan "tidak ada test";
-  harness sebenarnya di `scripts/*.test.js`.
-
-## Berikutnya
-
-1. WP-02 (P0): skrip keterjangkauan seluruh panggilan klien (gateway + nginx + registrasi rute
-   service) beserta gerbang CI yang hanya boleh turun — ini yang menutup kelas bugnya permanen,
-   bukan satu perbaikan.
-2. WP-03 (P1): keputusan resi massal (`docs/decisions/RESI-BULK.md`).
-3. VERIFIER: tanda tangan `WP-00`, `WP-01`.
-
-## Gitleaks: `[allowlist]` tunggal membuat entri `regexes` tidak pernah berlaku (2026-12-29)
-
-**VERIFIED** — CI `Repository Gates` pada `63d94cd0` menandai tiga `generic-api-key` di
-`scripts/test_config_doctor.py:25,27,46`. Berkas itu berasal dari `fb363252` (WP-41), bukan dari
-commit WP-02.
-
-- Isi barisnya: `SECRET_ZENZIVA`/`SECRET_VERIHUBS`/`MAPS_CREDENTIAL_ENCRYPTION_KEY` berisi nilai sintetis
-  (`TOPSECRET_*_KEY_*`, `MapsEncryptionKey0123456789abcdef`). **ASSUMED bukan kredensial** —
-  ketiganya ditanam fixture test WP-41 dan tidak dibaca layanan mana pun.
-- Positive control (gitleaks 8.30.1, `gitleaks dir` pada satu berkas tanpa config): tepat **3**
-  temuan, jadi pemindai memang membaca berkas itu.
-- Akar masalah: `.gitleaks.toml` memakai **satu** `[allowlist]` yang memuat `paths` **dan**
-  `regexes`. Gitleaks menggabungkan kunci dalam satu blok sebagai AND, sehingga seluruh entri
-  regex triase (20 temuan 2026-12-19) praktis tidak pernah aktif — bukan hanya fixture baru.
-- Perbaikan: blok dipecah menjadi `[[allowlists]]` pertama (`paths` + regex lama) dan
-  `[[allowlists]]` kedua (tiga nilai fixture). Diukur atas seluruh riwayat (`gitleaks git`,
-  `--log-opts=HEAD`, 2825 commit): temuan fixture **3 → 0**; tiga temuan sah sisa
-  (`docs/bug-sweep/BUG-AUD009.md:166`, `google_tx_persistence_test.go:51,78`) tetap terdeteksi,
-  membuktikan pemindai tidak dimatikan. Ketiganya sisa history lama dan bukan kredensial: baris
-  `BUG-AUD009.md:166` justru dokumentasi yang menyebut `JWT_SECRET` sebagai nilai fixture lewat
-  `t.Setenv`, dan pada HEAD baris 51/78 hanya memanggil `setTestJWTSecret(t)`.
-
-### Dua kegagalan CI yang bukan akibat commit ini (dicatat, bukan ditutup)
-
-- `Repository Gates` dan `Auth Service Test` sudah gagal identik pada SHA sebelumnya `95243c1e`
-  (run `52363707577`), jadi keduanya mendahului WP-02. Diff `95243c1e..HEAD` menyentuh 12 berkas
-  gateway/skrip/docs dan **tidak satu pun** berkas Go, `go.mod`, atau `go.sum`.
-- `Auth Service Test` gagal pada `tembus/pkg/resilience v0.0.0: missing ziphash: open hash: no such
-  file or directory` — masalah cache modul Go di runner, bukan kode repo. **UNKNOWN** apakah
-  berulang; perlu diamati pada run berikutnya sebelum diklaim flaky.
+- Riwayat ronde 0 sampai 9 dipindahkan ke `docs/goals/archive/GOAL-FIX-ALL-PROGRESS-lead-ronde9.md`.
+- Ronde DOKU 2027-01-02 (`5e81d065`) tercatat di `docs/agent/ROUND-SUMMARY-2027-01-02.md`.
