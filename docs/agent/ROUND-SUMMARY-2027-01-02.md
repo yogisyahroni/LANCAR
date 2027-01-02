@@ -118,3 +118,44 @@ total_md=129
 - CI/CD Staging merah hanya di Deploy to Staging karena secret environment staging milik owner belum diisi; workflow sengaja fail-closed tanpa skip. Owner perlu mengisi `STAGING_SSH_HOST`, `STAGING_SSH_PRIVATE_KEY`, `STAGING_SSH_USER`, `STAGING_SSH_PORT`, `STAGING_APP_DIR`, `TEST_USER_EMAIL`, `TEST_USER_PASSWORD`, `vars.STAGING_URL`, `STAGING_CORE_GATE_DATABASE_URL` agar deploy dan tiga job turunannya berjalan.
 - Dirty lama `.agent-teams/` dan `docs/audits/2026-12-31-verdict/shots/` tidak disentuh.
 - Review queue berisi 50 entri non-README dan belum di-clear owner; fitur pembayaran baru tetap dilarang sampai antrean di bawah 20.
+
+## Ronde lanjutan BANGUN 2 - deploy staging nyata, fix order leg, fix E2E
+
+1. Deploy staging nyata via Cloudflare Tunnel SSH + DB: `5788ebcd` `feat(staging): WP-40 wire Cloudflare Tunnel SSH+DB deploy and GHCR override` (workflow deploy fail-closed, tarik image GHCR tag `staging-<sha>`, compose override 12 service, `docs/STAGING-SETUP.md`, chaos test, evidence/claim WP-40). Host lokal: sshd `127.0.0.1:2222` + ingress `ssh.bawain.my.id`, DB tunnel `db.bawain.my.id -> 127.0.0.1:15432 -> tembus-db:5432` (`tembus-db-testproxy`), role read-only `lancar_staging_gate` (password hanya di file temp owner, tidak dicetak). Secret dan variable environment staging sudah diisi owner (nilai tidak dicatat).
+2. Fix P0 admin-service `2660edec` `fix(order): WP-40 create execution leg on admin order insert [REVIEW:money]`: helper `insertOrderExecutionLeg` (SQL `INSERT INTO order_legs ... ON CONFLICT DO NOTHING`) dipanggil di tiga jalur create order admin-service dalam transaksi yang sama; review queue `docs/agent/review-queue/2027-01-02-admin-order-execution-leg.md` (antrean 51 entri); Jest 3 passed, build exit 0, Core Part A lokal PASS.
+3. Fix tag deploy `e69f5e4c` `fix(staging): WP-40 align GHCR deploy tag with staging-<sha> SHA env`: pull `:${SHA}` dan compose `:${CURRENT_SHA}`, test kontrak mengunci invariant.
+4. Fix E2E `e0dd0588` `test(e2e): WP-40 fix expired payment-link fixture and add Linux visual snapshots`: fixture `frontend/e2e/theme.spec.ts` expiry `2099-12-31` (tetap 384 baris), 3 snapshot `*-chromium-linux.png` dihasilkan Playwright Docker `mcr.microsoft.com/playwright:v1.65.2-noble` dan diverifikasi 3 passed tanpa update-snapshots.
+5. CI SHA `e0dd0588de2fb5e0ffab2a3321e70f7dae76ecd5`: Task Evidence Gate `53294917947` success, Security Scan Pipeline `53294917933` success, Coverage Gate `53294918040` success, CI/CD Staging `53294918082` success dengan 40/40 job success: Deploy to Staging (12 image GHCR `staging-e0dd0588...`, goose tanpa migrasi tersisa), API Regression k6 (12/12 checks, p95 1.33s), E2E Browser Validation (286 passed, 4 skipped, 9.1m) plus WCAG theme matrix (134 passed, 5.1m), Authenticated Core Part A Contract (cleanup PASS), Notification.
+6. Riwayat kegagalan nyata yang diperbaiki: run `53289645863` Deploy gagal `docker pull` karena tag dobel `staging-staging-<sha>`; run `53291078197` Deploy/k6/Core Part A success, E2E gagal 4 dari 286 test (fixture expiry 2026-12-31 dan 3 snapshot Linux belum ada).
+7. Verifikasi lokal akhir: `make test` exit 0, `make lint` exit 0 (506 warnings, 0 errors), targeted Playwright theme 1 passed, visual regression Docker 3 passed, `line_budget.py` OK 3315 file (515 baselined), chaos unittest 7 OK, `validate_task_evidence.py` PASSED, `review_digest.py --check` exit 0 (51 entri).
+8. Status WP-40 tetap PARTIAL menunggu verifier independen `docs/agent/verification/WP-40.md` dan clearance owner review queue; 8 WP ronde tetap PARTIAL.
+
+### Penutup graphify dan vault ronde lanjutan
+
+```text
+graphify update --no-description --no-label -> [engram watch] Rebuilt: 24238 nodes, 42875 edges, 1885 communities
+graphify export obsidian --dir "E:\antigraviti google\SUDAH DEPLOY\vault\03 Resources\Graphify\LANCAR" -> Obsidian vault: 1885 note(s) written
+```
+
+Sebelum: `.engram/graph.json` 34774184 byte, 1/2/2027 2:44:20 PM. Sesudah: 34802711 byte, 1/2/2027 7:45:28 PM. Vault note `WP-40 - Deploy staging Cloudflare Tunnel dan fix order leg (2027-01-02).md` dibuat dan baris index ditambahkan di `00 - Index.md`.
+
+### Evidence gate (Step C) ronde lanjutan
+
+```text
+FullName      : E:\antigraviti google\SUDAH DEPLOY\LANCAR\.engram\graph.json
+Length        : 34802711
+LastWriteTime : 1/2/2027 7:45:28 PM
+
+Name                                                                       LastWriteTime
+----                                                                       -------------
+WP-40 - Deploy staging Cloudflare Tunnel dan fix order leg (2027-01-02).md 1/2/2027 7:48:47 PM
+00 - Index.md                                                              1/2/2027
+total_md=130
+```
+
+### Sisa dan risiko ronde lanjutan
+
+- Verifier independen `docs/agent/verification/WP-40.md` belum ada; status WP-40 tetap PARTIAL.
+- Review queue 51 entri (termasuk `[REVIEW:money]` order execution leg) belum di-clear owner; fitur pembayaran baru tetap dilarang sampai antrean di bawah 20.
+- Deploy staging berjalan pada mesin lokal ini (sshd 2222, cloudflared, `tembus-db-testproxy`) dan container `tembus-*` sekarang memakai image GHCR `staging-e0dd0588...`; DB native Windows service `postgresql-x64-17` di port 5432 berisi DB stale dan tidak dipakai deploy.
+- Dirty lama `.agent-teams/` dan `docs/audits/2026-12-31-verdict/shots/` tidak disentuh.
