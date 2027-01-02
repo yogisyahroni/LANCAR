@@ -389,8 +389,8 @@ class MerchantRepository(
             if (requireMerchantContext) ensureMerchantAccessContext()
             val resp = block()
             if (!resp.isSuccessful) {
-                val body = resp.errorBody()?.string()
-                throw Exception(parseErrorMessage(body, "Terjadi kesalahan (${resp.code()})"))
+                throw com.tembus.merchant.data.api.HttpErrorMapper.fromHttp(resp.code(), resp.headers()["Retry-After"])?.let { com.tembus.merchant.data.api.HttpErrorException(it) }
+                    ?: Exception(parseErrorMessage(resp.errorBody()?.string(), "Terjadi kesalahan (${resp.code()})"))
             }
             Result.success(resp.body() ?: throw Exception("Response kosong"))
         } catch (error: Exception) {

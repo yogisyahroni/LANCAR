@@ -1,5 +1,6 @@
 package com.tembus.customer.data.repository
 
+import com.tembus.customer.data.api.HttpErrorMapper
 import com.tembus.customer.data.api.TEMBUSApiService
 import com.tembus.customer.data.api.withRequestReference
 import com.tembus.customer.data.api.withRecoverableNextAction
@@ -715,6 +716,7 @@ class OrderRepository @Inject constructor(
     }
 
     private fun <T> Response<T>.readErrorMessage(fallback: String): String {
+        HttpErrorMapper.fromHttp(code(), headers()["Retry-After"])?.let { return it.userMessage.withRequestReference(this) }
         return try {
             val raw = errorBody()?.string()?.takeIf { it.isNotBlank() } ?: return fallback.withRequestReference(this)
             val parsedMessage = runCatching {
@@ -725,9 +727,7 @@ class OrderRepository @Inject constructor(
                 message?.withRecoverableNextAction(json.optString("code").takeIf { it.isNotBlank() })
             }.getOrNull()
             (parsedMessage ?: raw.take(240)).withRequestReference(this)
-        } catch (_: Exception) {
-            fallback.withRequestReference(this)
-        }
+        } catch (_: Exception) { fallback.withRequestReference(this) }
     }
 
     // ============================================================

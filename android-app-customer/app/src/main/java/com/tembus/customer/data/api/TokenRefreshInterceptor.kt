@@ -75,7 +75,7 @@ class TokenRefreshInterceptor @Inject constructor(
         val hasBearerToken = response.request.header("Authorization")?.startsWith("Bearer ") == true
         if (!hasBearerToken) return false
         if (isRefreshRequest(response.request)) return false
-        return response.code == 401 || response.code == 419
+        return response.code == 419 || HttpErrorMapper.fromHttp(response.code)?.requiresLogin == true
     }
 
     private fun isRefreshRequest(request: Request): Boolean {
@@ -86,8 +86,8 @@ class TokenRefreshInterceptor @Inject constructor(
         val hasBearerToken = response.request.header("Authorization")?.startsWith("Bearer ") == true
         if (!hasBearerToken) return false
 
-        if (response.code == 401 || response.code == 419) return true
-        if (response.code == 403) return false
+        if (response.code == 419 || HttpErrorMapper.fromHttp(response.code)?.requiresLogin == true) return true
+        if (HttpErrorMapper.fromHttp(response.code)?.category == HttpErrorCategory.FORBIDDEN) return false
 
         val responseText = runCatching {
             response.peekBody(MAX_AUTH_ERROR_BODY_BYTES).string().lowercase(Locale.US)

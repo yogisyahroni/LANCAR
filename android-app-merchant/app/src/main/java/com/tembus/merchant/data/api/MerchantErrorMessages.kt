@@ -8,6 +8,7 @@ import java.util.Locale
  */
 object MerchantErrorMessages {
     fun from(error: Throwable?, fallback: String): String {
+        HttpErrorMapper.fromThrowable(error)?.let { return it.userMessage }
         val detail = error?.message.orEmpty().lowercase(Locale.ROOT)
         return when {
             detail.contains("belum terdaftar sebagai mitra") || detail.contains("belum terdaftar sebagai merchant") ->

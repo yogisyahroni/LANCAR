@@ -18,7 +18,8 @@ class TokenExpiryInterceptor(private val sessionManager: AuthSessionManager) : I
         val request = chain.request()
         val response = chain.proceed(request)
 
-        if (response.code == 401) {
+        val httpError = HttpErrorMapper.fromHttp(response.code, response.header("Retry-After"))
+        if (httpError?.category == HttpErrorCategory.UNAUTHORIZED) {
             Log.w("AUTH_EXPIRED", "Ditemukan 401 Unauthorized pada: ${request.url}. Memulai proses logout otomatis...")
             sessionManager.clearSessionSync()
         }

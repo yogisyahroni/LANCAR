@@ -1,5 +1,6 @@
 package com.tembus.customer.data.repository
 
+import com.tembus.customer.data.api.HttpErrorMapper
 import com.tembus.customer.data.api.TEMBUSApiService
 import com.tembus.customer.data.api.withRequestReference
 import com.tembus.customer.data.model.*
@@ -135,6 +136,7 @@ class ProfileRepository @Inject constructor(
     }
 
     private fun <T> Response<T>.readErrorMessage(fallback: String): String {
+        HttpErrorMapper.fromHttp(code(), headers()["Retry-After"])?.let { return it.userMessage.withRequestReference(this) }
         return try {
             val raw = errorBody()?.string()?.takeIf { it.isNotBlank() } ?: return fallback.withRequestReference(this)
             val parsedMessage = runCatching {

@@ -754,7 +754,7 @@ class OrderRepository @Inject constructor(
 
     private fun conflictMessage(response: Response<*>): String {
         val serverMessage = (response.body() as? com.tembus.courier.data.model.ApiResponse<*>)?.message
-        return serverMessage?.takeIf { it.isNotBlank() }
+        return serverMessage?.takeIf { it.isNotBlank() } ?: com.tembus.courier.data.api.HttpErrorMapper.fromHttp(response.code())?.userMessage
             ?: "Server menolak perubahan lokal karena data sudah berubah. Pilih coba lagi atau gunakan versi server."
     }
 

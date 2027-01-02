@@ -412,6 +412,7 @@ class OrderViewModel @Inject constructor(
         serverMessage: String? = null,
         fallback: String
     ): String {
+        com.tembus.courier.data.api.HttpErrorMapper.fromHttp(code(), headers()["Retry-After"])?.let { return it.userMessage.withRequestReference(this) }
         if (!serverMessage.isNullOrBlank()) return userSafeMessage(serverMessage, fallback).withRequestReference(this)
 
         val raw = errorBody()?.string() ?: return fallback.withRequestReference(this)
@@ -420,9 +421,7 @@ class OrderViewModel @Inject constructor(
             userSafeMessage(body["message"]?.jsonPrimitive?.content, fallback)
                 .withRecoverableNextAction(body["code"]?.jsonPrimitive?.content)
                 .withRequestReference(this)
-        } catch (_: Exception) {
-            fallback.withRequestReference(this)
-        }
+        } catch (_: Exception) { return fallback.withRequestReference(this) }
     }
 
     private fun userSafeMessage(rawMessage: String?, fallback: String): String {

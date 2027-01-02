@@ -1,5 +1,7 @@
 package com.tembus.courier.data.repository
 
+import com.tembus.courier.data.api.HttpErrorMapper
+
 /**
  * A status transition the server refused, carrying the HTTP status so the UI can
  * tell a user mistake from an outage.
@@ -13,11 +15,10 @@ class ServerStatusRejection(
     serverMessage: String? = null
 ) : IllegalStateException(serverMessage?.takeIf { it.isNotBlank() } ?: fallbackMessage(httpStatus))
 
-private fun fallbackMessage(httpStatus: Int): String = when (httpStatus) {
-    400 -> "Permintaan belum lengkap. Periksa data lalu coba lagi."
-    409 -> "Data sudah berubah di server. Muat ulang lalu coba lagi."
-    422 -> "Data yang dikirim tidak diterima server."
-    423 -> "Terkunci sementara karena percobaan berulang. Hubungi dukungan."
-    in 500..599 -> "Server sedang bermasalah. Coba lagi sebentar lagi."
-    else -> "Tahap layanan belum diterima server. Periksa koneksi lalu coba lagi."
-}
+private fun fallbackMessage(httpStatus: Int): String =
+    HttpErrorMapper.fromHttp(httpStatus)?.userMessage ?: when (httpStatus) {
+        400 -> "Permintaan belum lengkap. Periksa data lalu coba lagi."
+        422 -> "Data yang dikirim tidak diterima server."
+        423 -> "Terkunci sementara karena percobaan berulang. Hubungi dukungan."
+        else -> "Tahap layanan belum diterima server. Periksa koneksi lalu coba lagi."
+    }
