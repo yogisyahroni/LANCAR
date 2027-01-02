@@ -1276,16 +1276,17 @@ jobs:
           if [ -n "${STAGING_SSH_PROXY_COMMAND}" ]; then
             SSH_OPTS+=(-o "ProxyCommand=${STAGING_SSH_PROXY_COMMAND}")
           fi
-          ssh "${SSH_OPTS[@]}" "${STAGING_SSH_USER}@${STAGING_SSH_HOST}" '/usr/bin/bash -s' << EOF
+          DEPLOY_LOG="$(mktemp)"
+          ssh "${SSH_OPTS[@]}" "${STAGING_SSH_USER}@${STAGING_SSH_HOST}" '/usr/bin/bash -s' << EOF | tee "\${DEPLOY_LOG}"
           set -euo pipefail
           cd "${STAGING_APP_DIR}"
           export CURRENT_SHA="${SHA}"
           export REPO="${REPO_LOWER_LC}"
           export MERCHANT_WEB_IMAGE="ghcr.io/\${REPO}/merchant-web:\${CURRENT_SHA}"
           if [ -f docker-compose.staging.yml ]; then
-            compose() { docker-compose -f docker-compose.yml -f docker-compose.staging.yml "\$@"; }
+            compose() { docker-compose -f docker-compose.yml -f docker-compose.staging.yml "\$@" </dev/null; }
           else
-            compose() { docker-compose "\$@"; }
+            compose() { docker-compose "\$@" </dev/null; }
           fi
           echo "${GHCR_TOKEN}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
           docker pull ghcr.io/${REPO_LOWER_LC}/auth-service:${SHA}
@@ -1319,6 +1320,12 @@ jobs:
               echo "ERROR: container untuk \${svc} tidak ditemukan setelah deploy" >&2
               exit 1
             fi
+            EXPECTED_IMAGE="ghcr.io/\${REPO}/\${svc}:\${CURRENT_SHA}"
+            ACTUAL_IMAGE=\$(docker inspect --format '{{.Config.Image}}' "\${NEW_CONTAINER}" 2>/dev/null || true)
+            if [ "\${ACTUAL_IMAGE}" != "\${EXPECTED_IMAGE}" ]; then
+              echo "ERROR: \${svc} memakai image \${ACTUAL_IMAGE}, bukan \${EXPECTED_IMAGE}" >&2
+              exit 1
+            fi
             HEALTHY=0
             STATE="unknown"
             for attempt in \$(seq 1 45); do
@@ -1345,7 +1352,12 @@ jobs:
           fi
           curl -sf --retry 15 --retry-delay 2 --retry-connrefused "http://127.0.0.1:\${GATEWAY_PORT}/health" >/dev/null
           docker image prune -f --filter "until=24h" || true
+          echo "__LANCAR_DEPLOY_SCRIPT_COMPLETE__"
           EOF
+          if ! grep -q "^__LANCAR_DEPLOY_SCRIPT_COMPLETE__$" "\${DEPLOY_LOG}"; then
+            echo "ERROR: skrip deploy SSH berhenti sebelum selesai" >&2
+            exit 1
+          fi
           echo "deployed=true" >> "$GITHUB_OUTPUT"
 
   regression-api:

@@ -120,6 +120,21 @@ class StagingLocalConfigTests(unittest.TestCase):
         )[0]
         self.assertIn("exit 1", deploy_block)
 
+    def test_deploy_compose_isolated_from_ssh_script_stdin(self):
+        workflow = (ROOT / ".github" / "workflows" / "staging.yml").read_text(
+            encoding="utf-8"
+        )
+        deploy_block = workflow.split("  deploy:", 1)[1].split(
+            "  regression-api:", 1
+        )[0]
+        self.assertIn("compose --profile migrate run --rm migrate", deploy_block)
+        self.assertEqual(deploy_block.count("</dev/null; }"), 2)
+        self.assertNotIn('"\$@"; }', deploy_block)
+        self.assertIn("EXPECTED_IMAGE", deploy_block)
+        self.assertIn("{{.Config.Image}}", deploy_block)
+        self.assertIn("__LANCAR_DEPLOY_SCRIPT_COMPLETE__", deploy_block)
+        self.assertIn("DEPLOY_LOG", deploy_block)
+
 
 if __name__ == "__main__":
     unittest.main()
