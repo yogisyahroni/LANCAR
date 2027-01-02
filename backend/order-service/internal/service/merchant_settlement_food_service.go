@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/google/uuid"
 	"log/slog"
@@ -125,20 +126,25 @@ func (s *merchantSettlementService) HandleFoodOrderDelivered(ctx context.Context
 		},
 	}
 	if err := s.repo.Create(ctx, settlement); err != nil {
+		if errors.Is(err, domain.ErrMerchantSettlementAlreadyExists) {
+			slog.InfoContext(ctx, "merchant_settlement: concurrent duplicate skipped", "order_id", data.OrderID)
+			return nil
+		}
 		return fmt.Errorf("HandleFoodOrderDelivered: failed to create settlement: %w", err)
 	}
 
 	// 6. Ledger journal (escrow holding) — pola sama HandleDeliveryConfirmed
 	if s.ledgerRepo != nil {
 		journal := &domain.LedgerJournal{
-			ID:            uuid.New(),
-			JournalType:   "SETTLEMENT",
-			ReferenceType: "MERCHANT_SETTLEMENT_HOLDING",
-			ReferenceID:   settlement.ID.String(),
-			Reason:        fmt.Sprintf("Food order delivered — merchant settlement escrow holding for order %s", data.OrderID),
-			CreatedBy:     "SYSTEM",
-			ActorRole:     "SYSTEM",
-			CreatedAt:     now,
+			ID:             uuid.New(),
+			JournalType:    "SETTLEMENT",
+			ReferenceType:  "MERCHANT_SETTLEMENT_HOLDING",
+			ReferenceID:    settlement.ID.String(),
+			IdempotencyKey: fmt.Sprintf("SETTLEMENT-HOLDING-%s", settlement.ID.String()),
+			Reason:         fmt.Sprintf("Food order delivered - merchant settlement escrow holding for order %s", data.OrderID),
+			CreatedBy:      "SYSTEM",
+			ActorRole:      "SYSTEM",
+			CreatedAt:      now,
 		}
 		entries := []domain.LedgerEntry{
 			{AccountName: "1101 - Cash / Bank", DebitIDR: data.GrossItemIDR, CreditIDR: 0},

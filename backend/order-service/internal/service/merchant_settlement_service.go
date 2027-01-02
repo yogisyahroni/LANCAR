@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/google/uuid"
 	"log/slog"
@@ -174,19 +175,24 @@ func (s *merchantSettlementService) HandleDeliveryConfirmed(ctx context.Context,
 	}
 
 	if err := s.repo.Create(ctx, settlement); err != nil {
+		if errors.Is(err, domain.ErrMerchantSettlementAlreadyExists) {
+			slog.InfoContext(ctx, "merchant_settlement: concurrent duplicate skipped", "order_id", order.ID)
+			return nil
+		}
 		return fmt.Errorf("HandleDeliveryConfirmed: failed to create settlement: %w", err)
 	}
 
 	if s.ledgerRepo != nil {
 		journal := &domain.LedgerJournal{
-			ID:            uuid.New(),
-			JournalType:   "SETTLEMENT",
-			ReferenceType: "MERCHANT_SETTLEMENT_HOLDING",
-			ReferenceID:   settlement.ID.String(),
-			Reason:        fmt.Sprintf("Merchant Settlement Escrow Holding for AWB %s", req.AWBNumber),
-			CreatedBy:     "SYSTEM",
-			ActorRole:     "SYSTEM",
-			CreatedAt:     now,
+			ID:             uuid.New(),
+			JournalType:    "SETTLEMENT",
+			ReferenceType:  "MERCHANT_SETTLEMENT_HOLDING",
+			ReferenceID:    settlement.ID.String(),
+			IdempotencyKey: fmt.Sprintf("SETTLEMENT-HOLDING-%s", settlement.ID.String()),
+			Reason:         fmt.Sprintf("Merchant Settlement Escrow Holding for AWB %s", req.AWBNumber),
+			CreatedBy:      "SYSTEM",
+			ActorRole:      "SYSTEM",
+			CreatedAt:      now,
 		}
 		entries := []domain.LedgerEntry{
 			{AccountName: "1101 - Cash / Bank", DebitIDR: paymentLink.ItemPrice, CreditIDR: 0},

@@ -4,6 +4,7 @@ go 1.26.10
 
 use (
 	.
+	../pkg/actors
 	../pkg/logger
 	../pkg/sentry
 	../pkg/resilience

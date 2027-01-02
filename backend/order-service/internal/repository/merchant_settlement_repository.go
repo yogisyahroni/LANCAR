@@ -32,41 +32,41 @@ func (r *merchantSettlementRepository) Create(ctx context.Context, s *domain.Mer
 		return fmt.Errorf("failed to marshal metadata: %w", err)
 	}
 
-	// Food order (FOOD-BIKE-067) tidak punya payment link — insert NULL,
+	// Food order (FOOD-BIKE-067) tidak punya payment link: insert NULL,
 	// bukan string kosong (agar tidak melanggar FK payment_links).
 	var paymentLinkIDArg any
-	if s.PaymentLinkID == "" {
-		paymentLinkIDArg = nil
-	} else {
+	if s.PaymentLinkID != "" {
 		paymentLinkIDArg = s.PaymentLinkID
 	}
 
-	_, err = r.db.ExecContext(ctx, `
+	result, err := r.db.ExecContext(ctx, `
 		INSERT INTO merchant_settlements (
 			id, payment_link_id, merchant_id, order_id,
 			gross_item_price_idr, merchant_fee_idr, disbursement_fee_idr,
 			merchant_promo_discount_idr, net_payout_idr,
 			status, idempotency_key,
-			pod_confirmed_at, holding_release_at,
-			retry_count, metadata, created_by_admin_id,
-			created_at, updated_at
+			pod_confirmed_at, holding_release_at, retry_count, metadata,
+			created_by_admin_id, created_at, updated_at
 		) VALUES (
-			$1, $2, $3, $4,
-			$5, $6, $7,
-			$8, $9,
-			$10, $11,
-			$12, $13,
-			$14, $15, $16,
-			NOW(), NOW()
+			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NOW(), NOW()
 		) ON CONFLICT (idempotency_key) DO NOTHING`,
 		s.ID, paymentLinkIDArg, s.MerchantID, s.OrderID,
 		s.GrossItemPriceIDR, s.MerchantFeeIDR, s.DisbursementFeeIDR,
-		s.MerchantPromoDiscountIDR, s.NetPayoutIDR,
-		s.Status, s.IdempotencyKey,
-		s.PODConfirmedAt, s.HoldingReleaseAt,
-		s.RetryCount, metaJSON, s.CreatedByAdminID,
+		s.MerchantPromoDiscountIDR, s.NetPayoutIDR, s.Status, s.IdempotencyKey,
+		s.PODConfirmedAt, s.HoldingReleaseAt, s.RetryCount, metaJSON, s.CreatedByAdminID,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("merchant settlement rows affected: %w", err)
+	}
+	if affected == 0 {
+		return domain.ErrMerchantSettlementAlreadyExists
+	}
+
+	return nil
 }
 
 func (r *merchantSettlementRepository) GetByID(ctx context.Context, id uuid.UUID) (*domain.MerchantSettlement, error) {

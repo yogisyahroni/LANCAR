@@ -2,10 +2,14 @@ package domain
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
 )
+
+// ErrMerchantSettlementAlreadyExists menandai idempotency key settlement sudah tersimpan.
+var ErrMerchantSettlementAlreadyExists = errors.New("merchant settlement already exists")
 
 // SettlementStatus mendefinisikan state machine untuk escrow merchant.
 // Lifecycle: HOLDING → PROCESSING → COMPLETED | FAILED | DISPUTED
@@ -74,6 +78,7 @@ type MerchantBankInfo struct {
 // MerchantSettlementRepository mendefinisikan kontrak akses data untuk merchant_settlements.
 type MerchantSettlementRepository interface {
 	// Create menyimpan record settlement baru. Idempotency_key harus unik.
+	// Jika key sudah ada, Create mengembalikan ErrMerchantSettlementAlreadyExists.
 	Create(ctx context.Context, s *MerchantSettlement) error
 
 	// GetByID mengambil settlement berdasarkan ID.

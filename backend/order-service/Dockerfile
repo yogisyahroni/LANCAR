@@ -19,6 +19,8 @@ COPY pkg/sentry /app/pkg/sentry
 # pkg/testdb is required by the test fixtures and recorded in go.mod, so the
 # replace target must exist before `go mod download` resolves the module graph.
 COPY pkg/testdb /app/pkg/testdb
+# Scenario tests use pkg/actors; the replace target must exist for module graph resolution.
+COPY pkg/actors /app/pkg/actors
 RUN go mod download
 
 # Copy source

@@ -17,6 +17,8 @@ COPY payment-service/go.mod payment-service/go.sum ./
 COPY pkg/logger /app/pkg/logger
 COPY pkg/sentry /app/pkg/sentry
 COPY pkg/resilience /app/pkg/resilience
+# Scenario tests use pkg/actors; the replace target must exist for module graph resolution.
+COPY pkg/actors /app/pkg/actors
 RUN go mod download
 
 # Copy source

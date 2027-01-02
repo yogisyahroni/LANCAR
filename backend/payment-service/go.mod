@@ -35,10 +35,13 @@ require (
 )
 
 require (
+	tembus/pkg/actors v0.0.0
 	tembus/pkg/logger v0.0.0
 	tembus/pkg/resilience v0.0.0
 	tembus/pkg/sentry v0.0.0
 )
+
+replace tembus/pkg/actors => ../pkg/actors
 
 replace tembus/pkg/logger => ../pkg/logger
 
